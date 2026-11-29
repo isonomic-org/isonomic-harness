@@ -207,3 +207,14 @@ ignores them, since readers check the version only. The revision therefore
 does not say whether a log can carry kit fields; the fields themselves do.
 Scope kinds and remember values are open: a reader keeps a value it does
 not know.
+
+## Ask widgets (within revision 1)
+
+Per "Ask widgets: spec v1" (`docs/ask.md`): the `AskSpec` set in
+`harness_core::ask`, and nothing else. No event type, tool kind, field or
+wire call was added, so the event schema and the revision are unchanged and
+every existing log stays byte for byte. An ask call is a `tool.call` of
+kind `client`; its answer is the `tool.result`'s content. The error codes
+`ask.invalid` (the loop refused the input) and `ask.unreadable` (the app
+could not read the answer) appear in `tool.result.error.code`, which is
+open.

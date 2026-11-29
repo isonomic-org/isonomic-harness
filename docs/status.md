@@ -5,6 +5,34 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries from 15 November and before are in
 `status-2026-11-15.md`.
 
+## 2026-11-29 — Ask widgets
+
+The model can ask through a component: `ask_form`, `ask_decisions`,
+`ask_time_slot`, `ask_period` and `ask_amount`, per "Ask widgets: spec v1"
+(`docs/ask.md`). Requested by Chat (#57).
+
+- **harness-core** (contract, needs-master; no schema change, still
+  revision 1): `ask::{AskSpec, ASK_SPECS, ask_spec, ask_tool_spec,
+  validate, validate_answer}`; the input and answer schemas as files in
+  `crates/harness-core/schema/ask/`. No event type, tool kind or field was
+  added, so every existing fixture is unchanged byte for byte.
+- **harness-preset**: `[ask] tools, enabled`; an unknown name is an error,
+  more than 4 is an error in an interactive preset. `Preset::ask_tools`.
+  chat is version 8: it lists four ask tools and sets
+  `policy.client_timeout_ms = 600000`.
+- **harness-loop**: an ask call is validated before it reaches the app:
+  the reason on the first failure for a tool in a turn, then `Ask in words
+  instead.` (`ask.invalid`). `Config::offer_asks` keeps the app's ask
+  tools the preset lists, under the display gate; `Config::asks`,
+  `Config::set_tools`. The client-tool lifecycle is unchanged.
+- **harness-testkit**: the asks fixture.
+- Deviations and choices: `ask_tool_spec` takes `&AskSpec`, as #57 asks,
+  not a name as the spec's 3.1 has it. The spec gives only `ask_form`'s
+  schema in full; the other four are written from its prose (7.3 to 7.5),
+  and every name and bound chosen is listed in the pull request. The
+  fixture also records `moved_on` and an unreadable answer, which #57
+  lists and the spec's 9.1 does not.
+
 ## 2026-11-28 — Tool kits: the files kit
 
 The first kit, per "Tool kits: architecture v0.3" (`docs/kits.md`).
