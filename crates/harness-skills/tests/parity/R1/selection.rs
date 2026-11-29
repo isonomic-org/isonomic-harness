@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Parity vectors for choosing skills: the cases of R1's
-//! `codex-rs/skills/src/selection_tests.rs` and the merge cases of
-//! `codex-rs/ext/skills/src/loader/host_merge_tests.rs` at R1's pinned
+//! `skills/src/selection_tests.rs` and the merge cases of
+//! `ext/skills/src/loader/host_merge_tests.rs` at R1's pinned
 //! commit that have a meaning here (Apache-2.0; see
 //! THIRD-PARTY-NOTICES.md). R1 selects the skills a person mentions in
 //! their message, by `$name` or by path; the design has no mentions, and a
 //! skill is chosen by name with `skill_view`. So the cases about paths,
 //! links and connectors are not ported, and the rest are kept as what
 //! they say about names: order, skills that are off, and one name held by
-//! two skills. Recorded in docs/kits-deviations.md.
+//! two skills. Recorded in docs/kits-deviations-skills.md.
 
 use harness_skills::catalog::{build, load, Selection};
 use harness_skills::{Root, SkillAt, StoredSkill};

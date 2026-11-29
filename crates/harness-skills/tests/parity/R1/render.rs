@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Parity vectors for fitting the catalog to its budget: the cases of R1's
-//! `codex-rs/ext/skills/src/render_tests.rs` at R1's pinned commit that do
-//! not depend on R1's file paths, aliases or sources (Apache-2.0; see
+//! `ext/skills/src/render_tests.rs` at R1's pinned commit that do
+//! not depend on R1's file paths, aliases, sources or fingerprints (Apache-2.0; see
 //! THIRD-PARTY-NOTICES.md). The skills are R1's. R1's line ends with where
 //! the skill's file is; a line here is the name and the summary. R1 counts
 //! a budget in tokens or characters and charges the lines; here the budget
@@ -12,7 +12,7 @@
 use harness_skills::catalog::{
     build, cut_chars, load, Catalog, Selection, INTRO, MAX_SUMMARY_CHARS,
 };
-use harness_skills::{Root, SkillAt, StoredSkill};
+use harness_skills::{parts, Root, SkillAt, StoredSkill};
 
 fn entry(name: &str, description: &str) -> StoredSkill {
     StoredSkill {
@@ -129,4 +129,62 @@ fn a_tight_budget_is_shared_in_turn() {
     // Room for both names, both `: ` and seven characters.
     let c = render(&entries, INTRO.len() + names + 4 + 7);
     assert_eq!(c.text.unwrap(), format!("{INTRO}\n- aa: aaaa\n- bb: bbb"));
+}
+
+// R1: description_selection_follows_render_policy. R1 has two policies:
+// one shows the description, the other the short description when there
+// is one. The design has the second: the summary from the header's
+// metadata, otherwise the description.
+#[test]
+fn the_summary_is_shown_before_the_description() {
+    let mut shortened = entry("shortened", "full description");
+    shortened.document = "---\nname: shortened\ndescription: full description\nmetadata:\n  isonomic-summary: short description\n---\n".to_owned();
+    let entries = [entry("fallback", "fallback description"), shortened];
+    let text = render(&entries, 8000).text.unwrap();
+    assert_eq!(
+        text,
+        format!("{INTRO}\n- fallback: fallback description\n- shortened: short description")
+    );
+}
+
+// R1: ordering_follows_render_policy. R1 orders by where a skill comes
+// from and then by name, or keeps the order it was given, by policy. The
+// design's order is its own (named, pinned, used, name), so R1's skills,
+// given in R1's order, come out by name. R1 lists one name twice, from
+// two paths; a name here is one folder, so it is given once.
+#[test]
+fn skills_with_nothing_else_to_order_them_come_by_name() {
+    let given = [
+        "repo-zeta",
+        "user-alpha",
+        "system-zeta",
+        "admin-alpha",
+        "repo-alpha",
+    ];
+    let entries: Vec<StoredSkill> = given.iter().map(|n| entry(n, "Description.")).collect();
+    let c = render(&entries, usize::MAX);
+    assert_eq!(
+        c.listed,
+        [
+            "admin-alpha",
+            "repo-alpha",
+            "repo-zeta",
+            "system-zeta",
+            "user-alpha"
+        ]
+    );
+}
+
+// R1: skill_prompt_contents_are_bounded_at_utf8_boundaries. R1 cuts a
+// skill's instructions at a limit; here they are shown in parts. A part
+// never ends inside a character: the two-byte letter that would cross
+// the limit starts the next part.
+#[test]
+fn instructions_are_bounded_at_character_boundaries() {
+    const MAX: usize = 8 * 1024;
+    let contents = format!("{}\u{e9}", "a".repeat(MAX - 1));
+    let got = parts(&contents, MAX);
+    assert_eq!(got[0].len(), MAX - 1);
+    assert_eq!(got.len(), 2);
+    assert_eq!(got.concat(), contents);
 }

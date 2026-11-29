@@ -35,7 +35,8 @@ pub mod errors {
 
 /// The result cap when the capability table gives none.
 pub const DEFAULT_CAP: usize = 8 * 1024;
-/// The smallest cap the tools work to; a smaller one is raised to it.
+/// The smallest cap the tools work to. Under it they refuse the call:
+/// a result never passes its cap.
 pub const MIN_CAP: usize = 1024;
 /// The most skills a search returns.
 pub const SEARCH_LIMIT: usize = 5;
@@ -178,7 +179,7 @@ fn fail(code: &str, message: &str, cap: usize) -> ToolDone {
 
 impl SkillTool {
     fn cap(cx: &ToolCtx) -> usize {
-        cx.result_cap.unwrap_or(DEFAULT_CAP).max(MIN_CAP)
+        cx.result_cap.unwrap_or(DEFAULT_CAP)
     }
 
     async fn view(&self, input: &Value, cx: &ToolCtx, offered: &Offered) -> ToolDone {
@@ -211,7 +212,9 @@ impl SkillTool {
                 return fail(errors::INVALID, &msg, cap);
             }
         };
-        let files = store.files(&cx.app, &skill.at).await.unwrap_or_default();
+        // The store's list passes the tool's own rule before it is shown.
+        let mut files = store.files(&cx.app, &skill.at).await.unwrap_or_default();
+        files.retain(|f| file_ok(f));
         let list = |lead: &str| clip(&format!("{lead}{}", files.join(", ")), SHOWN_FILES);
         let body = if file.is_empty() {
             let doc = crate::header::read(&stored.document);
@@ -315,6 +318,12 @@ impl Tool for SkillTool {
                 let msg = "This session offers no skills.";
                 return ToolOutput::Done(ToolDone::error(errors::UNAVAILABLE, msg));
             };
+            let cap = Self::cap(cx);
+            if cap < MIN_CAP {
+                let msg = "The result cap is too small for skills.";
+                let msg = &msg[..msg.len().min(cap)];
+                return ToolOutput::Done(ToolDone::error(errors::UNAVAILABLE, msg));
+            }
             ToolOutput::Done(match self.spec.name {
                 SKILL_VIEW => self.view(input, cx, &offered).await,
                 SKILL_SEARCH => self.search(input, cx, &offered),

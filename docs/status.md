@@ -8,8 +8,10 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 ## 2026-11-29 — Skills: the loader, the catalog and the tools
 
 Per "Tool kits: architecture v0.3", "Isonomic Skills" (`docs/skills.md`).
-Deviations 26 to 40 under "Skills" in `docs/kits-deviations.md`.
-`skill_save` is the next pull request; schema revision 1 stands.
+Deviations 26 to 44 in `docs/kits-deviations-skills.md`. `skill_save` is
+the next pull request; schema revision 1 stands. After review: a name is
+`a` to `z`, digits and hyphens only; the three root names are not skill
+names; the tools check file names themselves.
 
 - **harness-core**: `skills` (the two tool specs, the name rule, the
   section id) and the skill budget in `offer`. No schema change.

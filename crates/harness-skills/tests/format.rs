@@ -77,6 +77,50 @@ fn the_name_examples_are_accepted_or_refused_as_the_specification_says() {
     );
 }
 
+// "name field": "lowercase letters (a-z), numbers and hyphens only". A
+// letter or digit of another script or form is refused, so no two valid
+// names read the same: full-width letters, a letter that draws as nothing,
+// mathematical letters, a ligature, a superscript digit, a letter of
+// another script inside a plain name, an accented letter, and invisible
+// joiners and marks. The reference validator is wider here; see
+// docs/kits-deviations-skills.md, entries 27 and 28.
+#[test]
+fn look_alike_names_and_names_of_other_scripts_are_refused() {
+    for name in [
+        "\u{ff50}\u{ff44}\u{ff46}",
+        "pdf\u{3164}",
+        "\u{1d429}\u{1d41d}\u{1d41f}",
+        "\u{fb01}le",
+        "x\u{b2}",
+        "p\u{434}f",
+        "\u{440}df",
+        "caf\u{e9}",
+        "cafe\u{301}",
+        "pdf\u{200d}",
+        "pdf\u{ad}",
+        "\u{202e}pdf",
+        "\u{6280}\u{80fd}",
+        "\u{43d}\u{430}\u{432}\u{44b}\u{43a}",
+        "\u{43c}\u{43e}\u{439}-\u{43d}\u{430}\u{432}\u{44b}\u{43a}",
+    ] {
+        let got = problems(&format!("name: \"{name}\"\ndescription: d"), name);
+        assert!(
+            got.contains(&Problem::Name(NameProblem::BadCharacter)),
+            "{name:?}: {got:?}"
+        );
+    }
+}
+
+// A root's name is not a skill's name: a preset's `[skills] use` reads
+// `bundled`, `app` and `personal` as roots.
+#[test]
+fn the_three_root_names_are_refused_as_skill_names() {
+    for name in ["bundled", "app", "personal"] {
+        assert_eq!(name_problems(name), [Problem::ReservedName], "{name}");
+    }
+    assert!(name_problems("apps").is_empty());
+}
+
 // "name field": each rule on its own.
 #[test]
 fn every_name_rule_is_checked() {
@@ -138,15 +182,15 @@ fn the_license_example_is_valid() {
     );
 }
 
-// "compatibility field": 1-500 characters; the three examples (the first
-// names a product in the specification).
+// "compatibility field": 1-500 characters; the three examples, with the
+// products and tools the specification names replaced by what they are.
 #[test]
 fn the_compatibility_rules_and_examples() {
     let with = |c: &str| problems(&format!("name: s\ndescription: d\ncompatibility: {c}"), "s");
     for ok in [
         "Designed for one agent app (or similar products)",
-        "Requires git, docker, jq, and access to the internet",
-        "Requires Python 3.14+ and uv",
+        "Requires a version tool, a container tool, a filter, and access to the internet",
+        "Requires an interpreter 3.14+ and a package tool",
     ] {
         assert!(with(ok).is_empty(), "{ok}");
     }
@@ -182,12 +226,12 @@ fn the_metadata_rules_and_example() {
 // read as text and nothing else.
 #[test]
 fn the_allowed_tools_example_is_read_as_text() {
-    let text = doc("name: s\ndescription: d\nallowed-tools: Shell(git:*) Shell(jq:*) Read");
+    let text = doc("name: s\ndescription: d\nallowed-tools: Shell(sort:*) Shell(count:*) Read");
     let d = read(&text).unwrap();
     assert!(d.header.problems(Some("s")).is_empty());
     assert_eq!(
         d.header.allowed_tools.as_deref(),
-        Some("Shell(git:*) Shell(jq:*) Read")
+        Some("Shell(sort:*) Shell(count:*) Read")
     );
 }
 
@@ -222,10 +266,15 @@ fn the_header_must_open_and_close() {
     let d = read("\u{feff}---\r\nname: s\r\ndescription: d\r\n---\r\nBody\r\n").unwrap();
     assert!(d.header.problems(Some("s")).is_empty());
     assert_eq!(d.body, "Body");
-    // The header ends at the next `---` line, indented or not; one in
-    // the body does not matter.
-    let (head, body) = split("---\nname: s\n  ---  \nx\n---\ny").unwrap();
+    // The header ends at the next `---` line that is not indented; one
+    // in the body does not matter. An indented one is text: inside a
+    // block it does not end the header, and it cannot open one.
+    let (head, body) = split("---\nname: s\n---  \nx\n---\ny").unwrap();
     assert_eq!((head, body), ("name: s\n", "x\n---\ny"));
+    let d = read("---\nname: s\ndescription: |\n  one\n  ---\n  two\n---\nBody").unwrap();
+    assert_eq!(d.header.description.as_deref(), Some("one\n---\ntwo"));
+    assert_eq!(d.body, "Body");
+    assert_eq!(read("  ---\nname: s\n---\n"), Err(HeaderError::Missing));
 }
 
 #[test]
@@ -275,6 +324,8 @@ fn what_is_not_in_the_format_is_refused() {
         "name: \"open",
         "name: \"a\" b",
         "name: \"\\q\"",
+        "name: \"\\x+1\"",
+        "name: \"\\u-001\"",
         "name: s\ndescription:\n  - a\n  - b",
         "name: s\nmetadata:\n  - a",
         "\"name\": s",

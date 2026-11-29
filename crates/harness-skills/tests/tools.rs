@@ -210,9 +210,9 @@ fn every_part_of_a_load_fits_the_cap_and_the_parts_cover_the_text() {
     let pieces = ["A line of steps.\n", "é", "\u{1f4a1}", "word ", "\n\n", "x"];
     for round in 0..40 {
         let b = bench();
-        // The longest name, of wide letters, and many files to list.
+        // The longest name, and many files to list.
         let name = match round % 2 {
-            0 => "技".repeat(64),
+            0 => "t".repeat(64),
             _ => "tidy".to_owned(),
         };
         let body: String = (0..rng.below(1500))
@@ -227,12 +227,7 @@ fn every_part_of_a_load_fits_the_cap_and_the_parts_cover_the_text() {
         b.store
             .put_file(Root::Bundled, &name, "assets/long.txt", &body);
         b.open("s1", "chat", 8);
-        for (given, cap) in [
-            (None, 8192),
-            (Some(10), 1024),
-            (Some(1024), 1024),
-            (Some(2048), 2048),
-        ] {
+        for (given, cap) in [(None, 8192), (Some(1024), 1024), (Some(2048), 2048)] {
             for file in ["", "assets/long.txt"] {
                 let want = if file.is_empty() {
                     body.trim()

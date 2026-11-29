@@ -10,6 +10,7 @@
 //! offered tools.
 
 use crate::reader::{self, Node};
+use crate::store::Root;
 use harness_core::skills::{name_problems, NameProblem};
 use std::collections::BTreeMap;
 
@@ -76,6 +77,9 @@ pub enum Problem {
     WrongKind(&'static str),
     /// The name breaks the name rule.
     Name(NameProblem),
+    /// The name is a root's name, which a preset's `[skills] use` reads as
+    /// the root and never as a skill.
+    ReservedName,
     /// The name is not the skill folder's name.
     FolderMismatch,
     /// The description is empty.
@@ -96,6 +100,9 @@ impl Problem {
             Problem::Missing(f) => format!("the required field `{f}` is missing"),
             Problem::WrongKind(f) => format!("the field `{f}` has the wrong kind of value"),
             Problem::Name(p) => p.message().to_owned(),
+            Problem::ReservedName => {
+                "the name is a skill root's name: bundled, app or personal".to_owned()
+            }
             Problem::FolderMismatch => "the name must match the skill's folder".to_owned(),
             Problem::EmptyDescription => "the description is empty".to_owned(),
             Problem::DescriptionTooLong => "the description is over 1024 characters".to_owned(),
@@ -139,6 +146,7 @@ pub struct Document<'a> {
 
 /// The header's text and the body, without reading the header's lines.
 /// The first line must be `---`; the header ends at the next `---` line.
+/// Neither is indented: an indented `---` inside a block of text is text.
 pub fn split(document: &str) -> Result<(&str, &str), HeaderError> {
     let text = document.strip_prefix('\u{feff}').unwrap_or(document);
     let mut rest = text;
@@ -149,12 +157,12 @@ pub fn split(document: &str) -> Result<(&str, &str), HeaderError> {
         let end = rest.find('\n').map_or(rest.len(), |i| i + 1);
         let line = &rest[..end];
         if first {
-            if line.trim() != "---" {
+            if line.trim_end() != "---" {
                 return Err(HeaderError::Missing);
             }
             first = false;
             start = offset + end;
-        } else if line.trim() == "---" {
+        } else if line.trim_end() == "---" {
             return Ok((&text[start..offset], text[offset + end..].trim()));
         } else if offset + end - start > MAX_HEADER_BYTES {
             return Err(HeaderError::TooLarge);
@@ -220,6 +228,9 @@ impl Header {
             None => out.push(Problem::Missing("name")),
             Some(name) => {
                 out.extend(name_problems(name).into_iter().map(Problem::Name));
+                if Root::parse(name).is_some() {
+                    out.push(Problem::ReservedName);
+                }
                 if folder.is_some_and(|f| f != name) && !name.is_empty() {
                     out.push(Problem::FolderMismatch);
                 }

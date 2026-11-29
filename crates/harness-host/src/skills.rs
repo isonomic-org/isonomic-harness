@@ -9,7 +9,18 @@
 use crate::host::Inner;
 use harness_core::offer::offer;
 use harness_core::{AppId, SessionClass, SessionId};
+use harness_preset::Preset;
 use harness_skills::catalog::Selection;
+
+/// The roots and skills a preset's sessions are offered: its
+/// `[skills] use` for an interactive session, and nothing for any other
+/// class, as kits are (`docs/kits-deviations-skills.md`, entry 43).
+pub(crate) fn sources(preset: &Preset) -> &[String] {
+    match preset.class {
+        SessionClass::Interactive => &preset.skills.sources,
+        _ => &[],
+    }
+}
 
 impl Inner {
     /// `cfg` with the session's skill catalog, when the host has a skill
@@ -27,8 +38,8 @@ impl Inner {
         let Some(kit) = &self.skills else {
             return cfg;
         };
-        let sources = cfg.preset.skills.sources.clone();
-        if sources.is_empty() || cfg.preset.class != SessionClass::Interactive {
+        let sources = sources(&cfg.preset).to_vec();
+        if sources.is_empty() {
             return cfg;
         }
         let budget = offer(cfg.profile.as_ref(), &cfg.preset.model.id, cfg.calls_tools);
@@ -61,5 +72,23 @@ impl Inner {
         cfg.skills = catalog.text.clone();
         kit.open(session, app, &catalog, &kits);
         cfg
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sources;
+
+    #[test]
+    fn only_an_interactive_preset_offers_skills() {
+        let preset = |class: &str| {
+            let text = format!(
+                "id = \"p\"\nversion = 1\nclass = \"{class}\"\n[persona]\nprompt = \"Hi.\"\n[skills]\nuse = [\"bundled\"]\n"
+            );
+            harness_preset::parse(&text).preset.expect("a preset")
+        };
+        assert_eq!(sources(&preset("interactive")), ["bundled"]);
+        assert!(sources(&preset("autonomous")).is_empty());
+        assert!(sources(&preset("delegated")).is_empty());
     }
 }

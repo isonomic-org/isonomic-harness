@@ -4,10 +4,20 @@
 //! Parity vectors for the format's rules: the cases of R16's reference
 //! validator, `skills-ref/tests/test_validator.py` at R16's pinned commit
 //! (Apache-2.0; see THIRD-PARTY-NOTICES.md). Each skill folder and
-//! `SKILL.md` is R16's; tool names in `allowed-tools` are replaced, since
-//! this repository names no outside tool. Three cases about the disk (a
-//! path that does not exist, a path that is not a folder, a folder with no
-//! `SKILL.md`) are the store's and are not ported: this crate has no I/O.
+//! `SKILL.md` is R16's; tool names in `allowed-tools` and the language in
+//! the compatibility note are replaced, since this repository names no
+//! outside tool. Three cases about the disk (a path that does not exist, a
+//! path that is not a folder, a folder with no `SKILL.md`) are the store's
+//! and are not ported: this crate has no I/O.
+//!
+//! Four cases are left out because this crate refuses what they accept:
+//! `test_i18n_chinese_name`, `test_i18n_russian_name_with_hyphens`,
+//! `test_i18n_russian_lowercase_valid` and `test_nfkc_normalization`. R16's
+//! validator takes letters of any script and folds compatibility forms
+//! before it checks; R16's specification says a name holds only `a` to
+//! `z`, digits and hyphens. This crate follows the specification's text
+//! (docs/kits-deviations-skills.md, entries 27 and 28), and
+//! `tests/format.rs` shows the names of those four cases refused.
 
 use harness_core::skills::NameProblem;
 use harness_skills::header::{read, Problem};
@@ -95,26 +105,8 @@ fn valid_with_all_fields() {
 // R16: test_allowed_tools_accepted.
 #[test]
 fn allowed_tools_accepted() {
-    let doc = skill("my-skill", "allowed-tools: Shell(jq:*) Shell(git:*)\n");
+    let doc = skill("my-skill", "allowed-tools: Shell(sort:*) Shell(count:*)\n");
     assert!(validate("my-skill", &doc).is_empty());
-}
-
-// R16: test_i18n_chinese_name.
-#[test]
-fn i18n_chinese_name() {
-    assert!(validate("技能", &skill("技能", "")).is_empty());
-}
-
-// R16: test_i18n_russian_name_with_hyphens.
-#[test]
-fn i18n_russian_name_with_hyphens() {
-    assert!(validate("мой-навык", &skill("мой-навык", "")).is_empty());
-}
-
-// R16: test_i18n_russian_lowercase_valid.
-#[test]
-fn i18n_russian_lowercase_valid() {
-    assert!(validate("навык", &skill("навык", "")).is_empty());
 }
 
 // R16: test_i18n_russian_uppercase_rejected.
@@ -137,7 +129,7 @@ fn description_too_long() {
 // R16: test_valid_compatibility.
 #[test]
 fn valid_compatibility() {
-    let doc = skill("my-skill", "compatibility: Requires Python 3.11+\n");
+    let doc = skill("my-skill", "compatibility: Requires an interpreter 3.11+\n");
     assert!(validate("my-skill", &doc).is_empty());
 }
 
@@ -146,17 +138,4 @@ fn valid_compatibility() {
 fn compatibility_too_long() {
     let doc = skill("my-skill", &format!("compatibility: {}\n", "x".repeat(550)));
     assert_eq!(validate("my-skill", &doc), [Problem::CompatibilityTooLong]);
-}
-
-// R16: test_nfkc_normalization. R16 normalizes names before it checks
-// them, so a name written with a combining accent matches a folder named
-// with the composed letter. This crate has no normalization tables (it
-// takes no dependency for them) and refuses the pair: it fails closed.
-// Recorded in docs/kits-deviations.md.
-#[test]
-fn nfkc_normalization_is_not_done_and_the_pair_is_refused() {
-    let got = validate("caf\u{e9}", &skill("cafe\u{301}", ""));
-    assert!(got.contains(&Problem::FolderMismatch), "{got:?}");
-    // The composed name, in a folder of the same name, is valid.
-    assert!(validate("caf\u{e9}", &skill("caf\u{e9}", "")).is_empty());
 }

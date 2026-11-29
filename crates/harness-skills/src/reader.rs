@@ -292,7 +292,7 @@ fn quoted(v: &str, quote: char, no: usize) -> Result<(String, &str), HeaderError
             let Some((_, e)) = chars.next() else { break };
             let code = |n: usize, chars: &mut std::str::CharIndices<'_>| {
                 let hex: String = chars.take(n).map(|(_, h)| h).collect();
-                (hex.len() == n)
+                (hex.len() == n && hex.chars().all(|h| h.is_ascii_hexdigit()))
                     .then(|| u32::from_str_radix(&hex, 16).ok())
                     .flatten()
                     .and_then(char::from_u32)

@@ -6,7 +6,8 @@
 //! never listed or loadable; the offer order is the design's; the parts of
 //! a text cover it and each stays in its room (invariant 9); and nothing a
 //! skill carries reaches the tools a catalog brings (invariant 11; the
-//! verdicts themselves are checked through the host, by the canary).
+//! verdicts themselves are checked through the host, over the canary and
+//! over generated skills, in harness-host `tests/skills_canary.rs`).
 
 use harness_core::display::SMALLEST_MODEL;
 use harness_core::offer::offer;

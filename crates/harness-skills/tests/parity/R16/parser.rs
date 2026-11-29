@@ -93,7 +93,10 @@ fn missing_description() {
 // R16: test_read_with_allowed_tools.
 #[test]
 fn read_with_allowed_tools() {
-    let d = read("---\nname: my-skill\ndescription: A test skill\nallowed-tools: Shell(jq:*) Shell(git:*)\n---\nBody\n");
+    let d = read("---\nname: my-skill\ndescription: A test skill\nallowed-tools: Shell(sort:*) Shell(count:*)\n---\nBody\n");
     let h = d.unwrap().header;
-    assert_eq!(h.allowed_tools.as_deref(), Some("Shell(jq:*) Shell(git:*)"));
+    assert_eq!(
+        h.allowed_tools.as_deref(),
+        Some("Shell(sort:*) Shell(count:*)")
+    );
 }

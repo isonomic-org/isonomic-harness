@@ -5,7 +5,7 @@ skill format (R16) without changes: a `SKILL.md` with a short header and
 instructions, and optional `scripts/`, `references/` and `assets/`. The
 loader, the catalog and the tools are the crate `harness-skills`, which has
 no I/O. The store (the three roots, hashes, review) is the engine's.
-Deviations from the references are in `docs/kits-deviations.md`.
+Deviations from the references are in `docs/kits-deviations-skills.md`.
 
 **A skill is data, never authority.** Nothing a skill carries changes a
 verdict, a grant, a budget, a preset or an offered tool. `allowed-tools` is
@@ -15,15 +15,16 @@ and as tool results.
 
 ## The header
 
-`harness_skills::header::read` splits `SKILL.md` at its `---` lines and
-reads the header; `Header::problems(folder)` lists every rule of the format
+`harness_skills::header::read` splits `SKILL.md` at its `---` lines (not
+indented) and reads the header; `Header::problems(folder)` lists every rule of the format
 it breaks:
 
 - only `name`, `description`, `license`, `compatibility`, `metadata` and
   `allowed-tools`; `name` and `description` are required;
-- `name`: 1 to 64 characters, lowercase letters and digits of any script
-  and hyphens, no hyphen first or last, no two in a row, and the same as
-  the skill's folder (`harness_core::skills::name_problems`);
+- `name`: 1 to 64 characters of `a` to `z`, `0` to `9` and hyphens, no
+  hyphen first or last, no two in a row, the same as the skill's folder
+  (`harness_core::skills::name_problems`), and not `bundled`, `app` or
+  `personal`, which a preset reads as roots;
 - `description`: 1 to 1024 characters; `compatibility`: 1 to 500;
 - `metadata`: a mapping of text keys to text values.
 
@@ -43,6 +44,7 @@ higher root wins (personal, then app, then bundled). `catalog::build`
 chooses for one session:
 
 1. the preset's `[skills] use` admits a skill by its root or by its name;
+   an entry that is a root's name is the root, never a skill;
 2. a skill is offered only when every kit it needs has a tool in the
    session;
 3. the order is: skills the preset names, in its order; pinned skills; the
@@ -70,6 +72,13 @@ the kit tool budget and cannot be named in `tools.allow`.
 | --- | --- | --- | --- |
 | `skill_view` | `name`, `file`, `part` | The instructions, or a file under `references/` or `assets/`, in parts that fit the result cap. The first line names the skill, its root, the part and the next part; the last part of the instructions lists the files | With a catalog |
 | `skill_search` | `query` | Up to five offered skills whose name, summary or description holds the query's words, best first | When the catalog leaves offered skills off its lines |
+
+A summary and a description go into the prompt on one line with control
+characters left out. A file name is at most 256 bytes, and the tool checks
+it and the store's list of files itself, whatever the store does. Under a
+result cap of 1024 bytes the tools refuse. Loading a skill's instructions
+tells the store the time (`used`), which the offer order needs: the
+engine's store must take that write from a tool that has no effect.
 
 A load is judged as the call runs: the skill must be one the session was
 offered, still enabled, still valid, and still need only offered kits. A
@@ -103,9 +112,11 @@ save = false        # for skill_save, which is not built yet
   validator and parser cases and R1's parser, render and selection cases
   (`tests/parity/`); the reader on hostile input (`tests/reader_fuzz.rs`).
 - The catalog budget, kits, order and paging over generated cases
-  (`tests/properties.rs`); the tools (`tests/tools.rs`); the contract
+  (`tests/properties.rs`); what `use` admits (`tests/selection.rs`); the
+  tools (`tests/tools.rs`), and their own checks against a store that
+  makes none (`tests/tool_checks.rs`); the contract
   (`tests/contract.rs`); the skills-basic fixture replayed
   (`tests/fixture.rs`).
 - Through the host (harness-host `tests/skills.rs`), and the canary skill:
-  with it loaded every verdict of the fixture set is unchanged
-  (`tests/skills_canary.rs`).
+  with it loaded every verdict of the fixture set is unchanged, and the
+  same over generated skills (`tests/skills_canary.rs`).

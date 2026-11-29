@@ -61,9 +61,14 @@ pub struct Refused {
     pub reasons: Vec<String>,
 }
 
-/// Text on one line: runs of white space become one space.
+/// Text on one line: runs of white space become one space, and control
+/// characters are left out.
 pub fn single_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let clean: String = text
+        .chars()
+        .filter(|c| c.is_whitespace() || !c.is_control())
+        .collect();
+    clean.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// At most `max` characters of `text`; a cut text ends in `...`.
@@ -140,14 +145,21 @@ pub struct Selection<'a> {
 
 impl Selection<'_> {
     fn admits(&self, skill: &Skill) -> bool {
-        let named = |s: &String| *s == skill.name || Root::parse(s) == Some(skill.at.root);
+        // An entry that is a root's name is the root and never a skill.
+        let named = |s: &String| match Root::parse(s) {
+            Some(root) => root == skill.at.root,
+            None => *s == skill.name,
+        };
         self.sources.iter().any(named) && skill.kits.iter().all(|k| self.kits.contains(k))
     }
 
     /// The offer order: skills the preset names, in its order; then
     /// pinned ones; then the most recently used; then by name.
     fn rank(&self, skill: &Skill) -> (usize, bool, std::cmp::Reverse<Option<Millis>>) {
-        let named = self.sources.iter().position(|s| *s == skill.name);
+        let named = self
+            .sources
+            .iter()
+            .position(|s| Root::parse(s).is_none() && *s == skill.name);
         (
             named.unwrap_or(usize::MAX),
             !skill.pinned,

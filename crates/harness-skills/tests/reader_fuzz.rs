@@ -5,7 +5,7 @@
 //! from outside. Seeded and bounded, so it runs with the other tests:
 //! whatever the text, reading never panics, and what it returns is inside
 //! the limits. (The repository has no coverage-guided fuzz setup yet; see
-//! docs/kits-deviations.md.)
+//! docs/kits-deviations-skills.md.)
 
 use harness_skills::catalog::{read_skill, MAX_SUMMARY_CHARS};
 use harness_skills::header::{read, split, HeaderError, MAX_HEADER_BYTES};

@@ -145,7 +145,7 @@ pub enum NameProblem {
     EdgeHyphen,
     /// It has two hyphens in a row.
     DoubleHyphen,
-    /// A character that is not a letter, a digit or a hyphen.
+    /// A character that is not `a` to `z`, a digit or a hyphen.
     BadCharacter,
 }
 
@@ -158,14 +158,15 @@ impl NameProblem {
             NameProblem::NotLowercase => "the name must be lowercase",
             NameProblem::EdgeHyphen => "the name cannot start or end with a hyphen",
             NameProblem::DoubleHyphen => "the name cannot have two hyphens in a row",
-            NameProblem::BadCharacter => "the name may hold only letters, digits and hyphens",
+            NameProblem::BadCharacter => "the name may hold only a to z, digits and hyphens",
         }
     }
 }
 
 /// Every way `name` breaks the skill format's name rule; empty when it is
-/// a valid name. Letters and digits of any script count, as the format's
-/// reference validator has it.
+/// a valid name. A name holds only `a` to `z`, `0` to `9` and hyphens, as
+/// the format's specification says. A letter or digit of any other script
+/// or form is refused, so no two valid names read the same.
 pub fn name_problems(name: &str) -> Vec<NameProblem> {
     let name = name.trim();
     if name.is_empty() {
@@ -184,7 +185,7 @@ pub fn name_problems(name: &str) -> Vec<NameProblem> {
     if name.contains("--") {
         out.push(NameProblem::DoubleHyphen);
     }
-    if !name.chars().all(|c| c.is_alphanumeric() || c == '-') {
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         out.push(NameProblem::BadCharacter);
     }
     out
@@ -239,5 +240,23 @@ mod tests {
         assert_eq!(name_problems("  "), [NameProblem::Empty]);
         assert_eq!(name_problems(&"a".repeat(65)), [NameProblem::TooLong]);
         assert!(name_problems(&"a".repeat(64)).is_empty());
+        // Only a to z and 0 to 9: a letter of another script or form, or
+        // one that draws as nothing, is not part of a name.
+        for bad in [
+            "\u{ff50}\u{ff44}\u{ff46}",
+            "pdf\u{3164}",
+            "\u{1d429}df",
+            "\u{fb01}le",
+            "x\u{b2}",
+            "p\u{434}f",
+            "caf\u{e9}",
+            "\u{6280}\u{80fd}",
+            "pdf\u{200d}",
+        ] {
+            assert!(
+                name_problems(bad).contains(&NameProblem::BadCharacter),
+                "{bad}"
+            );
+        }
     }
 }

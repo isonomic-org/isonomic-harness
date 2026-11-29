@@ -92,14 +92,18 @@ pub type StoreResult<T> = Result<T, StoreError>;
 /// with a command, never read here.
 pub const FILE_FOLDERS: &[&str] = &["references", "assets"];
 
+/// The longest file name `skill_view` takes, in bytes.
+pub const MAX_FILE_BYTES: usize = 256;
+
 /// Whether `file` names a file `skill_view` may show: a relative path under
-/// `references/` or `assets/` with no empty, `.` or `..` part, no
-/// backslash and no control character.
+/// `references/` or `assets/` of at most [`MAX_FILE_BYTES`], with no empty,
+/// `.` or `..` part, no backslash and no control character.
 pub fn file_ok(file: &str) -> bool {
     let mut parts = file.split('/');
     let first = parts.next().unwrap_or("");
     let rest: Vec<&str> = parts.collect();
-    FILE_FOLDERS.contains(&first)
+    file.len() <= MAX_FILE_BYTES
+        && FILE_FOLDERS.contains(&first)
         && !rest.is_empty()
         && rest
             .iter()

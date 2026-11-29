@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Parity vectors for reading a header: the cases of R1's
-//! `codex-rs/skills/src/parser_tests.rs` at R1's pinned commit (Apache-2.0;
+//! `skills/src/parser_tests.rs` at R1's pinned commit (Apache-2.0;
 //! see THIRD-PARTY-NOTICES.md). The headers are R1's, with a company's and
 //! a package's name replaced by neutral text of the same shape. Where R1
 //! and the format (R16) disagree the format wins, and the case says so:
