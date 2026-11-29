@@ -1,6 +1,6 @@
 # Chat: the reference interactive preset.
 id = "chat"
-version = 7
+version = 8
 name = "Chat"
 class = "interactive"
 
@@ -41,6 +41,12 @@ client = true
 [display]
 tools = ["show_table", "show_steps", "show_metrics", "show_chart"]
 
+# Ask widgets the app may register (docs/ask.md): cards the person answers.
+# Kept under the same gate as display widgets. ask_user is an engine tool,
+# listed in [tools].
+[ask]
+tools = ["ask_form", "ask_decisions", "ask_time_slot", "ask_period"]
+
 # Tool kits (docs/kits.md). Offered only where the person's grants could
 # cover them; the files kit needs a linked folder.
 [kits]
@@ -53,6 +59,8 @@ wall_ms = 900000
 
 [policy]
 autonomy = "supervised"
+# An open ask survives closing and reopening the window (docs/ask.md).
+client_timeout_ms = 600000
 
 [context]
 link = true

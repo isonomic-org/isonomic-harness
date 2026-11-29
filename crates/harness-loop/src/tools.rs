@@ -160,6 +160,11 @@ impl Session {
         if spec.kind == ToolKind::Display {
             return self.display_call(&id, &rec);
         }
+        if crate::ask::is_ask(&spec) {
+            if let Some(refused) = self.ask_refusal(&rec) {
+                return self.finish(&id, refused, false);
+            }
+        }
         if let Err(g) = guard(&spec, &rec.input, rec.input_raw.as_deref()) {
             return self.finish(&id, ToolDone::error("tool.input", &g.message), false);
         }

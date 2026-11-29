@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["label", "min", "max", "step", "decimals", "unit", "unit_position"],
+  "properties": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "min": { "type": "number" },
+    "max": { "type": "number" },
+    "step": { "type": "number" },
+    "decimals": { "type": "integer", "minimum": 0, "maximum": 4 },
+    "unit": { "type": "string", "maxLength": 12 },
+    "unit_position": { "type": "string", "enum": ["before", "after"] }
+  }
+}

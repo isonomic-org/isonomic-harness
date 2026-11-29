@@ -5,6 +5,7 @@
 //! the model is offered shows up in review. `UPDATE_SNAPSHOTS=1 cargo test
 //! -p harness-core --test specs` rewrites it.
 
+use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::display::DISPLAY_SPECS;
 use harness_core::kits::FILES_SPECS;
 use harness_core::skills::SKILL_SPECS;
@@ -16,6 +17,7 @@ const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/specs.j
 fn every_spec_matches_its_snapshot() {
     let mut specs: Vec<ToolSpec> = DISPLAY_SPECS.iter().map(|d| d.tool_spec()).collect();
     specs.extend(FILES_SPECS.iter().map(|k| k.tool_spec()));
+    specs.extend(ASK_SPECS.iter().map(ask_tool_spec));
     specs.extend(SKILL_SPECS.iter().map(|k| k.tool_spec()));
     let mut now = serde_json::to_string_pretty(&specs).unwrap();
     now.push('\n');

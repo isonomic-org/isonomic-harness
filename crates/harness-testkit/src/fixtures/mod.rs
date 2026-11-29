@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The eleven recorded session fixtures.
+//! The twelve recorded session fixtures.
 //!
 //! | Fixture | Contents |
 //! | --- | --- |
@@ -12,12 +12,15 @@
 //! | long-thread | 10,000 events |
 //! | client-gone | A client tool whose app disconnects: awaiting client, timeout, resume |
 //! | display | Each starter display widget shown, a table retried, a chart that falls back, an unknown widget |
+//! | asks | `ask_user` four ways, each listed ask widget answered, a form retried, one asked in words, an ask kept across a disconnect, a timeout, moved on, an unreadable answer |
 //! | kits-offer | For each profile, model and set of grants, the exact kit tools offered |
 //! | kits-files-read | The files kit's read tools: listings, a paged read, searches, refusals as results |
 //! | kits-files-write | The files kit's changing tools: approved for the session, another folder asks, an irreversible change offers once, a denial |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search |
 
 mod approval;
+mod asks;
+mod asks_script;
 mod autonomous_run;
 mod chat_basic;
 mod client_gone;
@@ -68,6 +71,7 @@ pub fn all() -> Vec<Fixture> {
         long_thread(),
         client_gone(),
         display(),
+        asks(),
         kits_offer(),
         kits_files_read(),
         kits_files_write(),
@@ -158,6 +162,15 @@ pub fn display() -> Fixture {
         name: "display",
         committed: true,
         events: display::record(),
+    }
+}
+
+/// asks.
+pub fn asks() -> Fixture {
+    Fixture {
+        name: "asks",
+        committed: true,
+        events: asks::record(),
     }
 }
 

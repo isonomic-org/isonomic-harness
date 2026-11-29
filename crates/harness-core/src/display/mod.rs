@@ -11,8 +11,8 @@
 //! that added it. After the v1 freeze a spec changes only additively; a
 //! breaking change is a new widget name.
 
-mod json;
-mod validate;
+pub(crate) mod json;
+pub(crate) mod validate;
 
 use crate::value::Value;
 use crate::{Concurrency, Profile, ToolKind, ToolSpec};

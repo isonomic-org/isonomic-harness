@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answered"],
+  "properties": {
+    "answered": { "type": "boolean" },
+    "values": { "type": "object" },
+    "reason": { "type": "string", "enum": ["skipped", "moved_on"] }
+  }
+}

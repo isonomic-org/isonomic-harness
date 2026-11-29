@@ -484,6 +484,289 @@
     "scope": "folder"
   },
   {
+    "name": "ask_form",
+    "description": "Ask the person to fill in a short form. Use when you need two to six facts at once.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "text",
+                  "email",
+                  "number",
+                  "note",
+                  "select",
+                  "choice",
+                  "checkbox"
+                ],
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "options": {
+                "items": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              "placeholder": {
+                "maxLength": 60,
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "label",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "type": "array"
+        },
+        "submit_label": {
+          "maxLength": 24,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "kind": "client",
+    "concurrency": "serial"
+  },
+  {
+    "name": "ask_decisions",
+    "description": "Ask the person to make one to five quick either-or decisions.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "primary": {
+                "maxLength": 24,
+                "minLength": 1,
+                "type": "string"
+              },
+              "secondary": {
+                "maxLength": 24,
+                "minLength": 1,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "primary",
+              "secondary"
+            ],
+            "type": "object"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "decisions"
+      ],
+      "type": "object"
+    },
+    "kind": "client",
+    "concurrency": "serial"
+  },
+  {
+    "name": "ask_time_slot",
+    "description": "Ask the person to pick a start time on one day.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "booked_minutes": {
+          "items": {
+            "maximum": 1439,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 96,
+          "type": "array"
+        },
+        "first_hour": {
+          "maximum": 23,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string"
+        },
+        "last_hour": {
+          "maximum": 23,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "length_minutes": {
+          "maximum": 1440,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "step_minutes": {
+          "enum": [
+            15,
+            30,
+            60
+          ],
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "first_hour",
+        "last_hour",
+        "step_minutes",
+        "length_minutes",
+        "booked_minutes"
+      ],
+      "type": "object"
+    },
+    "kind": "client",
+    "concurrency": "serial"
+  },
+  {
+    "name": "ask_period",
+    "description": "Ask the person to pick a date or a range of dates.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "earliest": {
+          "maxLength": 10,
+          "minLength": 10,
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string"
+        },
+        "latest": {
+          "maxLength": 10,
+          "minLength": 10,
+          "type": "string"
+        },
+        "today": {
+          "maxLength": 10,
+          "minLength": 10,
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "today"
+      ],
+      "type": "object"
+    },
+    "kind": "client",
+    "concurrency": "serial"
+  },
+  {
+    "name": "ask_amount",
+    "description": "Ask the person for one number within a range.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "decimals": {
+          "maximum": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string"
+        },
+        "max": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "unit": {
+          "maxLength": 12,
+          "type": "string"
+        },
+        "unit_position": {
+          "enum": [
+            "before",
+            "after"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "min",
+        "max",
+        "step",
+        "decimals",
+        "unit",
+        "unit_position"
+      ],
+      "type": "object"
+    },
+    "kind": "client",
+    "concurrency": "serial"
+  },
+  {
     "name": "skill_view",
     "description": "Load a skill's instructions, or one of its reference or asset files, a part at a time.",
     "input_schema": {

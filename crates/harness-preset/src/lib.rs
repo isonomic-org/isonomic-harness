@@ -110,6 +110,17 @@ pub struct DisplaySettings {
     pub enabled: bool,
 }
 
+/// Which ask widgets the preset allows (`docs/ask.md`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AskSettings {
+    /// Ask tool names the session may register, each a known ask spec, in
+    /// order.
+    pub tools: Vec<String>,
+    /// A switch for the whole set: `false` offers none, whatever the app
+    /// registers.
+    pub enabled: bool,
+}
+
 /// Which tools the preset offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolSettings {
@@ -257,6 +268,8 @@ pub struct Preset {
     pub tools: ToolSettings,
     /// Display widgets.
     pub display: DisplaySettings,
+    /// Ask widgets.
+    pub ask: AskSettings,
     /// Tool kit families, in priority order (`docs/kits.md`). Kit tools
     /// are not listed in `tools.allow`.
     pub kits: Vec<String>,
@@ -289,6 +302,18 @@ impl Preset {
         specs
             .filter_map(|t| display::display_tool_spec(t))
             .collect()
+    }
+
+    /// The ask tools a session keeps of those its app registers, by name:
+    /// the preset's `[ask] tools`, when `enabled` and the model is capable
+    /// on this hardware profile (the gate display tools use,
+    /// `harness_core::display::display_capable`); none otherwise.
+    /// `ask_user` is not one of them: it is an engine tool in `[tools]`.
+    pub fn ask_tools(&self, profile: Option<&Profile>, model: &str) -> Vec<String> {
+        if !self.ask.enabled || !display::display_capable(profile, model) {
+            return Vec::new();
+        }
+        self.ask.tools.clone()
     }
 
     /// Every prompt section, in order, separated by a blank line: the

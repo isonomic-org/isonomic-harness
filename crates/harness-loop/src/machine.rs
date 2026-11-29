@@ -141,8 +141,7 @@ impl Session {
     /// prompt (its tools section comes or goes), record the new one; later
     /// requests use the latest `system(preset)`.
     fn set_tools(&mut self, specs: Vec<ToolSpec>) {
-        self.cfg.tools = specs;
-        self.cfg.offer_display();
+        self.cfg.set_tools(specs);
         let current = self.events.iter().rev().find_map(|e| match &e.event {
             Event::System(s) if s.origin == SystemOrigin::Preset => Some(&s.text),
             _ => None,
