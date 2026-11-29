@@ -28,8 +28,11 @@ dependencies = [
  "harness-loop",
  "harness-policy",
  "harness-preset",
+ "harness-skills",
+ "harness-testkit",
  "harness-toolkit",
  "harness-tools",
+ "serde_json",
 ]
 
 [[package]]
@@ -71,6 +74,15 @@ dependencies = [
  "harness-policy",
  "serde",
  "toml",
+]
+
+[[package]]
+name = "harness-skills"
+version = "0.1.0"
+dependencies = [
+ "harness-core",
+ "harness-testkit",
+ "harness-tools",
 ]
 
 [[package]]

@@ -98,6 +98,15 @@
       "fnv1a64": "99bce5dac8c768bc",
       "name": "kits-files-write",
       "sessions": 1
+    },
+    {
+      "bytes": 15305,
+      "committed": true,
+      "events": 46,
+      "file": "skills-basic.jsonl",
+      "fnv1a64": "ac9ad56818b0db41",
+      "name": "skills-basic",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

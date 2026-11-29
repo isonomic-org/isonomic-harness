@@ -317,6 +317,16 @@ impl MemoryHost {
         cfg: HostConfig,
         files: Option<Arc<harness_toolkit::files::MemoryFs>>,
     ) -> Self {
+        Self::with_services(cfg, files, None)
+    }
+
+    /// A host with a configuration and, when given, the files kit over a
+    /// memory store and skills from a skill store.
+    pub fn with_services(
+        cfg: HostConfig,
+        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+    ) -> Self {
         let clock = Arc::new(ManualClock::new(1_794_646_800_000));
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
         let store = Arc::new(MemoryStore::new());
@@ -337,6 +347,7 @@ impl MemoryHost {
             locale: Arc::new(FixedLocale),
             grants: Some(grants.clone()),
             files: files.map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>),
+            skills,
         };
         Self {
             host: Host::new(deps, cfg),

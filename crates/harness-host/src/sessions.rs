@@ -76,7 +76,7 @@ impl Inner {
         let kits: Vec<String> = cfg
             .tools
             .iter()
-            .filter(|t| t.scope.is_some())
+            .filter(|t| t.scope.is_some() || harness_core::skills::is_skill_tool(&t.name))
             .map(|t| t.name.clone())
             .collect();
         let result_cap = self.result_cap(&cfg);
@@ -171,6 +171,7 @@ impl Inner {
                     self.loop_config(&preset, (&meta.app, id), (profile, model.as_deref()), None),
                     model.as_deref(),
                 );
+                let cfg = self.with_skills(cfg, &meta.app, id).await;
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
                 let meta = if meta.model == model {
@@ -298,6 +299,7 @@ impl Host {
                 ),
                 start.model.as_deref(),
             );
+            let cfg = me.with_skills(cfg, &start.app, &id).await;
             let model = start.model.clone();
             let (lp, outs) = Session::create(cfg.clone(), id.clone(), start, now);
             let meta = SessionMeta {
@@ -484,6 +486,7 @@ impl Host {
                 ..parent_meta
             };
             let preset = slot.cfg.preset.clone();
+            me.skills.iter().for_each(|k| k.fork(&id, &child));
             let new = me.new_slot(meta, lp, slot.cfg.clone(), slot.location_opt_in, &preset);
             lock(&new.outbox).extend(outs);
             lock(&me.state).sessions.insert(child.clone(), new.clone());

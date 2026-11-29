@@ -32,6 +32,7 @@ mod host;
 mod kits;
 mod memory;
 mod sessions;
+mod skills;
 pub mod traits;
 mod types;
 mod watch;

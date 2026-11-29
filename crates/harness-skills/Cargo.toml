@@ -1,0 +1,18 @@
+[package]
+name = "harness-skills"
+description = "Isonomic Skills in the harness: the header reader for the open skill format, the catalog and its budget, selection, the skills prompt section, the skill tools and the SkillStore trait with its fake and contract. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+harness-core.workspace = true
+harness-tools.workspace = true
+
+[dev-dependencies]
+harness-testkit.workspace = true
+
+[lints]
+workspace = true

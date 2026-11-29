@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The eleven recorded session fixtures.
+//! The twelve recorded session fixtures.
 //!
 //! | Fixture | Contents |
 //! | --- | --- |
@@ -16,6 +16,7 @@
 //! | kits-offer | For each profile, model and set of grants, the exact kit tools offered |
 //! | kits-files-read | The files kit's read tools: listings, a paged read, searches, refusals as results |
 //! | kits-files-write | The files kit's changing tools: approved for the session, another folder asks, an irreversible change offers once, a denial |
+//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search |
 
 mod approval;
 mod asks;
@@ -29,6 +30,7 @@ mod kits_files_read;
 mod kits_files_write;
 mod kits_offer;
 mod long_thread;
+pub mod skills_basic;
 mod tool_heavy;
 
 use harness_core::*;
@@ -73,6 +75,7 @@ pub fn all() -> Vec<Fixture> {
         kits_offer(),
         kits_files_read(),
         kits_files_write(),
+        skills_basic(),
     ]
 }
 
@@ -91,6 +94,15 @@ pub fn kits_files_write() -> Fixture {
         name: "kits-files-write",
         committed: true,
         events: kits_files_write::record(),
+    }
+}
+
+/// skills-basic.
+pub fn skills_basic() -> Fixture {
+    Fixture {
+        name: "skills-basic",
+        committed: true,
+        events: skills_basic::record(),
     }
 }
 

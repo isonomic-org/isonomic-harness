@@ -112,11 +112,16 @@ impl Session {
         (s, out)
     }
 
-    /// The preset's system prompt for the tools offered now.
+    /// The preset's system prompt for the tools offered now, then the
+    /// skill catalog when the session has one.
     fn preset_prompt(&self) -> String {
-        self.cfg
-            .preset
-            .system_prompt_for(!self.cfg.tools.is_empty())
+        let cfg = &self.cfg;
+        let mut text = cfg.preset.system_prompt_for(!cfg.tools.is_empty());
+        if let Some(skills) = &cfg.skills {
+            text.push_str(if text.is_empty() { "" } else { "\n\n" });
+            text.push_str(skills);
+        }
+        text
     }
 
     fn emit_preset_prompt(&mut self, text: String) {

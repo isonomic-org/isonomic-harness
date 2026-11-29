@@ -130,6 +130,16 @@ pub struct ToolSettings {
     pub client: bool,
 }
 
+/// Which skills the preset offers (`docs/skills.md`). Nothing by default.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SkillSettings {
+    /// `[skills] use`: roots (`bundled`, `app`, `personal`) and skill
+    /// names. Named skills come first in the catalog, in this order.
+    pub sources: Vec<String>,
+    /// `[skills] save`: whether the session may propose a skill to save.
+    pub save: bool,
+}
+
 /// The policy profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicySettings {
@@ -263,6 +273,8 @@ pub struct Preset {
     /// Tool kit families, in priority order (`docs/kits.md`). Kit tools
     /// are not listed in `tools.allow`.
     pub kits: Vec<String>,
+    /// Skills (`docs/skills.md`).
+    pub skills: SkillSettings,
     /// Budget limits.
     pub limits: Limits,
     /// The policy profile.

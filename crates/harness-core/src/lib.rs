@@ -27,6 +27,7 @@ pub mod live;
 mod memory;
 pub mod offer;
 mod payload;
+pub mod skills;
 pub mod value;
 
 pub use block::{Attachment, Block, MemoryRef};

@@ -5,6 +5,30 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries from 15 November and before are in
 `status-2026-11-15.md`.
 
+## 2026-11-29 — Skills: the loader, the catalog and the tools
+
+Per "Tool kits: architecture v0.3", "Isonomic Skills" (`docs/skills.md`).
+Deviations 26 to 44 in `docs/kits-deviations-skills.md`. `skill_save` is
+the next pull request; schema revision 1 stands. After review: a name is
+`a` to `z`, digits and hyphens only; the three root names are not skill
+names; the tools check file names themselves.
+
+Owner decisions, 29 November: the skill store interface stands as built
+(`enabled`, `skill`, `files`, `read`, `used`), and a personal skill hides
+a bundled skill of the same name.
+
+- **harness-core**: `skills` (the two tool specs, the name rule, the
+  section id) and the skill budget in `offer`. No schema change.
+- **harness-skills** (new, no I/O): the header reader, the catalog,
+  `SkillStore` with `MemorySkills` and its contract, `SkillKit`.
+- **harness-preset**: `[skills] use, save`; the section id `skills` is kept.
+  No built-in preset changes.
+- **harness-loop**: `Config.skills`, the prompt's last section.
+- **harness-host** (API change): `Deps.skills`;
+  `MemoryHost::with_services`.
+- **harness-testkit**: the skills-basic fixture.
+- `THIRD-PARTY-NOTICES.md` carries R1's skills port and R16's notice.
+
 ## 2026-11-29 — Ask widgets
 
 The model can ask through a component: `ask_form`, `ask_decisions`,

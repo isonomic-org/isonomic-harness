@@ -232,3 +232,8 @@ the memory store.
     a change asks, offers "once" only, and asks again the next time. That
     it asks under a standing allow is a host test over the real policy
     (harness-host `tests/files_kit.rs`). For the owner to confirm.
+
+## Skills (harness #51)
+
+Entries 26 to 44 are in `docs/kits-deviations-skills.md`: this file is at
+the size limit for a doc. The numbering runs on.
