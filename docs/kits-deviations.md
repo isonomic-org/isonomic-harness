@@ -232,3 +232,62 @@ the memory store.
     a change asks, offers "once" only, and asks again the next time. That
     it asks under a standing allow is a host test over the real policy
     (harness-host `tests/files_kit.rs`). For the owner to confirm.
+
+## Skills (harness #51)
+
+References opened at their pins: R16 (Behaviour) the specification and
+`skills-ref` (`parser.py`, `validator.py`, `models.py`, `prompt.py`, tests);
+R1 (Port) `codex-rs/skills/src` (parser, model, selection, tests) and
+`codex-rs/ext/skills/src` (`catalog.rs`, `catalog_prompt.rs`,
+`selection.rs`, `render.rs`, `invocation.rs`, `loader/host_merge.rs`,
+tests); R14 (Behaviour) `tools/skills_tool.py`. Code is taken from R1 only:
+the budget allocation, the cut with `...`, the one-line rule, the header
+split and the merge by name.
+
+26. **The header reader is written here**, for the part of YAML the format
+    uses (`docs/skills.md`). R1 and R16 use YAML libraries; the design
+    names none and the no-I/O allow-list has none. Typed scalars are text
+    (`1.0`, `true`, `null`). For the owner to confirm.
+27. **Names are not NFKC-normalized.** R16 normalizes before checking; the
+    tables need a dependency. A decomposed name against a composed folder
+    is refused (R16 accepts it). Fails closed. For the owner to confirm.
+28. **Letters of any script are valid in a name**, as R16's validator and
+    its cases have it; the specification's text says `a-z`.
+29. **Where R1 and R16 disagree, R16 wins.** R1 skips unknown fields,
+    makes up a missing name and tidies a bad one; here those are problems.
+    Kept from R1: a plain value holding `: ` is text, and the header ends
+    at the next `---` line (R16 splits on the text `---`).
+30. **An empty `compatibility` is a problem.** The specification says 1 to
+    500; R16's validator checks only the upper bound.
+31. **R1's discovery is not ported**: scanning folders, plugins,
+    namespaces, aliases, locators, remote sources. The crate has no I/O;
+    the store finds skills.
+32. **Selection is the design's, not R1's.** R1 selects skills a message
+    mentions; the design has no mentions. R1's rules kept for names:
+    enabled only, one skill per name, a stable order. R1 leaves out a name
+    two skills share; the design gives it to the higher root.
+33. **The budget is bytes and covers the whole section**, intro and
+    closing line included. R1 counts tokens or characters and charges the
+    lines. With no room for one name there is no catalog; R1 can show the
+    omission line alone. A line is `- name: summary`, without R1's path.
+34. **A shadowed skill is not offered from the lower root.** A personal
+    skill hides a bundled one of its name even where the preset uses only
+    `bundled`. The design does not say; the person's override stands.
+35. **`skill_view` shows `references/` and `assets/` only.** R14 shows any
+    file of the skill; the design says scripts are run, not read. A load
+    is checked again as it runs (still enabled, valid, kits offered).
+36. **`skill_search` matching is ours**: whole words, a prefix of three
+    letters or more, name over summary over description, and nothing
+    under half the best score. No reference specifies it.
+37. **The `SkillStore` methods are ours**; the design names the trait
+    only. The contract suite is beside the trait in harness-skills (as
+    entries 7 and 15), not in harness-testkit.
+38. **Properties are seeded loops, and the reader's fuzz is a seeded
+    test** (as entries 6 and 14): the repository has no coverage-guided
+    fuzz setup. For the owner: whether to add one.
+39. **The catalog is rebuilt when a restarted host loads a session.** The
+    recorded prompt stands; a later change of tools re-records it with
+    the rebuilt catalog. The design says fixed for a session.
+40. **skills-basic has no refused save yet**, and the canary's "control
+    removed" run honours the header through the preset, since a test
+    cannot remove host code. The save and its row come with `skill_save`.

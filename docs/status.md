@@ -5,6 +5,24 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries from 15 November and before are in
 `status-2026-11-15.md`.
 
+## 2026-11-29 — Skills: the loader, the catalog and the tools
+
+Per "Tool kits: architecture v0.3", "Isonomic Skills" (`docs/skills.md`).
+Deviations 26 to 40 under "Skills" in `docs/kits-deviations.md`.
+`skill_save` is the next pull request; schema revision 1 stands.
+
+- **harness-core**: `skills` (the two tool specs, the name rule, the
+  section id) and the skill budget in `offer`. No schema change.
+- **harness-skills** (new, no I/O): the header reader, the catalog,
+  `SkillStore` with `MemorySkills` and its contract, `SkillKit`.
+- **harness-preset**: `[skills] use, save`; the section id `skills` is kept.
+  No built-in preset changes.
+- **harness-loop**: `Config.skills`, the prompt's last section.
+- **harness-host** (API change): `Deps.skills`;
+  `MemoryHost::with_services`.
+- **harness-testkit**: the skills-basic fixture.
+- `THIRD-PARTY-NOTICES.md` carries R1's skills port and R16's notice.
+
 ## 2026-11-28 — Tool kits: the files kit
 
 The first kit, per "Tool kits: architecture v0.3" (`docs/kits.md`).

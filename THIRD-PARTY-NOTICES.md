@@ -15,6 +15,17 @@ Ported into:
   `codex-rs/apply-patch/src/text_file.rs`.
 - `crates/harness-toolkit/tests/parity/R1/`: test cases from
   `seek_sequence.rs` and `codex-rs/apply-patch/src/file_update_tests.rs`.
+- `crates/harness-skills/src/catalog.rs`: how a tight budget is shared
+  between catalog lines, the cut of a long description and the one-line
+  rule, from `codex-rs/ext/skills/src/render.rs` and
+  `codex-rs/skills/src/parser.rs`; the merge of skills by name, from
+  `codex-rs/ext/skills/src/loader/host_merge.rs`.
+- `crates/harness-skills/src/header.rs`: the split of a header from its
+  file, from `codex-rs/skills/src/parser.rs`.
+- `crates/harness-skills/tests/parity/R1/`: test cases from
+  `codex-rs/skills/src/parser_tests.rs`, `selection_tests.rs`,
+  `codex-rs/ext/skills/src/render_tests.rs` and
+  `loader/host_merge_tests.rs`.
 
 Its NOTICE file reads, in the part that applies:
 
@@ -45,6 +56,21 @@ Ported into:
 Its LICENSE file carries this notice:
 
     Copyright 2024 Block, Inc.
+
+Licensed under the Apache License, Version 2.0, on the terms given above
+for R1.
+
+## R16: agentskills/agentskills, commit 83021e2
+
+Ported into:
+
+- `crates/harness-skills/tests/parity/R16/`: test cases from
+  `skills-ref/tests/test_validator.py` and `test_parser.py`. No other code
+  is taken; the format is followed from its specification.
+
+Its LICENSE file carries this notice:
+
+    Copyright 2025 Anthropic, PBC
 
 Licensed under the Apache License, Version 2.0, on the terms given above
 for R1.
