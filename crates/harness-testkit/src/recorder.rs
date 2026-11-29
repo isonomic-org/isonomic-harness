@@ -311,6 +311,15 @@ impl Recorder {
         self.emit(cx, Event::ToolResult(result));
     }
 
+    /// `tool.result`, `ms` on, for a call that has been open for `open_ms`:
+    /// the duration the loop records runs from when the call began.
+    pub fn result_open(&mut self, cx: &mut Ctx, result: ToolResult, ms: u64, open_ms: u64) {
+        self.result(cx, result, ms);
+        if let Some(Event::ToolResult(r)) = self.events.last_mut().map(|e| &mut e.event) {
+            r.duration_ms = Some(open_ms + ms);
+        }
+    }
+
     /// `tool.result` for a display call: the host answers at once, and
     /// records no duration.
     pub fn display_result(&mut self, cx: &mut Ctx, result: ToolResult) {

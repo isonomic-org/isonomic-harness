@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 /// At most this many characters of the input appear in a reason.
 pub const QUOTE_MAX: usize = 80;
 
-fn num(n: &Number) -> f64 {
+pub(crate) fn num(n: &Number) -> f64 {
     match *n {
         Number::Unsigned(u) => u as f64,
         Number::Signed(i) => i as f64,
@@ -38,6 +38,25 @@ fn type_name(v: &Value) -> &'static str {
         Value::String(_) => "a string",
         Value::Array(_) => "an array",
         Value::Object(_) => "an object",
+    }
+}
+
+/// An allowed value as a reason names it: a string as it is, a number in
+/// digits.
+fn word(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(num(n).to_string()),
+        _ => None,
+    }
+}
+
+/// Whether `v` is the enum value `allowed`; numbers are compared by value,
+/// so `15.0` is `15`.
+fn same(allowed: &Value, v: &Value) -> bool {
+    match (allowed, v) {
+        (Value::Number(a), Value::Number(b)) => num(a) == num(b),
+        _ => allowed == v,
     }
 }
 
@@ -66,8 +85,8 @@ fn child(path: &str, key: &str) -> String {
 /// Check `v` against `schema` at `path`.
 pub(crate) fn check(schema: &Value, v: &Value, path: &str) -> Result<(), DisplayError> {
     if let Some(Value::Array(allowed)) = schema.get("enum") {
-        if !allowed.contains(v) {
-            let names: Vec<&str> = allowed.iter().filter_map(Value::as_str).collect();
+        if !allowed.iter().any(|a| same(a, v)) {
+            let names: Vec<String> = allowed.iter().filter_map(word).collect();
             return fail(path, format!("must be one of {}", names.join(", ")));
         }
     }

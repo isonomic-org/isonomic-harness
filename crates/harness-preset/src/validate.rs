@@ -208,6 +208,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         client: f.tools.client,
     };
     let display = display_settings(c, &f.display, &class);
+    let ask = ask_settings(c, &f.ask, &class);
     let kits = kit_settings(c, &f.kits.kits);
 
     let limits = Limits {
@@ -356,6 +357,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         model,
         tools,
         display,
+        ask,
         kits,
         limits,
         policy,
@@ -413,6 +415,37 @@ fn display_settings(
         }
     }
     crate::DisplaySettings {
+        tools,
+        enabled: f.enabled,
+    }
+}
+
+/// At most this many ask tools in an interactive preset.
+pub(crate) const MAX_ASK_TOOLS: usize = 4;
+
+fn ask_settings(
+    c: &mut Check,
+    f: &crate::file::AskFile,
+    class: &SessionClass,
+) -> crate::AskSettings {
+    let mut tools: Vec<String> = Vec::new();
+    for (i, t) in f.tools.iter().enumerate() {
+        let path = format!("ask.tools[{i}]");
+        if harness_core::ask::ask_spec(t).is_none() {
+            c.error(&path, format!("\"{t}\" is not an ask widget"));
+        } else if tools.contains(t) {
+            c.warn(&path, format!("\"{t}\" is listed twice"));
+        } else {
+            tools.push(t.clone());
+        }
+    }
+    if *class == SessionClass::Interactive && f.tools.len() > MAX_ASK_TOOLS {
+        c.error(
+            "ask.tools",
+            format!("an interactive preset offers at most {MAX_ASK_TOOLS} ask tools"),
+        );
+    }
+    crate::AskSettings {
         tools,
         enabled: f.enabled,
     }

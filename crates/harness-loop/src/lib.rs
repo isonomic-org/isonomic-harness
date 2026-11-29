@@ -20,6 +20,7 @@
 //! - Refusals, errors and failed attempts are recorded as `attempt`s and
 //!   never reach history.
 
+mod ask;
 mod context;
 mod display;
 mod machine;
@@ -29,6 +30,7 @@ mod stop;
 mod subagent;
 mod tools;
 
+pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
 
 pub use context::{context_text, long_date};
@@ -53,8 +55,13 @@ pub struct Config {
     pub profile: Option<Profile>,
     /// Tools offered: the preset's engine tools and the owner app's client
     /// tools, as the host's registry resolved them, then the preset's
-    /// display tools where the model is capable (`offer_display`).
+    /// display tools where the model is capable (`offer_display`). Of the
+    /// app's ask tools, only those the preset lists, under the same gate
+    /// (`offer_asks`).
     pub tools: Vec<ToolSpec>,
+    /// Every ask tool the owner app registered, offered or not, so a
+    /// change of model can offer them again.
+    pub asks: Vec<ToolSpec>,
     /// Per-turn limits (the preset's, tightened by the app).
     pub limits: Limits,
     /// Retries for transient model errors, inside one step.
@@ -86,14 +93,57 @@ impl Config {
             preset,
             profile,
             tools,
+            asks: Vec::new(),
             limits,
             max_retries: 2,
             max_tool_output: 65_536,
             context_tokens: None,
             calls_tools: true,
         };
+        cfg.offer_asks();
         cfg.offer_display();
         cfg
+    }
+
+    /// The offered tools changed: take `specs` as the registry resolved
+    /// them, then offer ask and display tools as the preset allows.
+    pub fn set_tools(&mut self, specs: Vec<ToolSpec>) {
+        self.tools = specs;
+        self.asks.clear();
+        self.offer_asks();
+        self.offer_display();
+    }
+
+    /// Keep, of the ask tools the app registered, the ones `ask_tools`
+    /// allows for this profile and model, and none when the model does not
+    /// call tools. They sit after the other tools and before the display
+    /// tools, in the preset's order. An ask tool is a client tool named by
+    /// a known ask spec (`docs/ask.md`); `ask_user` is not one. Each is
+    /// offered and run as `ask_tool_spec` gives it, whatever description,
+    /// schema, effects or concurrency the app registered under that name.
+    pub fn offer_asks(&mut self) {
+        let (asks, rest): (Vec<ToolSpec>, Vec<ToolSpec>) = std::mem::take(&mut self.tools)
+            .into_iter()
+            .partition(ask::is_ask);
+        self.tools = rest;
+        for a in asks.iter().filter_map(ask::canonical) {
+            match self.asks.iter_mut().find(|t| t.name == a.name) {
+                Some(held) => *held = a,
+                None => self.asks.push(a),
+            }
+        }
+        if !self.calls_tools {
+            return;
+        }
+        let model = self.preset.model.id.clone();
+        let allowed = self.preset.ask_tools(self.profile.as_ref(), &model);
+        let keep = allowed
+            .iter()
+            .filter_map(|name| self.asks.iter().find(|a| &a.name == name));
+        let keep: Vec<ToolSpec> = keep.cloned().collect();
+        let at = self.tools.iter().position(|t| t.kind == ToolKind::Display);
+        let at = at.unwrap_or(self.tools.len());
+        self.tools.splice(at..at, keep);
     }
 
     /// Put the preset's display tools after the other tools, as
@@ -118,6 +168,7 @@ impl Config {
     pub fn with_tool_calls(mut self, calls_tools: bool) -> Self {
         if calls_tools != self.calls_tools {
             self.calls_tools = calls_tools;
+            self.offer_asks();
             self.offer_display();
         }
         self
@@ -157,6 +208,7 @@ impl Config {
     pub fn with_model(mut self, model: Option<&str>) -> Self {
         if let Some(m) = picked_model(model) {
             self.preset.model.id = m;
+            self.offer_asks();
             self.offer_display();
         }
         self

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["label", "today"],
+  "properties": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "today": { "type": "string", "minLength": 10, "maxLength": 10 },
+    "earliest": { "type": "string", "minLength": 10, "maxLength": 10 },
+    "latest": { "type": "string", "minLength": 10, "maxLength": 10 }
+  }
+}
