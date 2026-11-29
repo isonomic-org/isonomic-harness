@@ -34,7 +34,7 @@ that cannot be shown is asked in words.
 | --- | --- | --- |
 | `ask_form` | `title` (1 to 80), `fields` (1 to 6 of `name`, `label`, `kind`, optional `options` of at most 8, `required`, `placeholder`); optional `description`, `submit_label`. `kind` is `text`, `email`, `number`, `note`, `select`, `choice` or `checkbox`; there is no secret kind. | field name to text or true/false |
 | `ask_decisions` | `decisions`: 1 to 5 of `id`, `title`, `primary`, `secondary` (labels of at most 24 characters), optional `detail` | decision id to `primary` or `secondary` |
-| `ask_time_slot` | `label`, `first_hour` and `last_hour` (0 to 23), `step_minutes` (15, 30 or 60), `length_minutes`, `booked` (start minutes) | `start_minutes`, after midnight |
+| `ask_time_slot` | `label`, `first_hour` and `last_hour` (0 to 23), `step_minutes` (15, 30 or 60), `length_minutes`, `booked_minutes` (starts already taken) | `start_minutes`, after midnight |
 | `ask_period` | `label`, `today` (YYYY-MM-DD); optional `earliest`, `latest` | `start`, `end` (YYYY-MM-DD) |
 | `ask_amount` | `label`, `min`, `max`, `step`, `decimals` (0 to 4), `unit`, `unit_position` (`before`, `after`) | `value` |
 
@@ -44,11 +44,22 @@ Rules beyond the schemas:
   one) for `select` and `choice`.
 - `ask_decisions`: ids are unique, since the answer is keyed by id.
 - `ask_period`: `today`, `earliest` and `latest` are real calendar dates
-  written YYYY-MM-DD (`2026-02-29` and `11/29/2026` are refused).
+  written YYYY-MM-DD (`2026-02-29` and `11/29/2026` are refused), and
+  `earliest` is not after `latest`. The same day for both is allowed.
+- `ask_time_slot`: `first_hour` is not after `last_hour`; equal hours are
+  allowed.
+- `ask_amount`: `min` is not above `max` (equal is allowed), and `step`
+  is above 0.
+
+`booked_minutes` holds start times in minutes after midnight, the unit of
+the answer's `start_minutes`, each within the day (0 to 1439): 9:30 is
+570, not 9. `first_hour` and `last_hour` are hours; the slots offered run
+from `first_hour` times 60 in steps of `step_minutes`, and a slot whose
+start is in `booked_minutes` is shown as taken. A value need not sit on
+the step or between the two hours; one that matches no slot marks none.
 
 A whole number may be written as a decimal (`15.0` is `15`). Anything else
-a schema lets through is the app's to show as a plain card: `earliest`
-after `latest`, `first_hour` after `last_hour`, `min` above `max`.
+a schema lets through is the app's to show as a plain card.
 
 `ask::validate(name, input)` is pure and deterministic and uses the
 display validator. A refusal is an `AskError` whose reason names the tool,
@@ -74,6 +85,16 @@ always when `answered` is true); it is for the app and for tests. The loop
 records what the app returns as it is. The `values` of `ask_form` and
 `ask_decisions` are open objects, their keys coming from the call, so any
 value under any key passes there.
+
+The plain card. When the app cannot show a known ask's component it shows
+a plain card and returns what the person typed as
+`{"answered": true, "values": {"text": "..."}}`. So when `answered` is
+true, the `values` of `ask_time_slot`, `ask_period` and `ask_amount` hold
+either the typed answer, whole (`start_minutes`; `start` and `end`;
+`value`), or `text` (1 to 2000 characters): never neither, and never
+both. Both is refused because nothing says which of the two the person
+meant. The schemas list every field as optional, the subset having no way
+to say "one or the other"; `validate_answer` holds the rule.
 
 ## Offering
 

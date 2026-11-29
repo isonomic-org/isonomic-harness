@@ -1,14 +1,14 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["label", "first_hour", "last_hour", "step_minutes", "length_minutes", "booked"],
+  "required": ["label", "first_hour", "last_hour", "step_minutes", "length_minutes", "booked_minutes"],
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 60 },
     "first_hour": { "type": "integer", "minimum": 0, "maximum": 23 },
     "last_hour": { "type": "integer", "minimum": 0, "maximum": 23 },
     "step_minutes": { "type": "integer", "enum": [15, 30, 60] },
     "length_minutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
-    "booked": {
+    "booked_minutes": {
       "type": "array", "maxItems": 96,
       "items": { "type": "integer", "minimum": 0, "maximum": 1439 }
     }

@@ -628,7 +628,7 @@
     "input_schema": {
       "additionalProperties": false,
       "properties": {
-        "booked": {
+        "booked_minutes": {
           "items": {
             "maximum": 1439,
             "minimum": 0,
@@ -672,7 +672,7 @@
         "last_hour",
         "step_minutes",
         "length_minutes",
-        "booked"
+        "booked_minutes"
       ],
       "type": "object"
     },

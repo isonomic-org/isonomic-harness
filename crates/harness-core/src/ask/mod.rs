@@ -166,7 +166,9 @@ pub fn validate(name: &str, input: &Value) -> Result<(), AskError> {
 
 /// Check an answer against the tool's answer schema and the envelope every
 /// answer shares: `values` when `answered` is true, and otherwise a
-/// `reason` and no `values`. For the app that builds answers and for
+/// `reason` and no `values`. The `values` of `ask_time_slot`, `ask_period`
+/// and `ask_amount` hold either the typed answer or `text` (the plain
+/// card's answer), never neither and never both. For the app that builds answers and for
 /// tests; the loop records what the app returns as it is.
 pub fn validate_answer(name: &str, answer: &Value) -> Result<(), AskError> {
     let Some((_, answer_schema)) = schemas_of(name) else {
@@ -178,10 +180,13 @@ pub fn validate_answer(name: &str, answer: &Value) -> Result<(), AskError> {
     schema::check(answer_schema, answer, "")
         .map_err(|e| e.reason)
         .and_then(|()| cross::envelope(answer))
+        .and_then(|()| cross::answer(name, answer))
         .map_err(|reason| AskError {
             reason: format!("{name}: {reason}"),
         })
 }
 
+#[cfg(test)]
+mod rules_tests;
 #[cfg(test)]
 mod tests;

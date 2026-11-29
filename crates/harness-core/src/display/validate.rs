@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 /// At most this many characters of the input appear in a reason.
 pub const QUOTE_MAX: usize = 80;
 
-fn num(n: &Number) -> f64 {
+pub(crate) fn num(n: &Number) -> f64 {
     match *n {
         Number::Unsigned(u) => u as f64,
         Number::Signed(i) => i as f64,

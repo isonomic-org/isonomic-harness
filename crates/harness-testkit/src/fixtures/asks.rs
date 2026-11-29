@@ -25,7 +25,7 @@ const PROMPT: &str = "You are Isonomic, an assistant that runs on the person's o
 
 const DETAILS: &str = r#"{"title": "Booking details", "description": "For Friday's dinner in Alfama.", "fields": [{"name": "name", "label": "Name on the booking", "kind": "text", "required": true, "placeholder": "Full name"}, {"name": "email", "label": "Email for the confirmation", "kind": "email"}, {"name": "guests", "label": "Guests", "kind": "number", "required": true}, {"name": "seating", "label": "Seating", "kind": "select", "options": ["Inside", "Terrace"]}, {"name": "menu", "label": "Menu", "kind": "choice", "options": ["Set menu", "A la carte"]}, {"name": "cake", "label": "Bring a birthday cake", "kind": "checkbox"}], "submit_label": "Book"}"#;
 const DATES: &str = r#"{"label": "Which dates could work?", "today": "2026-11-15", "earliest": "2026-11-16", "latest": "2026-12-18"}"#;
-const START: &str = r#"{"label": "When should the table be ready?", "first_hour": 18, "last_hour": 21, "step_minutes": 30, "length_minutes": 120, "booked": [1140, 1170]}"#;
+const START: &str = r#"{"label": "When should the table be ready?", "first_hour": 18, "last_hour": 21, "step_minutes": 30, "length_minutes": 120, "booked_minutes": [1140, 1170]}"#;
 const EXTRAS: &str = r#"{"decisions": [{"id": "invites", "title": "Send calendar invites to the team?", "detail": "Nine people, Friday evening.", "primary": "Send", "secondary": "Not yet"}, {"id": "deposit", "title": "Pay the deposit now?", "primary": "Pay", "secondary": "Later"}]}"#;
 const BAD_TEAM: &str = r#"{"title": "Your dinner details", "fields": [{"name": "diet", "label": "Diet", "kind": "select"}, {"name": "plus_one", "label": "Bringing someone", "kind": "checkbox"}]}"#;
 const TEAM: &str = r#"{"title": "Your dinner details", "fields": [{"name": "diet", "label": "Diet", "kind": "select", "options": ["None", "Vegetarian", "Gluten-free"]}, {"name": "plus_one", "label": "Bringing someone", "kind": "checkbox"}]}"#;
@@ -34,7 +34,7 @@ const NEW_DATES: &str =
     r#"{"label": "Which week instead?", "today": "2026-11-15", "earliest": "2026-11-23"}"#;
 const CONFIRM: &str = r#"{"decisions": [{"id": "move", "title": "Move the booking to 27 November?", "primary": "Move", "secondary": "Keep"}]}"#;
 const TOAST: &str = r#"{"title": "A toast", "fields": [{"name": "speaker", "label": "Who gives the toast", "kind": "text"}]}"#;
-const LATER: &str = r#"{"label": "A later start?", "first_hour": 19, "last_hour": 21, "step_minutes": 30, "length_minutes": 120, "booked": []}"#;
+const LATER: &str = r#"{"label": "A later start?", "first_hour": 19, "last_hour": 21, "step_minutes": 30, "length_minutes": 120, "booked_minutes": []}"#;
 
 const TEAM_REASON: &str = "ask_form: fields[0] is a select and needs options.";
 const PAYER_REASON: &str = "ask_form: title is required";
