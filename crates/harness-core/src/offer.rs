@@ -27,6 +27,11 @@ pub struct Offer {
     /// The largest result per kit call, in bytes; `None` when no kit tool is
     /// offered.
     pub result_cap: Option<usize>,
+    /// How many skills the catalog lists; 0 offers no skills at all
+    /// (`docs/skills.md`).
+    pub skill_entries: usize,
+    /// The largest skill catalog, in bytes.
+    pub skill_bytes: usize,
 }
 
 impl Offer {
@@ -35,28 +40,33 @@ impl Offer {
         display_tools: 0,
         kit_tools: 0,
         result_cap: None,
+        skill_entries: 0,
+        skill_bytes: 0,
     };
 }
 
 /// The capability table. Low, unknown or no profile, the smallest local
 /// model, and a model that cannot call tools get nothing. Otherwise:
 /// intel 4 kit tools and 2 KiB, standard 12 and 8 KiB, high 20 and 16 KiB,
-/// each with the display spec's display tools. Starting values, to be
+/// each with the display spec's display tools; and a skill catalog of 8
+/// entries in 600 bytes, 24 in 2 KiB, 48 in 4 KiB. Starting values, to be
 /// measured on the Intel machine.
 pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer {
     if model == SMALLEST_MODEL || !calls_tools {
         return Offer::NONE;
     }
-    let (kit_tools, cap) = match profile {
-        Some(Profile::Intel) => (4, 2 * 1024),
-        Some(Profile::Standard) => (12, 8 * 1024),
-        Some(Profile::High) => (20, 16 * 1024),
+    let (kit_tools, cap, skill_entries, skill_bytes) = match profile {
+        Some(Profile::Intel) => (4, 2 * 1024, 8, 600),
+        Some(Profile::Standard) => (12, 8 * 1024, 24, 2 * 1024),
+        Some(Profile::High) => (20, 16 * 1024, 48, 4 * 1024),
         _ => return Offer::NONE,
     };
     Offer {
         display_tools: MAX_DISPLAY_TOOLS,
         kit_tools,
         result_cap: Some(cap),
+        skill_entries,
+        skill_bytes,
     }
 }
 

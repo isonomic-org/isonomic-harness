@@ -40,6 +40,28 @@ const PROFILES: [Option<Profile>; 5] = [
 ];
 
 #[test]
+fn the_skill_budget_reads_as_the_design() {
+    let row = |p: Option<Profile>, model: &str, tools: bool| {
+        let o = offer(p.as_ref(), model, tools);
+        (o.skill_entries, o.skill_bytes)
+    };
+    assert_eq!(row(None, "local:default", true), (0, 0));
+    assert_eq!(row(Some(Profile::Low), "local:default", true), (0, 0));
+    let unknown = Some(Profile::Other("tiny".into()));
+    assert_eq!(row(unknown, "local:default", true), (0, 0));
+    assert_eq!(row(Some(Profile::Intel), "local:default", true), (8, 600));
+    assert_eq!(
+        row(Some(Profile::Standard), "local:default", true),
+        (24, 2048)
+    );
+    assert_eq!(row(Some(Profile::High), "local:default", true), (48, 4096));
+    for p in PROFILES {
+        assert_eq!(row(p.clone(), SMALLEST_MODEL, true), (0, 0));
+        assert_eq!(row(p, "local:default", false), (0, 0));
+    }
+}
+
+#[test]
 fn the_table_reads_as_the_design() {
     let row = |p: Option<Profile>| {
         let o = offer(p.as_ref(), "local:default", true);

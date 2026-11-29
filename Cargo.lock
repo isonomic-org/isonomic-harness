@@ -74,6 +74,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "harness-skills"
+version = "0.1.0"
+dependencies = [
+ "harness-core",
+ "harness-testkit",
+ "harness-tools",
+]
+
+[[package]]
 name = "harness-testkit"
 version = "0.1.0"
 dependencies = [
