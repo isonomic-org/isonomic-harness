@@ -108,13 +108,26 @@ fn every_answer_schema_has_the_same_envelope() {
         );
         let values = props.get("values").expect("values");
         assert_eq!(values.get("type").and_then(Value::as_str), Some("object"));
-        // The envelope's three shapes all read against it.
+        // The envelope's shapes without an answer read for every tool.
         for text in [
             r#"{"answered": false, "reason": "skipped"}"#,
             r#"{"answered": false, "reason": "moved_on"}"#,
         ] {
-            assert_eq!(schema::check(&a, &v(text), ""), Ok(()), "{}", s.name);
+            assert_eq!(validate_answer(s.name, &v(text)), Ok(()), "{}", s.name);
         }
+        let bad = |text: &str| validate_answer(s.name, &v(text)).unwrap_err().reason;
+        assert_eq!(
+            bad(r#"{"answered": false}"#),
+            format!("{}: reason is required when answered is false", s.name)
+        );
+        assert_eq!(
+            bad(r#"{"answered": true}"#),
+            format!("{}: values is required when answered is true", s.name)
+        );
+        assert_eq!(
+            bad(r#"{"answered": false, "reason": "timer"}"#),
+            format!("{}: reason must be one of skipped, moved_on", s.name)
+        );
     }
     let answers = [
         (
@@ -139,9 +152,27 @@ fn every_answer_schema_has_the_same_envelope() {
         ),
     ];
     for (name, text) in answers {
-        let a = ask_spec(name).unwrap().answer_value();
-        assert_eq!(schema::check(&a, &v(text), ""), Ok(()), "{name}");
+        assert_eq!(validate_answer(name, &v(text)), Ok(()), "{name}");
     }
+    assert_eq!(
+        validate_answer(
+            "ask_time_slot",
+            &v(r#"{"answered": true, "values": {"start": 570}}"#)
+        )
+        .unwrap_err()
+        .reason,
+        "ask_time_slot: values.start_minutes is required"
+    );
+    assert_eq!(
+        validate_answer(
+            "ask_form",
+            &v(r#"{"answered": true, "values": {}, "reason": "skipped"}"#)
+        )
+        .unwrap_err()
+        .reason,
+        "ask_form: reason is not allowed when answered is true"
+    );
+    assert!(validate_answer("ask_user", &v(r#"{"answered": true, "values": {}}"#)).is_err());
 }
 
 #[test]

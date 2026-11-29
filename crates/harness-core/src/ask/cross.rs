@@ -1,7 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Each ask tool's cross-field rules, checked after its schema passed.
+//! Each ask tool's cross-field rules, checked after its schema passed, and
+//! the answer envelope.
 
 use crate::display::validate::quote;
 use crate::value::Value;
@@ -48,4 +49,20 @@ fn form(v: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The answer envelope: `values` with an answer, a `reason` without one.
+pub(super) fn envelope(v: &Value) -> Result<(), String> {
+    let answered = v.get("answered") == Some(&Value::Bool(true));
+    match (
+        answered,
+        v.get("values").is_some(),
+        v.get("reason").is_some(),
+    ) {
+        (true, true, false) | (false, false, true) => Ok(()),
+        (true, false, _) => Err("values is required when answered is true".into()),
+        (true, true, true) => Err("reason is not allowed when answered is true".into()),
+        (false, true, _) => Err("values is not allowed when answered is false".into()),
+        (false, false, false) => Err("reason is required when answered is false".into()),
+    }
 }

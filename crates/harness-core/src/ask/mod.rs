@@ -164,5 +164,24 @@ pub fn validate(name: &str, input: &Value) -> Result<(), AskError> {
         })
 }
 
+/// Check an answer against the tool's answer schema and the envelope every
+/// answer shares: `values` when `answered` is true, and otherwise a
+/// `reason` and no `values`. For the app that builds answers and for
+/// tests; the loop records what the app returns as it is.
+pub fn validate_answer(name: &str, answer: &Value) -> Result<(), AskError> {
+    let Some((_, answer_schema)) = schemas_of(name) else {
+        let quoted = schema::quote(name);
+        return Err(AskError {
+            reason: format!("There is no ask widget named {quoted}."),
+        });
+    };
+    schema::check(answer_schema, answer, "")
+        .map_err(|e| e.reason)
+        .and_then(|()| cross::envelope(answer))
+        .map_err(|reason| AskError {
+            reason: format!("{name}: {reason}"),
+        })
+}
+
 #[cfg(test)]
 mod tests;

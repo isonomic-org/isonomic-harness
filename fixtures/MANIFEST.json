@@ -64,6 +64,15 @@
       "sessions": 1
     },
     {
+      "bytes": 36051,
+      "committed": true,
+      "events": 147,
+      "file": "asks.jsonl",
+      "fnv1a64": "dfca9bf0782b6eb8",
+      "name": "asks",
+      "sessions": 1
+    },
+    {
       "bytes": 16306,
       "committed": true,
       "events": 64,
