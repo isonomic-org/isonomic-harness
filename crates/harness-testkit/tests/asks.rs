@@ -227,6 +227,12 @@ fn one_ask_outlives_a_disconnect_and_one_times_out() {
                     "answered after it is back"
                 );
                 assert!(answer(&result).is_some_and(|v| v["answered"] == true));
+                // The duration runs from the call, across the time away.
+                let called = events[..i].iter().rev().find_map(|p| match &p.event {
+                    Event::ToolCall(c) if c.call == st.calls[0] => Some(p.at),
+                    _ => None,
+                });
+                assert_eq!(result.duration_ms, Some(at - called.unwrap()));
                 kept += 1;
             }
             ToolOutcome::Timeout => {

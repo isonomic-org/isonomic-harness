@@ -117,14 +117,16 @@ impl Config {
     /// Keep, of the ask tools the app registered, the ones `ask_tools`
     /// allows for this profile and model, and none when the model does not
     /// call tools. They sit after the other tools and before the display
-    /// tools, in the preset's order. An ask tool is a client tool named by a known ask spec
-    /// (`docs/ask.md`); `ask_user` is not one.
+    /// tools, in the preset's order. An ask tool is a client tool named by
+    /// a known ask spec (`docs/ask.md`); `ask_user` is not one. Each is
+    /// offered and run as `ask_tool_spec` gives it, whatever description,
+    /// schema, effects or concurrency the app registered under that name.
     pub fn offer_asks(&mut self) {
         let (asks, rest): (Vec<ToolSpec>, Vec<ToolSpec>) = std::mem::take(&mut self.tools)
             .into_iter()
             .partition(ask::is_ask);
         self.tools = rest;
-        for a in asks {
+        for a in asks.iter().filter_map(ask::canonical) {
             match self.asks.iter_mut().find(|t| t.name == a.name) {
                 Some(held) => *held = a,
                 None => self.asks.push(a),

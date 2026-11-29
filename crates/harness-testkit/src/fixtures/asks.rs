@@ -153,7 +153,7 @@ pub fn record() -> Vec<SessionEvent> {
     r.advance(240_000);
     back(&mut r, &s);
     let values = r#"{"start":"2026-11-27","end":"2026-11-27"}"#;
-    answered(&mut r, &mut s, &moved, values, 14_000);
+    answered_late(&mut r, &mut s, &moved, values, 14_000, 248_000);
     close(
         &mut r,
         &mut s,

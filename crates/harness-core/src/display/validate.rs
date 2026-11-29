@@ -51,6 +51,15 @@ fn word(v: &Value) -> Option<String> {
     }
 }
 
+/// Whether `v` is the enum value `allowed`; numbers are compared by value,
+/// so `15.0` is `15`.
+fn same(allowed: &Value, v: &Value) -> bool {
+    match (allowed, v) {
+        (Value::Number(a), Value::Number(b)) => num(a) == num(b),
+        _ => allowed == v,
+    }
+}
+
 /// `text` cut to [`QUOTE_MAX`] characters, quoted.
 pub(crate) fn quote(text: &str) -> String {
     let mut cut: String = text.chars().take(QUOTE_MAX).collect();
@@ -76,7 +85,7 @@ fn child(path: &str, key: &str) -> String {
 /// Check `v` against `schema` at `path`.
 pub(crate) fn check(schema: &Value, v: &Value, path: &str) -> Result<(), DisplayError> {
     if let Some(Value::Array(allowed)) = schema.get("enum") {
-        if !allowed.contains(v) {
+        if !allowed.iter().any(|a| same(a, v)) {
             let names: Vec<String> = allowed.iter().filter_map(word).collect();
             return fail(path, format!("must be one of {}", names.join(", ")));
         }

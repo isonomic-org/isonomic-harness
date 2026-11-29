@@ -303,6 +303,100 @@ fn the_form_rules_hold() {
 }
 
 #[test]
+fn decision_ids_are_unique() {
+    let two = |second: &str| {
+        format!(
+            r#"{{"decisions": [{{"id": "a", "title": "One?", "primary": "Yes", "secondary": "No"}}, {{"id": "{second}", "title": "Two?", "primary": "Yes", "secondary": "No"}}]}}"#
+        )
+    };
+    assert_eq!(validate("ask_decisions", &v(&two("b"))), Ok(()));
+    assert_eq!(
+        reason("ask_decisions", &two("a")),
+        "ask_decisions: decisions[1] repeats the id \"a\"."
+    );
+}
+
+#[test]
+fn period_dates_are_real_calendar_dates() {
+    let call = |key: &str, date: &str| {
+        let today = if key == "today" { date } else { "2026-11-29" };
+        let mut text = format!(r#"{{"label": "When?", "today": "{today}""#);
+        if key != "today" {
+            text.push_str(&format!(r#", "{key}": "{date}""#));
+        }
+        text + "}"
+    };
+    for good in [
+        "2026-11-29",
+        "2028-02-29",
+        "2000-02-29",
+        "2026-12-31",
+        "0001-01-01",
+    ] {
+        for key in ["today", "earliest", "latest"] {
+            assert_eq!(
+                validate("ask_period", &v(&call(key, good))),
+                Ok(()),
+                "{key} {good}"
+            );
+        }
+    }
+    let bad = [
+        "aaaaaaaaaa",
+        "2026-13-45",
+        "11/29/2026",
+        "29-11-2026",
+        "2026-02-29",
+        "1900-02-29",
+        "2026-04-31",
+        "2026-00-10",
+        "2026-11-00",
+        "2026/11/29",
+        "+026-11-29",
+        "2026-1--29",
+    ];
+    for date in bad {
+        for key in ["today", "earliest", "latest"] {
+            assert_eq!(
+                reason("ask_period", &call(key, date)),
+                format!(
+                    "ask_period: {key} must be a real date written YYYY-MM-DD, such as 2026-11-29, not \"{date}\"."
+                ),
+            );
+        }
+    }
+    // A wrong length is still the schema's to refuse.
+    assert_eq!(
+        reason("ask_period", &call("today", "2026-11-9")),
+        "ask_period: today must be at least 10 characters"
+    );
+}
+
+#[test]
+fn a_whole_number_written_as_a_decimal_is_that_number() {
+    let slot = |step: &str, first: &str| {
+        format!(
+            r#"{{"label": "Start", "first_hour": {first}, "last_hour": 17, "step_minutes": {step}, "length_minutes": 45, "booked": []}}"#
+        )
+    };
+    for step in ["15", "15.0", "3e1", "60.0"] {
+        assert_eq!(
+            validate("ask_time_slot", &v(&slot(step, "9.0"))),
+            Ok(()),
+            "{step}"
+        );
+    }
+    assert_eq!(
+        reason("ask_time_slot", &slot("15.5", "9")),
+        "ask_time_slot: step_minutes must be one of 15, 30, 60"
+    );
+    assert_eq!(
+        reason("ask_time_slot", &slot("20", "9")),
+        "ask_time_slot: step_minutes must be one of 15, 30, 60"
+    );
+}
+
+#[test]
 fn the_tool_is_a_serial_client_tool_with_no_effects() {
     for s in ASK_SPECS {
         let tool = ask_tool_spec(s);

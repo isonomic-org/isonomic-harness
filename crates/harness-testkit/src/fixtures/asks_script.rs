@@ -139,6 +139,13 @@ pub fn answered(r: &mut Recorder, s: &mut Ctx, id: &str, values: &str, ms: u64) 
     r.result(s, result(id, ToolOutcome::Ok, text(&answer)), ms);
 }
 
+/// As [`answered`], for a call already open for `open_ms` (its app was
+/// away): the duration counts from the call.
+pub fn answered_late(r: &mut Recorder, s: &mut Ctx, id: &str, values: &str, ms: u64, open_ms: u64) {
+    let answer = format!(r#"{{"answered":true,"values":{values}}}"#);
+    r.result_open(s, result(id, ToolOutcome::Ok, text(&answer)), ms, open_ms);
+}
+
 /// The person did not answer: `skipped` or `moved_on`, an ok result.
 pub fn unanswered(r: &mut Recorder, s: &mut Ctx, id: &str, reason: &str, ms: u64) {
     let answer = format!(r#"{{"answered":false,"reason":"{reason}"}}"#);

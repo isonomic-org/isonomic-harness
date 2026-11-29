@@ -24,6 +24,14 @@ pub(crate) fn is_ask(spec: &ToolSpec) -> bool {
     spec.kind == ToolKind::Client && ask::ask_spec(&spec.name).is_some()
 }
 
+/// The tool the loop offers and runs for an ask tool the app registered:
+/// the spec harness-core defines for that name, whatever the app sent, so
+/// the model sees the schema that is enforced and asks stay serial.
+pub(crate) fn canonical(spec: &ToolSpec) -> Option<ToolSpec> {
+    let known = ask::ask_spec(&spec.name)?;
+    (spec.kind == ToolKind::Client).then(|| ask::ask_tool_spec(known))
+}
+
 impl Session {
     /// The result that ends an ask call whose input is refused; `None`
     /// for valid input, which goes to the app.

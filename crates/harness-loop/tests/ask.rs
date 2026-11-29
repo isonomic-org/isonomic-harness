@@ -282,6 +282,57 @@ fn ask_tools_follow_the_preset_the_profile_and_the_model() {
     assert_eq!(names(&test.tools), ["ask_user", "insert_note"]);
 }
 
+/// An app that registers known ask names with a spec of its own.
+fn altered() -> Vec<ToolSpec> {
+    let own = |name: &str| ToolSpec {
+        description: "Mine.".into(),
+        effects: vec![Effect::ActsOutward],
+        ..spec(name, ToolKind::Client, &[], Concurrency::Parallel)
+    };
+    vec![own("ask_form"), own("ask_decisions")]
+}
+
+#[test]
+fn a_known_ask_is_offered_and_run_as_the_spec_whatever_the_app_registered() {
+    let canonical = |name: &str| ask_tool_spec(ask::ask_spec(name).unwrap());
+    let mut d = Driver::with_profile(
+        Config::new(preset("chat"), None, altered()),
+        Profile::Standard,
+    );
+    d.user("Book a table.");
+    let offered = d.last_request().tools.clone();
+    assert_eq!(offered[0], canonical("ask_form"));
+    assert_eq!(offered[1], canonical("ask_decisions"));
+    assert_eq!(offered[0].concurrency, Concurrency::Serial);
+    assert!(offered[0].effects.is_empty());
+    assert_ne!(offered[0].description, "Mine.");
+
+    // Two asks in one step: the person never faces two cards at once.
+    d.call_tools(&[("ask_form", FORM), ("ask_decisions", DECISIONS)]);
+    assert_eq!(d.runs.len(), 1, "one ask is open at the app");
+    assert_eq!(d.runs[0].1, canonical("ask_form"));
+    assert_eq!(d.runs[0].0.batch, None);
+    assert!(!d.types().iter().any(|t| t == "approval.request"));
+    d.tool_ok(&d.runs[0].0.call.clone(), ANSWER);
+    assert_eq!(
+        d.runs.len(),
+        2,
+        "the second opens when the first is answered"
+    );
+    assert_eq!(d.runs[1].1, canonical("ask_decisions"));
+    assert_eq!(results(&d).len(), 1);
+    d.tool_ok(&d.runs[1].0.call.clone(), SKIPPED);
+    d.reply("Booked.");
+    d.reply("Table booking");
+
+    // Registered again mid-session, the same holds.
+    d.send(Input::Tools(altered()));
+    d.user("Again.");
+    assert_eq!(d.last_request().tools[0], canonical("ask_form"));
+    d.reply("Done.");
+    d.check();
+}
+
 #[test]
 fn registering_and_withdrawing_ask_tools_changes_what_is_offered() {
     let mut d = Driver::with_profile(Config::new(preset("chat"), None, vec![]), Profile::Standard);
