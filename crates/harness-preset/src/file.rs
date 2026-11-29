@@ -20,6 +20,7 @@ pub struct PresetFile {
     pub tools: ToolsFile,
     pub display: DisplayFile,
     pub kits: KitsFile,
+    pub skills: SkillsFile,
     pub limits: LimitsFile,
     pub policy: PolicyFile,
     pub context: ContextFile,
@@ -88,6 +89,15 @@ impl Default for ToolsFile {
 pub struct KitsFile {
     #[serde(rename = "use")]
     pub kits: Vec<String>,
+}
+
+/// `[skills]`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SkillsFile {
+    #[serde(rename = "use")]
+    pub sources: Vec<String>,
+    pub save: bool,
 }
 
 /// `[display]`.

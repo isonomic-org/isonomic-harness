@@ -15,6 +15,7 @@ harness-policy.workspace = true
 harness-preset.workspace = true
 harness-loop.workspace = true
 harness-toolkit.workspace = true
+harness-skills.workspace = true
 
 [lints]
 workspace = true

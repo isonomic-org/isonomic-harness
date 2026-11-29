@@ -146,6 +146,9 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         let path = format!("prompt[{i}]");
         if !is_name(&s.id) {
             c.error(&format!("{path}.id"), "must be a short lowercase name");
+        } else if s.id == harness_core::skills::SKILLS_SECTION {
+            let why = "\"skills\" is the skill catalog's section; the harness writes it";
+            c.error(&format!("{path}.id"), why);
         } else if !ids.insert(s.id.clone()) {
             c.error(&format!("{path}.id"), format!("\"{}\" is used twice", s.id));
         }
@@ -209,6 +212,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     };
     let display = display_settings(c, &f.display, &class);
     let kits = kit_settings(c, &f.kits.kits);
+    let skills = skill_settings(c, &f.skills);
 
     let limits = Limits {
         tokens: c.limit("limits.tokens", f.limits.tokens),
@@ -357,6 +361,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         tools,
         display,
         kits,
+        skills,
         limits,
         policy,
         context,
@@ -381,6 +386,30 @@ fn kit_settings(c: &mut Check, kits: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+/// The skills a preset offers (`docs/skills.md`): each entry a root
+/// (`bundled`, `app`, `personal`) or a skill's name; a duplicate warns and
+/// is kept once.
+fn skill_settings(c: &mut Check, f: &crate::file::SkillsFile) -> crate::SkillSettings {
+    let mut sources: Vec<String> = Vec::new();
+    for (i, s) in f.sources.iter().enumerate() {
+        let path = format!("skills.use[{i}]");
+        if !harness_core::skills::name_problems(s).is_empty() || s.trim() != s {
+            c.error(
+                &path,
+                format!("\"{s}\" is not a skill root or a skill name"),
+            );
+        } else if sources.contains(s) {
+            c.warn(&path, format!("\"{s}\" is listed twice"));
+        } else {
+            sources.push(s.clone());
+        }
+    }
+    crate::SkillSettings {
+        sources,
+        save: f.save,
+    }
 }
 
 /// At most this many display tools in an interactive preset.

@@ -302,3 +302,42 @@ fn kits_must_be_known() {
     assert_eq!(warned, ["kits.use[2]"], "a duplicate warns");
     assert_eq!(twice.preset.unwrap().kits, ["files", "web"]);
 }
+
+#[test]
+fn skills_are_off_by_default_and_take_roots_and_names() {
+    for (_, built) in harness_preset::builtins() {
+        let p = built.preset.unwrap();
+        assert!(
+            p.skills.sources.is_empty() && !p.skills.save,
+            "{:?}",
+            p.reference
+        );
+    }
+    let head = "id = \"x\"\nversion = 1\n[skills]\n";
+    let p = parse(&format!("{head}use = [\"bundled\"]\nsave = false\n"));
+    assert_eq!(p.preset.unwrap().skills.sources, ["bundled"]);
+    let mixed = parse(&format!(
+        "{head}use = [\"code-review\", \"personal\", \"app\", \"code-review\"]\nsave = true\n"
+    ));
+    let warned: Vec<&str> = mixed
+        .diagnostics
+        .iter()
+        .filter(|d| d.path.starts_with("skills"))
+        .map(|d| d.path.as_str())
+        .collect();
+    assert_eq!(warned, ["skills.use[3]"], "a duplicate warns");
+    let skills = mixed.preset.unwrap().skills;
+    assert_eq!(skills.sources, ["code-review", "personal", "app"]);
+    assert!(skills.save);
+    let bad = errors(&format!("{head}use = [\"Bundled\", \"a--b\", \" app\"]\n"));
+    let paths: Vec<&str> = bad.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(paths, ["skills.use[0]", "skills.use[1]", "skills.use[2]"]);
+    assert_eq!(errors(&format!("{head}list = []\n")).len(), 1);
+}
+
+#[test]
+fn the_skills_section_id_is_the_harness_s() {
+    let got = errors("id = \"x\"\nversion = 1\n[[prompt]]\nid = \"skills\"\ntext = \"Mine\"\n");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "prompt[0].id");
+}

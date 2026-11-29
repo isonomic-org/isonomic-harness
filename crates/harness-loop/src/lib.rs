@@ -69,6 +69,10 @@ pub struct Config {
     /// Whether the session's model calls tools, as the host's model caps
     /// say. A model that does not is offered no display tools.
     pub calls_tools: bool,
+    /// The skill catalog (`docs/skills.md`): the last section of the
+    /// system prompt while the session offers skills, `None` otherwise.
+    /// The host builds it once, when the session starts.
+    pub skills: Option<String>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -91,6 +95,7 @@ impl Config {
             max_tool_output: 65_536,
             context_tokens: None,
             calls_tools: true,
+            skills: None,
         };
         cfg.offer_display();
         cfg

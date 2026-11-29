@@ -28,6 +28,7 @@ dependencies = [
  "harness-loop",
  "harness-policy",
  "harness-preset",
+ "harness-skills",
  "harness-toolkit",
  "harness-tools",
 ]

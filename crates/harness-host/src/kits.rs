@@ -10,9 +10,10 @@ use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
 use harness_core::access::{grant_effect, GrantAnswer, Scope};
 use harness_core::offer::{admit, offer, KitCandidate};
+use harness_core::skills::is_skill_tool;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
-use harness_tools::{Handler, ToolCtx, ToolDone, ToolOutput};
+use harness_tools::{Handler, Registry, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
 fn no_grant(scope: &Scope) -> GrantAnswer {
@@ -67,10 +68,34 @@ impl Inner {
         )
     }
 
+    /// The engine tools a session of `app` may call: the preset's
+    /// allow-list, and the kit and skill tools admitted for it (`named`).
+    pub(crate) fn registry_for(
+        &self,
+        preset: &harness_preset::Preset,
+        app: &AppId,
+        named: &[String],
+    ) -> Registry {
+        let mut r = Registry::new();
+        for t in &self.cfg.tools {
+            let name = t.spec().name;
+            // A kit tool comes in only through the offer filters and a
+            // skill tool only with a catalog, never by being named in
+            // `tools.allow`.
+            let free = t.kit().is_none() && !is_skill_tool(&name);
+            let allowed = free && preset.tools.allow.contains(&name);
+            if (allowed || named.contains(&name)) && t.offered(app) {
+                r.add_engine(t.clone());
+            }
+        }
+        r
+    }
+
     /// The result cap for a session offering `tools`: the capability
-    /// table's, when any kit tool is offered.
+    /// table's, when any kit or skill tool is offered.
     pub(crate) fn result_cap(&self, cfg: &harness_loop::Config) -> Option<usize> {
-        if !cfg.tools.iter().any(|t| t.scope.is_some()) {
+        let capped = |t: &ToolSpec| t.scope.is_some() || is_skill_tool(&t.name);
+        if !cfg.tools.iter().any(capped) {
             return None;
         }
         let model = &cfg.preset.model.id;
@@ -209,10 +234,14 @@ impl Inner {
         names
     }
 
-    /// Purged sessions take their remembered approvals with them.
+    /// Purged sessions take their remembered approvals, and what they
+    /// could load, with them.
     pub(crate) fn forget_grants(&self, sessions: &[SessionId]) {
         if let Some(g) = &self.deps.grants {
             g.forget(sessions);
+        }
+        if let Some(k) = &self.skills {
+            k.forget(sessions);
         }
     }
 }
