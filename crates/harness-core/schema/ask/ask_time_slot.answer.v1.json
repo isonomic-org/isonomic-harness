@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answered"],
+  "properties": {
+    "answered": { "type": "boolean" },
+    "values": {
+      "type": "object", "additionalProperties": false, "required": ["start_minutes"],
+      "properties": { "start_minutes": { "type": "integer", "minimum": 0, "maximum": 1439 } }
+    },
+    "reason": { "type": "string", "enum": ["skipped", "moved_on"] }
+  }
+}

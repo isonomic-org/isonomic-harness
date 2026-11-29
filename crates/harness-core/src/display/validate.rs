@@ -41,6 +41,16 @@ fn type_name(v: &Value) -> &'static str {
     }
 }
 
+/// An allowed value as a reason names it: a string as it is, a number in
+/// digits.
+fn word(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(num(n).to_string()),
+        _ => None,
+    }
+}
+
 /// `text` cut to [`QUOTE_MAX`] characters, quoted.
 pub(crate) fn quote(text: &str) -> String {
     let mut cut: String = text.chars().take(QUOTE_MAX).collect();
@@ -67,7 +77,7 @@ fn child(path: &str, key: &str) -> String {
 pub(crate) fn check(schema: &Value, v: &Value, path: &str) -> Result<(), DisplayError> {
     if let Some(Value::Array(allowed)) = schema.get("enum") {
         if !allowed.contains(v) {
-            let names: Vec<&str> = allowed.iter().filter_map(Value::as_str).collect();
+            let names: Vec<String> = allowed.iter().filter_map(word).collect();
             return fail(path, format!("must be one of {}", names.join(", ")));
         }
     }

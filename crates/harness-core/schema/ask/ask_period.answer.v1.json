@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answered"],
+  "properties": {
+    "answered": { "type": "boolean" },
+    "values": {
+      "type": "object", "additionalProperties": false, "required": ["start", "end"],
+      "properties": {
+        "start": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "end": { "type": "string", "minLength": 10, "maxLength": 10 }
+      }
+    },
+    "reason": { "type": "string", "enum": ["skipped", "moved_on"] }
+  }
+}
