@@ -17,5 +17,9 @@ harness-loop.workspace = true
 harness-toolkit.workspace = true
 harness-skills.workspace = true
 
+[dev-dependencies]
+harness-testkit.workspace = true
+serde_json.workspace = true
+
 [lints]
 workspace = true

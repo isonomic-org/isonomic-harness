@@ -29,8 +29,10 @@ dependencies = [
  "harness-policy",
  "harness-preset",
  "harness-skills",
+ "harness-testkit",
  "harness-toolkit",
  "harness-tools",
+ "serde_json",
 ]
 
 [[package]]
