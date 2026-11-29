@@ -26,6 +26,11 @@ The model can ask through a component: `ask_form`, `ask_decisions`,
   tools the preset lists, under the display gate; `Config::asks`,
   `Config::set_tools`. The client-tool lifecycle is unchanged.
 - **harness-testkit**: the asks fixture.
+- After review: a client tool registered under a known ask name is
+  offered and run as `ask_tool_spec` gives it; `ask_decisions` refuses a
+  repeated id; `ask_period` refuses a date that is not a real YYYY-MM-DD
+  date; enum numbers compare by value. Left for the owner: see the pull
+  request (#67).
 - Deviations and choices: `ask_tool_spec` takes `&AskSpec`, as #57 asks,
   not a name as the spec's 3.1 has it. The spec gives only `ask_form`'s
   schema in full; the other four are written from its prose (7.3 to 7.5),

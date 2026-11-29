@@ -38,9 +38,17 @@ that cannot be shown is asked in words.
 | `ask_period` | `label`, `today` (YYYY-MM-DD); optional `earliest`, `latest` | `start`, `end` (YYYY-MM-DD) |
 | `ask_amount` | `label`, `min`, `max`, `step`, `decimals` (0 to 4), `unit`, `unit_position` (`before`, `after`) | `value` |
 
-Cross-field rules, `ask_form` only: field names are unique; `options` only
-and always (at least one) for `select` and `choice`. Anything else a
-schema lets through is the app's to show as a plain card.
+Rules beyond the schemas:
+
+- `ask_form`: field names are unique; `options` only and always (at least
+  one) for `select` and `choice`.
+- `ask_decisions`: ids are unique, since the answer is keyed by id.
+- `ask_period`: `today`, `earliest` and `latest` are real calendar dates
+  written YYYY-MM-DD (`2026-02-29` and `11/29/2026` are refused).
+
+A whole number may be written as a decimal (`15.0` is `15`). Anything else
+a schema lets through is the app's to show as a plain card: `earliest`
+after `latest`, `first_hour` after `last_hour`, `min` above `max`.
 
 `ask::validate(name, input)` is pure and deterministic and uses the
 display validator. A refusal is an `AskError` whose reason names the tool,
@@ -63,7 +71,9 @@ instead. Both are `ok` results. An answer the app cannot read comes back as
 an error with code `ask.unreadable`. `ask::validate_answer(name, answer)`
 checks an answer against its schema and the envelope (`values` only and
 always when `answered` is true); it is for the app and for tests. The loop
-records what the app returns as it is.
+records what the app returns as it is. The `values` of `ask_form` and
+`ask_decisions` are open objects, their keys coming from the call, so any
+value under any key passes there.
 
 ## Offering
 
@@ -80,7 +90,10 @@ lists, in the preset's order, after the other tools and before the display
 tools, and only when `display_capable(profile, model)` holds: the gate
 display tools use (`docs/display.md`), including none for a model that
 does not call tools. An ask tool that is registered but not kept is not a
-tool of the session. The set is recomputed when the session starts, when
+tool of the session. A kept one is offered and run as `ask_tool_spec`
+gives it, whatever the app registered under that name: the model sees the
+description and schema that are enforced, and the tool is serial with no
+effects. The set is recomputed when the session starts, when
 the model changes and when the app registers tools. `[tools] client =
 false` removes them with every other client tool.
 
