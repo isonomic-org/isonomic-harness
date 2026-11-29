@@ -19,6 +19,7 @@ pub struct PresetFile {
     pub model: ModelFile,
     pub tools: ToolsFile,
     pub display: DisplayFile,
+    pub ask: AskFile,
     pub kits: KitsFile,
     pub limits: LimitsFile,
     pub policy: PolicyFile,
@@ -99,6 +100,23 @@ pub struct DisplayFile {
 }
 
 impl Default for DisplayFile {
+    fn default() -> Self {
+        Self {
+            tools: Vec::new(),
+            enabled: true,
+        }
+    }
+}
+
+/// `[ask]`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AskFile {
+    pub tools: Vec<String>,
+    pub enabled: bool,
+}
+
+impl Default for AskFile {
     fn default() -> Self {
         Self {
             tools: Vec::new(),

@@ -40,7 +40,7 @@ fn reference_presets_validate_cleanly() {
         .system_prompt()
         .contains("\n\nUse a tool only when it helps."));
     assert!(!chat.system_prompt().contains('\\'));
-    assert_eq!(chat.reference.version, 7);
+    assert_eq!(chat.reference.version, 8);
     assert_eq!(chat.kits, ["files"]);
     assert_eq!(chat.model.max_output_tokens, 1024);
     assert!(chat.prompt[0].text.trim_end().ends_with(
@@ -279,6 +279,80 @@ fn display_tools_must_be_known_and_few() {
         .display_tools(Some(&Profile::High), "local:default")
         .is_empty());
     let typo = errors("id = \"x\"\nversion = 1\n[display]\ntool = []\n");
+    assert_eq!(typo.len(), 1, "{typo:?}");
+}
+
+#[test]
+fn chat_lists_four_ask_tools_and_waits_ten_minutes_for_its_app() {
+    let chat = builtin("chat").unwrap().1.preset.unwrap();
+    let asks = ["ask_form", "ask_decisions", "ask_time_slot", "ask_period"];
+    assert_eq!(chat.ask.tools, asks);
+    assert!(chat.ask.enabled);
+    assert_eq!(chat.policy.client_timeout_ms, 600_000);
+    assert!(chat.tools.allow.contains(&"ask_user".to_owned()));
+    let names = |profile: Option<Profile>, model: &str| chat.ask_tools(profile.as_ref(), model);
+    assert_eq!(names(Some(Profile::Standard), "local:default"), asks);
+    assert_eq!(names(Some(Profile::Intel), "local:default"), asks);
+    assert_eq!(names(Some(Profile::High), "local:default"), asks);
+    assert!(names(Some(Profile::Low), "local:default").is_empty());
+    assert!(names(Some(Profile::Standard), "local:smallest").is_empty());
+    assert!(names(Some(Profile::Other("tiny".into())), "local:default").is_empty());
+    assert!(names(None, "local:default").is_empty());
+    // Other presets list none and keep their own client timeout.
+    let test = builtin("test").unwrap().1.preset.unwrap();
+    assert!(test.ask.tools.is_empty() && test.ask.enabled);
+    let panel = builtin("assistant-panel").unwrap().1.preset.unwrap();
+    assert!(panel.ask.tools.is_empty());
+    assert_eq!(panel.policy.client_timeout_ms, 30_000);
+    let plain = parse("id = \"x\"\nversion = 1\n").preset.unwrap();
+    assert!(plain.ask.tools.is_empty() && plain.ask.enabled);
+    assert_eq!(plain.policy.client_timeout_ms, 60_000);
+}
+
+#[test]
+fn ask_tools_must_be_known_and_few() {
+    let unknown = errors("id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_map\"]\n");
+    assert_eq!(
+        unknown,
+        [(
+            "ask.tools[0]".to_owned(),
+            "\"ask_map\" is not an ask widget".to_owned()
+        )]
+    );
+    let user = errors("id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_user\"]\n");
+    assert_eq!(user.len(), 1, "ask_user is an engine tool: {user:?}");
+    let four = "id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_form\", \"ask_decisions\", \"ask_time_slot\", \"ask_form\"]\n";
+    assert!(errors(four).is_empty(), "four is the most");
+    let parsed = parse(four);
+    let warned: Vec<&str> = parsed
+        .diagnostics
+        .iter()
+        .filter(|d| d.path.starts_with("ask"))
+        .map(|d| d.path.as_str())
+        .collect();
+    assert_eq!(warned, ["ask.tools[3]"], "a duplicate warns");
+    assert_eq!(parsed.preset.unwrap().ask.tools.len(), 3);
+    let five = "id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_form\", \"ask_decisions\", \"ask_time_slot\", \"ask_period\", \"ask_amount\"]\n";
+    assert_eq!(
+        errors(five),
+        [(
+            "ask.tools".to_owned(),
+            "an interactive preset offers at most 4 ask tools".to_owned()
+        )]
+    );
+    let autonomous = five.replace("version = 1\n", "version = 1\nclass = \"autonomous\"\n");
+    assert!(
+        !errors(&autonomous)
+            .iter()
+            .any(|(p, _)| p.starts_with("ask")),
+        "the limit is for interactive presets"
+    );
+    let off = parse("id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_form\"]\nenabled = false\n");
+    let off = off.preset.unwrap();
+    assert!(off
+        .ask_tools(Some(&Profile::High), "local:default")
+        .is_empty());
+    let typo = errors("id = \"x\"\nversion = 1\n[ask]\ntool = []\n");
     assert_eq!(typo.len(), 1, "{typo:?}");
 }
 
