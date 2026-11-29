@@ -1,0 +1,64 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Ask calls: client tools named by an ask spec (`docs/ask.md`). The input
+//! is validated in full against the spec before the call reaches the app.
+//! The first failure for a tool in a turn returns the reason, so the model
+//! may call again; a second returns "Ask in words instead.". A valid call
+//! goes on as any client call does: it stays open until the app answers,
+//! with the same awaiting-client deadline and resume.
+
+use crate::machine::Session;
+use crate::*;
+use harness_core::ask;
+use harness_tools::ToolDone;
+
+/// The error code of an ask call whose input was refused.
+pub const ASK_INVALID: &str = "ask.invalid";
+/// What the model is told when an ask tool's input fails a second time in
+/// one turn.
+pub const ASK_IN_WORDS: &str = "Ask in words instead.";
+
+/// Whether `spec` is an ask tool: a client tool named by a known ask spec.
+pub(crate) fn is_ask(spec: &ToolSpec) -> bool {
+    spec.kind == ToolKind::Client && ask::ask_spec(&spec.name).is_some()
+}
+
+impl Session {
+    /// The result that ends an ask call whose input is refused; `None`
+    /// for valid input, which goes to the app.
+    pub(crate) fn ask_refusal(&self, rec: &ToolCall) -> Option<ToolDone> {
+        let checked = match rec.input_raw {
+            Some(_) => Err(format!("{}: the input is not JSON.", rec.tool)),
+            None => ask::validate(&rec.tool, &rec.input).map_err(|e| e.reason),
+        };
+        let reason = checked.err()?;
+        Some(if self.ask_retried(&rec.tool) {
+            ToolDone::error(ASK_INVALID, ASK_IN_WORDS)
+        } else {
+            ToolDone::error(ASK_INVALID, &reason)
+        })
+    }
+
+    /// Whether a call to `tool` was already refused in this turn.
+    fn ask_retried(&self, tool: &str) -> bool {
+        let mut refused = Vec::new();
+        for e in self.events.iter().rev() {
+            match &e.event {
+                Event::TurnStart(_) => break,
+                // The loop's own refusal: an app's result has a duration.
+                Event::ToolResult(r)
+                    if r.duration_ms.is_none()
+                        && r.error.as_ref().is_some_and(|x| x.code == ASK_INVALID) =>
+                {
+                    refused.push(r.call.clone());
+                }
+                Event::ToolCall(c) if c.tool == tool && refused.contains(&c.call) => {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+}
