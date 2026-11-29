@@ -117,7 +117,7 @@ impl Config {
     /// Keep, of the ask tools the app registered, the ones `ask_tools`
     /// allows for this profile and model, and none when the model does not
     /// call tools. They sit after the other tools and before the display
-    /// tools. An ask tool is a client tool named by a known ask spec
+    /// tools, in the preset's order. An ask tool is a client tool named by a known ask spec
     /// (`docs/ask.md`); `ask_user` is not one.
     pub fn offer_asks(&mut self) {
         let (asks, rest): (Vec<ToolSpec>, Vec<ToolSpec>) = std::mem::take(&mut self.tools)
@@ -135,7 +135,9 @@ impl Config {
         }
         let model = self.preset.model.id.clone();
         let allowed = self.preset.ask_tools(self.profile.as_ref(), &model);
-        let keep = self.asks.iter().filter(|a| allowed.contains(&a.name));
+        let keep = allowed
+            .iter()
+            .filter_map(|name| self.asks.iter().find(|a| &a.name == name));
         let keep: Vec<ToolSpec> = keep.cloned().collect();
         let at = self.tools.iter().position(|t| t.kind == ToolKind::Display);
         let at = at.unwrap_or(self.tools.len());
