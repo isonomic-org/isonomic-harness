@@ -120,6 +120,27 @@ the `files.*` codes in `harness_core::kits::files_errors`.
 
 Differences from the references are in `docs/kits-deviations.md`.
 
+## The knowledge base tools
+
+Three engine tools (not a kit: no scope, no grants) over the engine's
+`KnowledgeBase` (`harness_toolkit::kb`; `MemoryKb` is the fake, `kb::contract`
+the suite). Documents belong to the session's owner app. The tools see
+only a document's Markdown shadow; its own form is the engine's.
+
+- `kb_search` (`query`, `limit` 1 to 20, default 8): hits with `doc`,
+  `title`, `version` and a snippet; every word must match. Parallel;
+  reads private data, ingests untrusted content.
+- `kb_read` (`doc`, `from_line`, `lines`): a header (id, title, version,
+  lines shown, where to go on), then whole lines up to 16,000 bytes or the
+  session's result cap, at least 1 KiB. Pages cover the text with no gap
+  or overlap; one line over the cap is cut. Same effects as search.
+- `kb_write` (`markdown`; `title` to create; `doc` and `base_version` to
+  update): an update over a version that is not current is
+  `kb.conflict`, so the person's edits are never overwritten. Serial,
+  `modifies_data`: with no scope, policy asks every time. The result's
+  meta has `doc`, `version`, `created`.
+- Errors: `kb.not_found`, `kb.conflict`, `kb.input`, `kb.denied`.
+
 ## Tests
 
 - The verdict table row by row at each autonomy level, and every existing
@@ -135,3 +156,5 @@ Differences from the references are in `docs/kits-deviations.md`.
   and R2 (`tests/parity/`); the two files fixtures replayed through the tools
   (`tests/files_fixture.rs`); and the kit through the host (harness-host
   `tests/files_kit.rs`).
+- The knowledge base contract, passed by the fake, and the tools over it
+  (harness-toolkit `tests/kb.rs`).

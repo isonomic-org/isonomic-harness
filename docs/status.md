@@ -5,6 +5,26 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries from 15 November and before are in
 `status-2026-11-15.md`.
 
+## 2026-12-04 — Knowledge base tools
+
+`kb_search`, `kb_read` and `kb_write` in harness-toolkit, over a new
+service trait the engine implements, `kb::KnowledgeBase` (see "The
+knowledge base tools" in `docs/kits.md`). No change to the event schema,
+the SDK wire interface, the preset file format or the host API.
+
+- **harness-toolkit** (new contract for the engine): `kb::{KnowledgeBase,
+  DocHit, DocShadow, DocWrite, DocRef, codes, kb_tools}`, `MemoryKb` (the
+  fake) and `kb::contract` (the suite the engine's service runs too).
+  `ServiceError::new` is public, so a service outside the crate can make
+  one. Dev-depends on harness-policy for the verdict test.
+- The trait is written from the brief alone: no knowledge base API was
+  available to this session, so the engine's service must be checked
+  against it (`search`, `read`, `write`, `offered`; versions from 1; an
+  update without the version it was written over is refused).
+- Not yet registered by any host or preset: like the connection tools,
+  the engine registers `kb_tools(service)`. `kb_write` has
+  `modifies_data` and no scope, so policy asks the person every time.
+
 ## 2026-11-29 — Skills: the loader, the catalog and the tools
 
 Per "Tool kits: architecture v0.3", "Isonomic Skills" (`docs/skills.md`).

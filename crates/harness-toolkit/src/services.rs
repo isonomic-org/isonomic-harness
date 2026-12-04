@@ -27,7 +27,8 @@ pub struct ServiceError {
 }
 
 impl ServiceError {
-    fn new(code: &str, message: impl Into<String>) -> Self {
+    /// A failure with a code and a sentence.
+    pub fn new(code: &str, message: impl Into<String>) -> Self {
         Self {
             code: code.into(),
             message: message.into(),

@@ -1,6 +1,6 @@
 [package]
 name = "harness-toolkit"
-description = "Isonomic Harness standard tools: ask_user, todo, plan, now and the connected-app tools, with the service traits for later waves and their fakes."
+description = "Isonomic Harness standard tools: ask_user, todo, plan, now and the connected-app and knowledge base tools, with the service traits for later waves and their fakes."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,4 +16,5 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+harness-policy.workspace = true
 harness-testkit.workspace = true

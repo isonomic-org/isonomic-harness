@@ -9,13 +9,16 @@
 //! search and URL reading through [`services::Egress`] (wave 4), memory
 //! (after its spec is approved) and connections. The connected-app tools
 //! ship over [`services::Connections`]: [`connected`] gives `connections`,
-//! `connection_read` and `connection_act`.
+//! `connection_read` and `connection_act`. The knowledge base tools ship
+//! over [`kb::KnowledgeBase`]: [`kb::kb_tools`] gives `kb_search`,
+//! `kb_read` and `kb_write`.
 //!
 //! Tools never panic: bad input is a readable error result.
 
 mod connected;
 pub mod files;
 pub mod grants;
+pub mod kb;
 mod now;
 pub mod services;
 mod state;
