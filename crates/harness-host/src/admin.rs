@@ -80,7 +80,15 @@ impl Host {
                 .entry((Some(app.clone()), id.clone()))
                 .or_default();
             let latest = versions.last().map_or(0, |v| v.reference.version);
-            let version = preset.as_ref().map_or(latest + 1, |p| p.reference.version);
+            let Some(next) = latest.checked_add(1) else {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    path: "version".into(),
+                    message: format!("the stored version {latest} is the last one"),
+                });
+                return Err(HostError::InvalidPreset(diagnostics));
+            };
+            let version = preset.as_ref().map_or(next, |p| p.reference.version);
             if version <= latest {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
@@ -94,7 +102,7 @@ impl Host {
             }
             let reference = PresetRef {
                 id,
-                version: version.max(latest + 1),
+                version: version.max(next),
             };
             versions.push(StoredPreset {
                 reference: reference.clone(),

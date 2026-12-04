@@ -363,7 +363,8 @@ impl Host {
                 .take(limit)
                 .map(|m| summary(m, me.slot(&m.id).map_or(0, |s| last_seq(&s))))
                 .collect();
-            let next = (start + limit < rows.len()).then(|| (start + limit).to_string());
+            let end = start.saturating_add(limit);
+            let next = (end < rows.len()).then(|| end.to_string());
             Ok(Page { items, next })
         })
     }

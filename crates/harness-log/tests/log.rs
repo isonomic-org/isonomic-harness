@@ -309,3 +309,13 @@ fn memory_refs_reach_requests_as_references_and_tag_them() {
         .count();
     assert_eq!(still_tagged, 0);
 }
+
+#[test]
+fn trim_sizes_from_a_stored_log_are_not_trusted() {
+    use harness_log::history::trim_text;
+    assert_eq!(trim_text("hello", u64::MAX, 1), "hello");
+    assert_eq!(trim_text("hello", 1, u64::MAX), "hello");
+    assert_eq!(trim_text("hello", u64::MAX, u64::MAX), "hello");
+    let cut = trim_text("héllo wörld", 2, 2);
+    assert!(cut.starts_with('h') && cut.ends_with("ld"), "{cut}");
+}

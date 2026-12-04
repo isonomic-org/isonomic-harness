@@ -512,3 +512,26 @@ fn recover_seals_interrupted_turns_and_forks_are_independent() {
     });
     assert_eq!(end, Some(TurnStop::Interrupted));
 }
+
+#[test]
+fn out_of_range_cursors_and_preset_versions_are_refused_not_a_panic() {
+    let (m, a, _) = setup();
+    create(&m, &a, "test");
+    let filter = SessionFilter {
+        cursor: Some(usize::MAX.to_string()),
+        ..SessionFilter::default()
+    };
+    let page = m.block_on(m.host.list_sessions(&a, filter)).unwrap();
+    assert!(page.items.is_empty());
+    assert_eq!(page.next, None);
+
+    let preset = |v: u64| {
+        format!("id = \"top\"\nversion = {v}\n[persona]\nprompt = \"Hi.\"\n[limits]\ntokens = 1000\nsteps = 4\nwall_ms = 1000\n")
+    };
+    let top = m.block_on(m.host.put_preset(&a, preset(u32::MAX.into())));
+    assert_eq!(top.unwrap().version, u32::MAX);
+    let Err(HostError::InvalidPreset(d)) = m.block_on(m.host.put_preset(&a, preset(1))) else {
+        panic!("no version comes after u32::MAX")
+    };
+    assert!(d.iter().any(|d| d.path == "version"));
+}
