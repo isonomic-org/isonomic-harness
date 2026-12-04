@@ -123,3 +123,13 @@ fn a_session_start_names_a_picked_model_only_when_there_is_one() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn deeply_nested_model_json_is_refused_not_a_stack_overflow() {
+    // Tool call input from the model is parsed into `Value`; the parser's
+    // depth limit has to hold for it.
+    let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+    assert!(serde_json::from_str::<Value>(&deep).is_err());
+    let deep = "{\"a\":".repeat(100_000) + "1" + &"}".repeat(100_000);
+    assert!(serde_json::from_str::<Value>(&deep).is_err());
+}

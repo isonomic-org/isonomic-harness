@@ -64,13 +64,18 @@ impl Meter {
 
     /// A step started.
     pub fn step(&mut self) {
-        self.steps += 1;
+        self.steps = self.steps.saturating_add(1);
     }
 
-    /// A request used this much.
+    /// A request used this much. The counts come from the model endpoint:
+    /// the meter stops at `u64::MAX`, which every limit has reached, rather
+    /// than overflowing or wrapping below the limit.
     pub fn add(&mut self, usage: &Usage) {
-        self.tokens += usage.input_tokens + usage.output_tokens;
-        self.cost_micros += usage.cost_micros.unwrap_or(0);
+        let tokens = usage.input_tokens.saturating_add(usage.output_tokens);
+        self.tokens = self.tokens.saturating_add(tokens);
+        self.cost_micros = self
+            .cost_micros
+            .saturating_add(usage.cost_micros.unwrap_or(0));
     }
 
     /// The first limit reached, checked before starting another step.

@@ -524,4 +524,8 @@ fn renaming_writes_a_title_event() {
         "Thursday, 29 February 2024"
     );
     assert_eq!(long_date("1970-01-01").unwrap(), "Thursday, 1 January 1970");
+    // A year out of range is not a date, and does not overflow.
+    assert_eq!(long_date("-9223372036854775808-01-01"), None);
+    assert_eq!(long_date("9223372036854775807-12-31"), None);
+    assert_eq!(long_date("10000-01-01"), None);
 }

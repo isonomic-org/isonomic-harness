@@ -284,6 +284,40 @@ mod tests {
         }
     }
 
+    fn status(seq: Seq) -> SessionEvent {
+        SessionEvent {
+            session: SessionId::from("ses_0001"),
+            seq,
+            at: 0,
+            turn: None,
+            step: None,
+            event: Event::SessionStatus(SessionStatus {
+                status: Status::Active,
+                reason: None,
+                calls: Vec::new(),
+                deadline: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_stalled_subscriber_never_holds_more_than_its_queue() {
+        let hub = Hub::default();
+        let feed = hub.join(8);
+        for seq in 1..=100 {
+            hub.event(&status(seq));
+            let l = lock(&feed.live);
+            assert!(
+                l.events.len() <= 8,
+                "{} queued at seq {seq}",
+                l.events.len()
+            );
+        }
+        let l = lock(&feed.live);
+        assert!(l.lagging);
+        assert!(l.events.is_empty());
+    }
+
     #[test]
     fn a_delta_wakes_a_subscriber_waiting_on_next() {
         let hub = Hub::default();

@@ -175,6 +175,32 @@ fn limits_tighten_and_meter_stops_between_steps() {
 }
 
 #[test]
+fn usage_from_the_model_saturates_instead_of_overflowing() {
+    let huge = Usage {
+        input_tokens: u64::MAX,
+        output_tokens: 1,
+        reasoning_tokens: u64::MAX,
+        cached_tokens: u64::MAX,
+        cost_micros: Some(u64::MAX),
+    };
+    let sum = huge.plus(huge);
+    assert_eq!(sum.input_tokens, u64::MAX);
+    assert_eq!(sum.output_tokens, 2);
+    assert_eq!(sum.cost_micros, Some(u64::MAX));
+
+    let limits = Limits {
+        tokens: Some(1000),
+        cost_micros: Some(1000),
+        ..Limits::default()
+    };
+    let mut m = Meter::start(0);
+    m.add(&huge);
+    m.add(&huge);
+    let hit = m.check(&limits, 0).unwrap();
+    assert_eq!((hit.kind, hit.used), (BudgetKind::Tokens, u64::MAX));
+}
+
+#[test]
 fn approvals_book() {
     let mut book = Approvals::new();
     let pending = |s: &str, owner: &str, id: &str, exp: Option<u64>| PendingApproval {

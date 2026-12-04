@@ -425,8 +425,10 @@ fn parts(blocks: &[Block]) -> Vec<Part> {
 /// boundaries) with a marker between.
 pub fn trim_text(text: &str, head: u64, tail: u64) -> String {
     let len = text.len();
-    let (head, tail) = (head as usize, tail as usize);
-    if head + tail >= len {
+    // The sizes come from a stored `compacted` event: never trust them.
+    let head = usize::try_from(head).unwrap_or(usize::MAX);
+    let tail = usize::try_from(tail).unwrap_or(usize::MAX);
+    if head.saturating_add(tail) >= len {
         return text.to_owned();
     }
     let mut h = head;
