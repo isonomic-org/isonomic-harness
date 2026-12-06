@@ -122,6 +122,9 @@ impl Inner {
             .into_iter()
             .filter(|e| e.session == slot.id)
             .collect();
+        if slot.purged.load(SeqCst) {
+            return Ok(());
+        }
         let mut tries = 1;
         while let Err(e) = self.deps.store.append(&slot.id, &own).await {
             // Only the storage's own failure may pass; a refused sequence
@@ -130,6 +133,15 @@ impl Inner {
                 return Err(e);
             }
             tries += 1;
+        }
+        // Purged while the append was on its way: what it wrote goes too,
+        // and nobody is told of it.
+        if slot.purged.load(SeqCst) {
+            self.deps
+                .store
+                .purge(std::slice::from_ref(&slot.id))
+                .await?;
+            return Ok(());
         }
         let mut hits = Vec::new();
         for e in &own {
