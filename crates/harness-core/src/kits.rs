@@ -224,7 +224,10 @@ pub const FILES_SPECS: &[KitSpec] = &[
 
 /// A kit spec by tool name.
 pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
-    FILES_SPECS.iter().find(|s| s.name == name)
+    FILES_SPECS
+        .iter()
+        .chain(crate::shell::SHELL_SPECS)
+        .find(|s| s.name == name)
 }
 
 /// The files kit's error codes (`docs/kits.md`).

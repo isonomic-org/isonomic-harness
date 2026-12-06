@@ -17,6 +17,7 @@ references are in `kits-deviations.md`.
 | `Grants`, `MemoryGrants`, `Standing`, `grants::contract` | harness-toolkit |
 | `[kits] use` | harness-preset |
 | Offer filters, resolve, recheck, remember, folders, forget | harness-host `kits` |
+| The shell specs and codes (`shell`); `ExecBackend`, `Confinement`, `ScriptedExec`, `shell::contract`, the danger mark | harness-core; harness-toolkit `shell` |
 
 ## Offering
 
@@ -122,6 +123,66 @@ the `files.*` codes in `harness_core::kits::files_errors`.
 
 Differences from the references are in `docs/kits-deviations.md`.
 
+## The shell kit
+
+Three tools over the host's `ExecBackend` (`Deps.exec`; `ScriptedExec` is
+the fake), specified in `harness_core::shell::SHELL_SPECS`. All are serial
+and act on the linked folder a command starts in.
+
+| Tool | Input | Result | Effects |
+| --- | --- | --- | --- |
+| `run_command` (core) | `path`, `command`, `wait_seconds` | The exit code and output; or, still running at the deadline, a process id and the output so far | every effect |
+| `process_read` | `process` | The output since the last read, and whether it has ended | reads private data, ingests untrusted content |
+| `process_stop` | `process` | "Stopped", with the last output | none |
+
+- **Offered** to interactive sessions whose app holds the grant to run
+  commands in a folder. Without it no shell tool is offered, the process
+  tools included. A command's grant check is for execute on its folder;
+  the process tools' is for read.
+- **Refused before any approval**: a command over 2,000 characters
+  (`shell.too_long`: write a script file and run that, so the person can
+  read both), an empty command, and a `path` that is not plainly inside a
+  folder the session's grants name. `wait_seconds` is 10 when left out
+  and is kept between 1 and 120.
+- **Every command asks on the person's machine**, under `executes_code`,
+  or under `three_flag` once both session flags are set, and a command
+  that ran sets both. The request shows the whole command and the folder,
+  is not reversible, and offers "once" only. Reading and stopping a
+  process do not ask.
+- **The danger mark** (`shell::danger`): a command that matches a pattern
+  known to do harm (a recursive delete, a download piped into a shell,
+  administrator rights, a write to a disk, a forced push and others) gets
+  a `Warning` item on the request, one sentence per pattern. It helps the
+  person read; it never approves or blocks, and no mark does not mean
+  safe.
+- **Confinement.** Every command reaches the backend with a
+  `Confinement` worked out from the grants: the folders it may write, the
+  places it may never read or write (the backend's `never`), and whether
+  the network is allowed (the app holds a web grant). A backend that
+  cannot apply it runs nothing (`shell.unconfined`). A backend that
+  enforces it exactly says so (`confined`); its commands skip the code
+  rule, and with no network they do not act outward, so they run without
+  asking even with both flags set.
+- **Processes.** A command that outlives its wait stays on as a process
+  with an id unique in its session (`p1`). At most four run per session;
+  one more command is refused (`shell.too_many`). An id the session does
+  not have is `shell.unknown_process`. A foreground command the backend
+  ends at its hard limit has outcome `timeout`. Commands run with their
+  input closed.
+- **Stops.** When a call is cancelled the host passes a stop to the kit:
+  a command the call waits on is ended through `ExecBackend::cancel`, one
+  that has not started never starts, and the call has one result,
+  cancelled. A run that is dropped stops its command too. A purge ends
+  the purged sessions' processes (`ExecBackend::end`) before it deletes.
+- **Results** are one text block that fits the cap (at least 1 KiB):
+  a first line, then the output. Output that does not fit keeps its
+  beginning and end around a line that counts what was left out. **Meta**
+  (for the person's view): `scope`, `backend` (`host` or `cell`), `path`,
+  `exit_code`, `process`, and `processes`, the session's running
+  processes with their commands.
+- `shell::contract` is the suite every backend passes, written over plain
+  shell commands so a backend that runs real ones passes it as it is.
+
 ## Tests
 
 - The verdict table row by row at each autonomy level, and every existing
@@ -137,3 +198,10 @@ Differences from the references are in `docs/kits-deviations.md`.
   and R2 (`tests/parity/`); the two files fixtures replayed through the tools
   (`tests/files_fixture.rs`); and the kit through the host (harness-host
   `tests/files_kit.rs`).
+- The exec contract, passed by the scripted backend, and shown to fail
+  for a backend without the process limit (harness-toolkit
+  `shell::contract`); the tools over it (`tests/shell.rs`); a stop at any
+  moment over generated sequences (`tests/shell_stop.rs`); the danger
+  mark's pattern rows (`tests/shell_danger.rs`); the kits-shell fixture
+  replayed through the tools (`tests/shell_fixture.rs`); and the kit
+  through the host (harness-host `tests/shell_kit.rs`).

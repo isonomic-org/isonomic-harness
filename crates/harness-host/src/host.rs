@@ -50,6 +50,9 @@ pub struct Deps {
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
+    /// Where commands run, for the shell kit (`docs/kits.md`); `None`
+    /// registers no shell tool. The kit also needs `grants`.
+    pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
 }
 
 /// Host settings.
@@ -137,6 +140,8 @@ pub(crate) struct Inner {
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
     /// The skill tools and what each session may load.
     pub(crate) skills: Option<Arc<harness_skills::SkillKit>>,
+    /// The shell tools, to pass a cancelled call's stop on to.
+    pub(crate) shell: Vec<Arc<harness_toolkit::shell::ShellTool>>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -151,6 +156,11 @@ impl Host {
             cfg.tools
                 .extend(harness_toolkit::files::files_kit(fs.clone()));
         }
+        let shell = match (&deps.exec, &deps.grants) {
+            (Some(x), Some(g)) => harness_toolkit::shell::shell_kit(x.clone(), g.clone()),
+            _ => Vec::new(),
+        };
+        cfg.tools.extend(shell.iter().map(|t| t.tool()));
         let skills = deps.skills.clone().map(harness_skills::SkillKit::new);
         cfg.tools.extend(skills.iter().flat_map(|k| k.tools()));
         let mut presets = BTreeMap::new();
@@ -190,6 +200,7 @@ impl Host {
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
             skills,
+            shell,
         });
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);
@@ -313,6 +324,10 @@ impl Inner {
             Output::RunTool { call, spec } => self.run_tool(slot, call, spec),
             Output::Resolve { call, spec } => self.resolve_call(slot, call, spec),
             Output::CancelTool(call) => {
+                // A command the call is waiting on is asked to stop.
+                if let Some(t) = self.shell.first() {
+                    t.cancel(&slot.id, &call);
+                }
                 lock(&self.state)
                     .client_calls
                     .remove(&(slot.id.clone(), call));

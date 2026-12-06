@@ -156,6 +156,10 @@ impl Inner {
     /// the rows go last: while anything of a session is left its row is,
     /// so a purge that failed part way finds the session again.
     async fn delete_stored(&self, ids: &[SessionId]) -> Result<(u64, u64), HostError> {
+        // The sessions' processes end before anything of theirs is deleted.
+        if let Some(x) = &self.deps.exec {
+            x.end(ids).await;
+        }
         if let Some(fs) = &self.deps.files {
             let kept = fs.forget(ids).await;
             kept.map_err(|e| StoreError::Backend(format!("{}: {}", e.code, e.message)))?;
