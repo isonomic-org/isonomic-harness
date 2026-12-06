@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Skills in the host (`docs/skills.md`): the catalog a new session is
-//! offered, inside the capability table's budget, and the two skill tools
-//! that come with it. A skill is data: nothing here reads a skill's text
-//! into policy, grants, limits or the preset's tools.
+//! offered, inside the capability table's budget, the two skill tools
+//! that come with it, and `skill_save` when the preset allows it. A skill
+//! is data: nothing here reads a skill's text into policy, grants, limits
+//! or the preset's tools.
 
 use crate::host::Inner;
 use harness_core::offer::offer;
+use harness_core::skills::SKILL_SAVE;
 use harness_core::{AppId, SessionClass, SessionId};
 use harness_preset::Preset;
 use harness_skills::catalog::Selection;
@@ -22,13 +24,20 @@ pub(crate) fn sources(preset: &Preset) -> &[String] {
     }
 }
 
+/// Whether a preset's sessions may propose a skill with `skill_save`:
+/// its `[skills] save`, for an interactive session only.
+pub(crate) fn saves(preset: &Preset) -> bool {
+    preset.class == SessionClass::Interactive && preset.skills.save
+}
+
 impl Inner {
-    /// `cfg` with the session's skill catalog, when the host has a skill
-    /// store, the preset offers skills and the capability table gives the
-    /// session's profile and model a budget: the catalog as the system
-    /// prompt's last section, `skill_view`, and `skill_search` when the
-    /// catalog leaves skills out. Otherwise `cfg` as it is: no section and
-    /// neither tool. Interactive sessions only.
+    /// `cfg` with the session's skills, when the host has a skill store
+    /// and the capability table gives the session's profile and model a
+    /// skill budget. A preset that offers skills brings the catalog as the
+    /// system prompt's last section, `skill_view`, and `skill_search` when
+    /// the catalog leaves skills out. A preset that allows saving brings
+    /// `skill_save`, with or without a catalog. Otherwise `cfg` as it is:
+    /// no section and no skill tool. Interactive sessions only.
     pub(crate) async fn with_skills(
         &self,
         mut cfg: harness_loop::Config,
@@ -39,10 +48,11 @@ impl Inner {
             return cfg;
         };
         let sources = sources(&cfg.preset).to_vec();
-        if sources.is_empty() {
+        let budget = offer(cfg.profile.as_ref(), &cfg.preset.model.id, cfg.calls_tools);
+        let save = saves(&cfg.preset) && budget.skill_entries > 0;
+        if sources.is_empty() && !save {
             return cfg;
         }
-        let budget = offer(cfg.profile.as_ref(), &cfg.preset.model.id, cfg.calls_tools);
         // The kits the session offers a tool of, and those tools.
         let (mut kits, mut named): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
         for t in &self.cfg.tools {
@@ -62,7 +72,10 @@ impl Inner {
             bytes: budget.skill_bytes,
         };
         let catalog = kit.catalog(app, &selection).await;
-        let tools = catalog.tools();
+        let mut tools = catalog.tools();
+        if save {
+            tools.push(SKILL_SAVE);
+        }
         if tools.is_empty() {
             return cfg;
         }
@@ -70,14 +83,14 @@ impl Inner {
         cfg.tools = self.registry_for(&cfg.preset, app, &named).specs();
         cfg.offer_display();
         cfg.skills = catalog.text.clone();
-        kit.open(session, app, &catalog, &kits);
+        kit.open_with(session, app, &catalog, &kits, save);
         cfg
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::sources;
+    use super::{saves, sources};
 
     #[test]
     fn only_an_interactive_preset_offers_skills() {
@@ -90,5 +103,20 @@ mod tests {
         assert_eq!(sources(&preset("interactive")), ["bundled"]);
         assert!(sources(&preset("autonomous")).is_empty());
         assert!(sources(&preset("delegated")).is_empty());
+    }
+
+    #[test]
+    fn only_an_interactive_preset_that_says_so_saves_skills() {
+        let preset = |class: &str, save: &str| {
+            let text = format!(
+                "id = \"p\"\nversion = 1\nclass = \"{class}\"\n[persona]\nprompt = \"Hi.\"\n[skills]\n{save}"
+            );
+            harness_preset::parse(&text).preset.expect("a preset")
+        };
+        assert!(saves(&preset("interactive", "save = true\n")));
+        assert!(!saves(&preset("interactive", "save = false\n")));
+        assert!(!saves(&preset("interactive", "")));
+        assert!(!saves(&preset("autonomous", "save = true\n")));
+        assert!(!saves(&preset("delegated", "save = true\n")));
     }
 }

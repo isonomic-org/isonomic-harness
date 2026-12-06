@@ -82,6 +82,7 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     files_stay_inside_the_skill(&make());
     use_and_pins_are_reported(&make());
     the_hash_follows_the_content(&make());
+    a_proposed_skill_is_off_until_approved(&make());
 }
 
 fn enabled_is_what_is_switched_on<B: Bench>(s: &B) {
@@ -229,4 +230,51 @@ fn the_hash_follows_the_content<B: Bench>(s: &B) {
     assert_eq!(wait(s.skill(&chat, &k)).unwrap().hash, first);
     s.put(Root::Bundled, None, "kk", &document("kk", "K, changed"));
     assert_ne!(wait(s.skill(&chat, &k)).unwrap().hash, first);
+}
+
+fn a_proposed_skill_is_off_until_approved<B: Bench>(s: &B) {
+    let (chat, notes) = (AppId::from("chat"), AppId::from("notes"));
+    let learned = at(Root::Personal, "learned");
+    let text = document("learned", "What I learned");
+    let hash = wait(s.propose(&chat, "learned", &text, 5)).unwrap();
+    assert!(!hash.is_empty());
+    // Saved, and enabled for nobody: not the app that proposed it either.
+    for app in [&chat, &notes] {
+        assert!(wait(s.enabled(app)).is_empty());
+        assert!(wait(s.skill(app, &learned)).is_none());
+        let files = wait(s.files(app, &learned));
+        assert_eq!(files.unwrap_err().code, errors::NOT_FOUND);
+    }
+    // Switching it on is not approving it.
+    s.switch(Root::Personal, "learned", true);
+    assert!(wait(s.skill(&chat, &learned)).is_none());
+    // A second proposal of the name replaces nothing.
+    let other = document("learned", "Something else");
+    let again = wait(s.propose(&notes, "learned", &other, 6));
+    assert_eq!(again.unwrap_err().code, errors::EXISTS);
+    // The person approves it: it is what was proposed.
+    s.approve("learned");
+    let got = wait(s.skill(&chat, &learned)).unwrap();
+    assert_eq!((got.document.as_str(), got.hash.as_str()), (&*text, &*hash));
+    assert_eq!((got.pinned, got.last_used), (false, None));
+    // An approved skill is not replaced either.
+    let again = wait(s.propose(&chat, "learned", &other, 7));
+    assert_eq!(again.unwrap_err().code, errors::EXISTS);
+    assert_eq!(wait(s.skill(&chat, &learned)).unwrap().document, text);
+    // A document that breaks the format, or names another folder, is not
+    // kept, whatever the folder's name.
+    let bad = [
+        ("other", text.as_str()),
+        ("../learned", text.as_str()),
+        ("Loud", "---\nname: Loud\ndescription: D\n---\nx\n"),
+        ("personal", "---\nname: personal\ndescription: D\n---\nx\n"),
+        ("plain", "No header."),
+        ("empty", "---\nname: empty\ndescription:\n---\nx\n"),
+    ];
+    for (folder, doc) in bad {
+        let got = wait(s.propose(&chat, folder, doc, 8));
+        assert_eq!(got.unwrap_err().code, errors::INVALID, "{folder}");
+        s.approve(folder);
+    }
+    assert_eq!(wait(s.enabled(&chat)).len(), 1);
 }

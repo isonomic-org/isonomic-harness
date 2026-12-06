@@ -206,4 +206,41 @@ impl SkillStore for MemorySkills {
             });
         })
     }
+
+    fn propose<'a>(
+        &'a self,
+        _app: &'a AppId,
+        folder: &'a str,
+        document: &'a str,
+        _now: Millis,
+    ) -> BoxFuture<'a, StoreResult<String>> {
+        Box::pin(async move {
+            let valid = crate::header::read(document)
+                .is_ok_and(|d| d.header.problems(Some(folder)).is_empty());
+            if !valid {
+                let msg = "The skill does not pass the format's rules.";
+                return Err(StoreError::new(errors::INVALID, msg));
+            }
+            let mut held = self.lock();
+            let at = at(Root::Personal, folder);
+            if held.iter().any(|h| h.at == at) {
+                let msg = format!("A personal skill named {folder} already exists.");
+                return Err(StoreError::new(errors::EXISTS, msg));
+            }
+            let new = Held {
+                at,
+                owner: None,
+                document: document.to_owned(),
+                files: BTreeMap::new(),
+                on: false,
+                approved: false,
+                pinned: false,
+                last_used: None,
+            };
+            let hash = new.hash();
+            held.push(new);
+            held.sort_by(|a, b| a.at.cmp(&b.at));
+            Ok(hash)
+        })
+    }
 }

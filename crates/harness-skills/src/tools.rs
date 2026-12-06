@@ -7,13 +7,15 @@
 //! have no effect and no scope. What they return is text for the model and
 //! nothing else: no field of a skill reaches policy, grants, budgets or
 //! the offered tools. Their behaviour follows R14's skill tools.
+//! `skill_save` proposes a new personal skill (see [`crate::save`]).
 //! A result names the root its text came from in its `meta`; the loop
 //! counts a personal skill's text as untrusted content.
 
 use crate::catalog::{self, Catalog, Selection, Skill};
 use crate::store::{file_ok, Root, SkillStore};
+use harness_core::access::Access;
 use harness_core::future::BoxFuture;
-use harness_core::skills::{SkillToolSpec, SKILL_SEARCH, SKILL_SPECS, SKILL_VIEW};
+use harness_core::skills::{SkillToolSpec, SKILL_SAVE, SKILL_SEARCH, SKILL_SPECS, SKILL_VIEW};
 use harness_core::{AppId, Number, SessionId, ToolSpec, Value};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::collections::BTreeMap;
@@ -33,6 +35,8 @@ pub mod errors {
     pub const INVALID: &str = "skills.invalid";
     /// The session offers no skills.
     pub const UNAVAILABLE: &str = "skills.unavailable";
+    /// A skill of that name is already there: a save replaces nothing.
+    pub const EXISTS: &str = "skills.exists";
 }
 
 /// The result cap when the capability table gives none.
@@ -58,11 +62,13 @@ pub struct Offered {
     pub skills: Vec<Skill>,
     /// The kits the session offers a tool of.
     pub kits: Vec<String>,
+    /// Whether the session may propose a skill with `skill_save`.
+    pub save: bool,
 }
 
 /// The skill tools and the sessions they serve.
 pub struct SkillKit {
-    store: Arc<dyn SkillStore>,
+    pub(crate) store: Arc<dyn SkillStore>,
     sessions: Mutex<BTreeMap<SessionId, Arc<Offered>>>,
 }
 
@@ -75,7 +81,7 @@ impl SkillKit {
         })
     }
 
-    /// `skill_view` and `skill_search`, in the specs' order.
+    /// `skill_view`, `skill_search` and `skill_save`, in the specs' order.
     pub fn tools(self: &Arc<Self>) -> Vec<Arc<dyn Tool>> {
         SKILL_SPECS
             .iter()
@@ -103,11 +109,26 @@ impl SkillKit {
     }
 
     /// A session starts with `catalog`: its skills can be loaded there.
+    /// It may not save one.
     pub fn open(&self, session: &SessionId, app: &AppId, catalog: &Catalog, kits: &[String]) {
+        self.open_with(session, app, catalog, kits, false);
+    }
+
+    /// As [`open`](Self::open); `save` says whether the session may
+    /// propose a skill with `skill_save`.
+    pub fn open_with(
+        &self,
+        session: &SessionId,
+        app: &AppId,
+        catalog: &Catalog,
+        kits: &[String],
+        save: bool,
+    ) {
         let offered = Offered {
             app: app.clone(),
             skills: catalog.skills.clone(),
             kits: kits.to_vec(),
+            save,
         };
         self.lock().insert(session.clone(), Arc::new(offered));
     }
@@ -136,12 +157,12 @@ struct SkillTool {
     kit: Arc<SkillKit>,
 }
 
-fn text<'a>(input: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).and_then(Value::as_str).unwrap_or("").trim()
 }
 
 /// At most `max` bytes of `s`, cut at a character boundary, marked when cut.
-fn clip(s: &str, max: usize) -> String {
+pub(crate) fn clip(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_owned();
     }
@@ -182,6 +203,23 @@ fn fail(code: &str, message: &str, cap: usize) -> ToolDone {
 impl SkillTool {
     fn cap(cx: &ToolCtx) -> usize {
         cx.result_cap.unwrap_or(DEFAULT_CAP)
+    }
+
+    /// What the session of `cx` is offered, when the tools can work
+    /// there: the refusal otherwise.
+    fn offered(&self, cx: &ToolCtx) -> Result<Arc<Offered>, ToolDone> {
+        let offered = self.kit.offered(&cx.session);
+        let Some(offered) = offered.filter(|o| o.app == cx.app) else {
+            let msg = "This session offers no skills.";
+            return Err(ToolDone::error(errors::UNAVAILABLE, msg));
+        };
+        let cap = Self::cap(cx);
+        if cap < MIN_CAP {
+            let msg = "The result cap is too small for skills.";
+            let msg = &msg[..msg.len().min(cap)];
+            return Err(ToolDone::error(errors::UNAVAILABLE, msg));
+        }
+        Ok(offered)
     }
 
     async fn view(&self, input: &Value, cx: &ToolCtx, offered: &Offered) -> ToolDone {
@@ -324,17 +362,10 @@ impl Tool for SkillTool {
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
         Box::pin(async move {
-            let offered = self.kit.offered(&cx.session);
-            let Some(offered) = offered.filter(|o| o.app == cx.app) else {
-                let msg = "This session offers no skills.";
-                return ToolOutput::Done(ToolDone::error(errors::UNAVAILABLE, msg));
+            let offered = match self.offered(cx) {
+                Ok(o) => o,
+                Err(refused) => return ToolOutput::Done(refused),
             };
-            let cap = Self::cap(cx);
-            if cap < MIN_CAP {
-                let msg = "The result cap is too small for skills.";
-                let msg = &msg[..msg.len().min(cap)];
-                return ToolOutput::Done(ToolDone::error(errors::UNAVAILABLE, msg));
-            }
             ToolOutput::Done(match self.spec.name {
                 SKILL_VIEW => {
                     let mut done = self.view(input, cx, &offered).await;
@@ -353,7 +384,29 @@ impl Tool for SkillTool {
                     done
                 }
                 SKILL_SEARCH => self.search(input, cx, &offered),
+                SKILL_SAVE => {
+                    let cap = Self::cap(cx);
+                    let saved = crate::save::save(&*self.kit.store, input, cx, &offered).await;
+                    saved.unwrap_or_else(|(code, msg)| fail(code, &msg, cap))
+                }
                 _ => ToolDone::error(errors::UNAVAILABLE, "Not a skill tool."),
+            })
+        })
+    }
+
+    /// Only `skill_save` touches anything: the person's own skills. What
+    /// it would save is checked here, before the person is asked.
+    fn access<'a>(
+        &'a self,
+        input: &'a Value,
+        cx: &'a ToolCtx,
+    ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
+        (self.spec.name == SKILL_SAVE).then(|| -> BoxFuture<'a, Result<Access, ToolDone>> {
+            Box::pin(async move {
+                let offered = self.offered(cx)?;
+                let cap = Self::cap(cx);
+                let access = crate::save::access(&*self.kit.store, input, cx, &offered).await;
+                access.map_err(|(code, msg)| fail(code, &msg, cap))
             })
         })
     }

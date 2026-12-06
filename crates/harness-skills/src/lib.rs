@@ -14,7 +14,9 @@
 //!   order, and the catalog that fits the profile's budget.
 //! - [`SkillStore`]: where skills come from, with [`MemorySkills`] as the
 //!   fake and [`store::contract`] as the suite every store runs.
-//! - [`SkillKit`]: the tools `skill_view` and `skill_search`.
+//! - [`SkillKit`]: the tools `skill_view` and `skill_search`, and
+//!   `skill_save` ([`save`]), which proposes a personal skill that stays
+//!   off until the person approves it.
 //!
 //! The crate has no I/O: no files, processes or network.
 
@@ -22,6 +24,7 @@ pub mod catalog;
 pub mod header;
 mod memory;
 mod reader;
+pub mod save;
 mod search;
 pub mod store;
 mod tools;

@@ -69,6 +69,16 @@ impl SkillStore for Open {
     fn used<'a>(&'a self, _: &'a AppId, _: &'a SkillAt, _: Millis) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
+
+    fn propose<'a>(
+        &'a self,
+        _: &'a AppId,
+        _: &'a str,
+        _: &'a str,
+        _: Millis,
+    ) -> BoxFuture<'a, StoreResult<String>> {
+        Box::pin(async { Ok("kept".to_owned()) })
+    }
 }
 
 fn kit() -> Arc<SkillKit> {
@@ -84,7 +94,62 @@ fn kit() -> Arc<SkillKit> {
     let catalog = wait(Box::pin(kit.catalog(&app, &selection)));
     assert_eq!(catalog.listed, ["tidy"]);
     kit.open(&SessionId::from("s1"), &app, &catalog, &[]);
+    kit.open_with(&SessionId::from("s2"), &app, &catalog, &[], true);
     kit
+}
+
+fn save(kit: &Arc<SkillKit>, session: &str, name: &str, text: &str) -> (ToolDone, bool) {
+    let tools = kit.tools();
+    let t = tools
+        .iter()
+        .find(|t| t.spec().name == "skill_save")
+        .unwrap();
+    let cx = ToolCtx {
+        session: SessionId::from(session),
+        app: AppId::from("chat"),
+        call: CallId::from("cal_0001"),
+        now: 5,
+        child: None,
+        result_cap: None,
+    };
+    let input = Value::object([
+        ("name", Value::from(name)),
+        ("description", Value::from("What I learned")),
+        ("text", Value::from(text)),
+    ]);
+    let resolved = wait(t.access(&input, &cx).expect("a save resolves")).is_ok();
+    match wait(t.call(&input, &cx)) {
+        ToolOutput::Done(d) => (d, resolved),
+        ToolOutput::Ask(_) => panic!("skill tools never ask a question of their own"),
+    }
+}
+
+#[test]
+fn a_save_is_checked_by_the_tool_whatever_the_store_takes() {
+    let kit = kit();
+    let code = |d: &ToolDone| d.error.as_ref().map(|e| e.code.clone());
+    // The store takes anything; the tool lets a valid, new skill through.
+    let (done, resolved) = save(&kit, "s2", "learned", "Do the thing.");
+    assert_eq!((done.outcome.clone(), resolved), (ToolOutcome::Ok, true));
+    // A session that may not save, a taken name, a name that leaves the
+    // root, a root's name, hidden text and text over the limit: refused
+    // before the person is asked, and again as the call runs.
+    let long = "x".repeat(harness_skills::save::MAX_TEXT_BYTES + 1);
+    let rows = [
+        ("s1", "learned", "Do the thing.", errors::UNAVAILABLE),
+        ("s9", "learned", "Do the thing.", errors::UNAVAILABLE),
+        ("s2", "tidy", "Do the thing.", errors::EXISTS),
+        ("s2", "../tidy", "Do the thing.", errors::INVALID),
+        ("s2", "personal", "Do the thing.", errors::INVALID),
+        ("s2", "learned", "Do the\u{202e} thing.", errors::INVALID),
+        ("s2", "learned", &long, errors::INVALID),
+        ("s2", "learned", "  ", errors::INVALID),
+    ];
+    for (session, name, text, want) in rows {
+        let (done, resolved) = save(&kit, session, name, text);
+        assert_eq!(code(&done).as_deref(), Some(want), "{session} {name}");
+        assert!(!resolved, "{session} {name}");
+    }
 }
 
 fn view(kit: &Arc<SkillKit>, file: &str, cap: Option<usize>) -> ToolDone {

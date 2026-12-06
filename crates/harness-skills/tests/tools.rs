@@ -86,9 +86,14 @@ fn code(d: &ToolDone) -> Option<&str> {
 }
 
 #[test]
-fn the_tools_have_no_effect_no_scope_and_no_kit() {
-    for t in bench().kit.tools() {
+fn the_tools_that_read_have_no_effect_no_scope_and_no_kit() {
+    let tools = bench().kit.tools();
+    assert_eq!(tools.len(), 3);
+    for t in tools {
         let spec = t.spec();
+        if spec.name == "skill_save" {
+            continue;
+        }
         assert!(spec.effects.is_empty() && spec.scope.is_none());
         assert!(t.kit().is_none());
         let cx = ToolCtx {
