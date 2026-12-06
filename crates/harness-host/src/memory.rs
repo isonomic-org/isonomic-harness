@@ -330,6 +330,17 @@ impl MemoryHost {
         files: Option<Arc<harness_toolkit::files::MemoryFs>>,
         skills: Option<Arc<dyn harness_skills::SkillStore>>,
     ) -> Self {
+        Self::with_web(cfg, files, skills, crate::WebDeps::default())
+    }
+
+    /// A host with a configuration and, when given, the files kit, skills
+    /// and the web and browser kits' services.
+    pub fn with_web(
+        cfg: HostConfig,
+        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        web: crate::WebDeps,
+    ) -> Self {
         let clock = Arc::new(ManualClock::new(1_794_646_800_000));
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
         let store = Arc::new(MemoryStore::new());
@@ -351,6 +362,7 @@ impl MemoryHost {
             grants: Some(grants.clone()),
             files: files.map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>),
             skills,
+            web,
         };
         Self {
             host: Host::new(deps, cfg),

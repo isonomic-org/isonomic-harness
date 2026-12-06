@@ -7,6 +7,10 @@
 //! it acts on, whether it is a core tool, and the revision that added it.
 //! The tools themselves live in harness-toolkit.
 
+pub mod web;
+
+pub use web::{browser_errors, screen_specs, web_errors, BROWSER_SPECS, SCREEN_NAMES, WEB_SPECS};
+
 use crate::kinds::{Concurrency, Effect, ScopeKind, ToolKind};
 use crate::offer::KitMember;
 use crate::payload::ToolSpec;
@@ -224,7 +228,11 @@ pub const FILES_SPECS: &[KitSpec] = &[
 
 /// A kit spec by tool name.
 pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
-    FILES_SPECS.iter().find(|s| s.name == name)
+    FILES_SPECS
+        .iter()
+        .chain(WEB_SPECS)
+        .chain(BROWSER_SPECS)
+        .find(|s| s.name == name)
 }
 
 /// The files kit's error codes (`docs/kits.md`).

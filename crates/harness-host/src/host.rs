@@ -50,6 +50,9 @@ pub struct Deps {
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
+    /// The web and browser kits' services (`docs/kits-web.md`); each is
+    /// optional.
+    pub web: crate::WebDeps,
 }
 
 /// Host settings.
@@ -137,6 +140,8 @@ pub(crate) struct Inner {
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
     /// The skill tools and what each session may load.
     pub(crate) skills: Option<Arc<harness_skills::SkillKit>>,
+    /// The web and browser kits.
+    pub(crate) web: crate::web::WebKits,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -151,6 +156,8 @@ impl Host {
             cfg.tools
                 .extend(harness_toolkit::files::files_kit(fs.clone()));
         }
+        let web = crate::web::WebKits::new(&deps.web);
+        cfg.tools.extend(web.tools());
         let skills = deps.skills.clone().map(harness_skills::SkillKit::new);
         cfg.tools.extend(skills.iter().flat_map(|k| k.tools()));
         let mut presets = BTreeMap::new();
@@ -190,6 +197,7 @@ impl Host {
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
             skills,
+            web,
         });
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);

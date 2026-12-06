@@ -5,20 +5,24 @@
 //!
 //! Milestone 0 ships four engine tools: [`AskUser`], [`Todo`], [`PlanTool`]
 //! and [`Now`] (time and context). The service traits for later waves are
-//! defined now, each with a fake, in [`services`]: artifacts (wave 3), web
-//! search and URL reading through [`services::Egress`] (wave 4), memory
-//! (after its spec is approved) and connections. The connected-app tools
+//! defined now, each with a fake, in [`services`]: artifacts (wave 3), memory
+//! (after its spec is approved) and connections. The web kit ([`web`]) reads
+//! pages through [`web::Egress`] and searches through a
+//! [`web::SearchProvider`]; the browser kit ([`browser`]) works a page
+//! through [`browser::Surface`]. The connected-app tools
 //! ship over [`services::Connections`]: [`connected`] gives `connections`,
 //! `connection_read` and `connection_act`.
 //!
 //! Tools never panic: bad input is a readable error result.
 
+pub mod browser;
 mod connected;
 pub mod files;
 pub mod grants;
 mod now;
 pub mod services;
 mod state;
+pub mod web;
 
 pub use connected::{connected, CallConnection, ListConnections, RESULT_CAP};
 pub use grants::{Grants, MemoryGrants, Standing};

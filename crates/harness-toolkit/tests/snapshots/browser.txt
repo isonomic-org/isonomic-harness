@@ -1,0 +1,101 @@
+== page_open {"url":"https://shop.example.org/"}
+Page p1: Shop
+https://shop.example.org/
+- heading "Shop" [level=1]
+- paragraph: Tea and teapots.
+- link "Checkout" [ref=e1]
+- textbox "Search" [ref=e2]
+- textbox "Password" [ref=e3]
+- combobox "Sort by" [ref=e4]
+- button "Go" [ref=e5]
+Open pages: p1 Shop (example.org).
+== page_act {"action":"type","page":"p1","ref":"e2","text":"green tea"}
+Typed into textbox "Search".
+Page p1: Shop
+https://shop.example.org/
+- heading "Shop" [level=1]
+- paragraph: Tea and teapots.
+- link "Checkout" [ref=e1]
+- textbox "Search" [ref=e2]: green tea
+- textbox "Password" [ref=e3]
+- combobox "Sort by" [ref=e4]
+- button "Go" [ref=e5]
+Open pages: p1 Shop (example.org).
+== page_act {"action":"select","page":"p1","ref":"e4","text":"Name"}
+Selected "Name" in combobox "Sort by".
+Page p1: Shop
+https://shop.example.org/
+- heading "Shop" [level=1]
+- paragraph: Tea and teapots.
+- link "Checkout" [ref=e1]
+- textbox "Search" [ref=e2]: green tea
+- textbox "Password" [ref=e3]
+- combobox "Sort by" [ref=e4]: Name
+- button "Go" [ref=e5]
+Open pages: p1 Shop (example.org).
+== page_act {"action":"type","page":"p1","ref":"e3","text":"hunter2"}
+Typing into a password field is not allowed. Ask the person to sign in themselves.
+== page_read {"find":"box","page":"p1"}
+Page p1: Shop
+https://shop.example.org/
+- textbox "Search" [ref=e2]: green tea
+- textbox "Password" [ref=e3]
+- combobox "Sort by" [ref=e4]: Name
+Open pages: p1 Shop (example.org).
+== page_act {"action":"submit","page":"p1","ref":"e2"}
+Submitted from textbox "Search". The page is now https://shop.example.org/results.
+Page p1: Results
+https://shop.example.org/results
+- heading "Results" [level=1]
+- paragraph: Green tea, 4.50
+- link "Home" [ref=e6]
+Open pages: p1 Results (example.org).
+== page_act {"action":"click","page":"p1","ref":"e2"}
+That ref is not on the page as it is now. Read the page again with page_read and use a ref from it.
+== page_open {"url":"https://pay.example.net/checkout"}
+Page p2: Checkout
+https://pay.example.net/checkout
+- heading "Pay" [level=1]
+- button "Pay now" [ref=e7]
+Open pages: p1 Results (example.org); p2 Checkout (example.net).
+== page_act {"action":"back","page":"p1"}
+Went back. The page is now https://shop.example.org/.
+Page p1: Shop
+https://shop.example.org/
+- heading "Shop" [level=1]
+- paragraph: Tea and teapots.
+- link "Checkout" [ref=e8]
+- textbox "Search" [ref=e9]
+- textbox "Password" [ref=e10]
+- combobox "Sort by" [ref=e11]
+- button "Go" [ref=e12]
+Open pages: p1 Shop (example.org); p2 Checkout (example.net).
+== page_act {"action":"click","page":"p1","ref":"e1"}
+That ref is not on the page as it is now. Read the page again with page_read and use a ref from it.
+== page_open {"url":"https://shop.example.org/results"}
+Page p3: Results
+https://shop.example.org/results
+- heading "Results" [level=1]
+- paragraph: Green tea, 4.50
+- link "Home" [ref=e13]
+Open pages: p1 Shop (example.org); p2 Checkout (example.net); p3 Results (example.org).
+== page_open {"url":"https://shop.example.org/"}
+3 pages are open already. Close one with page_close, or reuse one with `page`.
+== page_open {"page":"p3","url":"https://shop.example.org/"}
+Page p3: Shop
+https://shop.example.org/
+- heading "Shop" [level=1]
+- paragraph: Tea and teapots.
+- link "Checkout" [ref=e14]
+- textbox "Search" [ref=e15]
+- textbox "Password" [ref=e16]
+- combobox "Sort by" [ref=e17]
+- button "Go" [ref=e18]
+Open pages: p1 Shop (example.org); p2 Checkout (example.net); p3 Shop (example.org).
+== page_open {"url":"https://192.168.1.1/"}
+Private and local addresses are never opened. Use a public address.
+== page_close {"page":"p2"}
+Closed p2.
+Open pages: p1 Shop (example.org); p3 Shop (example.org).
+== page_read {"page":"p2"}
+No page p2 is open. Open one with page_open.

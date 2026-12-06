@@ -206,13 +206,18 @@ impl Policy {
 
 /// The longest an approval under `rule` may be remembered: only once for
 /// the three-flag rule, code, the autonomy level, a call with no access, or
-/// one that cannot be undone; otherwise what the access says.
+/// one that cannot be undone; otherwise what the access says. An action on
+/// a site is never undone and is still remembered as its access says, for
+/// the session at most: the approval is for that site, not for one change.
 pub fn rememberable(rule: &ApprovalRule, access: Option<&Access>) -> Remember {
     let once_rule = matches!(
         rule,
         ApprovalRule::ThreeFlag | ApprovalRule::ExecutesCode | ApprovalRule::Autonomy
     );
     match access {
+        Some(a) if !once_rule && a.scope.kind == ScopeKind::Site => {
+            a.remember.clone().at_most(&Remember::Session)
+        }
         Some(a) if !once_rule && a.reversible => a.remember.clone().at_most(&Remember::Always),
         _ => Remember::Once,
     }

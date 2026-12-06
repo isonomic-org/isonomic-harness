@@ -8,7 +8,6 @@
 //! | Trait | Tools | Wave |
 //! | --- | --- | --- |
 //! | [`ArtifactStore`] | artifact create, update, read | 3 |
-//! | [`Egress`] | web search, URL reading | 4 |
 //! | [`MemoryStore`] | memory (spec pending) | after approval |
 //! | [`Connections`] | connected apps: `connections`, `connection_read`, `connection_act` | now |
 
@@ -118,57 +117,6 @@ impl ArtifactStore for FakeArtifacts {
             }
             _ => Err(ServiceError::new("artifact.not_found", "No such artifact.")),
         })
-    }
-}
-
-/// A page read or a search hit.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Page {
-    /// Where it came from.
-    pub url: String,
-    /// Its title.
-    pub title: String,
-    /// Its text (or a snippet, for a hit).
-    pub text: String,
-}
-
-/// Reaching the web. Everything it returns is untrusted content.
-pub trait Egress: Send + Sync {
-    /// Search the web.
-    fn search(&self, query: &str) -> BoxFuture<'_, Result<Vec<Page>, ServiceError>>;
-    /// Read a URL.
-    fn read(&self, url: &str) -> BoxFuture<'_, Result<Page, ServiceError>>;
-}
-
-/// Canned pages, keyed by URL; search matches titles and text.
-#[derive(Debug, Default)]
-pub struct FakeEgress {
-    /// The pages it knows.
-    pub pages: Vec<Page>,
-}
-
-impl Egress for FakeEgress {
-    fn search(&self, query: &str) -> BoxFuture<'_, Result<Vec<Page>, ServiceError>> {
-        let q = query.to_lowercase();
-        let hits = self
-            .pages
-            .iter()
-            .filter(|p| p.title.to_lowercase().contains(&q) || p.text.to_lowercase().contains(&q))
-            .cloned()
-            .collect();
-        ready(Ok(hits))
-    }
-
-    fn read(&self, url: &str) -> BoxFuture<'_, Result<Page, ServiceError>> {
-        ready(
-            self.pages
-                .iter()
-                .find(|p| p.url == url)
-                .cloned()
-                .ok_or_else(|| {
-                    ServiceError::new("egress.not_found", format!("Could not read {url}."))
-                }),
-        )
     }
 }
 

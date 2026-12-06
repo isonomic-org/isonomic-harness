@@ -168,6 +168,7 @@ impl Rig {
             grants: None,
             files: None,
             skills: None,
+            web: Default::default(),
         };
         let mut cfg = memory_config();
         cfg.watchdog_ms = 1_000_000;
