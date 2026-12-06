@@ -11,14 +11,9 @@ use crate::payload::ToolSpec;
 const FETCH: &[Effect] = &[Effect::IngestsUntrustedContent, Effect::ActsOutward];
 const READ: &[Effect] = &[Effect::IngestsUntrustedContent];
 
-const URL: KitField = field(
-    "url",
-    "string",
-    "The full address, starting with https://",
-    true,
-);
-const PAGE: KitField = field("page", "string", "The page id, like p1", true);
-const PART: KitField = field("part", "integer", "Which part to show, from 1", false);
+const URL: KitField = field("url", "string", "Full address, starting https://", true);
+const PAGE: KitField = field("page", "string", "Page id, like p1", true);
+const PART: KitField = field("part", "integer", "Part to show, from 1", false);
 
 const fn spec(
     kit: &'static str,
@@ -56,7 +51,7 @@ pub const WEB_SPECS: &[KitSpec] = &[
     spec(
         "web",
         "read_url",
-        "Read a web page as text, in parts. Scripts do not run. The header says how to get the next part.",
+        "Read a web page as text, in parts. No scripts run.",
         &[URL, PART],
         FETCH,
         true,
@@ -64,8 +59,8 @@ pub const WEB_SPECS: &[KitSpec] = &[
     spec(
         "web",
         "web_search",
-        "Search the web: up to five results, each with a title, an address and a short extract.",
-        &[field("query", "string", "What to search for", true)],
+        "Search the web: up to five results with title, address and extract.",
+        &[field("query", "string", "Words to search for", true)],
         FETCH,
         true,
     ),
@@ -77,15 +72,10 @@ pub const BROWSER_SPECS: &[KitSpec] = &[
     spec(
         "browser",
         "page_open",
-        "Open a web page in a private browser. The result has a page id and the page as lines; [ref=e3] marks what page_act can use.",
+        "Open a web page. Lines with [ref=e3] can be acted on.",
         &[
             URL,
-            field(
-                "page",
-                "string",
-                "A page id to reuse, like p1; a new page when left out",
-                false,
-            ),
+            field("page", "string", "Page id to reuse, like p1", false),
         ],
         FETCH,
         true,
@@ -93,42 +83,32 @@ pub const BROWSER_SPECS: &[KitSpec] = &[
     spec(
         "browser",
         "page_read",
-        "Show an open page as it is now. find keeps only the lines that contain some text.",
+        "Show an open page as it is now.",
         &[
             PAGE,
-            field("find", "string", "Show only lines containing this", false),
+            field("find", "string", "Only lines containing this", false),
             PART,
         ],
         READ,
         true,
     ),
     spec(
-            "browser",
-            "page_act",
-            "Act on an open page: click, type, select, submit, back or scroll. Refs come from the page's latest text.",
-            &[
-                PAGE,
-                field(
-                    "ref",
-                    "string",
-                    "The element, like e3; not needed for back or scroll",
-                    false,
-                ),
-                field(
-                    "action",
-                    "string",
-                    "click, type, select, submit, back or scroll",
-                    true,
-                ),
-                field(
-                    "text",
-                    "string",
-                    "What to type or select; up or down for scroll",
-                    false,
-                ),
-            ],
-            FETCH,
-            true,
+        "browser",
+        "page_act",
+        "Act on an open page, by a ref from its latest text.",
+        &[
+            PAGE,
+            field("ref", "string", "Element, like e3", false),
+            field(
+                "action",
+                "string",
+                "click, type, select, submit, back or scroll",
+                true,
+            ),
+            field("text", "string", "Text to type or select", false),
+        ],
+        FETCH,
+        true,
     ),
     spec(
         "browser",

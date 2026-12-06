@@ -304,3 +304,42 @@ fn only_a_confined_access_narrows() {
     });
     assert_eq!(p.judge(&read, &BOTH, res), Verdict::Allow);
 }
+
+/// An action on a site cannot be undone and is still remembered for the
+/// session, never for good, and only under the rule that asks for it:
+/// the three-flag rule, the autonomy level and code offer once.
+#[test]
+fn a_site_is_remembered_for_the_session_at_most() {
+    let site = |remember: Remember, reversible: bool| Access {
+        scope: Scope {
+            kind: ScopeKind::Site,
+            id: "example.org".into(),
+            label: "example.org".into(),
+        },
+        remember,
+        ..access(reversible, false)
+    };
+    for reversible in [false, true] {
+        for (says, most) in [
+            (Remember::Once, Remember::Once),
+            (Remember::Session, Remember::Session),
+            (Remember::Always, Remember::Session),
+        ] {
+            let a = site(says, reversible);
+            assert_eq!(rememberable(&ApprovalRule::ActsOutward, Some(&a)), most);
+            for rule in [
+                ApprovalRule::ThreeFlag,
+                ApprovalRule::Autonomy,
+                ApprovalRule::ExecutesCode,
+            ] {
+                assert_eq!(rememberable(&rule, Some(&a)), Remember::Once);
+            }
+        }
+    }
+    // A folder is as before: what cannot be undone offers once.
+    let folder = access(false, false);
+    assert_eq!(
+        rememberable(&ApprovalRule::Grant, Some(&folder)),
+        Remember::Once
+    );
+}
