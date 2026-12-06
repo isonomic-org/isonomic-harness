@@ -39,17 +39,19 @@ pub(crate) fn text<'a>(input: &'a Value, key: &str) -> &'a str {
 }
 
 /// An optional whole number from 1: `Ok(None)` when left out.
-pub(crate) fn from_one(input: &Value, key: &str) -> Result<Option<usize>, ToolDone> {
+pub(crate) fn from_one(input: &Value, key: &str) -> Result<Option<usize>, WebError> {
     match input.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(Number::Unsigned(n))) if *n > 0 => {
             Ok(Some(usize::try_from(*n).unwrap_or(usize::MAX)))
         }
-        _ => Err(ToolDone::error(
-            "tool.input",
-            &format!("{key} is a whole number from 1."),
-        )),
+        _ => Err(bad_input(format!("{key} is a whole number from 1."))),
     }
+}
+
+/// A call's input is missing a field or has a malformed one.
+pub(crate) fn bad_input(message: impl Into<String>) -> WebError {
+    WebError::new("tool.input", message)
 }
 
 pub(crate) fn fail(e: WebError, cap: usize) -> ToolDone {
@@ -206,13 +208,11 @@ pub struct WebTool {
 }
 
 impl WebTool {
-    async fn resolve(&self, input: &Value, cx: &ToolCtx) -> Result<Access, ToolDone> {
-        let cap = cap(cx);
+    async fn resolve(&self, input: &Value, cx: &ToolCtx) -> Result<Access, WebError> {
         let (access, resolved) = if self.spec.name == "web_search" {
             let query = text(input, "query");
             if query.is_empty() {
-                return Err(ToolDone::error(
-                    "tool.input",
+                return Err(bad_input(
                     "web_search needs `query`: the words to search for.",
                 ));
             }
@@ -224,15 +224,13 @@ impl WebTool {
         } else {
             let url = text(input, "url");
             if url.is_empty() {
-                return Err(ToolDone::error(
-                    "tool.input",
+                return Err(bad_input(
                     "read_url needs `url`: a full address starting with https://.",
                 ));
             }
             from_one(input, "part")?;
-            let parsed = parse(url).map_err(|e| fail(e, cap))?;
-            let checked = self.kit.egress.check(&cx.app, &parsed.url).await;
-            let checked = checked.map_err(|e| fail(e, cap))?;
+            let parsed = parse(url)?;
+            let checked = self.kit.egress.check(&cx.app, &parsed.url).await?;
             let chosen = if self.kit.wrote(&cx.session, &parsed.url) {
                 Chosen::Person
             } else {
@@ -352,7 +350,10 @@ impl Tool for WebTool {
         input: &'a Value,
         cx: &'a ToolCtx,
     ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
-        Some(Box::pin(self.resolve(input, cx)))
+        Some(Box::pin(async move {
+            let resolved = self.resolve(input, cx).await;
+            resolved.map_err(|e| fail(e, cap(cx)))
+        }))
     }
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {

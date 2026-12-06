@@ -10,7 +10,7 @@
 use super::{Action, Surface, Target, View};
 use crate::web::address::{classify, parse, HostKind};
 use crate::web::parts::{clip, pick};
-use crate::web::tools::{cap, fail, from_one, item, text, unresolved, web_access};
+use crate::web::tools::{bad_input, cap, fail, from_one, item, text, unresolved, web_access};
 use crate::web::{Kept, WebError};
 use harness_core::access::{Access, Scope};
 use harness_core::kits::{browser_errors as code, kit_spec, KitSpec, BROWSER_SPECS};
@@ -72,17 +72,17 @@ fn input_error(message: &str) -> ToolDone {
 }
 
 /// The page id a call names.
-fn page_of(input: &Value) -> Result<&str, ToolDone> {
+fn page_of(input: &Value) -> Result<&str, WebError> {
     match text(input, "page") {
-        "" => Err(input_error("Name the page with `page`, like p1.")),
+        "" => Err(bad_input("Name the page with `page`, like p1.")),
         p => Ok(p),
     }
 }
 
 /// The action a `page_act` call names, and its text.
-fn action_of(input: &Value) -> Result<(Action, &str), ToolDone> {
+fn action_of(input: &Value) -> Result<(Action, &str), WebError> {
     let Some(action) = Action::named(text(input, "action")) else {
-        return Err(input_error(
+        return Err(bad_input(
             "action is click, type, select, submit, back or scroll.",
         ));
     };
@@ -92,14 +92,14 @@ fn action_of(input: &Value) -> Result<(Action, &str), ToolDone> {
             "{} needs `ref`, like e3, from the page's text.",
             action.name()
         );
-        return Err(input_error(&msg));
+        return Err(bad_input(msg));
     }
     if action.takes_text() && typed.is_empty() {
         let msg = format!("{} needs `text`.", action.name());
-        return Err(input_error(&msg));
+        return Err(bad_input(msg));
     }
     if action == Action::Scroll && !["", "up", "down"].contains(&typed) {
-        return Err(input_error("To scroll, text is up or down."));
+        return Err(bad_input("To scroll, text is up or down."));
     }
     Ok((action, typed))
 }
@@ -109,17 +109,16 @@ impl PageTool {
         self.spec.name
     }
 
-    async fn resolve(&self, input: &Value, cx: &ToolCtx) -> Result<Access, ToolDone> {
-        let cap = cap(cx);
+    async fn resolve(&self, input: &Value, cx: &ToolCtx) -> Result<Access, WebError> {
         match self.name() {
             "page_open" => {
                 let url = text(input, "url");
                 if url.is_empty() {
-                    return Err(input_error(
+                    return Err(bad_input(
                         "page_open needs `url`: a full address starting with https://.",
                     ));
                 }
-                let blocked = |why: &str| fail(WebError::new(code::BLOCKED_ADDRESS, why), cap);
+                let blocked = |why: &str| WebError::new(code::BLOCKED_ADDRESS, why);
                 let parsed = parse(url).map_err(|_| {
                     blocked("Only full, secure addresses are opened: the address must start with https://.")
                 })?;
@@ -140,7 +139,7 @@ impl PageTool {
                 let element = Some(text(input, "ref")).filter(|r| !r.is_empty());
                 let element = element.filter(|_| action.on_element());
                 let target = self.surface.target(&cx.session, page, element, action);
-                let target = target.await.map_err(|e| fail(e, cap))?;
+                let target = target.await?;
                 let mut preview = vec![
                     item("Site", target.site.as_str()),
                     item("Action", action.name()),
@@ -293,7 +292,10 @@ impl Tool for PageTool {
         input: &'a Value,
         cx: &'a ToolCtx,
     ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
-        Some(Box::pin(self.resolve(input, cx)))
+        Some(Box::pin(async move {
+            let resolved = self.resolve(input, cx).await;
+            resolved.map_err(|e| fail(e, cap(cx)))
+        }))
     }
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
