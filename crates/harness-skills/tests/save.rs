@@ -80,11 +80,11 @@ impl Bench {
         }
     }
 
-    fn access(&self, session: &str, input: &Value) -> Result<Access, ToolDone> {
+    fn access(&self, session: &str, input: &Value) -> Result<Access, Box<ToolDone>> {
         let tools = self.kit.tools();
         let t = tools.iter().find(|t| t.spec().name == "skill_save");
         let cx = Self::cx(session, None);
-        wait(t.unwrap().access(input, &cx).expect("a save resolves"))
+        wait(t.unwrap().access(input, &cx).expect("a save resolves")).map_err(Box::new)
     }
 
     fn call(&self, session: &str, tool: &str, input: &Value) -> ToolDone {

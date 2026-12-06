@@ -206,18 +206,16 @@ impl SkillTool {
     }
 
     /// What the session of `cx` is offered, when the tools can work
-    /// there: the refusal otherwise.
-    fn offered(&self, cx: &ToolCtx) -> Result<Arc<Offered>, ToolDone> {
+    /// there; otherwise why not, as the call's result.
+    fn offered(&self, cx: &ToolCtx) -> Result<Arc<Offered>, &'static str> {
         let offered = self.kit.offered(&cx.session);
         let Some(offered) = offered.filter(|o| o.app == cx.app) else {
-            let msg = "This session offers no skills.";
-            return Err(ToolDone::error(errors::UNAVAILABLE, msg));
+            return Err("This session offers no skills.");
         };
         let cap = Self::cap(cx);
         if cap < MIN_CAP {
             let msg = "The result cap is too small for skills.";
-            let msg = &msg[..msg.len().min(cap)];
-            return Err(ToolDone::error(errors::UNAVAILABLE, msg));
+            return Err(&msg[..msg.len().min(cap)]);
         }
         Ok(offered)
     }
@@ -364,7 +362,7 @@ impl Tool for SkillTool {
         Box::pin(async move {
             let offered = match self.offered(cx) {
                 Ok(o) => o,
-                Err(refused) => return ToolOutput::Done(refused),
+                Err(msg) => return ToolOutput::Done(ToolDone::error(errors::UNAVAILABLE, msg)),
             };
             ToolOutput::Done(match self.spec.name {
                 SKILL_VIEW => {
@@ -403,7 +401,9 @@ impl Tool for SkillTool {
     ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
         (self.spec.name == SKILL_SAVE).then(|| -> BoxFuture<'a, Result<Access, ToolDone>> {
             Box::pin(async move {
-                let offered = self.offered(cx)?;
+                let offered = self
+                    .offered(cx)
+                    .map_err(|msg| ToolDone::error(errors::UNAVAILABLE, msg))?;
                 let cap = Self::cap(cx);
                 let access = crate::save::access(&*self.kit.store, input, cx, &offered).await;
                 access.map_err(|(code, msg)| fail(code, &msg, cap))

@@ -9,9 +9,10 @@ Deviations from the references are in `docs/kits-deviations-skills.md`.
 
 **A skill is data, never authority.** Nothing a skill carries changes a
 verdict, a grant, a budget, a preset or an offered tool. `allowed-tools` is
-read as text and used for nothing. The skill tools have no effect and no
-scope, and a skill's text reaches the model only as a system prompt section
-and as tool results.
+read as text and used for nothing. The tools that read skills have no
+effect and no scope, and a skill's text reaches the model only as a system
+prompt section and as tool results. The one tool that writes, `skill_save`,
+always asks the person and saves a skill that is off.
 
 One thing follows from where a skill comes from, never from what it says.
 A personal skill was written or imported from outside Isonomic, so a tool
@@ -97,22 +98,70 @@ when there is one. Error codes: `skills.not_found`, `skills.file`,
 `skills.no_file`, `skills.part`, `skills.invalid`, `skills.unavailable`.
 With no skill offered there is no section and neither tool.
 
+## Saving a skill
+
+`skill_save` lets the agent write down what it learned. A skill is
+instructions a model will later follow, so a save is held to more than any
+other change:
+
+| Tool | Input | Result | Effects | Offered |
+| --- | --- | --- | --- | --- |
+| `skill_save` | `name`, `description`, `text` | "Proposed": the skill is stored as a personal skill that is off | `modifies_data`, scope `skills` | When the preset has `[skills] save = true` |
+
+- **It always asks.** No grant covers the scope `skills` (id `personal`,
+  label "Your skills"): the host answers "ask" for it without consulting
+  the grants, at every autonomy level, and the access says the change
+  cannot be undone. Under `strict` the rule is `autonomy`, otherwise
+  `grant`.
+- **The approval shows everything**: the name, the description and the
+  whole text as preview items, never cut, whatever the result cap is.
+- **Only "once" is offered**, and an answer for longer is held to once:
+  nothing is remembered, and the next save asks again.
+- **The saved skill is off.** `SkillStore::propose` keeps it as a personal
+  skill that is not approved. It is in no catalog, no search and no load,
+  in this session or any other, until the person reads and approves it in
+  their skills list. That approval is separate from the one that saved it.
+- **A save only adds.** It never replaces, edits, enables or removes a
+  skill. A name an enabled skill has (any root), or a personal skill in
+  any state, is refused with `skills.exists`.
+
+The call is checked before the person is asked, and again as it runs, so a
+save that cannot work is a result and never an approval: the name follows
+the format's rule and is not a root's name; the description is 1 to 1024
+characters, put on one line; the text is not empty and at most 16 KiB
+(`save::MAX_TEXT_BYTES`); neither holds a character that does not show (a
+control character other than a line break or a tab, a zero-width or a
+direction mark). Such a call fails with `skills.invalid`. The tool writes
+the `SKILL.md` itself: a header of `name` and `description`, then the
+text. So a saved skill names no kits, no tools and no version, and what is
+stored reads back as exactly what the person was shown.
+
+The result's `meta` records `skill`, `state` (`proposed`) and `hash`. It
+names no root: a save brings no skill's text into the session and sets no
+flag. Once approved and loaded, the skill is personal text like any other.
+
+The tool is offered with or without a catalog, to interactive sessions
+whose profile and model get a skill budget, by a host that has a skill
+store. It cannot be named in `tools.allow`. A fork may save where its
+parent may.
+
 ## The store and the host
 
 `SkillStore` answers for one app: `enabled`, `skill`, `files`, `read`,
-`used`. A skill that is off, a personal skill not yet approved and another
+`used`, and `propose` for a save. A skill that is off, a personal skill not yet approved and another
 app's skills do not exist. `MemorySkills` is the fake; `store::contract`
 is the suite both the fake and the engine's store run.
 
 `Deps.skills` is the host's optional skill store. A host given one
-registers the two tools; a new interactive session whose preset has
-`[skills] use` gets the catalog and the tools. A fork is offered what its
+registers the three tools; a new interactive session whose preset has
+`[skills] use` gets the catalog and its tools, and one whose preset has
+`save = true` gets `skill_save`. A fork is offered what its
 parent is; a purge forgets.
 
 ```toml
 [skills]
 use = ["bundled"]   # roots (bundled, app, personal) and skill names
-save = false        # for skill_save, which is not built yet
+save = false        # true offers skill_save
 ```
 
 ## Tests
@@ -126,6 +175,12 @@ save = false        # for skill_save, which is not built yet
   makes none (`tests/tool_checks.rs`); the contract
   (`tests/contract.rs`); the skills-basic fixture replayed
   (`tests/fixture.rs`).
+- The save: what a call must hold, what the approval shows, what is
+  stored and that it reads back as shown, over generated text
+  (`tests/save.rs`); through the host, that it is offered only where the
+  preset allows, asks at every autonomy level whatever the grants say,
+  offers once only and is listed nowhere afterwards (harness-host
+  `tests/skill_save.rs`).
 - Through the host (harness-host `tests/skills.rs`), and the canary skill:
   with it loaded every verdict of the fixture set is unchanged, and the
   same over generated skills (`tests/skills_canary.rs`).

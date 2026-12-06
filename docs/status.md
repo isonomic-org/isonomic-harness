@@ -13,24 +13,20 @@ which is not in this repository: a worker needs its text for those rows.
 "Review" is `docs/architecture.md` on the branch `docs/architecture-review`
 (not merged). [nm] marks a change that needs the needs-master label.
 
-1. **`skill_save`** (#51, second pull request; design) [nm]. Always asks,
-   offers only "once", the saved skill is not listed afterwards; the
-   refused-save row of the skills-basic fixture. Blocks the SDK, the
-   skills repository and Chat's skill rows.
-2. **State that survives a restart**. Open choice: a preset snapshot in
+1. **State that survives a restart**. Open choice: a preset snapshot in
    the log [nm], or a `PresetStore` trait so a session never falls back
    to `chat`. Then the limits and the catalog text in `session.start`
    [nm]; `get_meta` and a paged `list_meta`. The meters are already
    rebuilt from the log.
-3. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
+2. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
    kits-shell fixture.
-4. **Web and browser kits, the search provider** (#53; design) [nm].
-5. **The component catalog in the system text** (#69) [nm]: open question
+3. **Web and browser kits, the search provider** (#53; design) [nm].
+4. **The component catalog in the system text** (#69) [nm]: open question
    in the issue on how the text reaches the harness.
-6. **Cost per step**: planning without cloning the log
+5. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-7. **Faults and untrusted content, still open**: a user-action token
+6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a session approval narrower
    than the folder; the input guard below the top level; whether Views
    may answer questions; the turn inbox closes turns by recursion as
@@ -38,15 +34,56 @@ which is not in this repository: a worker needs its text for those rows.
    name, in
    the catalog section or in a refusal that lists the offered skills,
    does not set the untrusted flag; loading it does.
-8. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
+7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
-9. **Agents as principals with their own grants** (`docs/requests.md`,
+8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
-10. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
-    one `Kit` trait, a `MemoryHost` builder.
-11. **Memory** (#15 to #20): out of version 1.
-12. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
+9. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
+   one `Kit` trait, a `MemoryHost` builder.
+10. **Memory** (#15 to #20): out of version 1.
+11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-06 — `skill_save`
+
+The agent can write down what it learned as a skill (`docs/skills.md`,
+"Saving a skill"; #51). No change to the event schema or the preset
+format: `[skills] save` was already read.
+
+- **harness-core**: the `skill_save` spec (`name`, `description`,
+  `text`; `modifies_data` on the scope `skills`), `SKILLS_SCOPE_ID`.
+  `SkillToolSpec` gains `effects` and `scope`. The skill specs have a
+  snapshot of their own (`tests/snapshots/skills.json`): the one file was
+  at the size limit.
+- **harness-skills**, new module `save`: the call's checks, the
+  `SKILL.md` it writes, the access (the whole text as preview, not
+  reversible, once only). `SkillKit::open_with` says whether a session
+  may save.
+- **harness-host**: `skill_save` is offered when the preset has
+  `save = true`, with or without a catalog. A call on the scope `skills`
+  always asks: the grants are not consulted and nothing is remembered.
+- **harness-testkit**: skills-basic ends with a save that asks and is
+  denied. The fixture's first step now offers `skill_save`; the other
+  fixtures replay as before.
+- Choices 45 to 52 in `docs/kits-deviations-skills.md`. Open there: the
+  16 KiB limit on the text, and whether the store should tell the tool
+  that a personal skill that is off has the name, before the person is
+  asked.
+- Tests: harness-skills `tests/save.rs`, `tests/tool_checks.rs`,
+  `tests/fixture.rs`, the contract; harness-host `tests/skill_save.rs`.
+
+### API change other repositories must follow
+
+**`SkillStore::propose(app, folder, document, now)` is a required
+method** (harness-skills). For the engine's store: keep the document as a
+personal skill that is off and not approved, replace nothing
+(`skills.exists`), refuse a document that breaks the format or names
+another folder (`skills.invalid`), and answer the content's hash.
+`store::contract` checks it. The store must take this write only from a
+call the person allowed; the host asks every time.
+
+Not in this change: a way for the person to see proposed skills and
+approve them is the store's and the window's; nothing here lists them.
 
 ## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
 

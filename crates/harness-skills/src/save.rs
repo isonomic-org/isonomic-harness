@@ -15,8 +15,7 @@
 //!
 //! The call's three fields are checked before the person is asked, so no
 //! approval is spent on a save that cannot work, and again as the call
-//! runs. The behaviour of creating a skill follows R14's skill management
-//! tool; the differences are in `docs/kits-deviations-skills.md`.
+//! runs (`docs/skills.md`, "Saving a skill").
 
 use crate::header::{self, MAX_DESCRIPTION_CHARS};
 use crate::store::{Root, SkillStore};
