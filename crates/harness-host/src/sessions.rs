@@ -183,12 +183,13 @@ impl Inner {
                     self.deps.store.put_meta(&meta).await?;
                     meta
                 };
+                let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
                 let failed = lp.failed();
                 let slot = self.new_slot(meta, lp, cfg, false, &preset);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
-                let slot = self.admit(id, slot)?;
+                let slot = self.admit_loaded(slot, &used, since)?;
                 self.flush(&slot).await;
                 slot
             }

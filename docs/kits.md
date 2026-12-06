@@ -100,8 +100,10 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   puts in one, the service refuses a folder that is not linked for that
   app now, a change in a folder linked for reading only now, a link that
   leads out, and a protected place. Changes are tied to their call and can
-  be undone (`FileSystem::undo`). `files::contract` is the suite; the
-  engine's service runs it too.
+  be undone (`FileSystem::undo`). A purge drops what was kept for the
+  undo of the purged sessions' changes (`FileSystem::forget`): a kept
+  file's content is the person's data. `files::contract` is the suite;
+  the engine's service runs it too.
 - **Lines.** A line longer than 512 bytes is shown as several display
   lines, and every line number counts display lines: `read_file`'s header
   and `from_line`, `search_files` hits and `edit_file` results agree.
