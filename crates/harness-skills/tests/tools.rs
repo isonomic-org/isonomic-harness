@@ -306,6 +306,8 @@ fn a_result_with_a_personal_skills_text_names_the_personal_root() {
     assert_eq!(root(&file("mine")).as_deref(), Some("personal"));
     assert_eq!(code(&file("tidy")), Some(errors::NO_FILE));
     assert!(file("tidy").meta.is_none());
+    // A refusal that only lists the offered names records nothing: a
+    // name holds a to z, digits and hyphens, and no more.
     assert!(b.view("s1", "nothing").meta.is_none());
     // A search that returns the personal skill's summary says so.
     let search = |query: &str| {

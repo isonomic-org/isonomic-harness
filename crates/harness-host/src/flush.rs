@@ -150,6 +150,10 @@ impl Inner {
                 hits.push(hit);
             }
         }
+        // The row is not written back for a session purged meanwhile.
+        if slot.purged.load(SeqCst) {
+            return Ok(());
+        }
         let meta = lock(&slot.meta).clone();
         let _ = self.deps.store.put_meta(&meta).await;
         if let Some(hit) = hits.into_iter().next() {
