@@ -172,6 +172,13 @@ writes `session.status(failed)` and leaves the engine and every other session
 running. Milestone 0 ships an in-process executor; the trait lets loops move
 into a supervised worker process later.
 
+The same holds for the host's own work. A refused append (`Backend` is
+tried three times) or a panic in a flush cancels the session's streams,
+drops what was not saved and rebuilds the loop from the log, sealed as
+failed (`store.append`, `host.panic`). `recover()` skips a session it
+cannot load and counts the rest. Audit: `session.fault`,
+`session.recover_failed`.
+
 ## Traits the engine implements
 
 ```rust

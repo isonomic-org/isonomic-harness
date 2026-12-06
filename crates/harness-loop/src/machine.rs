@@ -235,7 +235,10 @@ impl Session {
                     s.titled = true;
                     continue;
                 }
-                Event::ToolResult(r) if r.outcome == ToolOutcome::Ok => {
+                // A recorded duration is the mark of a call that ran.
+                Event::ToolResult(r)
+                    if crate::tools::notes_flags(&r.outcome, r.duration_ms.is_some()) =>
+                {
                     if let Some(fx) = effects.get(&r.call) {
                         s.flags.note(fx);
                     }

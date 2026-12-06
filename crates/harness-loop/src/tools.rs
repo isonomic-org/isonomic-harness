@@ -242,7 +242,9 @@ impl Session {
             a.call = Some(id.clone());
             self.emit(Some(step.clone()), Event::Artifact(a));
         }
-        if done.outcome == ToolOutcome::Ok {
+        // A call that reached its tool and failed still brought back what
+        // the tool read: an error's text can carry untrusted content.
+        if notes_flags(&done.outcome, ran) {
             self.flags.note(&effects);
         }
         self.emit(
@@ -500,4 +502,11 @@ impl Session {
         }
         self.end_step(step, outcome, Some(usage));
     }
+}
+
+/// Whether a result sets the session's data flags with its call's effects:
+/// a result that is ok, or an error from a call that ran. A call that was
+/// denied, refused before it ran or cancelled brought nothing in.
+pub(crate) fn notes_flags(outcome: &ToolOutcome, ran: bool) -> bool {
+    *outcome == ToolOutcome::Ok || (ran && *outcome == ToolOutcome::Error)
 }
