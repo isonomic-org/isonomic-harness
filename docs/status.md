@@ -2,8 +2,86 @@
 
 Newest first. Every deviation from the Milestone 0 brief is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
-`status-milestone-0.md`; later entries from 15 November and before are in
-`status-2026-11-15.md`.
+`status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
+November and before) and `status-2026-11-16.md`.
+
+## What is left, in priority order
+
+This list drives the next job. "Design" is "Tool kits: architecture v0.3",
+which is not in this repository: a worker needs its text for those rows.
+"Review" is `docs/architecture.md` on the branch `docs/architecture-review`
+(not merged). [nm] marks a change that needs the needs-master label.
+
+1. **`skill_save`** (#51, second pull request; design) [nm]. Always asks,
+   offers only "once", the saved skill is not listed afterwards; the
+   refused-save row of the skills-basic fixture. Blocks the SDK, the
+   skills repository and Chat's skill rows.
+2. **Review phase 1, the rest** (no schema change): S2 (a client tool's
+   result from an app that is not first-party, and a personal skill's
+   text, count as untrusted); S3 and item 5 (purge also clears the audit,
+   the app meters and the files kit's pre-images; `FileSystem::forget`);
+   R7 (a step id on `Input::Model` and `Input::ModelError`); R6 (keep each
+   summary beside the "not shown" note); the small ones in item 8 (S6,
+   S7, R9, R13, S8).
+3. **State that survives a restart** (review phase 2): a `PresetStore`
+   trait so a session never falls back to `chat` (R2); the limits and the
+   catalog text in `session.start`, the meter rebuilt from the log (R3,
+   C3) [nm]; `get_meta` and a paged `list_meta` (P3, R14).
+4. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
+   kits-shell fixture.
+5. **Web and browser kits, the search provider** (#53; design) [nm].
+6. **The component catalog in the system text** (#69) [nm]: open question
+   in the issue on how the text reaches the harness.
+7. **Cost per step** (review phase 3): planning without cloning the log
+   (P2), incremental indexes and history (P1), a better token estimate
+   (C1), a stable prefix (C2).
+8. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
+   racing a write, undo out of order.
+9. **Agents as principals with their own grants** (`docs/requests.md`,
+   from isonomic-id): open, not started.
+10. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
+    one `Kit` trait, a `MemoryHost` builder.
+11. **Memory** (#15 to #20): out of version 1.
+12. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
+    (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-06 — Faults: a sealed log, a free flush, the flags on a failed call
+
+The first items of the review's phase 1 (R1, R4, R5, R8, S1). No change to
+the event schema, the preset format or any host signature.
+
+- **harness-loop**: a fault (`Input::Fail`) drops the queued messages
+  before it closes the turn. Before, closing the turn claimed the next
+  message and wrote `turn.start`, `user` and `step.start` that nothing
+  closed (R1).
+- **harness-loop**: a call that ran and returned an error sets the
+  session's data flags with its effects, as an ok result does: an error's
+  text can carry untrusted content (S1). A call that was denied, refused
+  before it ran or cancelled sets none. A resumed session reads the same
+  from its log: an error result with a `duration_ms` ran. This includes a
+  kit call the host refused at run (`grant.revoked`), which fails closed.
+- **harness-host**, new module `flush`: the right to flush a session is
+  given back when a flush panics or is dropped (R4). A panic inside a
+  flush fails the session (`host.panic`) instead of leaving it stuck.
+- **harness-host**: an append the storage could not take
+  (`StoreError::Backend`) is tried three times. When it still fails, or
+  the sequence is refused, the session's model streams are cancelled,
+  what was not saved is given up, and the loop is rebuilt from the log
+  with its turn sealed as failed (`store.append`), so subscribers get
+  `turn.end(failed)` and `session.status(failed)` (R5). The rebuild
+  happens once per session; if the store refuses that too, the session
+  stays failed in memory and the next load seals it as interrupted.
+  Nothing is published that the store did not take. A loop panic now
+  cancels the session's model streams too.
+- **harness-host**: `recover()` goes on past a session it cannot load and
+  returns how many loaded (R8).
+- Two audit kinds, both with `seq` 0: `session.fault` (the code, then the
+  storage's or the panic's own words, which the person never sees) and
+  `session.recover_failed`.
+- Choice: the review asks to "publish failed" when an append fails. The
+  status is published only once the store has it, to keep
+  persist-then-publish; a store that stays down gets the audit record.
+- Tests: harness-loop `tests/faults.rs`, harness-host `tests/faults.rs`.
 
 ## 2026-11-29 — Skills: the loader, the catalog and the tools
 
@@ -193,111 +271,4 @@ plan puts connected-app tools in harness-toolkit over the
   `app_read` and `app_act`, and its tools paragraph names them.
 
 No change to the event schema, the preset file format or the host API.
-
-## 2026-11-16 — the model's window is hard
-
-Closes the two limits listed in the entry below. Compaction logic only: no
-change to the event schema, the preset file format or the host API.
-
-- No request goes out larger than the model's window (its context less
-  room for the reply). The preset's own budget stays soft, as before: when
-  the context is unknown, or the request is over the budget but under the
-  window, nothing changes.
-- Against the window, where summaries are allowed: kept turns
-  (`keep_turns`) are given up one at a time, so the summary replaces the
-  fewest turns that make the request fit. The summary step's own request
-  has to fit as well (the context less its 512-token output); when it does
-  not, the next rule applies.
-- Against the window, with no summary step (the Intel profile, a turn that
-  already summarized, or a summary request that would not fit): the oldest
-  turns are replaced in the request by the fixed note "Earlier messages
-  are not shown to the model.", with no model step. It is recorded as an
-  ordinary `compacted` whose `summary.text` is the note, so replay is
-  unchanged. The log keeps every turn; only the request leaves them out.
-  The note replaces an earlier summary's text.
-- The system prompt and the current turn always stay. When they alone pass
-  the window, nothing is sent: the turn ends `failed` with error code
-  `context.too_large` and the reason "This message is too long for the
-  model: it needs about N tokens and the model takes M. Shorten it and send
-  it again." The next turn works; the oversized turn gives way like any
-  other.
-- Not covered: the title step's request, which is built from the first
-  message alone and is not planned.
-- Tests: `harness-loop/tests/window.rs` (Intel past the window; four kept
-  turns of 2,000 tokens against 8,192; giving up one kept turn to a
-  summary; a message that cannot fit; no known window).
-- harness-compact: `Config` gains `context_tokens` and `reply_tokens`,
-  `Plan` gains `TooLarge`, and `NOT_SHOWN` is the note. harness-loop:
-  `Config::window_tokens()` and `Config::reply_tokens()`.
-
-## 2026-11-16 — chat preset: short answers; compaction follows the window
-
-From measurements on the Intel Mac: the first reply to a plain request ran
-to about 3,000 characters and 91 to 109 seconds.
-
-- The built-in chat preset is version 3. Its persona ends with: "Keep
-  answers short: lead with the answer and use at most a few short
-  paragraphs or a short list, unless the person asks for more detail."
-  `max_output_tokens` is 1024 (was 4096), a backstop; a reply cut there can
-  be continued.
-- The compaction budget follows the model's real window for every session,
-  not only one with a picked model: the host asks `ModelClient::caps` for
-  the model the session runs on and passes its `context_tokens` to the
-  loop. With the chat preset on an 8,192-token model the budget is 7,168
-  (the window less the 1,024-token reply), not 24,000. A model that
-  reports 0 leaves the preset's budget.
-- Tests: `harness-loop/tests/picked_model.rs` (the chat preset at 8,192,
-  with and without a picked model) and `harness-host/tests/window.rs` (a
-  chat session on an 8,192-token model compacts and every request fits;
-  on a roomy model nothing changes).
-- No change to the preset file format, the event schema or any signature.
-  Added for tests: `ScriptedModel::set_context`.
-- Two limits found, not fixed here; each needs a decision:
-  1. On the Intel profile the chat preset allows no summary step
-     (`summaries = "profile"`), so a plain chat has nothing to compact:
-     only tool results are trimmed. Once a conversation passes the window,
-     requests go out over it.
-  2. Where summaries are allowed, the preset keeps the last four turns
-     whole (`keep_turns = 4`). When those four and the current turn are
-     larger than the window, the request still goes out over it.
-  One way to close both: against the window (not the preset's budget),
-  let the planner replace the oldest turns with a fixed note and no model
-  step when summaries are off, and give up kept turns one by one when they
-  are on. It needs no schema change (`compacted` already carries a summary
-  and its turns).
-
-## 2026-11-16 — picked model: review follow-ups
-
-No change to the event schema or to any host signature or type.
-
-- Compaction fits the picked model. The budget was the preset's
-  `budget_tokens` whatever the model. For a session with a picked model the
-  host now passes that model's `ModelCaps::context_tokens` to the loop, and
-  the budget is the smaller of the preset's and the context less room for
-  the reply (the preset's `max_output_tokens`, or half the context when
-  that is smaller). Sessions without a pick are unchanged. `ModelCaps` has
-  no output limit of its own, so the request's limit stands in for it.
-- The model name is trimmed, and the host refuses one over 200 bytes or
-  with a control character: `HostError::Model`, code `model.name`, and no
-  session is created. Reusing `HostError::Model` avoids a new error
-  variant.
-- `Session::create` and `Session::fork` trim the name too and drop a blank
-  one, so `"model":""` is never written.
-- The log is the source for a session's model. When a session loads and
-  its registry row names a different model, or none, the row is rewritten
-  from `session.start`. `list_sessions` reads rows without loading, so a
-  wrong row shows until the session loads; `recover` loads them all.
-- Session ids: the counter restarts with the host, so a restarted host
-  could mint an id that exists (seen with a fork after a restart, which
-  replaced the parent's slot). The host now reads the store's ids once, at
-  its first mint, and never mints one it has seen, also after a purge.
-- Tests: `harness-host/tests/model.rs` (a restart whose registry rows lack
-  the model, a fork after a restart, name bounds, the Low profile with a
-  `title_model`) and `harness-loop/tests/picked_model.rs` (blank and padded
-  names, the budget, a summary step on the picked model).
-- Correction to the consumer notes for the picked model: Chat does build a
-  `SessionStart` literal, so it needs `model: None` when it moves its pin
-  past `61438c9`.
-- Added to harness-loop, not required of anyone: `Config.context_tokens`,
-  `Config::with_context`, `Config::compaction_budget`, `picked_model`.
 

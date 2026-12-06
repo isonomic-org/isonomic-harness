@@ -28,6 +28,7 @@ mod admin;
 mod api;
 mod events;
 pub mod exec;
+mod flush;
 mod host;
 mod kits;
 mod memory;

@@ -182,16 +182,31 @@ impl Host {
         })
     }
 
-    /// Engine start: load every session, sealing interrupted turns.
+    /// Engine start: load every session, sealing interrupted turns. A
+    /// session that cannot be loaded is left as it is, with an audit
+    /// record (`session.recover_failed`), and the rest still load. Returns
+    /// how many loaded.
     pub fn recover(&self) -> Fut<'_, u64> {
         let me = self.0.clone();
         Box::pin(async move {
             let metas = me.deps.store.list_meta(None).await?;
             let shell = Caller::shell();
+            let mut loaded = 0;
             for m in &metas {
-                me.load(&shell, &m.id).await?;
+                match me.load(&shell, &m.id).await {
+                    Ok(_) => loaded += 1,
+                    Err(e) => lock(&me.state).audit.push(AuditRecord {
+                        session: m.id.clone(),
+                        app: m.app.clone(),
+                        seq: 0,
+                        at: me.now(),
+                        kind: "session.recover_failed".into(),
+                        call: None,
+                        detail: format!("{e:?}"),
+                    }),
+                }
             }
-            Ok(metas.len() as u64)
+            Ok(loaded)
         })
     }
 

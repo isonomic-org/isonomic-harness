@@ -20,6 +20,9 @@ impl Session {
     /// The host found a fault (a panic or a hang): seal the turn as failed,
     /// mark the session failed, and take no more input.
     pub(crate) fn fail_now(&mut self, err: ErrorInfo) {
+        // Queued messages go first: closing the turn would otherwise claim
+        // the next one and open a turn that nothing ever closes.
+        self.inbox.clear();
         if self.turn.is_some() {
             self.stop_with(TurnStop::Failed, None, Some(err.clone()));
         }

@@ -1,11 +1,12 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The host core: session slots, feeding the loop, persist-then-publish,
-//! dispatch of model requests and tools, faults, the watchdog and budgets.
+//! The host core: session slots, feeding the loop, and dispatch of model
+//! requests and tools. Persist-then-publish and faults are in `flush`.
 
 use crate::events::Hub;
 use crate::exec::{lock, CatchUnwind};
+use crate::flush::panic_text;
 use crate::traits::*;
 use crate::types::*;
 use harness_core::future::{next, BoxFuture};
@@ -98,6 +99,9 @@ pub(crate) struct Slot {
     pub(crate) tokens: Mutex<BTreeMap<StepId, CancelToken>>,
     pub(crate) last_progress: AtomicU64,
     pub(crate) failed: AtomicBool,
+    /// The host has rebuilt this session's loop from the log after its
+    /// own work failed; it does so once.
+    pub(crate) resealed: AtomicBool,
     pub(crate) inject_panic: AtomicBool,
     pub(crate) inject_hang: AtomicBool,
     pub(crate) registry: Mutex<Registry>,
@@ -192,13 +196,6 @@ impl Host {
     }
 }
 
-fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {
-    p.downcast_ref::<&str>()
-        .map(|s| s.to_string())
-        .or_else(|| p.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "panic".into())
-}
-
 impl Inner {
     pub(crate) fn now(&self) -> Millis {
         self.deps.clock.now_ms()
@@ -248,26 +245,6 @@ impl Inner {
         outs
     }
 
-    /// A loop panicked: rebuild it from the log with its turn sealed as
-    /// failed, and mark the session failed. Other sessions never notice.
-    fn panicked(self: &Arc<Self>, slot: &Arc<Slot>, msg: String) {
-        slot.failed.store(true, SeqCst);
-        let me = self.clone();
-        let s = slot.clone();
-        self.deps.spawner.spawn(Box::pin(async move {
-            me.flush(&s).await;
-            let meta = lock(&s.meta).clone();
-            let Ok(events) = me.history(&meta).await else {
-                return;
-            };
-            let err = ErrorInfo::new("loop.panic", format!("The session's loop failed: {msg}"));
-            let (lp, outs) = Session::fail(s.cfg.clone(), s.id.clone(), events, me.now(), err);
-            *lock(&s.lp) = lp;
-            lock(&s.outbox).extend(outs);
-            me.flush(&s).await;
-        }));
-    }
-
     /// The resolved history of a session: a fork's parent prefix, then its own.
     pub(crate) fn history<'a>(
         self: &'a Arc<Self>,
@@ -295,64 +272,7 @@ impl Inner {
         })
     }
 
-    /// Persist the outbox in order, publishing each event after the store
-    /// accepts it, and run side effects after the events before them.
-    pub(crate) fn flush<'a>(self: &'a Arc<Self>, slot: &'a Arc<Slot>) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            if slot.flushing.swap(true, SeqCst) {
-                return;
-            }
-            loop {
-                let batch: Vec<Output> = lock(&slot.outbox).drain(..).collect();
-                if batch.is_empty() {
-                    slot.flushing.store(false, SeqCst);
-                    if lock(&slot.outbox).is_empty() || slot.flushing.swap(true, SeqCst) {
-                        return;
-                    }
-                    continue;
-                }
-                let mut events = Vec::new();
-                for o in batch {
-                    match o {
-                        Output::Event(e) => events.push(e),
-                        other => {
-                            self.persist(slot, std::mem::take(&mut events)).await;
-                            self.side_effect(slot, other);
-                        }
-                    }
-                }
-                self.persist(slot, events).await;
-            }
-        })
-    }
-
-    async fn persist(self: &Arc<Self>, slot: &Arc<Slot>, events: Vec<SessionEvent>) {
-        if events.is_empty() {
-            return;
-        }
-        let own: Vec<SessionEvent> = events
-            .into_iter()
-            .filter(|e| e.session == slot.id)
-            .collect();
-        if self.deps.store.append(&slot.id, &own).await.is_err() {
-            slot.failed.store(true, SeqCst);
-            return;
-        }
-        let mut hits = Vec::new();
-        for e in &own {
-            slot.hub.event(e);
-            if let Some(hit) = self.observe(slot, e) {
-                hits.push(hit);
-            }
-        }
-        let meta = lock(&slot.meta).clone();
-        let _ = self.deps.store.put_meta(&meta).await;
-        if let Some(hit) = hits.into_iter().next() {
-            self.feed(slot, LoopInput::BudgetStop(hit));
-        }
-    }
-
-    fn side_effect(self: &Arc<Self>, slot: &Arc<Slot>, o: Output) {
+    pub(crate) fn side_effect(self: &Arc<Self>, slot: &Arc<Slot>, o: Output) {
         match o {
             Output::Delta(d) => slot.hub.delta(&d),
             Output::Request { step, request } => self.start_model(slot, step, request),

@@ -95,6 +95,7 @@ impl Inner {
             tokens: Mutex::default(),
             last_progress: AtomicU64::new(now),
             failed: AtomicBool::new(false),
+            resealed: AtomicBool::new(false),
             inject_panic: AtomicBool::new(false),
             inject_hang: AtomicBool::new(false),
             registry: Mutex::new(registry),
