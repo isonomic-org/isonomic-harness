@@ -1,0 +1,221 @@
+[
+  {
+    "name": "read_url",
+    "description": "Read a web page as text, in parts. No scripts run.",
+    "input_schema": {
+      "properties": {
+        "part": {
+          "description": "Part to show, from 1",
+          "type": "integer"
+        },
+        "url": {
+          "description": "Full address, starting https://",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "ingests_untrusted_content",
+      "acts_outward"
+    ],
+    "concurrency": "parallel",
+    "scope": "web"
+  },
+  {
+    "name": "web_search",
+    "description": "Search the web: up to five results with title, address and extract.",
+    "input_schema": {
+      "properties": {
+        "query": {
+          "description": "Words to search for",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "ingests_untrusted_content",
+      "acts_outward"
+    ],
+    "concurrency": "parallel",
+    "scope": "web"
+  },
+  {
+    "name": "page_open",
+    "description": "Open a web page. Lines with [ref=e3] can be acted on.",
+    "input_schema": {
+      "properties": {
+        "page": {
+          "description": "Page id to reuse, like p1",
+          "type": "string"
+        },
+        "url": {
+          "description": "Full address, starting https://",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "ingests_untrusted_content",
+      "acts_outward"
+    ],
+    "concurrency": "serial",
+    "scope": "web"
+  },
+  {
+    "name": "page_read",
+    "description": "Show an open page as it is now.",
+    "input_schema": {
+      "properties": {
+        "find": {
+          "description": "Only lines containing this",
+          "type": "string"
+        },
+        "page": {
+          "description": "Page id, like p1",
+          "type": "string"
+        },
+        "part": {
+          "description": "Part to show, from 1",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "web"
+  },
+  {
+    "name": "page_act",
+    "description": "Act on an open page, by a ref from its latest text.",
+    "input_schema": {
+      "properties": {
+        "action": {
+          "description": "click, type, select, submit, back or scroll",
+          "type": "string"
+        },
+        "page": {
+          "description": "Page id, like p1",
+          "type": "string"
+        },
+        "ref": {
+          "description": "Element, like e3",
+          "type": "string"
+        },
+        "text": {
+          "description": "Text to type or select",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "action"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "ingests_untrusted_content",
+      "acts_outward"
+    ],
+    "concurrency": "serial",
+    "scope": "site"
+  },
+  {
+    "name": "page_close",
+    "description": "Close an open page.",
+    "input_schema": {
+      "properties": {
+        "page": {
+          "description": "Page id, like p1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "serial",
+    "scope": "web"
+  },
+  {
+    "name": "screen_read",
+    "description": "Show a Cell's display as lines; [ref=e3] marks what screen_act can use.",
+    "input_schema": {
+      "properties": {
+        "find": {
+          "description": "Show only lines containing this",
+          "type": "string"
+        },
+        "part": {
+          "description": "Part to show, from 1",
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "cell",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "display"
+  },
+  {
+    "name": "screen_act",
+    "description": "Act on a Cell's display: click, type, select or scroll. Refs come from the display's latest text.",
+    "input_schema": {
+      "properties": {
+        "action": {
+          "description": "click, type, select or scroll",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The element, like e3",
+          "type": "string"
+        },
+        "text": {
+          "description": "What to type or select",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "action"
+      ],
+      "type": "object"
+    },
+    "kind": "cell",
+    "effects": [
+      "acts_outward",
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "display"
+  }
+]

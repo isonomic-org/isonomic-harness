@@ -24,7 +24,10 @@ which is not in this repository: a worker needs its text for those rows.
    rebuilt from the log.
 3. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
    kits-shell fixture.
-4. **Web and browser kits, the search provider** (#53; design) [nm].
+4. **Web and browser kits, follow-ups** (#53 shipped the kits; see the
+   entry below): no built-in preset names `web` or `browser` yet; the
+   kit and skill specs fill the 4.5 KiB allowed for all 18 tools with 15,
+   so the shell kit's three need room made in the others.
 5. **The component catalog in the system text** (#69) [nm]: open question
    in the issue on how the text reaches the harness.
 6. **Cost per step**: planning without cloning the log
@@ -47,6 +50,45 @@ which is not in this repository: a worker needs its text for those rows.
 11. **Memory** (#15 to #20): out of version 1.
 12. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-06 — Web and browser kits, the search provider (#53)
+
+No change to the event schema or the preset format. The host API gains
+`Deps.web` [nm]. Everything is in `docs/kits-web.md`.
+
+- **harness-core**, new module `kits::web`: specs for `read_url`,
+  `web_search`, `page_open`, `page_read`, `page_act`, `page_close`; the
+  kept names `screen_read` and `screen_act` (specs of kind `cell`, never
+  registered); the `web.*` and `browser.*` codes.
+- **harness-toolkit**, new modules `web` and `browser`: `Egress` (check
+  and pin an address, then read from what was checked), `SearchProvider`
+  and `Surface`, each with a fake and a contract suite; the two web tools
+  and the four page tools; a pure address parser and classifier. A fake
+  fetcher that looks a name up again fails the egress suite.
+- **harness-host**, new module `web`: registers the tools the services
+  allow (`web_search` only with a provider), tells the web kit which
+  addresses the person wrote (live, and from the log on load and fork),
+  closes a purged session's pages, and refuses a client tool under a
+  kept name.
+- **harness-policy**: an approval for an action on a site may be
+  remembered for the session, never longer, although the action cannot
+  be undone. Every other verdict and offer is as before.
+- **Fixtures**: kits-web and kits-browser, replayed through the tools.
+  The twelve existing fixtures are unchanged.
+- Tests: harness-core `kits::web`; harness-toolkit `tests/web.rs`,
+  `tests/browser.rs`, `tests/web_fixture.rs`; harness-host
+  `tests/web_kits.rs`; harness-policy `verdict_tests`.
+
+For other repositories: `services::Egress`, `FakeEgress` and `Page` are
+gone, replaced by `web::Egress` with `check` and `read`; `Deps` has the
+required field `web` (`WebDeps::default()` offers none of the tools);
+the engine implements `Egress`, `SearchProvider` and `Surface` and runs
+`web::contract` and `browser::contract` over them.
+
+Left for later: calls of one model reply are judged together, so an
+outward call beside the session's first private read in one reply runs
+(as before this change, for every tool). The addresses a person wrote
+are held in memory, the newest 256 a session.
 
 ## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
 
