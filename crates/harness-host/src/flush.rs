@@ -135,12 +135,15 @@ impl Inner {
             tries += 1;
         }
         // Purged while the append was on its way: what it wrote goes too,
-        // and nobody is told of it.
+        // and nobody is told of it. A store that cannot delete it now is
+        // no fault of the session's, which is gone: the app's next purge
+        // is told of the log that is left.
         if slot.purged.load(SeqCst) {
-            self.deps
-                .store
-                .purge(std::slice::from_ref(&slot.id))
-                .await?;
+            let id = std::slice::from_ref(&slot.id);
+            if self.deps.store.purge(id).await.is_err() {
+                let mut st = lock(&self.state);
+                st.unpurged.insert(slot.id.clone(), slot.app.clone());
+            }
             return Ok(());
         }
         let mut hits = Vec::new();
@@ -195,11 +198,14 @@ impl Inner {
     /// The person reads `err`; `why`, the storage's or the panic's own
     /// words, goes to the audit only. True when there is a rebuilt loop's
     /// output to flush.
+    ///
+    /// A purged session only stops: it gets no audit record, since its
+    /// app's were cleared with it, and no loop from a log that is gone.
     async fn faulted(self: &Arc<Self>, slot: &Arc<Slot>, err: ErrorInfo, why: String) -> bool {
         slot.failed.store(true, SeqCst);
         self.stop_work(slot);
         lock(&slot.outbox).clear();
-        lock(&self.state).audit.push(AuditRecord {
+        let record = AuditRecord {
             session: slot.id.clone(),
             app: slot.app.clone(),
             seq: 0,
@@ -207,16 +213,35 @@ impl Inner {
             kind: "session.fault".into(),
             call: None,
             detail: format!("{}: {why}", err.code),
-        });
+        };
+        if !self.record_fault(slot, record) {
+            return false;
+        }
         if slot.resealed.swap(true, SeqCst) {
             return false;
         }
         self.reseal(slot, err).await
     }
 
+    /// Keep a fault's audit record, unless the session is purged. Under
+    /// the lock a purge clears the audit with, after it marked the
+    /// session: a record is either cleared by the purge or not kept.
+    fn record_fault(&self, slot: &Slot, record: AuditRecord) -> bool {
+        let mut st = lock(&self.state);
+        if slot.purged.load(SeqCst) {
+            return false;
+        }
+        st.audit.push(record);
+        true
+    }
+
     /// Replace a session's loop with one rebuilt from the log, its open
-    /// turn sealed as failed with `err`. False when the log cannot be read.
+    /// turn sealed as failed with `err`. False when the log cannot be
+    /// read, or the session is purged.
     async fn reseal(self: &Arc<Self>, slot: &Arc<Slot>, err: ErrorInfo) -> bool {
+        if slot.purged.load(SeqCst) {
+            return false;
+        }
         let meta = lock(&slot.meta).clone();
         let Ok(events) = self.history(&meta).await else {
             return false;

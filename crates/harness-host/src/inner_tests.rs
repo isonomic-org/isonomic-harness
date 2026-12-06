@@ -114,10 +114,12 @@ fn an_app_being_purged_gets_no_session_and_loads_none() {
     assert!(held.is_some());
     let opened = m.block_on(m.host.open_session(&a, &s)).map(|_| ());
     assert_eq!(opened, Err(HostError::NotFound));
-    // Another purge of the app meanwhile reports nothing and removes
-    // nothing; the first one still owns the app.
-    let again = m.block_on(m.host.purge(&Caller::shell(), &app)).unwrap();
-    assert_eq!((again.sessions, again.events), (0, 0));
+    // Another purge of the app meanwhile waits and removes nothing; the
+    // first one still owns the app.
+    let mut again = m.host.purge(&Caller::shell(), &app);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(again.as_mut().poll(&mut cx).is_pending());
+    drop(again);
     assert!(!m.log(&s).is_empty());
     assert!(lock(&m.host.0.state).purging.contains(&app));
     // Once the purge is over the app is let in again.
@@ -176,4 +178,67 @@ fn a_purged_session_is_not_archived() {
     slot.purged.store(false, SeqCst);
     m.block_on(m.host.archive_session(&a, &s, true)).unwrap();
     assert!(row().unwrap().archived);
+}
+
+const SKILLED: &str = "id = \"helper\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"test:scripted\"\n[tools]\nallow = [\"now\", \"skill_view\", \"skill_search\"]\n[skills]\nuse = [\"bundled\"]\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n";
+
+#[test]
+fn a_session_a_purge_refuses_leaves_no_skills_state() {
+    let skills = Arc::new(harness_skills::MemorySkills::new());
+    let text = "---\nname: notes\ndescription: How to take notes.\n---\nWrite them down.\n";
+    skills.put(harness_skills::Root::Bundled, None, "notes", text);
+    let m = MemoryHost::with_services(memory_config(), None, Some(skills));
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let made = m
+        .host
+        .create_session(&a, &PresetId::from("helper"), CreateOptions::default());
+    let s = m.block_on(made).unwrap();
+    let inner = m.host.0.clone();
+    let kit = inner.skills.clone().unwrap();
+    assert!(kit.offered(&s).is_some());
+    m.model.text("Hello.");
+    let input = Input {
+        content: vec![Block::text("Hi")],
+        client_ref: None,
+    };
+    m.block_on(m.host.send(&a, &s, input)).unwrap();
+    let turn = m.log(&s).into_iter().find_map(|e| e.turn).unwrap();
+    let fork = || {
+        let at = ForkPoint::AfterTurn(turn.clone());
+        m.block_on(m.host.fork_session(&a, &s, at, ForkReason::Branch))
+    };
+    // The id the next fork gets, to look for what is kept under it.
+    let next = || {
+        let n = inner.ids.load(SeqCst) + 1;
+        SessionId::new(format!("ses_{}_{n:04}", inner.now()))
+    };
+    let child = next();
+    assert_eq!(fork(), Ok(child.clone()));
+    assert!(kit.offered(&child).is_some());
+
+    // A fork made while the app is purged is not kept, and neither is
+    // what it was offered.
+    let (app, refused) = (a.owner(), next());
+    lock(&inner.state).purging.insert(app.clone());
+    assert_eq!(fork(), Err(HostError::NotFound));
+    assert!(kit.offered(&refused).is_none());
+    lock(&inner.state).purging.remove(&app);
+
+    // A load sets the session's skills up again, as after a restart.
+    let unload = || {
+        lock(&inner.state).sessions.remove(&s).unwrap();
+        kit.forget(std::slice::from_ref(&s));
+    };
+    unload();
+    assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
+    assert!(kit.offered(&s).is_some());
+    // A load the purge refuses leaves none of it.
+    unload();
+    lock(&inner.state).purging.insert(app.clone());
+    let opened = m.block_on(m.host.open_session(&a, &s)).map(|_| ());
+    assert_eq!(opened, Err(HostError::NotFound));
+    assert!(kit.offered(&s).is_none());
+    assert!(inner.slot(&s).is_none());
 }

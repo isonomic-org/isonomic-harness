@@ -102,10 +102,12 @@ pub struct QuestionSpec {
 
 /// Apply an output limit to everything a result holds, measured block by
 /// block. Text over `max_bytes` keeps its head and tail with a marker
-/// between. A result with other blocks that is over the limit keeps, in
-/// order, the ones that fit in half of it; each other one becomes a line
-/// of text saying what was left out, and the text is cut to the room that
-/// remains. The result records what was cut.
+/// between. A result with other blocks that is over the limit keeps the
+/// ones that fit in half of it; each other one becomes a line of text
+/// saying what was left out, and the text is cut to the room that
+/// remains. Everything kept stays in the order the tool gave it: text
+/// stands where it stood between the blocks that stay. The result
+/// records what was cut.
 pub fn limit_output(done: ToolDone, max_bytes: usize) -> ToolDone {
     let total: usize = done.content.iter().map(block_bytes).sum();
     let all_text = done.content.iter().all(|b| matches!(b, Block::Text { .. }));
@@ -118,30 +120,41 @@ pub fn limit_output(done: ToolDone, max_bytes: usize) -> ToolDone {
     if total + joins <= max_bytes {
         return done;
     }
-    let mut lines: Vec<String> = Vec::new();
-    let mut kept: Vec<Block> = Vec::new();
+    // The result in order: runs of text, and the blocks that stay.
+    let mut parts: Vec<Result<String, Block>> = Vec::new();
     let mut room = max_bytes / 2;
     for b in &done.content {
         let size = block_bytes(b);
-        match b {
-            Block::Text { text } => lines.push(text.clone()),
+        let line = match b {
+            Block::Text { text } => text.clone(),
             other if size <= room => {
                 room -= size;
-                kept.push(other.clone());
+                parts.push(Err(other.clone()));
+                continue;
             }
-            other => lines.push(format!(
+            other => format!(
                 "[A {} block of {size} bytes was left out: the result was too large.]",
                 block_name(other)
-            )),
+            ),
+        };
+        match parts.last_mut() {
+            Some(Ok(text)) => {
+                text.push('\n');
+                text.push_str(&line);
+            }
+            _ => parts.push(Ok(line)),
         }
     }
-    let text = lines.join("\n");
     let room = max_bytes - (max_bytes / 2 - room);
-    let (shown, head, tail) = cut(&text, room);
-    let mut content = vec![Block::text(shown)];
-    content.extend(kept);
+    let mut texts: Vec<&mut String> = parts.iter_mut().filter_map(|p| p.as_mut().ok()).collect();
+    let (head, tail) = cut(&mut texts, room);
+    let content = parts.into_iter().filter_map(|p| match p {
+        Ok(text) if text.is_empty() => None,
+        Ok(text) => Some(Block::text(text)),
+        Err(block) => Some(block),
+    });
     ToolDone {
-        content,
+        content: content.collect(),
         truncated: Some(Truncation {
             original_bytes: (total + joins) as u64,
             head_bytes: head as u64,
@@ -151,27 +164,48 @@ pub fn limit_output(done: ToolDone, max_bytes: usize) -> ToolDone {
     }
 }
 
-/// `text` within `max` bytes: its head and tail with a marker between, and
-/// how many bytes of each were kept. Text that fits is kept whole.
-fn cut(text: &str, max: usize) -> (String, usize, usize) {
-    if text.len() <= max {
-        return (text.to_owned(), text.len(), 0);
+/// Cut `texts`, read as one text, to `max` bytes: its head and tail stay,
+/// each where it was, with a marker where the head ends. A text that
+/// falls wholly between them is left empty. Returns how many bytes of
+/// head and tail were kept; text that fits is kept whole.
+fn cut(texts: &mut [&mut String], max: usize) -> (usize, usize) {
+    let total: usize = texts.iter().map(|t| t.len()).sum();
+    if total <= max {
+        return (total, 0);
     }
-    let mut head = max * 3 / 4;
-    while !text.is_char_boundary(head) {
-        head -= 1;
+    let head = max * 3 / 4;
+    let tail_start = total - (max - head);
+    // What is left out of each text, and of all of them.
+    let mut gaps = Vec::new();
+    let mut at = 0;
+    for text in texts.iter() {
+        let mut from = head.saturating_sub(at).min(text.len());
+        while !text.is_char_boundary(from) {
+            from -= 1;
+        }
+        let mut to = tail_start.saturating_sub(at).min(text.len());
+        while !text.is_char_boundary(to) {
+            to += 1;
+        }
+        gaps.push((from, to));
+        at += text.len();
     }
-    let mut tail_start = text.len() - (max - max * 3 / 4);
-    while !text.is_char_boundary(tail_start) {
-        tail_start += 1;
+    let omitted: usize = gaps.iter().map(|(from, to)| to - from).sum();
+    let (mut kept_head, mut kept_tail, mut marked) = (0, 0, false);
+    for (text, (from, to)) in texts.iter_mut().zip(gaps) {
+        kept_head += from;
+        kept_tail += text.len() - to;
+        if from == text.len() {
+            continue;
+        }
+        let marker = match marked {
+            false => format!("\n[… {omitted} bytes omitted …]\n"),
+            true => String::new(),
+        };
+        marked = true;
+        text.replace_range(from..to, &marker);
     }
-    let omitted = tail_start - head;
-    let kept = format!(
-        "{}\n[… {omitted} bytes omitted …]\n{}",
-        &text[..head],
-        &text[tail_start..]
-    );
-    (kept, head, text.len() - tail_start)
+    (kept_head, kept_tail)
 }
 
 fn block_name(b: &Block) -> &str {

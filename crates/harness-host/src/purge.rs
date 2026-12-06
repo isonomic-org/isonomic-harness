@@ -11,11 +11,21 @@
 //! sessions the store lists and the ones the host holds, and looks again
 //! until it finds none, so a session that was being created as the purge
 //! began goes too. A session whose load began before a purge ended is
-//! not kept either.
+//! not kept either, nor is a fork of one.
+//!
+//! Engine tools the sessions have running are stopped, and the purge
+//! waits until they have, before it deletes anything (`running`): a
+//! tool that wrote after the delete would leave what no purge finds.
 //!
 //! When one of the engine's stores fails, the purge answers its error.
 //! The host then holds none of the app's sessions; what the stores still
 //! have is found by the next purge, since a session's row goes last.
+//! The same holds for a purge whose caller gives up on it part way: the
+//! sessions it had stopped are let go of (`Stopped`).
+//!
+//! One purge of an app runs at a time. A second one waits for the first
+//! to end and then purges what is left, so its answer is its own: it
+//! never reports success for work the first went on to fail.
 
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
@@ -24,8 +34,10 @@ use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_log::StoreError;
 use harness_loop::Input as LoopInput;
+use std::future::poll_fn;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
+use std::task::{Poll, Waker};
 
 /// How many times a purge looks for sessions that appeared meanwhile.
 const PASSES: usize = 4;
@@ -44,6 +56,52 @@ impl Drop for Purging<'_> {
         st.purges += 1;
         let ended = st.purges;
         st.last_purge.insert(self.app.clone(), ended);
+        st.purge_waiters.drain(..).for_each(Waker::wake);
+    }
+}
+
+/// The sessions one pass of a purge stops. Dropping it drops what the
+/// host holds for them, however the pass ended: when its stores failed,
+/// and when the purge itself was dropped while it waited for a tool or a
+/// store. A session marked as purged is never left held.
+struct Stopped<'a> {
+    host: &'a Inner,
+    ids: &'a [SessionId],
+}
+
+impl Stopped<'_> {
+    /// Stop the session for good: it saves and publishes nothing more,
+    /// and its tools go no further. Nothing here waits.
+    fn mark(&self, slot: &Slot) {
+        slot.failed.store(true, SeqCst);
+        slot.purged.store(true, SeqCst);
+        self.host.stop_work(slot);
+        lock(&slot.outbox).clear();
+        slot.tools.halt();
+    }
+}
+
+impl Drop for Stopped<'_> {
+    fn drop(&mut self) {
+        let (host, ids) = (self.host, self.ids);
+        // A pass dropped before it reached a session still stops it: a
+        // session that is let go of must not go on working.
+        for id in ids {
+            if let Some(slot) = host.slot(id) {
+                self.mark(&slot);
+            }
+        }
+        host.forget_sessions(ids);
+        let mut st = lock(&host.state);
+        for id in ids {
+            if let Some(slot) = st.sessions.remove(id) {
+                slot.hub.close();
+            }
+        }
+        st.approvals.drop_sessions(ids);
+        st.decided.retain(|(s, _)| !ids.contains(s));
+        st.questions.retain(|(s, _)| !ids.contains(s));
+        st.client_calls.retain(|(s, _)| !ids.contains(s));
     }
 }
 
@@ -75,17 +133,20 @@ impl Inner {
             }
         }
         // What was set up for the session before it got here goes with it.
-        self.forget_grants(std::slice::from_ref(id));
+        self.forget_sessions(std::slice::from_ref(id));
         Err(HostError::NotFound)
     }
 
-    /// The app's sessions: the store's rows and the ones held in memory.
+    /// The app's sessions: the store's rows, the ones held in memory,
+    /// and the purged ones whose log the store could not delete again.
     async fn sessions_of(&self, app: &AppId) -> Result<Vec<SessionId>, HostError> {
         let metas = self.deps.store.list_meta(Some(app)).await?;
         let mut ids: Vec<SessionId> = metas.into_iter().map(|m| m.id).collect();
         let st = lock(&self.state);
         let held = st.sessions.values().filter(|s| &s.app == app);
         ids.extend(held.map(|s| s.id.clone()));
+        let left = st.unpurged.iter().filter(|(_, a)| *a == app);
+        ids.extend(left.map(|(id, _)| id.clone()));
         ids.sort();
         ids.dedup();
         Ok(ids)
@@ -104,33 +165,31 @@ impl Inner {
         Ok((events, blobs))
     }
 
-    /// Stop the sessions, delete what the engine's stores hold for them,
-    /// and drop what the host holds, which goes even when a store fails:
-    /// a stopped session is not left held. Returns the events and blobs
-    /// deleted.
+    /// Stop the sessions and the tools they have running, delete what the
+    /// engine's stores hold for them, and drop what the host holds, which
+    /// goes even when a store fails: a stopped session is not left held.
+    /// Returns the events and blobs deleted.
     async fn purge_sessions(self: &Arc<Self>, ids: &[SessionId]) -> Result<(u64, u64), HostError> {
+        // From here on the sessions are let go of however this ends.
+        let pass = Stopped { host: self, ids };
+        let mut stopped = Vec::new();
         for id in ids {
             let Some(slot) = self.slot(id) else { continue };
             if lock(&slot.lp).running() {
                 self.apply(&slot, LoopInput::Cancel).await;
             }
-            slot.failed.store(true, SeqCst);
-            slot.purged.store(true, SeqCst);
-            self.stop_work(&slot);
-            lock(&slot.outbox).clear();
+            pass.mark(&slot);
+            stopped.push(slot);
+        }
+        // Nothing is deleted while a tool could still write for a session.
+        for slot in &stopped {
+            slot.tools.stop().await;
         }
         let deleted = self.delete_stored(ids).await;
-        self.forget_grants(ids);
-        let mut st = lock(&self.state);
-        for id in ids {
-            if let Some(slot) = st.sessions.remove(id) {
-                slot.hub.close();
-            }
+        if deleted.is_ok() {
+            let mut st = lock(&self.state);
+            st.unpurged.retain(|id, _| !ids.contains(id));
         }
-        st.approvals.drop_sessions(ids);
-        st.decided.retain(|(s, _)| !ids.contains(s));
-        st.questions.retain(|(s, _)| !ids.contains(s));
-        st.client_calls.retain(|(s, _)| !ids.contains(s));
         deleted
     }
 
@@ -166,13 +225,15 @@ impl Host {
     /// it names, since a purge would hand it its budget back and erase
     /// the record of what it did. While it runs the app can create and
     /// open no session (`NotFound`); a second purge of the app meanwhile
-    /// reports nothing.
+    /// waits for this one to end and then purges what is left.
     ///
     /// When a store fails the error is the answer. The sessions the purge
     /// stopped are no longer held, and their subscribers end; what is
     /// left in the stores loads again and is found by the next purge. The
     /// audit records stay until a purge completes. The meter goes either
-    /// way: it is rebuilt from the logs as sessions load.
+    /// way: it is rebuilt from the logs as sessions load. A purge that is
+    /// dropped before it ends leaves the same: nothing held, the rest for
+    /// the next purge.
     pub fn purge(
         &self,
         caller: &Caller,
@@ -188,9 +249,18 @@ impl Host {
                 events: 0,
                 blobs: 0,
             };
-            if !lock(&me.state).purging.insert(app.clone()) {
-                return Ok(report);
-            }
+            // One purge of an app at a time: a later one waits its turn.
+            poll_fn(|cx| {
+                let mut st = lock(&me.state);
+                if st.purging.insert(app.clone()) {
+                    return Poll::Ready(());
+                }
+                if !st.purge_waiters.iter().any(|w| w.will_wake(cx.waker())) {
+                    st.purge_waiters.push(cx.waker().clone());
+                }
+                Poll::Pending
+            })
+            .await;
             let _purging = Purging {
                 host: &me,
                 app: &app,

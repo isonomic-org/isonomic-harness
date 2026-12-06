@@ -138,7 +138,11 @@ impl Inner {
         let task = async move {
             let resolved = match tool.access(&call.input, &ctx) {
                 None => None,
-                Some(f) => CatchUnwind(Box::pin(f)).await.ok(),
+                // A purge stops the resolve as it stops a run.
+                Some(f) => match s.tools.work(CatchUnwind(Box::pin(f))).await {
+                    Some(out) => out.ok(),
+                    None => return,
+                },
             };
             let result = match resolved {
                 None => {
@@ -236,7 +240,7 @@ impl Inner {
 
     /// Purged sessions take their remembered approvals, and what they
     /// could load, with them.
-    pub(crate) fn forget_grants(&self, sessions: &[SessionId]) {
+    pub(crate) fn forget_sessions(&self, sessions: &[SessionId]) {
         if let Some(g) = &self.deps.grants {
             g.forget(sessions);
         }

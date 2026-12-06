@@ -6,8 +6,9 @@
 //! cap, and `skill_search` finds skills the catalog had no room for. Both
 //! have no effect and no scope. What they return is text for the model and
 //! nothing else: no field of a skill reaches policy, grants, budgets or
-//! the offered tools. A result names the root its text came from in its
-//! `meta`; the loop counts a personal skill's text as untrusted content. Their behaviour follows R14's skill tools.
+//! the offered tools. Their behaviour follows R14's skill tools.
+//! A result names the root its text came from in its `meta`; the loop
+//! counts a personal skill's text as untrusted content.
 
 use crate::catalog::{self, Catalog, Selection, Skill};
 use crate::store::{file_ok, Root, SkillStore};

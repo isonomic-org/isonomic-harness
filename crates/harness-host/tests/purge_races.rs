@@ -16,6 +16,7 @@ use harness_log::{SessionMeta, SessionStore, StoreError};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Wake, Waker};
 
 /// Where the purge lands.
 #[derive(Clone, Copy, PartialEq)]
@@ -26,6 +27,8 @@ enum At {
     Append,
     /// After a load has read the whole log.
     Read,
+    /// As the rows are listed.
+    List,
 }
 
 #[derive(Default)]
@@ -35,6 +38,10 @@ struct Racy {
     /// The host to purge "chat" on, and where; taken when it fires.
     race: Mutex<Option<(Host, At)>>,
     fail_purge: AtomicBool,
+    /// The store's purge fails from the end of the purge that races.
+    fail_after_race: AtomicBool,
+    /// The store's purge waits while this is set.
+    hold_purge: AtomicBool,
 }
 
 impl Racy {
@@ -50,6 +57,8 @@ impl Racy {
         if let Some((host, _)) = armed {
             let purged = host.purge(&Caller::shell(), &AppId::from("chat")).await;
             purged.expect("the purge that raced the call");
+            let fails = self.fail_after_race.load(SeqCst);
+            self.fail_purge.fetch_or(fails, SeqCst);
         }
     }
 
@@ -108,14 +117,21 @@ impl SessionStore for Racy {
         &'a self,
         owner: Option<&'a AppId>,
     ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
-        let rows = self.rows.lock().unwrap();
-        let of = rows.values().filter(|m| owner.is_none_or(|o| &m.app == o));
-        let rows: Vec<SessionMeta> = of.cloned().collect();
-        Box::pin(async move { Ok(rows) })
+        Box::pin(async move {
+            self.fire(At::List).await;
+            let rows = self.rows.lock().unwrap();
+            let of = rows.values().filter(|m| owner.is_none_or(|o| &m.app == o));
+            Ok(of.cloned().collect())
+        })
     }
 
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
         Box::pin(async move {
+            let held = |_: &mut Context<'_>| match self.hold_purge.load(SeqCst) {
+                true => Poll::Pending,
+                false => Poll::Ready(()),
+            };
+            std::future::poll_fn(held).await;
             if self.fail_purge.load(SeqCst) {
                 return Err(StoreError::Backend("the disk is gone".into()));
             }
@@ -413,4 +429,103 @@ fn a_purge_the_blobs_fail_keeps_the_rows_for_the_next_one() {
         rig.block_on(rig.blobs.get(&blob)),
         Err(StoreError::NotFound)
     );
+}
+
+#[test]
+fn a_late_append_the_store_cannot_delete_is_no_fault_and_goes_with_the_next_purge() {
+    let rig = Rig::new();
+    let s = rig.create();
+    // The purge deletes the log while the title's append is on its way;
+    // the store takes the append, and then fails to delete it again.
+    rig.store.fail_after_race.store(true, SeqCst);
+    rig.race(At::Append);
+    let renamed = rig.host.rename_session(&rig.app, &s, "Late".into());
+    rig.block_on(renamed).unwrap();
+    assert!(rig.raced());
+    // The purged session is not treated as one that failed: its app's
+    // audit stays cleared, and no loop is rebuilt from the deleted log.
+    assert_eq!(rig.audit(), Vec::new());
+    let left = rig.store.log(&s);
+    assert_eq!(left.len(), 1, "only the late append is left: {left:?}");
+    assert!(rig.store.row(&s).is_none());
+    assert_eq!(rig.open(&s), Err(HostError::NotFound));
+    // The log that is left has no row; the next purge is told of it.
+    rig.store.fail_purge.store(false, SeqCst);
+    let report = rig.purge().unwrap();
+    assert_eq!((report.sessions, report.events), (1, 1));
+    assert!(rig.gone(&s));
+    assert!(rig.audit().is_empty());
+}
+
+#[test]
+fn a_fork_made_as_a_purge_ends_is_not_kept() {
+    let first = Rig::new();
+    let s = first.create();
+    first.model.text("Hello.");
+    first.send(&s, "Hi");
+    let turn = first.store.log(&s).into_iter().find_map(|e| e.turn);
+    // A host that has yet to mint an id lists the rows as it forks: the
+    // whole purge runs there, after the fork read its parent.
+    let rig = start(first.store.clone(), memory_config());
+    assert_eq!(rig.open(&s), Ok(()));
+    rig.race(At::List);
+    let at = ForkPoint::AfterTurn(turn.unwrap());
+    let forked = rig.host.fork_session(&rig.app, &s, at, ForkReason::Branch);
+    assert_eq!(rig.block_on(forked), Err(HostError::NotFound));
+    assert!(rig.raced());
+    assert!(rig.gone(&s));
+    let rows = rig.block_on(rig.store.list_meta(None)).unwrap();
+    assert_eq!(rows, Vec::new(), "the fork of a purged session was kept");
+}
+
+struct Woken(AtomicBool);
+
+impl Wake for Woken {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, SeqCst);
+    }
+}
+
+#[test]
+fn a_second_purge_waits_for_the_first_and_answers_for_itself() {
+    let rig = Rig::new();
+    let s = rig.create();
+    let purge = || rig.host.purge(&Caller::shell(), &AppId::from("chat"));
+    let mut idle = Context::from_waker(Waker::noop());
+    let failed = |polled| matches!(polled, Poll::Ready(Err(HostError::Store(_))));
+    // The first purge is in the store, which will fail it, when the
+    // second one comes: the second has no answer yet.
+    rig.store.hold_purge.store(true, SeqCst);
+    rig.store.fail_purge.store(true, SeqCst);
+    let mut first = purge();
+    assert!(first.as_mut().poll(&mut idle).is_pending());
+    let woken = Arc::new(Woken(AtomicBool::new(false)));
+    let waker = Waker::from(woken.clone());
+    let mut cx = Context::from_waker(&waker);
+    let mut second = purge();
+    let early = second.as_mut().poll(&mut cx);
+    assert!(early.is_pending(), "answered before the first: {early:?}");
+    // The first fails, and the second is told to go on. It purges what
+    // the first left, and the store fails it too: that is its answer.
+    rig.store.hold_purge.store(false, SeqCst);
+    assert!(failed(first.as_mut().poll(&mut idle)));
+    assert!(woken.0.load(SeqCst), "the waiting purge was not woken");
+    assert!(failed(second.as_mut().poll(&mut cx)));
+    assert!(!rig.gone(&s));
+
+    // When the store works again by the second one's turn, the second
+    // does the work the first could not, and reports it as its own.
+    rig.store.hold_purge.store(true, SeqCst);
+    let (mut first, mut second) = (purge(), purge());
+    assert!(first.as_mut().poll(&mut idle).is_pending());
+    assert!(second.as_mut().poll(&mut idle).is_pending());
+    rig.store.hold_purge.store(false, SeqCst);
+    assert!(failed(first.as_mut().poll(&mut idle)));
+    rig.store.fail_purge.store(false, SeqCst);
+    let Poll::Ready(Ok(report)) = second.as_mut().poll(&mut idle) else {
+        panic!("the second purge did not finish");
+    };
+    assert_eq!(report.sessions, 1);
+    assert!(rig.gone(&s));
+    assert_eq!(rig.purge().map(|r| r.sessions), Ok(0));
 }

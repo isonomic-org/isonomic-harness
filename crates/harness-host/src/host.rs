@@ -89,6 +89,11 @@ pub(crate) struct State {
     /// latest one did: a session read from the store before that is gone.
     pub(crate) purges: u64,
     pub(crate) last_purge: BTreeMap<AppId, u64>,
+    /// Purged sessions whose log took an append the store then could not
+    /// delete: they have no row, so the app's next purge is told here.
+    pub(crate) unpurged: BTreeMap<SessionId, AppId>,
+    /// Purges that wait for another purge of their app to end.
+    pub(crate) purge_waiters: Vec<std::task::Waker>,
 }
 
 pub(crate) struct Slot {
@@ -118,6 +123,8 @@ pub(crate) struct Slot {
     pub(crate) scopes: Mutex<BTreeMap<CallId, harness_core::access::Scope>>,
     /// The largest kit result, from the capability table.
     pub(crate) result_cap: Option<usize>,
+    /// The engine tool work running for the session; a purge ends it.
+    pub(crate) tools: crate::running::Running,
 }
 
 pub(crate) struct Inner {
@@ -177,6 +184,8 @@ impl Host {
                 purging: BTreeSet::new(),
                 purges: 0,
                 last_purge: BTreeMap::new(),
+                unpurged: BTreeMap::new(),
+                purge_waiters: Vec::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
@@ -404,7 +413,12 @@ impl Inner {
                 let ctx = self.tool_ctx(slot, &call);
                 let (me, s) = (self.clone(), slot.clone());
                 let task = async move {
-                    let out = CatchUnwind(Box::pin(tool.call(&call.input, &ctx))).await;
+                    // A purge stops the run where it waits: it writes no
+                    // more, and has no result.
+                    let run = CatchUnwind(Box::pin(tool.call(&call.input, &ctx)));
+                    let Some(out) = s.tools.work(run).await else {
+                        return;
+                    };
                     let output = match out {
                         Ok(o) => o,
                         Err(m) => {

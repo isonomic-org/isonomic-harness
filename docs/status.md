@@ -17,26 +17,25 @@ which is not in this repository: a worker needs its text for those rows.
    offers only "once", the saved skill is not listed afterwards; the
    refused-save row of the skills-basic fixture. Blocks the SDK, the
    skills repository and Chat's skill rows.
-2. **State that survives a restart** (review phase 2). First an owner
-   decision, the review's open question 1: a preset snapshot in the log
-   [nm], or a `PresetStore` trait so a session never falls back to `chat`
-   (R2). Then the limits and the catalog text in `session.start` (R3, C3)
-   [nm]; `get_meta` and a paged `list_meta` (P3, R14). The meters are
-   already rebuilt from the log.
+2. **State that survives a restart**. Open choice: a preset snapshot in
+   the log [nm], or a `PresetStore` trait so a session never falls back
+   to `chat`. Then the limits and the catalog text in `session.start`
+   [nm]; `get_meta` and a paged `list_meta`. The meters are already
+   rebuilt from the log.
 3. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
    kits-shell fixture.
 4. **Web and browser kits, the search provider** (#53; design) [nm].
 5. **The component catalog in the system text** (#69) [nm]: open question
    in the issue on how the text reaches the harness.
-6. **Cost per step** (review phase 3): planning without cloning the log
+6. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-7. **Review phase 1, what stayed open**: a user-action token bound to the
-   input and used once (S4) [nm]; a session approval narrower than the
-   folder (S5); the input guard below the top level (S7); whether Views
-   may answer questions (S8, the review's open question 3); the turn
-   inbox closes turns by recursion as calls did (R9); hung tasks (R10);
-   fork and decode hygiene (R11, R12). A personal skill's name, in
+7. **Faults and untrusted content, still open**: a user-action token
+   bound to the input and used once [nm]; a session approval narrower
+   than the folder; the input guard below the top level; whether Views
+   may answer questions; the turn inbox closes turns by recursion as
+   calls did; hung tasks; fork and decode hygiene. A personal skill's
+   name, in
    the catalog section or in a refusal that lists the offered skills,
    does not set the untrusted flag; loading it does.
 8. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
@@ -49,10 +48,73 @@ which is not in this repository: a worker needs its text for those rows.
 12. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
-## 2026-12-06 — Review phase 1, the rest; meters that survive a restart
+## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
 
-S2, S3, R6, R7 and the small ones (S6, S7, R9, R13, S8). No change to the
-event schema or the preset format. API changes are marked.
+No change to the event schema or the preset format.
+
+- **harness-host**, new module `running`: a purge stops the engine
+  tools its sessions have running (a run, and a kit call's resolve) and
+  waits until they have stopped before it deletes anything. Before, a
+  files-kit write that ended after the purge left a pre-image or a blob
+  for a session no later purge lists. Stopped work is dropped where it
+  waits and its result reaches nobody; a tool that blocks its thread
+  holds the purge until it returns.
+- **harness-host**: a purged session is never treated as failed. When
+  the store cannot delete an append that landed after the purge, the
+  session gets no `session.fault` record and no loop rebuilt from the
+  deleted log; the host remembers the log that is left (it has no row)
+  and the app's next purge deletes it. Remembered in memory only: a
+  restart before that purge leaves the log, which no row names.
+- **harness-host**: a fork made as a purge of its app ends is not kept
+  (`NotFound`), as a load is not. A session a purge refuses, fork or
+  load, leaves no skills state: already so, now under test.
+- **harness-host**: a purge that is dropped before it ends (its caller
+  gave up while it waited for a tool or a store) leaves no session
+  held. Before, the sessions it had marked as purged stayed in the
+  host, dead, until the next purge. Now they are let go of as after a
+  failed store: subscribers end, the tools stay stopped, what the
+  stores kept loads again and the next purge finds it.
+- **harness-host**: a second purge of an app while one runs waits for
+  it to end and then purges what is left; its answer is its own.
+  Before it answered zeros at once, also when the first then failed.
+- **harness-tools**: a result over the output limit keeps the order the
+  tool gave it: text stands where it stood between the blocks that
+  stay. Before, all text moved in front of the kept blocks.
+- **Docs**: `host-api.md` was 13 bytes under the file size limit; its
+  "As built" list is now `host-api-as-built.md`.
+- Tests: harness-host `src/running.rs`, `tests/purge_tools.rs`,
+  `tests/purge_races.rs`, `src/inner_tests.rs`; harness-tools
+  `tests/tools.rs`.
+
+### API changes other repositories must follow
+
+Four changes of this date touch code outside this repository when it
+moves to this revision. Each stays open here until that code follows.
+
+1. **`FileSystem::forget(sessions)` is a required method**
+   (harness-toolkit). For every `FileSystem` implementation, the
+   engine's first: drop what was kept to undo the named sessions'
+   changes, and leave the files as they are. `files::contract` checks
+   it.
+2. **`harness_loop::Input::Model { step, event }` and
+   `Input::ModelError { step, error }`** name the step whose request
+   they answer. For code that feeds a loop without harness-host: pass
+   the `step` of the `Output::Request` being answered; an input for
+   another step is dropped.
+3. **`purge(caller, app)` is shell only**; an app gets `Unauthorized`,
+   also for its own name. For isonomic-sdk: `sessions.purge` with `{}`
+   from an app no longer purges the app's own sessions, so the `agents`
+   interface text, `proto::auth`, the testkit's host mapping and the
+   conformance cases for an app's own purge need the new answer. This
+   changes what the SDK's `agents` interface promises its callers.
+4. **Engine tools must be safe to drop at any await**, since a purge
+   drops a running one. For the engine's tools and `FileSystem`: a
+   write is complete or absent at every await.
+
+## 2026-12-06 — Stale stream input, untrusted content, purge; meters that survive a restart
+
+No change to the event schema or the preset format. API changes are
+marked.
 
 - **harness-host**: a failed session starts no model stream, tool or
   resolve. Before, a request still queued when a loop panicked was sent
@@ -60,21 +122,21 @@ event schema or the preset format. API changes are marked.
   it. The check and `stop_work` share the token lock.
 - **harness-loop** (API change): `Input::Model` and `Input::ModelError`
   name their step; one for a step that is not the running one is dropped,
-  so what a stream delivers after a cancel never reaches a later step (R7).
+  so what a stream delivers after a cancel never reaches a later step.
 - **harness-log, harness-compact**: the "not shown" note stands beside
   the newest summary a model wrote, in one message, and never replaces
-  it (R6). A log with only notes, or with a summary after a note, rebuilds
+  it. A log with only notes, or with a summary after a note, rebuilds
   its requests byte for byte as before. `SUMMARY_TOKENS` is one constant
   for the loop and the planner. The window is checked again after a
   summary by the next step's plan, as it was.
-- **Untrusted content (S2)**: `register_client_tools` adds
+- **Untrusted content**: `register_client_tools` adds
   `ingests_untrusted_content` to the tools of an app that is not
   first-party (a View or third-party code), ask tools included; under
   `strict` such a tool now asks. A skill tool's result that carries a
   personal skill's text sets the untrusted flag, read from the result's
   `meta` (`root`, `roots`), live and on resume. harness-core gains
   `skills::personal_text` and no spec changes.
-- **Purge (S3)**, new module `purge` in harness-host: also clears the
+- **Purge**, new module `purge` in harness-host: also clears the
   app's audit records and meter and the files kit's pre-images. While it
   runs the app creates and opens no session (`NotFound`), and a purged
   session saves and publishes nothing more; an append that lands after
@@ -87,19 +149,19 @@ event schema or the preset format. API changes are marked.
   `FileSystem::forget(sessions)`, required, in the contract suite.
 - **harness-tools**: `limit_output` measures every block. A result over
   the limit keeps the other blocks that fit in half of it, names the rest
-  in a line of text, and cuts the text (S7).
+  in a line of text, and cuts the text.
 - **harness-preset**: `allow_outward` in an app's preset passes only a
-  ceiling of `trusted` (S6).
+  ceiling of `trusted`.
 - **harness-loop**: batches are dispatched in a loop; only the first 64
-  calls of a step run, the rest get `tool.too_many` (R9).
-- **harness-host**: `MemoryBlobs` ids come from a counter (R13). A loaded
+  calls of a step run, the rest get `tool.too_many`.
+- **harness-host**: `MemoryBlobs` ids come from a counter. A loaded
   session's meter and its app's are rebuilt from the `step.end` usage in
-  its log, and run from the session's creation (R3, the half that needs
-  no schema change).
+  its log, and run from the session's creation; no schema change.
 - **xtask**: the no-I/O scan reads `use` trees and paths, so
-  `use std::{fs, ..}`, a glob, an alias and `io::stdout` are found (S8),
+  `use std::{fs, ..}`, a glob, an alias and `io::stdout` are found,
   a glob or alias of an imported module too (`use io::*`).
-- Choices: a second purge of an app while one runs reports zeros. A
+- Choices: a second purge of an app while one runs waits for it (see
+  the entry above). A
   purge keeps no audit record of itself. An app's meter holds the usage
   of the sessions loaded so far: all of them after `recover()`. A log
   with a note after a summary now rebuilds its later requests with both. Not done, and why: see item 7.

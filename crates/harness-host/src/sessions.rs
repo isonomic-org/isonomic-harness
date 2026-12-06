@@ -103,6 +103,7 @@ impl Inner {
             meter: Mutex::new(Meter::start(now)),
             scopes: Mutex::default(),
             result_cap,
+            tools: Default::default(),
         })
     }
 
@@ -437,6 +438,8 @@ impl Host {
     ) -> Fut<'_, SessionId> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            // A purge that ends while the fork is made takes the fork too.
+            let read_at = me.purges();
             let slot = me.owned(&caller, &id).await?;
             let events = lock(&slot.lp).events().to_vec();
             let own: Vec<&SessionEvent> = events.iter().filter(|e| e.session == id).collect();
@@ -490,7 +493,7 @@ impl Host {
             me.skills.iter().for_each(|k| k.fork(&id, &child));
             let new = me.new_slot(meta, lp, slot.cfg.clone(), slot.location_opt_in, &preset);
             lock(&new.outbox).extend(outs);
-            let new = me.admit(&child, new, None)?;
+            let new = me.admit(&child, new, Some(read_at))?;
             me.flush(&new).await;
             Ok(child)
         })

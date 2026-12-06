@@ -214,3 +214,64 @@ fn the_output_limit_measures_every_block() {
     assert_eq!(t.original_bytes, 1_401);
     assert_eq!(t.head_bytes + t.tail_bytes, 1_000);
 }
+
+#[test]
+fn a_result_over_the_limit_keeps_its_blocks_in_order() {
+    let json = |key: &str, text: String| Block::Json {
+        value: Value::object([(key, Value::from(text))]),
+    };
+    let (first, second) = (json("a", "1".into()), json("b", "2".into()));
+    let done = ToolDone {
+        content: vec![
+            Block::text("before"),
+            first.clone(),
+            Block::text("m".repeat(3_000)),
+            json("rows", "r".repeat(5_000)),
+            Block::text("between"),
+            second.clone(),
+            Block::text("after"),
+        ],
+        ..ToolDone::ok("")
+    };
+    let cut = limit_output(done, 1_000);
+    // The blocks that stay stand where they stood, with the text around
+    // them: the head before the first, the tail after the second.
+    let text = |b: &Block| match b {
+        Block::Text { text } => text.clone(),
+        other => panic!("text expected: {other:?}"),
+    };
+    assert_eq!(cut.content.len(), 5, "{:?}", cut.content);
+    assert_eq!(text(&cut.content[0]), "before");
+    assert_eq!(cut.content[1], first);
+    let middle = text(&cut.content[2]);
+    assert!(middle.starts_with("mmm"), "{middle}");
+    assert!(middle.contains("bytes omitted"), "{middle}");
+    assert!(middle.ends_with("between"), "{middle}");
+    assert_eq!(cut.content[3], second);
+    assert_eq!(text(&cut.content[4]), "after");
+    let t = cut.truncated.unwrap();
+    assert!(t.head_bytes + t.tail_bytes < 1_000);
+    assert!(middle.len() < 1_100, "{}", middle.len());
+
+    // Text that lies wholly in what is left out goes; the blocks on
+    // either side of it stay in their order.
+    let done = ToolDone {
+        content: vec![
+            Block::text("h".repeat(2_000)),
+            first.clone(),
+            Block::text("gone"),
+            second.clone(),
+            Block::text("t".repeat(2_000)),
+        ],
+        ..ToolDone::ok("")
+    };
+    let cut = limit_output(done, 1_000);
+    assert_eq!(cut.content.len(), 4, "{:?}", cut.content);
+    assert!(text(&cut.content[0]).ends_with("bytes omitted …]\n"));
+    assert_eq!(cut.content[1..3], [first, second]);
+    assert_eq!(
+        text(&cut.content[3]),
+        "t".repeat(text(&cut.content[3]).len())
+    );
+    assert!(!text(&cut.content[3]).is_empty());
+}
