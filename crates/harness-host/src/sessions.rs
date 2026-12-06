@@ -505,6 +505,9 @@ impl Host {
                 m.archived = archived;
                 m.clone()
             };
+            if slot.purged.load(SeqCst) {
+                return Err(HostError::NotFound);
+            }
             me.deps.store.put_meta(&meta).await?;
             Ok(())
         })

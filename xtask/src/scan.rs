@@ -13,9 +13,10 @@
 //! - a glob import, or an alias, of a module that holds a forbidden path
 //!   (`use std::*`, `use std::io as x`) is refused, since what it brings
 //!   in cannot be followed;
-//! - elsewhere a path is refused when it starts with a forbidden path, or
-//!   with the last segments of one (`io::stdout` for `std::io::stdout`,
-//!   which an allowed `use std::io` would otherwise let through).
+//! - any path, imported or in code, is refused when it holds a forbidden
+//!   path or the last segments of one (`io::stdout` for
+//!   `std::io::stdout`, which an allowed `use std::io` would otherwise
+//!   let through), wherever along the path they are.
 
 /// The forbidden paths `text` names, each with its line (from 1).
 pub fn forbidden(text: &str, paths: &[&str]) -> Vec<(usize, String)> {
@@ -25,7 +26,14 @@ pub fn forbidden(text: &str, paths: &[&str]) -> Vec<(usize, String)> {
     let mut i = 0;
     while i < toks.len() {
         let line = toks[i].1;
-        if toks[i].0 == "use" {
+        if toks[i].0 == "extern" && toks.get(i + 3).is_some_and(|t| t.0 == "as") {
+            // `extern crate std as s` renames a crate that holds them.
+            let renamed = toks.get(i + 2).map(|t| t.0.as_str());
+            let held = bad.iter().filter(|b| Some(b[0]) == renamed);
+            found.extend(held.map(|b| (line, b.join("::"))));
+        }
+        // `use<..>` in a bound is not an import.
+        if toks[i].0 == "use" && toks.get(i + 1).is_none_or(|t| t.0 != "<") {
             let end = toks[i..]
                 .iter()
                 .position(|t| t.0 == ";")
@@ -52,8 +60,7 @@ pub fn forbidden(text: &str, paths: &[&str]) -> Vec<(usize, String)> {
             j += 2;
         }
         for b in &bad {
-            let hit = (0..b.len().saturating_sub(1)).any(|from| path.starts_with(&b[from..]));
-            if hit {
+            if names(&path, b) {
                 found.push((line, b.join("::")));
             }
         }
@@ -75,13 +82,23 @@ struct Use {
 fn used(u: &Use, bad: &[Vec<&str>]) -> Option<String> {
     let path: Vec<&str> = u.path.iter().map(String::as_str).collect();
     for b in bad {
-        let inside = path.starts_with(b);
+        let inside = names(&path, b);
         let holds = path.len() < b.len() && b.starts_with(&path);
         if inside || (holds && (u.glob || u.alias)) {
             return Some(b.join("::"));
         }
     }
     None
+}
+
+/// Whether `path` names the forbidden path `bad`: it holds `bad`, or the
+/// last segments of it (two or more), anywhere along it, so a path that
+/// starts at `self`, `super` or an imported module is found too.
+fn names(path: &[&str], bad: &[&str]) -> bool {
+    (0..bad.len().saturating_sub(1)).any(|from| {
+        let tail = &bad[from..];
+        path.windows(tail.len()).any(|w| w == tail)
+    })
 }
 
 /// Spell out a use tree: `a::{b, c::d}` is `a::b` and `a::c::d`.
@@ -167,12 +184,23 @@ fn tokens(text: &str) -> Vec<(String, usize)> {
                 (Some(_), _) if c.get(i + 2) == Some(&'\'') => i += 3,
                 _ => i += 1,
             }
+        } else if ch == 'r' && next == Some('#') {
+            // A raw identifier is the identifier.
+            i += 2;
         } else if ch.is_alphanumeric() || ch == '_' {
             let start = i;
             while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') {
                 i += 1;
             }
-            out.push((c[start..i].iter().collect(), line));
+            let word: String = c[start..i].iter().collect();
+            // A byte or C string: its prefix is not a name, and a raw one
+            // has no escapes.
+            let raw = matches!(word.as_str(), "br" | "cr").then(|| raw_start(&c, i));
+            match (word.as_str(), raw.flatten()) {
+                (_, Some(hashes)) => i = string_end(&c, i + 1 + hashes, hashes + 1, &mut line),
+                ("b" | "c", _) if c.get(i) == Some(&'"') => {}
+                _ => out.push((word, line)),
+            }
         } else if ch == ':' && next == Some(':') {
             out.push(("::".to_owned(), line));
             i += 2;
@@ -258,6 +286,34 @@ mod tests {
             names("fn f() -> ::std::net::TcpStream { todo!() }"),
             ["std::net"]
         );
+    }
+
+    #[test]
+    fn a_path_is_found_however_it_is_reached_or_spelled() {
+        assert_eq!(names("use std::io;\nuse io::stdout;"), ["std::io::stdout"]);
+        assert_eq!(names("fn f() { self::io::stdout(); }"), ["std::io::stdout"]);
+        assert_eq!(
+            names("fn f() { super::io::stdout(); }"),
+            ["std::io::stdout"]
+        );
+        assert_eq!(names("fn f() { std::r#fs::read(1); }"), ["std::fs"]);
+        assert_eq!(names("use std::r#fs;"), ["std::fs"]);
+        assert_eq!(
+            names("extern crate std as s;"),
+            ["std::fs", "std::io::stdout", "std::net"]
+        );
+        // Code after a byte string, raw or not, is still read.
+        let after = "const X: &[u8] = br#\"\"\"#; use std::fs; const Y: &str = \"\";";
+        assert_eq!(names(after), ["std::fs"]);
+        let after = "const X: &[u8] = br\"\\\"; use std::fs; const Y: &str = \"\";";
+        assert_eq!(names(after), ["std::fs"]);
+        assert_eq!(
+            names("const X: &[u8] = b\"use std::net\"; use std::fs;"),
+            ["std::fs"]
+        );
+        // A `use<>` bound does not hide what follows it.
+        let bound = "fn f() -> impl Sized + use<> { std::fs::read(1); }";
+        assert_eq!(names(bound), ["std::fs"]);
     }
 
     #[test]

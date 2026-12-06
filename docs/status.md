@@ -36,8 +36,9 @@ which is not in this repository: a worker needs its text for those rows.
    folder (S5); the input guard below the top level (S7); whether Views
    may answer questions (S8, the review's open question 3); the turn
    inbox closes turns by recursion as calls did (R9); hung tasks (R10);
-   fork and decode hygiene (R11, R12). A personal skill named in the
-   catalog section does not set the untrusted flag; loading it does.
+   fork and decode hygiene (R11, R12). A personal skill's name, in
+   the catalog section or in a refusal that lists the offered skills,
+   does not set the untrusted flag; loading it does.
 8. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 9. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -93,7 +94,9 @@ event schema or the preset format. API changes are marked.
 - **xtask**: the no-I/O scan reads `use` trees and paths, so
   `use std::{fs, ..}`, a glob, an alias and `io::stdout` are found (S8).
 - Choices: a second purge of an app while one runs reports zeros. A
-  purge keeps no audit record of itself. Not done, and why: see item 7.
+  purge keeps no audit record of itself. An app's meter holds the usage
+  of the sessions loaded so far: all of them after `recover()`. A log
+  with a note after a summary now rebuilds its later requests with both. Not done, and why: see item 7.
 - Tests: harness-host `tests/purge.rs`, `tests/restart.rs`,
   `tests/faults.rs`, `src/inner_tests.rs`; harness-loop
   `tests/untrusted.rs`, `tests/window.rs`, `tests/turns.rs`,
