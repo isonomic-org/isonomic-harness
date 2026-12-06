@@ -8,6 +8,7 @@
 use crate::context::context_text;
 use crate::tools::Calls;
 use crate::*;
+use harness_core::skills;
 use harness_log::history::heuristic_title;
 use harness_log::ModelRequest;
 use harness_policy::{Flags, Meter};
@@ -217,7 +218,7 @@ impl Session {
 
     fn resume_state(cfg: Config, id: SessionId, app: AppId, events: Vec<SessionEvent>) -> Self {
         let mut s = Self::blank(cfg, id, app, events);
-        let mut effects: BTreeMap<CallId, Vec<Effect>> = BTreeMap::new();
+        let mut effects: BTreeMap<CallId, (String, Vec<Effect>)> = BTreeMap::new();
         for e in &s.events {
             if e.session == s.id {
                 s.seq = s.seq.max(e.seq);
@@ -226,7 +227,7 @@ impl Session {
                 Event::TurnStart(_) => "trn",
                 Event::StepStart(_) => "stp",
                 Event::ToolCall(c) => {
-                    effects.insert(c.call.clone(), c.effects.clone());
+                    effects.insert(c.call.clone(), (c.tool.clone(), c.effects.clone()));
                     "cal"
                 }
                 Event::ApprovalRequest(_) => "apv",
@@ -239,8 +240,9 @@ impl Session {
                 Event::ToolResult(r)
                     if crate::tools::notes_flags(&r.outcome, r.duration_ms.is_some()) =>
                 {
-                    if let Some(fx) = effects.get(&r.call) {
+                    if let Some((tool, fx)) = effects.get(&r.call) {
                         s.flags.note(fx);
+                        s.flags.untrusted |= skills::personal_text(tool, r.meta.as_ref());
                     }
                     continue;
                 }
@@ -292,8 +294,8 @@ impl Session {
             Input::Cancel => self.stop(TurnStop::Cancelled, None),
             Input::BudgetStop(hit) => self.stop(TurnStop::Budget, Some(hit)),
             Input::Fail(err) => self.fail_now(err),
-            Input::Model(ev) => self.model_event(ev),
-            Input::ModelError(err) => self.model_error(err),
+            Input::Model { step, event } => self.model_event(&step, event),
+            Input::ModelError { step, error } => self.model_error(&step, error),
             Input::Tool { call, output } => self.tool_output(call, output),
             Input::Decision(d) => self.decision(d),
             Input::Resolved { call, result } => self.resolved(call, result),

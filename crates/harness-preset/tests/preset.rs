@@ -217,6 +217,16 @@ fn app_presets_may_only_tighten() {
     let mut trusted = panel.clone();
     trusted.policy.policy.autonomy = Autonomy::Trusted;
     assert_eq!(trusted.check_ceiling(&ceiling)[0].path, "policy.autonomy");
+    // Pre-approving an outward tool is refused under a ceiling below
+    // trusted, and passes under trusted.
+    let mut pre = panel.clone();
+    pre.policy.policy.allow_outward = vec!["send_email".into()];
+    assert_eq!(pre.check_ceiling(&ceiling)[0].path, "policy.allow_outward");
+    let open_ceiling = Ceiling {
+        autonomy: Autonomy::Trusted,
+        ..ceiling
+    };
+    assert!(pre.check_ceiling(&open_ceiling).is_empty());
     // No limit at all is not a tightening.
     let mut open = panel.clone();
     open.limits.steps = None;

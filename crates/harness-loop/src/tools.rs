@@ -8,6 +8,7 @@
 use crate::machine::{Phase, Session, Step};
 use crate::*;
 use harness_core::access::Access;
+use harness_core::skills;
 use harness_tools::{guard, limit_output, plan_batches, QuestionSpec, ToolDone};
 use std::collections::BTreeMap;
 
@@ -17,6 +18,8 @@ pub(crate) struct Calls {
     pub(crate) usage: Usage,
     batches: Vec<Vec<CallId>>,
     next: usize,
+    /// A batch is being dispatched: its results do not start the next.
+    driving: bool,
     pub(crate) calls: BTreeMap<CallId, Call>,
 }
 
@@ -27,7 +30,13 @@ pub(crate) struct Call {
     began: Millis,
     /// What resolving said, for a kit call.
     pub(crate) access: Option<Access>,
+    /// Past the step's limit ([`MAX_STEP_CALLS`]): refused, never run.
+    over: bool,
 }
+
+/// The most tool calls of one step that run. The model is told to make the
+/// rest again in its next step.
+pub const MAX_STEP_CALLS: usize = 64;
 
 #[derive(Clone, PartialEq)]
 pub(crate) enum State {
@@ -92,7 +101,7 @@ impl Session {
                 }
             }
         }
-        for rec in list {
+        for (n, rec) in list.into_iter().enumerate() {
             self.emit(Some(step.id.clone()), Event::ToolCall(rec.clone()));
             let spec = self.cfg.tools.iter().find(|t| t.name == rec.tool).cloned();
             calls.insert(
@@ -103,6 +112,7 @@ impl Session {
                     state: State::Waiting,
                     began: self.now,
                     access: None,
+                    over: n >= MAX_STEP_CALLS,
                 },
             );
         }
@@ -113,37 +123,42 @@ impl Session {
                 usage: step.usage,
                 batches,
                 next: 0,
+                driving: false,
                 calls,
             });
         }
-        self.next_batch();
+        self.drive();
     }
 
-    fn next_batch(&mut self) {
-        let Some(c) = self.calls_mut() else { return };
-        if c.next >= c.batches.len() {
-            let (step, usage) = (c.step.clone(), c.usage);
-            self.end_step(step, StepOutcome::ToolCalls, Some(usage));
-            return self.reply_step();
-        }
-        let batch = c.batches[c.next].clone();
-        c.next += 1;
-        for id in batch {
-            self.dispatch(id);
-        }
-        self.batch_done();
-    }
-
-    /// When every call of the current batch has a result, go on.
-    fn batch_done(&mut self) {
-        let Some(c) = self.calls_mut() else { return };
-        let current = c.next.saturating_sub(1);
-        let done = c.batches.get(current).is_none_or(|b| {
-            b.iter()
-                .all(|id| c.calls.get(id).is_none_or(|x| x.state == State::Done))
-        });
-        if done {
-            self.next_batch();
+    /// Dispatch batches, one after another, for as long as the one before
+    /// has every result; then end the step and start the next. A loop: a
+    /// call that ends as it is dispatched (refused, denied, shown) reports
+    /// back here without starting the next batch from inside this one.
+    fn drive(&mut self) {
+        loop {
+            let Some(c) = self.calls_mut() else { return };
+            let last = c.next.checked_sub(1).and_then(|n| c.batches.get(n));
+            let open = last.is_some_and(|b| {
+                b.iter()
+                    .any(|id| c.calls.get(id).is_some_and(|x| x.state != State::Done))
+            });
+            if c.driving || open {
+                return;
+            }
+            if c.next >= c.batches.len() {
+                let (step, usage) = (c.step.clone(), c.usage);
+                self.end_step(step, StepOutcome::ToolCalls, Some(usage));
+                return self.reply_step();
+            }
+            let batch = c.batches[c.next].clone();
+            c.next += 1;
+            c.driving = true;
+            for id in batch {
+                self.dispatch(id);
+            }
+            if let Some(c) = self.calls_mut() {
+                c.driving = false;
+            }
         }
     }
 
@@ -153,6 +168,12 @@ impl Session {
         let Some(c) = self.calls_mut() else { return };
         let Some(call) = c.calls.get(&id) else { return };
         let rec = call.record.clone();
+        if call.over {
+            let msg = format!(
+                "Only the first {MAX_STEP_CALLS} tool calls of a step run. Make this call again."
+            );
+            return self.finish(&id, ToolDone::error("tool.too_many", &msg), false);
+        }
         let Some(spec) = call.spec.clone() else {
             let msg = format!("There is no tool named {}.", rec.tool);
             return self.finish(&id, ToolDone::error("tool.unknown", &msg), false);
@@ -246,6 +267,7 @@ impl Session {
         // the tool read: an error's text can carry untrusted content.
         if notes_flags(&done.outcome, ran) {
             self.flags.note(&effects);
+            self.flags.untrusted |= skills::personal_text(&rec.tool, done.meta.as_ref());
         }
         self.emit(
             Some(step),
@@ -260,7 +282,7 @@ impl Session {
                 meta: done.meta,
             }),
         );
-        self.batch_done();
+        self.drive();
     }
 
     pub(crate) fn tool_output(&mut self, id: CallId, output: ToolOutput) {
@@ -506,7 +528,9 @@ impl Session {
 
 /// Whether a result sets the session's data flags with its call's effects:
 /// a result that is ok, or an error from a call that ran. A call that was
-/// denied, refused before it ran or cancelled brought nothing in.
+/// denied, refused before it ran or cancelled brought nothing in. Such a
+/// result of a skill tool also sets the untrusted flag when it carries a
+/// personal skill's text (`skills::personal_text`).
 pub(crate) fn notes_flags(outcome: &ToolOutcome, ran: bool) -> bool {
     *outcome == ToolOutcome::Ok || (ran && *outcome == ToolOutcome::Error)
 }

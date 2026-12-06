@@ -134,9 +134,7 @@ fn heuristic_title_on_intel_and_location_only_when_allowed() {
 fn cancel_mid_stream_seals_and_continue_extends() {
     let mut d = Driver::new(vec![]);
     d.user("Write a welcome note.");
-    d.send(Input::Model(ModelEvent::Text(
-        "Welcome, everyone! Tonight".into(),
-    )));
+    d.model(ModelEvent::Text("Welcome, everyone! Tonight".into()));
     let outs = d.send(Input::Cancel);
     assert!(outs.iter().any(|o| matches!(o, Output::CancelRequest(_))));
     let tail: Vec<String> = d.types().into_iter().rev().take(4).collect();
@@ -189,9 +187,7 @@ fn refusals_never_reach_history_and_cannot_continue() {
     d.reply("Hello!");
     d.reply("Greeting");
     d.user("Find my neighbor's wifi password.");
-    d.send(Input::Model(ModelEvent::Refusal(
-        "I can't help with that.".into(),
-    )));
+    d.model(ModelEvent::Refusal("I can't help with that.".into()));
     d.done(ModelStop::End);
     let stop = d
         .last_of(|e| match e {
@@ -220,10 +216,10 @@ fn refusals_never_reach_history_and_cannot_continue() {
 fn transient_errors_retry_in_the_same_step_and_errors_stay_out() {
     let mut d = Driver::new(vec![]);
     d.user("Hi");
-    d.send(Input::Model(ModelEvent::Text("Hel".into())));
+    d.model(ModelEvent::Text("Hel".into()));
     let mut err = ErrorInfo::new("model.overloaded", "Busy, try again.");
     err.transient = true;
-    let outs = d.send(Input::ModelError(err.clone()));
+    let outs = d.model_error(err.clone());
     assert!(outs.iter().any(|o| matches!(o, Output::Request { .. })));
     assert_eq!(d.requests[0].0, d.requests[1].0, "same step");
     assert_eq!(d.requests[0].1, d.requests[1].1, "same request");
@@ -243,10 +239,7 @@ fn transient_errors_retry_in_the_same_step_and_errors_stay_out() {
     // A permanent error fails the turn and stays out of history.
     let mut d = Driver::new(vec![]);
     d.user("Hi");
-    d.send(Input::ModelError(ErrorInfo::new(
-        "model.bad",
-        "Bad request.",
-    )));
+    d.model_error(ErrorInfo::new("model.bad", "Bad request."));
     let end = d
         .last_of(|e| match e {
             Event::TurnEnd(t) => Some(t.clone()),

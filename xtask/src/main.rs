@@ -10,6 +10,7 @@ mod deps;
 mod fixtures;
 mod replay;
 mod report;
+mod scan;
 mod smoke;
 
 use std::process::ExitCode;

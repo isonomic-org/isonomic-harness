@@ -116,28 +116,45 @@ impl Driver {
         })
     }
 
+    /// The step of the last request the loop asked for.
+    pub fn step(&self) -> StepId {
+        self.requests.last().expect("a request").0.clone()
+    }
+
+    /// A streamed event for the running step.
+    pub fn model(&mut self, event: ModelEvent) -> Vec<Output> {
+        let step = self.step();
+        self.send(Input::Model { step, event })
+    }
+
+    /// The running step's request failed.
+    pub fn model_error(&mut self, error: ErrorInfo) -> Vec<Output> {
+        let step = self.step();
+        self.send(Input::ModelError { step, error })
+    }
+
     pub fn reply(&mut self, text: &str) -> Vec<Output> {
-        self.send(Input::Model(ModelEvent::Text(text.into())));
+        self.model(ModelEvent::Text(text.into()));
         self.done(ModelStop::End)
     }
 
     pub fn done(&mut self, stop: ModelStop) -> Vec<Output> {
-        self.send(Input::Model(ModelEvent::Done {
+        self.model(ModelEvent::Done {
             stop,
             usage: Usage {
                 input_tokens: 100,
                 output_tokens: 10,
                 ..Usage::default()
             },
-        }))
+        })
     }
 
     pub fn call_tools(&mut self, calls: &[(&str, &str)]) -> Vec<Output> {
         for (tool, input) in calls {
-            self.send(Input::Model(ModelEvent::ToolCall {
+            self.model(ModelEvent::ToolCall {
                 tool: (*tool).into(),
                 input: (*input).into(),
-            }));
+            });
         }
         self.done(ModelStop::ToolUse)
     }

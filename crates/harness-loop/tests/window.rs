@@ -227,3 +227,46 @@ fn without_a_known_window_the_budget_stays_soft() {
     assert_eq!(d.requests.len(), 6);
     d.check();
 }
+
+#[test]
+fn a_note_stands_beside_a_summary_and_never_replaces_it() {
+    // A summary first, as on a profile that allows them.
+    let mut d = chat(Profile::Standard);
+    for i in 0..5 {
+        turn(&mut d, &format!("Question {i}. {}", text(1500)));
+    }
+    assert_eq!(count(&d, Purpose::Summary), 1);
+    // The session goes on where no summary step runs: older turns now
+    // give way behind the note.
+    let mut p = preset("chat");
+    p.display.enabled = false;
+    let mut cfg = Config::new(p, None, vec![]).with_context(8192);
+    cfg.profile = Some(Profile::Intel);
+    let (s, _) = Session::resume(cfg, d.s.id().clone(), d.s.events().to_vec(), d.now);
+    d.s = s;
+    for i in 5..9 {
+        turn(&mut d, &format!("Question {i}. {}", text(1500)));
+        assert!(largest(&d) <= WINDOW, "turn {i}: {}", largest(&d));
+    }
+    assert_eq!(count(&d, Purpose::Summary), 1);
+    assert!(!notes(&d).is_empty());
+    // The summary is still there, the note after it, in one message.
+    let req = d.last_request();
+    let first = &req.messages[0];
+    assert_eq!(first.role, Role::User);
+    assert_eq!(
+        first.content,
+        [
+            Part::Summary {
+                text: "They talked about several things.".into()
+            },
+            Part::Summary {
+                text: NOT_SHOWN.into()
+            },
+        ]
+    );
+    let all: String = req.messages.iter().map(|m| texts_of(&m.content)).collect();
+    assert!(!all.contains("Question 4."));
+    assert!(all.contains("Question 8."));
+    d.check();
+}
