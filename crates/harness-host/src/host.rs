@@ -85,6 +85,10 @@ pub(crate) struct State {
     pub(crate) app_meters: BTreeMap<AppId, Meter>,
     /// Apps being purged: they get no new session and load none.
     pub(crate) purging: BTreeSet<AppId>,
+    /// How many purges have ended, and the count at which each app's
+    /// latest one did: a session read from the store before that is gone.
+    pub(crate) purges: u64,
+    pub(crate) last_purge: BTreeMap<AppId, u64>,
 }
 
 pub(crate) struct Slot {
@@ -171,6 +175,8 @@ impl Host {
                 handles: Vec::new(),
                 app_meters: BTreeMap::new(),
                 purging: BTreeSet::new(),
+                purges: 0,
+                last_purge: BTreeMap::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),

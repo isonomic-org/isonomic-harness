@@ -12,7 +12,9 @@
 //!   `use std::{fs, io::Write}` names `std::fs`;
 //! - a glob import, or an alias, of a module that holds a forbidden path
 //!   (`use std::*`, `use std::io as x`) is refused, since what it brings
-//!   in cannot be followed;
+//!   in cannot be followed. The module is known by its last segments, so
+//!   one reached through an import is refused too (`use std::io;` then
+//!   `use io::*`), and so is any module of that name;
 //! - any path, imported or in code, is refused when it holds a forbidden
 //!   path or the last segments of one (`io::stdout` for
 //!   `std::io::stdout`, which an allowed `use std::io` would otherwise
@@ -83,12 +85,21 @@ fn used(u: &Use, bad: &[Vec<&str>]) -> Option<String> {
     let path: Vec<&str> = u.path.iter().map(String::as_str).collect();
     for b in bad {
         let inside = names(&path, b);
-        let holds = path.len() < b.len() && b.starts_with(&path);
-        if inside || (holds && (u.glob || u.alias)) {
+        if inside || ((u.glob || u.alias) && holds(&path, b)) {
             return Some(b.join("::"));
         }
     }
     None
+}
+
+/// Whether `path` may be a module that holds the forbidden path `bad`:
+/// it ends with segments of `bad` that come before its last one, one
+/// segment or more. `std`, `std::io` and a bare `io` (which an allowed
+/// `use std::io` makes a name for the module) all hold `std::io::stdout`.
+fn holds(path: &[&str], bad: &[&str]) -> bool {
+    let within = &bad[..bad.len() - 1];
+    (0..within.len())
+        .any(|from| (from + 1..=within.len()).any(|to| path.ends_with(&within[from..to])))
 }
 
 /// Whether `path` names the forbidden path `bad`: it holds `bad`, or the
@@ -273,6 +284,27 @@ mod tests {
         assert_eq!(names("use std::io::*;"), ["std::io::stdout"]);
         assert_eq!(names("use std::io as sio;"), ["std::io::stdout"]);
         assert_eq!(names("use std as s;"), ["std::fs"]);
+    }
+
+    #[test]
+    fn a_glob_or_an_alias_of_an_imported_module_is_refused() {
+        // `use std::io` is allowed; what a later glob of `io` brings in,
+        // a bare `stdout()` among it, cannot be followed.
+        let glob = "use std::io;\nuse io::*;\nfn f() { stdout(); }";
+        assert_eq!(forbidden(glob, PATHS), [(2, "std::io::stdout".to_owned())]);
+        assert_eq!(names("use std::io;\nuse io as x;"), ["std::io::stdout"]);
+        assert_eq!(names("use std::io;\nuse self::io::*;"), ["std::io::stdout"]);
+        assert_eq!(
+            names("use std::io::{self};\nuse io::{*};"),
+            ["std::io::stdout"]
+        );
+        assert_eq!(names("use std::io::{self as x};"), ["std::io::stdout"]);
+        assert_eq!(names("use ::std::{io::*};"), ["std::io::stdout"]);
+        // A module that only shares a forbidden path's last segment, or
+        // lies below an allowed one, holds nothing forbidden.
+        assert_eq!(names("use crate::stdout::*;"), Vec::<String>::new());
+        assert_eq!(names("use std::io::prelude::*;"), Vec::<String>::new());
+        assert_eq!(names("use std::sync as s;"), Vec::<String>::new());
     }
 
     #[test]
