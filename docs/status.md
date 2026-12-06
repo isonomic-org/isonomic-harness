@@ -78,7 +78,12 @@ event schema or the preset format. API changes are marked.
   app's audit records and meter and the files kit's pre-images. While it
   runs the app creates and opens no session (`NotFound`), and a purged
   session saves and publishes nothing more; an append that lands after
-  is purged again. **harness-toolkit** (API change):
+  is purged again, and so is a row written after. Only the shell
+  purges (an app gets `Unauthorized`). A session whose load read the
+  store before a purge ended is not kept. A purge a store fails drops
+  the sessions it stopped from the host and keeps their rows for the
+  next purge (pre-images and blobs go first, logs and rows last).
+  **harness-toolkit** (API change):
   `FileSystem::forget(sessions)`, required, in the contract suite.
 - **harness-tools**: `limit_output` measures every block. A result over
   the limit keeps the other blocks that fit in half of it, names the rest
@@ -92,12 +97,14 @@ event schema or the preset format. API changes are marked.
   its log, and run from the session's creation (R3, the half that needs
   no schema change).
 - **xtask**: the no-I/O scan reads `use` trees and paths, so
-  `use std::{fs, ..}`, a glob, an alias and `io::stdout` are found (S8).
+  `use std::{fs, ..}`, a glob, an alias and `io::stdout` are found (S8),
+  a glob or alias of an imported module too (`use io::*`).
 - Choices: a second purge of an app while one runs reports zeros. A
   purge keeps no audit record of itself. An app's meter holds the usage
   of the sessions loaded so far: all of them after `recover()`. A log
   with a note after a summary now rebuilds its later requests with both. Not done, and why: see item 7.
-- Tests: harness-host `tests/purge.rs`, `tests/restart.rs`,
+- Tests: harness-host `tests/purge.rs`, `tests/purge_races.rs`,
+  `tests/restart.rs`,
   `tests/faults.rs`, `src/inner_tests.rs`; harness-loop
   `tests/untrusted.rs`, `tests/window.rs`, `tests/turns.rs`,
   `tests/calls.rs`; xtask `scan`.

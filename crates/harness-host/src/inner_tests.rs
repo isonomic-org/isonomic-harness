@@ -9,6 +9,7 @@ use crate::exec::lock;
 use crate::host::Slot;
 use crate::*;
 use harness_core::*;
+use harness_log::SessionStore;
 use harness_loop::{Input as LoopInput, Output};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
@@ -115,7 +116,7 @@ fn an_app_being_purged_gets_no_session_and_loads_none() {
     assert_eq!(opened, Err(HostError::NotFound));
     // Another purge of the app meanwhile reports nothing and removes
     // nothing; the first one still owns the app.
-    let again = m.block_on(m.host.purge(&a, &app)).unwrap();
+    let again = m.block_on(m.host.purge(&Caller::shell(), &app)).unwrap();
     assert_eq!((again.sessions, again.events), (0, 0));
     assert!(!m.log(&s).is_empty());
     assert!(lock(&m.host.0.state).purging.contains(&app));
@@ -123,7 +124,7 @@ fn an_app_being_purged_gets_no_session_and_loads_none() {
     lock(&m.host.0.state).purging.remove(&app);
     assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
     assert!(create(&m).is_ok());
-    let report = m.block_on(m.host.purge(&a, &app)).unwrap();
+    let report = m.block_on(m.host.purge(&Caller::shell(), &app)).unwrap();
     assert_eq!(report.sessions, 2);
     assert!(!lock(&m.host.0.state).purging.contains(&app));
     assert!(create(&m).is_ok());
@@ -148,9 +149,31 @@ fn a_purged_session_saves_and_publishes_nothing_more() {
     assert!(audit.iter().all(|r| r.kind != "title"));
     // The purge itself then removes the session whole.
     slot.purged.store(false, SeqCst);
-    let report = m.block_on(m.host.purge(&a, &a.owner())).unwrap();
+    let report = m
+        .block_on(m.host.purge(&Caller::shell(), &a.owner()))
+        .unwrap();
     assert_eq!(report.sessions, 1);
     assert!(m.log(&s).is_empty());
     assert!(slot.purged.load(SeqCst));
     assert_eq!(m.block_on(sub.next()), None);
+}
+
+#[test]
+fn a_purged_session_is_not_archived() {
+    let (m, a, s, slot) = rig();
+    let row = || {
+        let rows = m.block_on(m.store.list_meta(None)).unwrap();
+        rows.into_iter().find(|r| r.id == s)
+    };
+    // The purge has marked the session and not yet dropped it: the call
+    // still finds it held.
+    slot.purged.store(true, SeqCst);
+    let archived = m.block_on(m.host.archive_session(&a, &s, true));
+    assert_eq!(archived, Err(HostError::NotFound));
+    assert!(!row().unwrap().archived, "the row was not written");
+    assert!(!lock(&slot.meta).archived);
+    // A session that is not purged is archived.
+    slot.purged.store(false, SeqCst);
+    m.block_on(m.host.archive_session(&a, &s, true)).unwrap();
+    assert!(row().unwrap().archived);
 }

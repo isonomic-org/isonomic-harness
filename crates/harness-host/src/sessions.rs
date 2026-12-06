@@ -146,6 +146,7 @@ impl Inner {
         let slot = match self.slot(id) {
             Some(s) => s,
             None => {
+                let read_at = self.purges();
                 let metas = self.deps.store.list_meta(None).await?;
                 let meta = metas
                     .into_iter()
@@ -176,20 +177,20 @@ impl Inner {
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
-                let meta = if meta.model == model {
-                    meta
-                } else {
-                    let meta = SessionMeta { model, ..meta };
-                    self.deps.store.put_meta(&meta).await?;
-                    meta
-                };
+                let stale = meta.model != model;
+                let meta = SessionMeta { model, ..meta };
                 let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
                 let failed = lp.failed();
-                let slot = self.new_slot(meta, lp, cfg, false, &preset);
+                let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
-                let slot = self.admit_loaded(slot, &used, since)?;
+                let slot = self.admit_loaded(slot, &used, (since, read_at))?;
+                // The row is written only once the session is held, where
+                // a purge finds it: one that comes meanwhile takes the row.
+                if stale && !self.put_row(&slot, &meta).await? {
+                    return Err(HostError::NotFound);
+                }
                 self.flush(&slot).await;
                 slot
             }
@@ -316,7 +317,7 @@ impl Host {
             };
             let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p);
             lock(&slot.outbox).extend(outs);
-            let slot = me.admit(&id, slot)?;
+            let slot = me.admit(&id, slot, None)?;
             me.flush(&slot).await;
             if let Some(t) = opts.title {
                 me.apply(&slot, LoopInput::Rename(t)).await;
@@ -489,7 +490,7 @@ impl Host {
             me.skills.iter().for_each(|k| k.fork(&id, &child));
             let new = me.new_slot(meta, lp, slot.cfg.clone(), slot.location_opt_in, &preset);
             lock(&new.outbox).extend(outs);
-            let new = me.admit(&child, new)?;
+            let new = me.admit(&child, new, None)?;
             me.flush(&new).await;
             Ok(child)
         })
@@ -500,16 +501,19 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
+            if slot.purged.load(SeqCst) {
+                return Err(HostError::NotFound);
+            }
             let meta = {
                 let mut m = lock(&slot.meta);
                 m.archived = archived;
                 m.clone()
             };
-            if slot.purged.load(SeqCst) {
-                return Err(HostError::NotFound);
+            // A purge that comes as the row is written takes the row.
+            match me.put_row(&slot, &meta).await? {
+                true => Ok(()),
+                false => Err(HostError::NotFound),
             }
-            me.deps.store.put_meta(&meta).await?;
-            Ok(())
         })
     }
 

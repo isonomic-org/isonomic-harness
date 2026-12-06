@@ -15,8 +15,8 @@ every such change is also in `status.md`.
 - Every call takes a `Caller`, which the host gets from the capability token
   through `ScopeResolver`. A caller is the **shell** (sees every app) or an
   **app**, which is first-party, a View or third-party.
-- **Isolation.** An app can list, open, drive and purge only its own
-  sessions, presets and artifacts. Another app's id answers `NotFound`, so an
+- **Isolation.** An app can list, open and drive only its own
+  sessions, presets and artifacts; only the shell purges. Another app's id answers `NotFound`, so an
   app cannot learn what exists outside its scope. The shell sees everything.
 - All calls are async and runtime-agnostic: futures come from the traits; the
   host never names an async runtime.
@@ -38,7 +38,7 @@ every such change is also in `status.md`.
 | `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. |
 | `sessions.continue(id)` | `continue_reply(caller, id)` | owner app | Opens a `continue` turn that extends the last sealed partial reply. Refused (`ContinueRefused`) after tool calls or a refusal, when there is nothing to continue, or when the model cannot take an assistant prefix. |
 | `sessions.cancel(id)` | `cancel(caller, id)` | owner app, shell | Stops the turn at its next await point. A streaming reply is sealed with its partial text, the request is recorded as `attempt(cancelled)`, every open tool call gets a `cancelled` result, and the turn ends `cancelled`. Idempotent. |
-| `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | app (naming itself only), shell (any app) | Stops the named app's in-flight turns, then deletes its sessions' logs, blobs, kept pre-images, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`). Every other app's data is untouched. An app that names another app gets `NotFound`. |
+| `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | shell | Stops the named app's in-flight turns, then deletes its sessions' kept pre-images, blobs, logs, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`). Other apps' data is untouched. An app gets `Unauthorized`. |
 | `sessions.subscribe(id, from_seq)` | `subscribe(caller, id, from_seq)` → `Subscription` | owner app, shell | Durable events with `seq > from_seq`, then live ones, with no gaps or duplicates; plus a lossy stream of `LiveDelta`. `Subscription::next_update()` awaits either. See "Events". |
 | `approvals.list(scope)` | `list_approvals(caller)` → `Vec<PendingApproval>` | app (own sessions), shell (all) | Pending `approval.request`s. |
 | `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. |
@@ -264,8 +264,10 @@ Differences from the first publication, all in spelling or additive:
   `ModelCaps::context_tokens` less the output limit; 0 means unknown. The host does not
   check that the caller may use the model; the engine does, first.
 - **Session ids** are never minted twice, across restarts and purges.
-- **`purge(caller, app)`** names the app. An app may name only itself; the
-  shell may name any app.
+- **`purge(caller, app)`** is shell only: it clears the app's meter and
+  audit records. If a store fails it answers the error and the host holds
+  none of the app's sessions; what the stores kept loads again and the
+  next purge finds it (rows go last).
 - **`Subscription::next_update()`** and the `Update` enum: one call that
   awaits a durable event or a live delta.
 - **`get_artifact(caller, artifact, version: Option<u32>)`.** The latest

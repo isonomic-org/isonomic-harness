@@ -3,7 +3,8 @@
 
 //! Purge takes everything the host and the engine's stores hold for an
 //! app's sessions: its audit records, its meter, and what the files kit
-//! kept to undo its changes. Another app's are left alone.
+//! kept to undo its changes. Another app's are left alone. Only the
+//! shell purges.
 
 use harness_core::access::Scope;
 use harness_core::*;
@@ -51,13 +52,13 @@ fn purge_clears_the_apps_audit_records_and_leaves_another_apps() {
     };
     assert!(!audit(&a).is_empty() && !audit(&b).is_empty());
     let kept = audit(&b);
-    m.block_on(m.host.purge(&a, &a.owner())).unwrap();
+    m.block_on(m.host.purge(&shell, &a.owner())).unwrap();
     assert!(audit(&a).is_empty(), "{:?}", audit(&a));
     assert_eq!(audit(&b), kept);
 }
 
 #[test]
-fn purge_gives_the_app_its_meter_back() {
+fn only_the_shells_purge_gives_an_app_its_meter_back() {
     // Each reply costs 110 tokens: an app may spend 150 across sessions.
     let mut cfg = memory_config();
     cfg.app_limits.tokens = Some(150);
@@ -74,7 +75,20 @@ fn purge_gives_the_app_its_meter_back() {
     turn("What time is it?");
     assert_eq!(turn("And now?"), Some(TurnStop::Budget));
     assert_eq!(turn("And in a new session?"), Some(TurnStop::Budget));
-    m.block_on(m.host.purge(&a, &a.owner())).unwrap();
+    // The app cannot purge itself to get its budget back, or to erase
+    // the record of what it did.
+    let shell = m.caller(&m.shell_token());
+    let audit = || m.block_on(m.host.activity(&shell, Some(a.owner())));
+    let before = audit().unwrap();
+    assert!(!before.is_empty());
+    assert_eq!(
+        m.block_on(m.host.purge(&a, &a.owner())),
+        Err(HostError::Unauthorized)
+    );
+    assert_eq!(audit().unwrap(), before);
+    assert_eq!(turn("And after my own purge?"), Some(TurnStop::Budget));
+    // The shell's purge clears the meter with everything else.
+    m.block_on(m.host.purge(&shell, &a.owner())).unwrap();
     let s = create(&m, &a);
     m.model.text("Hello.");
     m.block_on(m.host.send(&a, &s, say("Hi"))).unwrap();
@@ -126,7 +140,7 @@ fn purge_drops_what_the_files_kit_kept_for_undo() {
     // held before is gone with the session.
     let second = edit("notes.md", "two");
     assert_eq!(fs.get("f1", "notes.md").as_deref(), Some("one\nx\n"));
-    m.block_on(m.host.purge(&a, &app)).unwrap();
+    m.block_on(m.host.purge(&Caller::shell(), &app)).unwrap();
     undo(&second);
     assert_eq!(fs.get("f1", "notes.md").as_deref(), Some("one\nx\n"));
 }

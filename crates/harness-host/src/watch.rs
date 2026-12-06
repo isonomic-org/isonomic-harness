@@ -26,17 +26,18 @@ pub(crate) fn used(id: &SessionId, events: &[SessionEvent]) -> Usage {
 impl Inner {
     /// Hold a session loaded from the store, with what it `used` before
     /// on its meter and on its app's, so a restart hands no budget back.
-    /// Its meter runs from `since`, when the session was created.
+    /// Its meter runs from `since`, when the session was created. It is
+    /// not held when a purge of its app has ended since `read_at`.
     pub(crate) fn admit_loaded(
         &self,
         slot: Arc<Slot>,
         used: &Usage,
-        since: Millis,
+        (since, read_at): (Millis, u64),
     ) -> Result<Arc<Slot>, HostError> {
         let mut meter = Meter::start(since);
         meter.add(used);
         *lock(&slot.meter) = meter;
-        let held = self.admit(&slot.id, slot.clone())?;
+        let held = self.admit(&slot.id, slot.clone(), Some(read_at))?;
         // Counted once for its app: only when this load is the one kept.
         if Arc::ptr_eq(&held, &slot) {
             let now = self.now();

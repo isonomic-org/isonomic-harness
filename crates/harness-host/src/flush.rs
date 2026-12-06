@@ -15,7 +15,7 @@ use crate::host::{Inner, Slot};
 use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
-use harness_log::StoreError;
+use harness_log::{SessionMeta, StoreError};
 use harness_loop::{Input as LoopInput, Output, Session};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
@@ -151,15 +151,32 @@ impl Inner {
             }
         }
         // The row is not written back for a session purged meanwhile.
-        if slot.purged.load(SeqCst) {
-            return Ok(());
-        }
         let meta = lock(&slot.meta).clone();
-        let _ = self.deps.store.put_meta(&meta).await;
+        let _ = self.put_row(slot, &meta).await;
         if let Some(hit) = hits.into_iter().next() {
             self.feed(slot, LoopInput::BudgetStop(hit));
         }
         Ok(())
+    }
+
+    /// Write a session's registry row, unless the session is purged. A
+    /// row that lands after the purge deleted the session's rows goes
+    /// again. False when the session is purged and has no row.
+    pub(crate) async fn put_row(
+        &self,
+        slot: &Slot,
+        meta: &SessionMeta,
+    ) -> Result<bool, StoreError> {
+        if slot.purged.load(SeqCst) {
+            return Ok(false);
+        }
+        self.deps.store.put_meta(meta).await?;
+        if !slot.purged.load(SeqCst) {
+            return Ok(true);
+        }
+        let id = std::slice::from_ref(&slot.id);
+        self.deps.store.purge(id).await?;
+        Ok(false)
     }
 
     /// Stop what a session has running: its model streams are cancelled
