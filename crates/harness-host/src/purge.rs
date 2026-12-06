@@ -40,11 +40,15 @@ impl Inner {
     /// the session is not kept and the call answers `NotFound`. A session
     /// already held under `id` stays, and is the one returned.
     pub(crate) fn admit(&self, id: &SessionId, slot: Arc<Slot>) -> Result<Arc<Slot>, HostError> {
-        let mut st = lock(&self.state);
-        if st.purging.contains(&slot.app) {
-            return Err(HostError::NotFound);
+        {
+            let mut st = lock(&self.state);
+            if !st.purging.contains(&slot.app) {
+                return Ok(st.sessions.entry(id.clone()).or_insert(slot).clone());
+            }
         }
-        Ok(st.sessions.entry(id.clone()).or_insert(slot).clone())
+        // What was set up for the session before it got here goes with it.
+        self.forget_grants(std::slice::from_ref(id));
+        Err(HostError::NotFound)
     }
 
     /// The app's sessions: the store's rows and the ones held in memory.

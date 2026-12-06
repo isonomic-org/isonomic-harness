@@ -13,6 +13,15 @@ read as text and used for nothing. The skill tools have no effect and no
 scope, and a skill's text reaches the model only as a system prompt section
 and as tool results.
 
+One thing follows from where a skill comes from, never from what it says.
+A personal skill was written or imported from outside Isonomic, so a tool
+result that carries its text (a `skill_view` of it, a refusal that quotes
+it, or a `skill_search` that returns its summary) sets the session's
+untrusted flag, as the result of a tool that ingests untrusted content
+does. The result's `meta` names the root (`root`, or `roots` for a
+search), and the loop reads it there, live and from the log. This can only
+add an approval. The catalog section itself does not set the flag.
+
 ## The header
 
 `harness_skills::header::read` splits `SKILL.md` at its `---` lines (not
