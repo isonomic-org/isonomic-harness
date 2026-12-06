@@ -27,9 +27,21 @@ pub(crate) fn is_ask(spec: &ToolSpec) -> bool {
 /// The tool the loop offers and runs for an ask tool the app registered:
 /// the spec harness-core defines for that name, whatever the app sent, so
 /// the model sees the schema that is enforced and asks stay serial.
+///
+/// One thing is kept from what the app sent: the host's mark on the tools
+/// of an app that is not first-party (`ingests_untrusted_content`), since
+/// the answer comes back through that app.
 pub(crate) fn canonical(spec: &ToolSpec) -> Option<ToolSpec> {
     let known = ask::ask_spec(&spec.name)?;
-    (spec.kind == ToolKind::Client).then(|| ask::ask_tool_spec(known))
+    if spec.kind != ToolKind::Client {
+        return None;
+    }
+    let mut canonical = ask::ask_tool_spec(known);
+    let untrusted = Effect::IngestsUntrustedContent;
+    if spec.effects.contains(&untrusted) && !canonical.effects.contains(&untrusted) {
+        canonical.effects.push(untrusted);
+    }
+    Some(canonical)
 }
 
 impl Session {

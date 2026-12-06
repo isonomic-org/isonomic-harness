@@ -191,7 +191,10 @@ impl Host {
         })
     }
 
-    /// Register the owner app's client tools for a session.
+    /// Register the owner app's client tools for a session. The tools of
+    /// an app that is not first-party are registered with the effect
+    /// `ingests_untrusted_content`, so their results set the session's
+    /// untrusted flag.
     pub fn register_client_tools(
         &self,
         caller: &Caller,
@@ -201,6 +204,24 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.owned(&caller, &id).await?;
+            // What a tool of an app that is not first-party returns is not
+            // the person's or Isonomic's: it counts as untrusted content,
+            // whatever effects the app declared.
+            let first_party = matches!(
+                &caller.scope,
+                Scope::App {
+                    kind: AppKind::FirstParty,
+                    ..
+                }
+            );
+            let specs = specs.into_iter().map(|mut s| {
+                let untrusted = Effect::IngestsUntrustedContent;
+                if !first_party && !s.effects.contains(&untrusted) {
+                    s.effects.push(untrusted);
+                }
+                s
+            });
+            let specs: Vec<ToolSpec> = specs.collect();
             let specs = {
                 let mut r = lock(&slot.registry);
                 r.register_client(&slot.app, specs)

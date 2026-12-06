@@ -6,10 +6,11 @@
 //! cap, and `skill_search` finds skills the catalog had no room for. Both
 //! have no effect and no scope. What they return is text for the model and
 //! nothing else: no field of a skill reaches policy, grants, budgets or
-//! the offered tools. Their behaviour follows R14's skill tools.
+//! the offered tools. A result names the root its text came from in its
+//! `meta`; the loop counts a personal skill's text as untrusted content. Their behaviour follows R14's skill tools.
 
 use crate::catalog::{self, Catalog, Selection, Skill};
-use crate::store::{file_ok, SkillStore};
+use crate::store::{file_ok, Root, SkillStore};
 use harness_core::future::BoxFuture;
 use harness_core::skills::{SkillToolSpec, SKILL_SEARCH, SKILL_SPECS, SKILL_VIEW};
 use harness_core::{AppId, Number, SessionId, ToolSpec, Value};
@@ -302,7 +303,16 @@ impl SkillTool {
             .map(|s| format!("- {}: {}", s.name, s.summary))
             .collect();
         let shown = format!("Load one with skill_view.\n{}", lines.join("\n"));
-        ToolDone::ok(clip(&shown, cap))
+        let mut done = ToolDone::ok(clip(&shown, cap));
+        // A personal skill's summary is the person's or an import's text:
+        // the result says so, and the session then holds untrusted content.
+        if found.iter().any(|s| s.at.root == Root::Personal) {
+            let mut roots: Vec<&str> = found.iter().map(|s| s.at.root.as_str()).collect();
+            roots.sort_unstable();
+            roots.dedup();
+            done.meta = Some(Value::object([("roots", Value::from(roots))]));
+        }
+        done
     }
 }
 
@@ -325,7 +335,22 @@ impl Tool for SkillTool {
                 return ToolOutput::Done(ToolDone::error(errors::UNAVAILABLE, msg));
             }
             ToolOutput::Done(match self.spec.name {
-                SKILL_VIEW => self.view(input, cx, &offered).await,
+                SKILL_VIEW => {
+                    let mut done = self.view(input, cx, &offered).await;
+                    // A refusal about a personal skill names its root, as
+                    // a loaded part does: what it quotes (a file's name, a
+                    // header's fault) is that skill's own text.
+                    let name = text(input, "name");
+                    let personal = |s: &&Skill| s.name == name && s.at.root == Root::Personal;
+                    if let (None, Some(skill)) = (&done.meta, offered.skills.iter().find(personal))
+                    {
+                        done.meta = Some(Value::object([
+                            ("skill", Value::from(skill.name.as_str())),
+                            ("root", Value::from(skill.at.root.as_str())),
+                        ]));
+                    }
+                    done
+                }
                 SKILL_SEARCH => self.search(input, cx, &offered),
                 _ => ToolDone::error(errors::UNAVAILABLE, "Not a skill tool."),
             })

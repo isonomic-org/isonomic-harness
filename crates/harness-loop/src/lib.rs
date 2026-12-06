@@ -38,6 +38,7 @@ pub use machine::Session;
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
 };
+pub use tools::MAX_STEP_CALLS;
 
 use harness_core::access::{Access, GrantAnswer};
 use harness_core::*;
@@ -241,10 +242,22 @@ pub enum Input {
     /// The host's watchdog or executor found a fault: seal the turn as
     /// failed, write `session.status(failed)`, take no more input.
     Fail(ErrorInfo),
-    /// A streamed event for the step's request.
-    Model(ModelEvent),
-    /// The step's request failed.
-    ModelError(ErrorInfo),
+    /// A streamed event for a step's request. One for a step that is no
+    /// longer the running one (a stream that outlived a cancel) is dropped.
+    Model {
+        /// The step whose request streamed it.
+        step: StepId,
+        /// The event.
+        event: ModelEvent,
+    },
+    /// A step's request failed. Dropped, as a streamed event is, when the
+    /// step is no longer the running one.
+    ModelError {
+        /// The step whose request failed.
+        step: StepId,
+        /// The failure.
+        error: ErrorInfo,
+    },
     /// A tool finished, or asks the person.
     Tool {
         /// The call.

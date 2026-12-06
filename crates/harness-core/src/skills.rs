@@ -132,6 +132,24 @@ pub fn is_skill_tool(name: &str) -> bool {
     skill_tool_spec(name).is_some()
 }
 
+/// The root of the skills the person wrote or imported, as a skill
+/// tool's result names it in its `meta`.
+pub const PERSONAL_ROOT: &str = "personal";
+
+/// Whether the result of a call to `tool`, with this `meta`, brought a
+/// personal skill's text into the session: a skill tool's result whose
+/// `root` is the personal root, or whose `roots` hold it. That text was
+/// written outside Isonomic, so it counts as untrusted content, though
+/// the skill tools declare no effect.
+pub fn personal_text(tool: &str, meta: Option<&Value>) -> bool {
+    let personal = |v: &Value| v.as_str() == Some(PERSONAL_ROOT);
+    let Some(meta) = meta.filter(|_| is_skill_tool(tool)) else {
+        return false;
+    };
+    meta.get("root").is_some_and(personal)
+        || matches!(meta.get("roots"), Some(Value::Array(all)) if all.iter().any(personal))
+}
+
 /// One way a skill name breaks the format's rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameProblem {
@@ -214,6 +232,17 @@ mod tests {
             assert!(is_skill_tool(s.name));
         }
         assert!(!is_skill_tool("read_file"));
+    }
+
+    #[test]
+    fn only_a_skill_tools_result_from_the_personal_root_is_personal_text() {
+        let root = |r: &str| Value::object([("root", Value::from(r))]);
+        assert!(personal_text(SKILL_VIEW, Some(&root("personal"))));
+        assert!(!personal_text(SKILL_VIEW, Some(&root("bundled"))));
+        assert!(!personal_text(SKILL_VIEW, None));
+        assert!(!personal_text("read_file", Some(&root("personal"))));
+        let roots = Value::object([("roots", Value::from(vec!["app", "personal"]))]);
+        assert!(personal_text(SKILL_SEARCH, Some(&roots)));
     }
 
     #[test]

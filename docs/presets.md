@@ -24,7 +24,7 @@ keys are errors.
 | `[skills] use, save` | `[]`, `false` | Skills offered (`docs/skills.md`): roots (`bundled`, `app`, `personal`) and skill names; named skills are listed first. `save` is for the skill_save tool. A `[[prompt]]` section may not use the id `skills`. |
 | `[limits] tokens, steps, wall_ms, cost_micros` | unlimited | Per turn. An app's preset may only tighten the host's ceiling. |
 | `[policy] autonomy` | `supervised` | `strict` (any effect asks), `supervised`, `trusted` (outward runs unless the three-flag rule applies; code still asks). May only tighten the ceiling. |
-| `[policy] allow_outward` | `[]` | Outward tools pre-approved; each must be in `tools.allow`. Never overrides the three-flag rule. |
+| `[policy] allow_outward` | `[]` | Outward tools pre-approved; each must be in `tools.allow`. Never overrides the three-flag rule. An app's preset may set it only where the host's ceiling is `trusted`. |
 | `[policy] approval_timeout_ms, client_timeout_ms, hang_ms, max_delegation_depth` | 600000, 60000, 300000, 1 | Approval expiry (a denial), client-gone timeout (the `chat` preset sets 600000 so an open ask survives a window restart), the watchdog's hang limit, delegation depth (0 to 4). |
 | `[context] link, date, language, location` | `true`, `true`, `true`, `opt_in` | The context link. `location`: `opt_in` (only when the person opted in) or `never`. |
 | `[post_turn] title` | `auto` | `off`, `auto`, `model`, `heuristic`. `auto`: heuristic on Intel; `title_model` (or the heuristic) on Low; the reply model elsewhere. |

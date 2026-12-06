@@ -273,6 +273,15 @@ impl Inner {
     }
 
     pub(crate) fn side_effect(self: &Arc<Self>, slot: &Arc<Slot>, o: Output) {
+        // A failed session starts no work: what its loop asked for before
+        // the fault is given up with it.
+        let starts = matches!(
+            o,
+            Output::Request { .. } | Output::RunTool { .. } | Output::Resolve { .. }
+        );
+        if starts && slot.failed.load(SeqCst) {
+            return;
+        }
         match o {
             Output::Delta(d) => slot.hub.delta(&d),
             Output::Request { step, request } => self.start_model(slot, step, request),
@@ -299,8 +308,17 @@ impl Inner {
         request: harness_log::ModelRequest,
     ) {
         let token = CancelToken::new();
-        lock(&slot.tokens).insert(step, token.clone());
-        let gen = slot.gen.fetch_add(1, SeqCst) + 1;
+        let gen = {
+            // Under the lock `stop_work` takes the tokens with: a session
+            // that failed starts no stream, and one that fails after this
+            // finds the token and cancels it.
+            let mut tokens = lock(&slot.tokens);
+            if slot.failed.load(SeqCst) {
+                return;
+            }
+            tokens.insert(step.clone(), token.clone());
+            slot.gen.fetch_add(1, SeqCst) + 1
+        };
         let hang = slot.inject_hang.swap(false, SeqCst);
         let (me, s, model) = (self.clone(), slot.clone(), self.deps.model.clone());
         let task = async move {
@@ -312,12 +330,13 @@ impl Inner {
                 if token.is_cancelled() || s.gen.load(SeqCst) != gen {
                     return;
                 }
+                let step = step.clone();
                 let (input, last) = match item {
-                    Ok(ev) => {
-                        let last = matches!(ev, ModelEvent::Done { .. });
-                        (LoopInput::Model(ev), last)
+                    Ok(event) => {
+                        let last = matches!(event, ModelEvent::Done { .. });
+                        (LoopInput::Model { step, event }, last)
                     }
-                    Err(e) => (LoopInput::ModelError(e), true),
+                    Err(error) => (LoopInput::ModelError { step, error }, true),
                 };
                 me.apply(&s, input).await;
                 if last {
@@ -325,9 +344,9 @@ impl Inner {
                 }
             }
             if !token.is_cancelled() && s.gen.load(SeqCst) == gen {
-                let mut err = ErrorInfo::new("model.ended", "The model stream ended early.");
-                err.transient = true;
-                me.apply(&s, LoopInput::ModelError(err)).await;
+                let mut error = ErrorInfo::new("model.ended", "The model stream ended early.");
+                error.transient = true;
+                me.apply(&s, LoopInput::ModelError { step, error }).await;
             }
         };
         let h = self.deps.executor.run(slot.id.clone(), Box::pin(task));

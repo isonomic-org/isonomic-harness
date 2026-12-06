@@ -361,7 +361,8 @@ impl Preset {
     }
 
     /// Check an app's preset against the host's ceiling: limits and
-    /// autonomy may only be tightened.
+    /// autonomy may only be tightened, and outward tools are pre-approved
+    /// (`allow_outward`) only under a ceiling of `trusted`.
     pub fn check_ceiling(&self, ceiling: &Ceiling) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         let pairs = [
@@ -394,6 +395,15 @@ impl Preset {
                 severity: Severity::Error,
                 path: "policy.autonomy".into(),
                 message: "may only tighten the host's autonomy level".into(),
+            });
+        }
+        // Pre-approving an outward tool is running it as `trusted` does.
+        if !self.policy.policy.allow_outward.is_empty() && ceiling.autonomy != Autonomy::Trusted {
+            out.push(Diagnostic {
+                severity: Severity::Error,
+                path: "policy.allow_outward".into(),
+                message: "outward tools may be pre-approved only where the host allows trusted"
+                    .into(),
             });
         }
         out

@@ -23,6 +23,9 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, Default)]
 pub struct MemoryBlobs {
     blobs: Mutex<BTreeMap<BlobId, Blob>>,
+    /// How many blobs were ever put: an id is never given twice, so a
+    /// blob put after a delete never takes the place of one still held.
+    put: AtomicU64,
 }
 
 impl BlobStore for MemoryBlobs {
@@ -33,9 +36,9 @@ impl BlobStore for MemoryBlobs {
         media_type: &str,
         bytes: Vec<u8>,
     ) -> BoxFuture<'static, Result<BlobId, StoreError>> {
-        let mut b = lock(&self.blobs);
-        let id = BlobId::new(format!("blb_{:04}", b.len() + 1));
-        b.insert(
+        let n = self.put.fetch_add(1, SeqCst) + 1;
+        let id = BlobId::new(format!("blb_{n:04}"));
+        lock(&self.blobs).insert(
             id.clone(),
             Blob {
                 owner: owner.clone(),

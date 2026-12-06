@@ -67,12 +67,14 @@ impl Config {
     /// The most a summary step's request may hold: the context less room
     /// for the summary (at most half the context).
     fn summary_window(&self) -> Option<u64> {
-        self.context_tokens.map(|c| c - SUMMARY_TOKENS.min(c / 2))
+        self.context_tokens
+            .map(|c| c - u64::from(SUMMARY_TOKENS).min(c / 2))
     }
 }
 
-/// What stands in for turns left out of a request to fit the window.
-pub const NOT_SHOWN: &str = "Earlier messages are not shown to the model.";
+/// What stands in for turns left out of a request to fit the window. A
+/// summary a model wrote earlier stays, with this note beside it.
+pub use harness_log::history::NOT_SHOWN;
 
 /// The reply step the loop is about to start.
 #[derive(Clone, Debug, PartialEq)]
@@ -299,8 +301,10 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     }
 }
 
-/// A summary step's output limit, in tokens, and the bytes that come to.
-const SUMMARY_TOKENS: u64 = 512;
+/// A summary step's output limit, in tokens: the loop's summary step and
+/// the room kept for it here are the same number.
+pub const SUMMARY_TOKENS: u32 = 512;
+/// The bytes a summary of that many tokens comes to, for the estimate.
 const SUMMARY_BYTES: usize = 2048;
 
 /// The estimate for the summary step's own request, after `trims`.

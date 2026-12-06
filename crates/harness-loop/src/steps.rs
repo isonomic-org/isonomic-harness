@@ -82,7 +82,7 @@ impl Session {
                     memory_policy: None,
                     model: start.model.clone(),
                     params: Params {
-                        max_output_tokens: 512,
+                        max_output_tokens: harness_compact::SUMMARY_TOKENS,
                         reasoning: Reasoning::Off,
                         options: Default::default(),
                     },
@@ -201,7 +201,9 @@ impl Session {
         }
     }
 
-    pub(crate) fn model_event(&mut self, ev: ModelEvent) {
+    /// A streamed event for `of`'s request. One for any step but the one
+    /// whose reply is streaming is dropped: its stream outlived the step.
+    pub(crate) fn model_event(&mut self, of: &StepId, ev: ModelEvent) {
         let now = self.now;
         let (session, after) = (self.id.clone(), self.seq);
         let Some(t) = self.turn.as_mut() else { return };
@@ -209,6 +211,9 @@ impl Session {
         let Phase::Model(step) = &mut t.phase else {
             return;
         };
+        if &step.id != of {
+            return;
+        }
         match ev {
             ModelEvent::Text(text) | ModelEvent::Reasoning(text) if text.is_empty() => {}
             ModelEvent::Text(text) => {
@@ -363,12 +368,16 @@ impl Session {
         }
     }
 
-    pub(crate) fn model_error(&mut self, err: ErrorInfo) {
+    /// `of`'s request failed; dropped when `of` is not the running step.
+    pub(crate) fn model_error(&mut self, of: &StepId, err: ErrorInfo) {
         let max = self.cfg.max_retries;
         let Some(t) = self.turn.as_mut() else { return };
         let Phase::Model(step) = &mut t.phase else {
             return;
         };
+        if &step.id != of {
+            return;
+        }
         let will_retry = err.transient && step.retry < max;
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
