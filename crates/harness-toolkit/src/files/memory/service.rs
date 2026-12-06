@@ -6,7 +6,7 @@
 use super::super::{ChangeId, Entry, FileSystem, FsResult, Hit, Linked, Place};
 use super::MemoryFs;
 use harness_core::future::{ready, BoxFuture};
-use harness_core::AppId;
+use harness_core::{AppId, SessionId};
 
 impl FileSystem for MemoryFs {
     fn linked(&self, app: &AppId) -> Vec<Linked> {
@@ -63,5 +63,11 @@ impl FileSystem for MemoryFs {
 
     fn reversible(&self, folder: &str) -> bool {
         !self.state().irreversible.iter().any(|f| f == folder)
+    }
+
+    fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>> {
+        let mut s = self.state();
+        s.undo.retain(|u| !sessions.contains(&u.by.session));
+        ready(Ok(()))
     }
 }

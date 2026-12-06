@@ -30,8 +30,11 @@ mod events;
 pub mod exec;
 mod flush;
 mod host;
+#[cfg(test)]
+mod inner_tests;
 mod kits;
 mod memory;
+mod purge;
 mod sessions;
 mod skills;
 pub mod traits;

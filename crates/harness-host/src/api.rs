@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Driving sessions: send, continue, cancel, approvals, questions, client
-//! tools, subscriptions and purge (`docs/host-api.md`).
+//! tools and subscriptions (`docs/host-api.md`). Purge is in `purge`.
 
 use crate::events::Subscription;
 use crate::exec::lock;
@@ -12,7 +12,6 @@ use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
 use harness_policy::{interpret, may_decide, DecideError, PendingApproval};
-use std::sync::atomic::Ordering::SeqCst;
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
@@ -315,49 +314,6 @@ impl Host {
             let slot = me.load(&caller, &id).await?;
             let feed = slot.hub.join(me.cfg.subscriber_queue);
             Ok(Subscription::new(me.deps.store.clone(), id, from_seq, feed))
-        })
-    }
-
-    /// Delete every session of the named app: in-flight turns stop first,
-    /// then logs and blobs go. Nothing else is touched. An app may name
-    /// only itself; the shell may name any app.
-    pub fn purge(&self, caller: &Caller, app: &AppId) -> Fut<'_, PurgeReport> {
-        let (me, caller, app) = (self.0.clone(), caller.clone(), app.clone());
-        Box::pin(async move {
-            if caller.scope.app().is_some_and(|own| own != &app) {
-                return Err(HostError::NotFound);
-            }
-            let metas = me.deps.store.list_meta(Some(&app)).await?;
-            let ids: Vec<SessionId> = metas.iter().map(|m| m.id.clone()).collect();
-            for id in &ids {
-                if let Some(slot) = me.slot(id) {
-                    if lock(&slot.lp).running() {
-                        me.apply(&slot, LoopInput::Cancel).await;
-                    }
-                    slot.failed.store(true, SeqCst);
-                    for t in lock(&slot.tokens).values() {
-                        t.cancel();
-                    }
-                }
-            }
-            let events = me.deps.store.purge(&ids).await?;
-            let blobs = me.deps.blobs.delete_for(&ids).await?;
-            let mut st = lock(&me.state);
-            for id in &ids {
-                if let Some(slot) = st.sessions.remove(id) {
-                    slot.hub.close();
-                }
-            }
-            st.approvals.drop_sessions(&ids);
-            me.forget_grants(&ids);
-            st.decided.retain(|(s, _)| !ids.contains(s));
-            st.questions.retain(|(s, _)| !ids.contains(s));
-            st.client_calls.retain(|(s, _)| !ids.contains(s));
-            Ok(PurgeReport {
-                sessions: ids.len() as u64,
-                events,
-                blobs,
-            })
         })
     }
 }

@@ -1,0 +1,156 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Orders of events that the public calls cannot arrange by themselves:
+//! a request still queued when its loop panics, and calls that arrive
+//! while their app is being purged.
+
+use crate::exec::lock;
+use crate::host::Slot;
+use crate::*;
+use harness_core::*;
+use harness_loop::{Input as LoopInput, Output};
+use std::sync::atomic::Ordering::SeqCst;
+use std::sync::Arc;
+
+fn user(text: &str) -> LoopInput {
+    LoopInput::User {
+        content: vec![Block::text(text)],
+        context: None,
+    }
+}
+
+fn rig() -> (MemoryHost, Caller, SessionId, Arc<Slot>) {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let made = m
+        .host
+        .create_session(&a, &PresetId::from("test"), CreateOptions::default());
+    let s = m.block_on(made).unwrap();
+    let slot = m.host.0.slot(&s).unwrap();
+    (m, a, s, slot)
+}
+
+#[test]
+fn a_request_queued_before_a_loop_panic_is_never_sent() {
+    let (m, _, s, slot) = rig();
+    let inner = m.host.0.clone();
+    // The loop asks for a request; no flush has taken it yet.
+    let outs = inner.feed(&slot, user("Hi"));
+    assert!(outs.iter().any(|o| matches!(o, Output::Request { .. })));
+    // The next input panics inside the loop: the session's work is
+    // stopped, and only then is what was queued flushed.
+    slot.inject_panic.store(true, SeqCst);
+    inner.feed(&slot, LoopInput::Tick);
+    m.run();
+    assert!(
+        lock(&m.model.requests).is_empty(),
+        "no stream starts after the cancel"
+    );
+    assert!(lock(&slot.tokens).is_empty());
+    // What the loop wrote before the panic was saved, and the turn it
+    // opened is sealed as failed.
+    let log = m.log(&s);
+    let types: Vec<&str> = log.iter().map(|e| e.event.type_name()).collect();
+    let count = |name: &str| types.iter().filter(|t| **t == name).count();
+    assert_eq!(count("user"), 1);
+    assert_eq!(count("step.start"), count("step.end"));
+    let end = log.iter().rev().find_map(|e| match &e.event {
+        Event::TurnEnd(t) => Some(t.clone()),
+        _ => None,
+    });
+    let end = end.unwrap();
+    assert_eq!(end.stop, TurnStop::Failed);
+    assert_eq!(end.error.unwrap().code, "loop.panic");
+    assert_eq!(types.last(), Some(&"session.status"));
+}
+
+#[test]
+fn a_failed_session_starts_no_tool() {
+    let (m, a, s, slot) = rig();
+    let inner = m.host.0.clone();
+    m.model.calls(&[("now", "{}")]);
+    let input = Input {
+        content: vec![Block::text("What time is it?")],
+        client_ref: None,
+    };
+    m.block_on(m.host.send(&a, &s, input)).unwrap();
+    // A call the loop asked for before the session failed is not run.
+    let call = m.log(&s).into_iter().find_map(|e| match e.event {
+        Event::ToolCall(c) => Some(c),
+        _ => None,
+    });
+    let spec = slot.cfg.tools.iter().find(|t| t.name == "now").cloned();
+    slot.failed.store(true, SeqCst);
+    let run = Output::RunTool {
+        call: call.unwrap(),
+        spec: spec.unwrap(),
+    };
+    let tasks = lock(&inner.state).handles.len();
+    inner.side_effect(&slot, run);
+    assert_eq!(
+        lock(&inner.state).handles.len(),
+        tasks,
+        "no task was started"
+    );
+}
+
+#[test]
+fn an_app_being_purged_gets_no_session_and_loads_none() {
+    let (m, a, s, _) = rig();
+    let app = a.owner();
+    // A second host over the same store has the session only in the store.
+    let create = |m: &MemoryHost| {
+        let made = m
+            .host
+            .create_session(&a, &PresetId::from("test"), CreateOptions::default());
+        m.block_on(made)
+    };
+    lock(&m.host.0.state).purging.insert(app.clone());
+    assert_eq!(create(&m), Err(HostError::NotFound));
+    // A session that is not loaded yet is not loaded now.
+    let held = lock(&m.host.0.state).sessions.remove(&s);
+    assert!(held.is_some());
+    let opened = m.block_on(m.host.open_session(&a, &s)).map(|_| ());
+    assert_eq!(opened, Err(HostError::NotFound));
+    // Another purge of the app meanwhile reports nothing and removes
+    // nothing; the first one still owns the app.
+    let again = m.block_on(m.host.purge(&a, &app)).unwrap();
+    assert_eq!((again.sessions, again.events), (0, 0));
+    assert!(!m.log(&s).is_empty());
+    assert!(lock(&m.host.0.state).purging.contains(&app));
+    // Once the purge is over the app is let in again.
+    lock(&m.host.0.state).purging.remove(&app);
+    assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
+    assert!(create(&m).is_ok());
+    let report = m.block_on(m.host.purge(&a, &app)).unwrap();
+    assert_eq!(report.sessions, 2);
+    assert!(!lock(&m.host.0.state).purging.contains(&app));
+    assert!(create(&m).is_ok());
+}
+
+#[test]
+fn a_purged_session_saves_and_publishes_nothing_more() {
+    let (m, a, s, slot) = rig();
+    let inner = m.host.0.clone();
+    let mut sub = m.block_on(m.host.subscribe(&a, &s, 0)).unwrap();
+    let before = m.log(&s).len();
+    for _ in 0..before {
+        m.block_on(sub.next()).unwrap();
+    }
+    // Work that was on its way when the purge marked the session.
+    slot.purged.store(true, SeqCst);
+    inner.feed(&slot, LoopInput::Rename("Late".into()));
+    m.block_on(inner.flush(&slot));
+    assert_eq!(m.log(&s).len(), before, "nothing was appended");
+    assert!(lock(&slot.outbox).is_empty());
+    let audit = m.block_on(m.host.activity(&Caller::shell(), None)).unwrap();
+    assert!(audit.iter().all(|r| r.kind != "title"));
+    // The purge itself then removes the session whole.
+    slot.purged.store(false, SeqCst);
+    let report = m.block_on(m.host.purge(&a, &a.owner())).unwrap();
+    assert_eq!(report.sessions, 1);
+    assert!(m.log(&s).is_empty());
+    assert!(slot.purged.load(SeqCst));
+    assert_eq!(m.block_on(sub.next()), None);
+}

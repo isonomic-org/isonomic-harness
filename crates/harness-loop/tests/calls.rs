@@ -342,3 +342,30 @@ fn compaction_trims_long_results_and_replay_stays_exact() {
     d.reply("It lists 900 lines.");
     d.check();
 }
+
+#[test]
+fn only_the_first_calls_of_a_step_run_and_every_call_has_a_result() {
+    let mut d = Driver::new(kit());
+    d.user("Call everything.");
+    // More calls than a step runs, each ending as it is dispatched: no
+    // tool by that name. The loop takes them one batch after another.
+    let many = MAX_STEP_CALLS + 6;
+    let calls: Vec<(&str, &str)> = (0..many).map(|_| ("no_such_tool", "{}")).collect();
+    d.call_tools(&calls);
+    let codes: Vec<String> = d
+        .own()
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ToolResult(r) => r.error.as_ref().map(|x| x.code.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(codes.len(), many);
+    assert!(codes[..MAX_STEP_CALLS].iter().all(|c| c == "tool.unknown"));
+    assert!(codes[MAX_STEP_CALLS..].iter().all(|c| c == "tool.too_many"));
+    assert!(d.runs.is_empty());
+    // The step ended and the next one asked the model again.
+    assert_eq!(d.requests.len(), 2);
+    d.reply("None of those exist.");
+    d.check();
+}

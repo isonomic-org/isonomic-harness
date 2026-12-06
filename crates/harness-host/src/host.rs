@@ -83,6 +83,8 @@ pub(crate) struct State {
     pub(crate) audit: Vec<AuditRecord>,
     pub(crate) handles: Vec<RunHandle>,
     pub(crate) app_meters: BTreeMap<AppId, Meter>,
+    /// Apps being purged: they get no new session and load none.
+    pub(crate) purging: BTreeSet<AppId>,
 }
 
 pub(crate) struct Slot {
@@ -102,6 +104,8 @@ pub(crate) struct Slot {
     /// The host has rebuilt this session's loop from the log after its
     /// own work failed; it does so once.
     pub(crate) resealed: AtomicBool,
+    /// The session was purged: nothing more is saved or published.
+    pub(crate) purged: AtomicBool,
     pub(crate) inject_panic: AtomicBool,
     pub(crate) inject_hang: AtomicBool,
     pub(crate) registry: Mutex<Registry>,
@@ -166,6 +170,7 @@ impl Host {
                 audit: Vec::new(),
                 handles: Vec::new(),
                 app_meters: BTreeMap::new(),
+                purging: BTreeSet::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),

@@ -522,3 +522,46 @@ fn renaming_writes_a_title_event() {
     assert_eq!(long_date("9223372036854775807-12-31"), None);
     assert_eq!(long_date("10000-01-01"), None);
 }
+
+#[test]
+fn what_a_stream_delivers_after_its_step_ended_is_dropped() {
+    let mut d = Driver::new(vec![]);
+    d.user("One.");
+    let old = d.step();
+    d.send(Input::Cancel);
+    d.user("Two.");
+    let new = d.step();
+    assert_ne!(new, old);
+    let before = d.types();
+    // The first step's stream outlived its cancel: a chunk, an error and
+    // the end of it arrive while the second step waits for its reply.
+    let outs = d.send(Input::Model {
+        step: old.clone(),
+        event: ModelEvent::Text("Stale words".into()),
+    });
+    assert!(outs.is_empty(), "no delta for a step that ended");
+    d.send(Input::ModelError {
+        step: old.clone(),
+        error: ErrorInfo::new("model.bad", "Bad request."),
+    });
+    d.send(Input::Model {
+        step: old,
+        event: ModelEvent::Done {
+            stop: ModelStop::End,
+            usage: Usage::default(),
+        },
+    });
+    assert_eq!(d.types(), before, "nothing was written");
+    assert!(d.s.running());
+    d.reply("Fresh.");
+    let reply = d
+        .own()
+        .iter()
+        .find_map(|e| match &e.event {
+            Event::Assistant(a) if e.step.as_ref() == Some(&new) => Some(a.content.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(reply, [Block::text("Fresh.")]);
+    d.check();
+}
