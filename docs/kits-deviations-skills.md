@@ -107,13 +107,18 @@ Choices `skill_save` makes where nothing else decides them
 47. **A save shadows nothing.** A name that any skill enabled for the app
     has is refused, bundled and app skills included: personal wins over
     both, so a saved skill of that name would replace reviewed
-    instructions once approved. A personal skill that is off is known
-    only to the store, which refuses after the person said yes. Open:
-    whether the store should answer "is this name taken" before the
-    person is asked.
+    instructions once approved. A personal skill that is off, or
+    proposed and waiting, is known only to the store, so the tool asks
+    it (`SkillStore::taken`, ours as entry 52) before the person is
+    asked: no approval is spent on a name the store would refuse. The
+    answer tells the model that the name is taken and nothing else.
 48. **The text is at most 16 KiB**, since the person reads all of it
     before answering, and a character that does not show is refused in
-    the text and the description. Open: the limit's value.
+    the text and the description: every character a renderer may leave
+    out, the blanks and fillers that draw as nothing, and the
+    separators. Variation selectors are among them, so an emoji that
+    needs one is refused too; plain text is enough for instructions.
+    Open: the limit's value.
 49. **No scan in the harness.** The person reads the whole text twice
     (the approval, then the skills list); a scanner is the store's.
 50. **Grants are not consulted for the scope `skills`.** Nothing covers
@@ -121,5 +126,5 @@ Choices `skill_save` makes where nothing else decides them
     grants service holds.
 51. **`skill_save` needs no catalog.** It is offered when the preset
     allows it and the profile has a skill budget, also with `use` empty.
-52. **`SkillStore::propose` is ours** (as entry 37), and a save's result
+52. **`SkillStore::propose` and `taken` are ours** (as entry 37), and a save's result
     names no root, so it does not count as personal text.

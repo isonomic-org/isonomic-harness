@@ -236,8 +236,12 @@ fn a_proposed_skill_is_off_until_approved<B: Bench>(s: &B) {
     let (chat, notes) = (AppId::from("chat"), AppId::from("notes"));
     let learned = at(Root::Personal, "learned");
     let text = document("learned", "What I learned");
+    assert!(!wait(s.taken(&chat, "learned")));
     let hash = wait(s.propose(&chat, "learned", &text, 5)).unwrap();
     assert!(!hash.is_empty());
+    // The name is taken from then on, for every app, while the skill
+    // itself is enabled for nobody.
+    assert!(wait(s.taken(&chat, "learned")) && wait(s.taken(&notes, "learned")));
     // Saved, and enabled for nobody: not the app that proposed it either.
     for app in [&chat, &notes] {
         assert!(wait(s.enabled(app)).is_empty());
@@ -277,4 +281,18 @@ fn a_proposed_skill_is_off_until_approved<B: Bench>(s: &B) {
         s.approve(folder);
     }
     assert_eq!(wait(s.enabled(&chat)).len(), 1);
+    // Taken is about personal skills only, on or off; a refused document
+    // took no name.
+    s.put(Root::Bundled, None, "shipped", &document("shipped", "S"));
+    s.put(Root::Personal, None, "mine", &document("mine", "M"));
+    s.switch(Root::Personal, "learned", false);
+    for (folder, want) in [
+        ("learned", true),
+        ("mine", true),
+        ("shipped", false),
+        ("plain", false),
+        ("nothing", false),
+    ] {
+        assert_eq!(wait(s.taken(&chat, folder)), want, "{folder}");
+    }
 }

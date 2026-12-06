@@ -47,14 +47,27 @@ pub struct Draft {
 }
 
 /// Whether `c` could hide text from the person reading an approval: a
-/// control character other than a line break or a tab, or a character
-/// that draws as nothing or changes the direction of the text around it.
-fn hidden(c: char) -> bool {
+/// control character other than a line break or a tab, a character that
+/// draws as nothing (a zero-width character, a filler, a blank, a
+/// variation selector, a tag), a separator that breaks a line without
+/// being one, or a character that changes the direction of the text
+/// around it. The ranges hold every character a renderer may leave out.
+pub fn hidden(c: char) -> bool {
     (c.is_control() && c != '\n' && c != '\t')
         || matches!(c,
-            '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
-            | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
-            | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}'
+            | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// A field as the call gave it, hidden characters at its ends included:
+/// those are refused, not trimmed away with the spaces.
+fn whole<'a>(input: &'a Value, key: &str) -> &'a str {
+    input.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
 fn invalid(message: impl Into<String>) -> Refusal {
@@ -74,11 +87,12 @@ impl Draft {
                 "bundled, app and personal are not skill names. Choose another name.",
             ));
         }
-        let description = text(input, "description");
-        if description.chars().any(|c| hidden(c) && !c.is_whitespace()) {
+        let description = whole(input, "description").replace("\r\n", "\n");
+        if description.chars().any(hidden) {
             return Err(invalid("description holds characters that do not show."));
         }
-        // One line: the catalog and the approval show it as one.
+        // One line: the catalog and the approval show it as one. Only
+        // spaces that show as spaces, tabs and line breaks are folded.
         let words: Vec<&str> = description.split_whitespace().collect();
         let description = words.join(" ");
         if description.is_empty() {
@@ -89,7 +103,11 @@ impl Draft {
         if description.chars().count() > MAX_DESCRIPTION_CHARS {
             return Err(invalid("description is over 1024 characters. Shorten it."));
         }
-        let body = text(input, "text").replace("\r\n", "\n");
+        let body = whole(input, "text").replace("\r\n", "\n");
+        if body.chars().any(hidden) {
+            return Err(invalid("text holds characters that do not show."));
+        }
+        let body = body.trim();
         if body.is_empty() {
             return Err(invalid("text is the skill's instructions."));
         }
@@ -100,13 +118,10 @@ impl Draft {
             );
             return Err(invalid(msg));
         }
-        if body.chars().any(hidden) {
-            return Err(invalid("text holds characters that do not show."));
-        }
         let draft = Draft {
             name: name.to_owned(),
             description,
-            text: body,
+            text: body.to_owned(),
         };
         // What is stored must read back as what the person was shown.
         let document = draft.document();
@@ -150,7 +165,9 @@ impl Draft {
 }
 
 /// The checked draft of a call in a session that may save, when no skill
-/// the app can be offered has its name: a save shadows nothing.
+/// has its name: none the app can be offered (a save shadows nothing) and
+/// no personal skill in any state, one that is off or waits for the
+/// person included (a save replaces nothing).
 async fn draft(
     store: &dyn SkillStore,
     input: &Value,
@@ -167,7 +184,8 @@ async fn draft(
             .enabled(&cx.app)
             .await
             .iter()
-            .any(|s| s.at.folder == draft.name);
+            .any(|s| s.at.folder == draft.name)
+        || store.taken(&cx.app, &draft.name).await;
     if taken {
         let msg = format!(
             "A skill named {} already exists. Choose another name.",

@@ -70,6 +70,10 @@ impl SkillStore for Open {
         Box::pin(async {})
     }
 
+    fn taken<'a>(&'a self, _: &'a AppId, _: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
+    }
+
     fn propose<'a>(
         &'a self,
         _: &'a AppId,

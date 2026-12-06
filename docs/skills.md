@@ -123,15 +123,23 @@ other change:
   their skills list. That approval is separate from the one that saved it.
 - **A save only adds.** It never replaces, edits, enables or removes a
   skill. A name an enabled skill has (any root), or a personal skill in
-  any state, is refused with `skills.exists`.
+  any state (`SkillStore::taken`: on, off, or proposed and waiting for
+  the person), is refused with `skills.exists` before the person is
+  asked. The store refuses it again as it writes.
 
 The call is checked before the person is asked, and again as it runs, so a
 save that cannot work is a result and never an approval: the name follows
 the format's rule and is not a root's name; the description is 1 to 1024
 characters, put on one line; the text is not empty and at most 16 KiB
-(`save::MAX_TEXT_BYTES`); neither holds a character that does not show (a
-control character other than a line break or a tab, a zero-width or a
-direction mark). Such a call fails with `skills.invalid`. The tool writes
+(`save::MAX_TEXT_BYTES`); neither holds a character that does not show
+(`save::hidden`): a control character other than a line break or a tab,
+a zero-width character, a filler or a blank that draws as nothing, a
+variation selector, a tag, a line or paragraph separator, or a direction
+mark. Such a character is refused wherever it is, at the ends too, and
+is never folded away: in the description only spaces, tabs and line
+breaks become one space. An emoji written with a variation selector is
+refused with the rest. Such a call fails with `skills.invalid`. The tool
+writes
 the `SKILL.md` itself: a header of `name` and `description`, then the
 text. So a saved skill names no kits, no tools and no version, and what is
 stored reads back as exactly what the person was shown.
@@ -148,7 +156,7 @@ parent may.
 ## The store and the host
 
 `SkillStore` answers for one app: `enabled`, `skill`, `files`, `read`,
-`used`, and `propose` for a save. A skill that is off, a personal skill not yet approved and another
+`used`, and `taken` and `propose` for a save. A skill that is off, a personal skill not yet approved and another
 app's skills do not exist. `MemorySkills` is the fake; `store::contract`
 is the suite both the fake and the engine's store run.
 
@@ -176,11 +184,13 @@ save = false        # true offers skill_save
   (`tests/contract.rs`); the skills-basic fixture replayed
   (`tests/fixture.rs`).
 - The save: what a call must hold, what the approval shows, what is
-  stored and that it reads back as shown, over generated text
-  (`tests/save.rs`); through the host, that it is offered only where the
-  preset allows, asks at every autonomy level whatever the grants say,
-  offers once only and is listed nowhere afterwards (harness-host
-  `tests/skill_save.rs`).
+  stored and that it reads back as shown, over generated text, every
+  kind of character that does not show, and a name a personal skill
+  that is off holds (`tests/save.rs`); through the host, that it is
+  offered only where the preset allows, asks at every autonomy level
+  whatever the grants say, offers once only, is listed nowhere
+  afterwards, and that a fork and a session read back by a new host keep
+  the tool and still ask (harness-host `tests/skill_save.rs`).
 - Through the host (harness-host `tests/skills.rs`), and the canary skill:
   with it loaded every verdict of the fixture set is unchanged, and the
   same over generated skills (`tests/skills_canary.rs`).

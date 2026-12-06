@@ -391,18 +391,122 @@ fn a_save_that_cannot_work_is_a_result_and_asks_nobody() {
         assert_eq!(code(&last), Some(want), "{name:?}");
     }
     assert!(b.requests(&s).is_empty());
-    // A name proposed before, still waiting for the person: the store
-    // refuses the second one after it was allowed, and keeps the first.
+    // A name proposed before, still waiting for the person, and one the
+    // person switched off: known only to the store, and refused before
+    // anyone is asked all the same. The first save is kept.
     b.propose(&s, "fix-tests", TEXT);
     b.decide(&s, DecisionInput::Allow, None);
-    b.propose(&s, "fix-tests", "Other text.");
-    b.decide(&s, DecisionInput::Allow, None);
-    let last = b.results(&s).pop().unwrap();
-    assert_eq!(code(&last), Some("skills.exists"));
+    let doc = "---\nname: retired\ndescription: Old.\n---\nSteps.\n";
+    b.skills.put(Root::Personal, None, "retired", doc);
+    b.skills.approve("retired");
+    b.skills.switch(Root::Personal, "retired", false);
+    let fresh = b.create("saver", None);
+    for session in [&s, &fresh] {
+        for name in ["fix-tests", "retired"] {
+            let asked = b.requests(session).len();
+            b.propose(session, name, "Other text.");
+            let last = b.results(session).pop().unwrap();
+            assert_eq!(code(&last), Some("skills.exists"), "{name}");
+            assert_eq!(b.requests(session).len(), asked, "{name}");
+        }
+    }
     b.skills.approve("fix-tests");
     b.m.model
         .calls(&[("skill_view", "{\"name\":\"fix-tests\"}")]);
     let later = b.create("saver", None);
     b.say(&later, "Load it.");
     assert!(text(&b.results(&later).pop().unwrap()).ends_with(TEXT));
+}
+
+/// The same sessions on a host started anew over the same skill store.
+fn restarted(b: &Bench, presets: &[String]) -> Bench {
+    let given = b.skills.clone() as Arc<dyn SkillStore>;
+    let m = MemoryHost::with_services(memory_config(), None, Some(given));
+    for id in b.m.store.sessions() {
+        let events = b.m.store.events(&id);
+        m.block_on(SessionStore::append(&*m.store, &id, &events))
+            .unwrap();
+    }
+    let metas = b.m.block_on(SessionStore::list_meta(&*b.m.store, None));
+    for meta in metas.unwrap() {
+        m.block_on(SessionStore::put_meta(&*m.store, &meta))
+            .unwrap();
+    }
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let shell = m.caller(&m.shell_token());
+    let skills = b.skills.clone();
+    let b2 = Bench {
+        m,
+        a,
+        shell,
+        skills,
+    };
+    presets.iter().for_each(|p| b2.put(p));
+    b2
+}
+
+#[test]
+fn a_fork_and_a_reopened_session_keep_the_save_and_still_ask() {
+    let b = bench();
+    let reader = preset("reader", "use = [\"bundled\"]\nsave = false", "");
+    b.put(&reader);
+    let (s, r) = (b.create("saver", None), b.create("reader", None));
+    // The parent saved once, allowed "always": nothing of that is kept.
+    b.propose(&s, "fix-tests", TEXT);
+    b.decide(&s, DecisionInput::Allow, Some(Remember::Always));
+    b.say(&r, "Hi");
+    let fork = |b: &Bench, of: &SessionId| {
+        let turn = b.m.log(of).iter().rev().find_map(|e| e.turn.clone());
+        let at = ForkPoint::AfterTurn(turn.unwrap());
+        let made = b.m.host.fork_session(&b.a, of, at, ForkReason::Branch);
+        b.m.block_on(made).unwrap()
+    };
+    // Each asks, for once only, and what it is allowed is kept off.
+    let asks = |b: &Bench, session: &SessionId, name: &str| {
+        let (_, tools) = b.offered(session);
+        assert!(tools.iter().any(|t| t == "skill_save"), "{name}");
+        for answer in [Remember::Always, Remember::Session] {
+            let before = b.requests(session).len();
+            b.propose(session, name, TEXT);
+            let asked = b.requests(session);
+            assert_eq!(asked.len(), before + 1, "{name}");
+            let req = asked.last().unwrap();
+            assert_eq!(req.scope, Some(skills_scope()));
+            assert_eq!(req.remember, Some(Remember::Once));
+            assert_eq!(req.preview[2].value, TEXT);
+            // Denied first, however long the answer is meant to hold.
+            b.decide(session, DecisionInput::Deny, Some(answer));
+            assert_eq!(b.decisions(session).last().unwrap().remember, None);
+        }
+        b.propose(session, name, TEXT);
+        b.decide(session, DecisionInput::Allow, Some(Remember::Always));
+        assert_eq!(b.decisions(session).last().unwrap().remember, None);
+        let done = b.results(session).pop().unwrap();
+        assert_eq!(done.outcome, ToolOutcome::Ok, "{name}");
+        assert_eq!(b.enabled(), ["tidy"], "{name}");
+    };
+    // Where the preset does not allow it, neither is offered the tool,
+    // and a call to it is not run and asks nobody.
+    let refused = |b: &Bench, session: &SessionId| {
+        let (_, tools) = b.offered(session);
+        assert!(!tools.iter().any(|t| t == "skill_save"));
+        let asked = b.requests(session).len();
+        b.propose(session, "sneaked", TEXT);
+        let last = b.results(session).pop().unwrap();
+        assert_ne!(last.outcome, ToolOutcome::Ok);
+        assert_eq!(b.requests(session).len(), asked);
+    };
+    let (child, plain) = (fork(&b, &s), fork(&b, &r));
+    asks(&b, &child, "from-a-fork");
+    refused(&b, &plain);
+    // A host started anew reads the sessions back from their logs.
+    let b2 = restarted(&b, &[preset("saver", SAVES, ""), reader]);
+    asks(&b2, &s, "after-reopening");
+    asks(&b2, &child, "fork-reopened");
+    refused(&b2, &r);
+    refused(&b2, &plain);
+    // And a fork made there, of a session read back.
+    asks(&b2, &fork(&b2, &s), "fork-of-reopened");
+    b2.skills.approve("sneaked");
+    assert_eq!(b2.enabled(), ["tidy"]);
 }

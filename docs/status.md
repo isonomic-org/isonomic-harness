@@ -65,10 +65,12 @@ format: `[skills] save` was already read.
 - **harness-testkit**: skills-basic ends with a save that asks and is
   denied. The fixture's first step now offers `skill_save`; the other
   fixtures replay as before.
+- **harness-skills**: a name a personal skill holds in any state is
+  refused before the person is asked (`SkillStore::taken`), and the
+  characters that do not show cover fillers, blanks, variation
+  selectors and separators, at the ends of a field too.
 - Choices 45 to 52 in `docs/kits-deviations-skills.md`. Open there: the
-  16 KiB limit on the text, and whether the store should tell the tool
-  that a personal skill that is off has the name, before the person is
-  asked.
+  16 KiB limit on the text.
 - Tests: harness-skills `tests/save.rs`, `tests/tool_checks.rs`,
   `tests/fixture.rs`, the contract; harness-host `tests/skill_save.rs`.
 
@@ -81,6 +83,11 @@ personal skill that is off and not approved, replace nothing
 another folder (`skills.invalid`), and answer the content's hash.
 `store::contract` checks it. The store must take this write only from a
 call the person allowed; the host asks every time.
+
+**`SkillStore::taken(app, folder)` is a required method.** It answers
+whether a personal skill is kept in that folder in any state (on, off,
+or proposed and not approved), and nothing else about it. The tool asks
+it before the person is asked. `store::contract` checks it.
 
 Not in this change: a way for the person to see proposed skills and
 approve them is the store's and the window's; nothing here lists them.

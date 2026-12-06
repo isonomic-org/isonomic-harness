@@ -168,12 +168,17 @@ fn a_save_is_proposed_off_and_listed_nowhere_until_the_person_approves_it() {
         let found = b.call(session, "skill_search", &query);
         assert!(!shown(&found).contains("fix-tests"));
     }
-    // The same name again replaces nothing, before or after approval.
+    // The same name again replaces nothing, before or after approval,
+    // and is refused before anyone is asked.
     let again = input("fix-tests", "Something else.", "Other text.");
-    assert_eq!(
-        code(&b.call("s1", "skill_save", &again)),
-        Some(errors::EXISTS)
-    );
+    for session in ["s1", "s2"] {
+        let refused = b.access(session, &again).unwrap_err();
+        assert_eq!(code(&refused), Some(errors::EXISTS));
+        assert_eq!(
+            code(&b.call(session, "skill_save", &again)),
+            Some(errors::EXISTS)
+        );
+    }
     // The person approves it in their list: it is what was shown.
     b.store.approve("fix-tests");
     let at = SkillAt {
@@ -302,6 +307,146 @@ fn a_name_a_description_or_a_text_that_breaks_the_rules_is_refused() {
         &"x".repeat(MAX_TEXT_BYTES),
     );
     assert_eq!(b.call("s1", "skill_save", &edge).outcome, ToolOutcome::Ok);
+}
+
+#[test]
+fn a_personal_skill_that_is_off_holds_its_name_before_anyone_is_asked() {
+    let b = bench();
+    // Written by the person and never approved; approved, then switched
+    // off. Neither is enabled, so no session is offered it.
+    b.store
+        .put(Root::Personal, None, "drafted", &document("drafted", "D"));
+    b.store
+        .put(Root::Personal, None, "retired", &document("retired", "R"));
+    b.store.approve("retired");
+    b.store.switch(Root::Personal, "retired", false);
+    assert_eq!(b.open("s2", true), ["tidy"]);
+    for name in ["drafted", "retired"] {
+        let call = input(name, "Find why a test fails.", TEXT);
+        let refused = b.access("s2", &call).unwrap_err();
+        assert_eq!(code(&refused), Some(errors::EXISTS), "{name}");
+        assert_eq!(
+            shown(&refused),
+            format!("A skill named {name} already exists. Choose another name.")
+        );
+        assert_eq!(
+            code(&b.call("s2", "skill_save", &call)),
+            Some(errors::EXISTS)
+        );
+    }
+    // What the person kept is untouched.
+    b.store.approve("drafted");
+    let at = SkillAt {
+        root: Root::Personal,
+        folder: "drafted".to_owned(),
+    };
+    let kept = wait(b.store.skill(&AppId::from("chat"), &at)).unwrap();
+    assert_eq!(kept.document, document("drafted", "D"));
+}
+
+#[test]
+fn a_character_that_does_not_show_is_refused_wherever_it_is() {
+    let b = bench();
+    // One of each kind: controls, soft hyphen, joiners and fillers,
+    // blanks, zero-width and direction marks, separators, variation
+    // selectors, annotation marks, format controls and tags.
+    let hidden = [
+        '\u{0}',
+        '\u{8}',
+        '\u{b}',
+        '\u{c}',
+        '\u{d}',
+        '\u{1b}',
+        '\u{7f}',
+        '\u{85}',
+        '\u{9b}',
+        '\u{ad}',
+        '\u{34f}',
+        '\u{61c}',
+        '\u{115f}',
+        '\u{1160}',
+        '\u{17b4}',
+        '\u{17b5}',
+        '\u{180b}',
+        '\u{180e}',
+        '\u{180f}',
+        '\u{200b}',
+        '\u{200d}',
+        '\u{200f}',
+        '\u{2028}',
+        '\u{2029}',
+        '\u{202a}',
+        '\u{202e}',
+        '\u{2060}',
+        '\u{2064}',
+        '\u{2066}',
+        '\u{2069}',
+        '\u{206f}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{fe00}',
+        '\u{fe0e}',
+        '\u{fe0f}',
+        '\u{feff}',
+        '\u{ffa0}',
+        '\u{fff0}',
+        '\u{fff9}',
+        '\u{fffb}',
+        '\u{1bca0}',
+        '\u{1d173}',
+        '\u{1d17a}',
+        '\u{e0001}',
+        '\u{e0041}',
+        '\u{e007f}',
+        '\u{e0100}',
+        '\u{e01ef}',
+        '\u{e0fff}',
+    ];
+    let d = "Find why a test fails.";
+    for c in hidden {
+        assert!(harness_skills::save::hidden(c), "{c:?}");
+        // At the start, between words and at the end, of either field.
+        for at in [
+            format!("{c}Run it."),
+            format!("Run{c} it."),
+            format!("Run it.{c}"),
+        ] {
+            for call in [input("fix-tests", d, &at), input("fix-tests", &at, TEXT)] {
+                let asked = b.access("s1", &call).unwrap_err();
+                assert_eq!(code(&asked), Some(errors::INVALID), "{c:?}");
+                assert!(shown(&asked).ends_with("holds characters that do not show."));
+                let done = b.call("s1", "skill_save", &call);
+                assert_eq!(code(&done), Some(errors::INVALID), "{c:?}");
+            }
+        }
+    }
+    b.store.approve("fix-tests");
+    assert_eq!(b.enabled(), ["tidy"]);
+    // What shows stays: letters of any script, signs, spaces that take
+    // room, and the neighbors of every refused range.
+    let seen = "é 技 한 ⠁ → ☂ 😀 a\u{a0}b\u{3000}c \u{34e}\u{350} \u{1161} \u{27ff} \u{fe10} \u{fffc}\u{fffd}";
+    assert!(!seen.chars().any(harness_skills::save::hidden));
+    let got = Draft::read(&input("fix-tests", seen, seen)).unwrap();
+    assert_eq!(got.text, seen);
+    assert!(b.access("s1", &input("fix-tests", seen, seen)).is_ok());
+}
+
+#[test]
+fn a_description_is_one_line_of_what_shows() {
+    // Spaces, tabs and line breaks fold to one space each.
+    let call = input("fix-tests", "  Find\twhy\r\n a test\n\nfails. ", TEXT);
+    let draft = Draft::read(&call).unwrap();
+    assert_eq!(draft.description, "Find why a test fails.");
+    assert_eq!(draft.preview()[1].value, "Find why a test fails.");
+    // A separator that is no line break, or a lone carriage return, is
+    // refused and never folded: the person would not see it was there.
+    for c in ['\u{2028}', '\u{2029}', '\u{85}', '\r', '\u{b}', '\u{c}'] {
+        let call = input("fix-tests", &format!("Find why{c}a test fails."), TEXT);
+        let (code, _) = Draft::read(&call).unwrap_err();
+        assert_eq!(code, errors::INVALID, "{c:?}");
+        let call = input("fix-tests", &format!("Find why a test fails.{c}"), TEXT);
+        assert!(Draft::read(&call).is_err(), "{c:?}");
+    }
 }
 
 /// A small generator, so the cases are the same on every run.

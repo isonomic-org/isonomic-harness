@@ -207,6 +207,13 @@ impl SkillStore for MemorySkills {
         })
     }
 
+    fn taken<'a>(&'a self, _app: &'a AppId, folder: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let at = at(Root::Personal, folder);
+            self.lock().iter().any(|h| h.at == at)
+        })
+    }
+
     fn propose<'a>(
         &'a self,
         _app: &'a AppId,
