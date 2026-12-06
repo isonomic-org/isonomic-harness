@@ -96,12 +96,14 @@ impl Inner {
             last_progress: AtomicU64::new(now),
             failed: AtomicBool::new(false),
             resealed: AtomicBool::new(false),
+            purged: AtomicBool::new(false),
             inject_panic: AtomicBool::new(false),
             inject_hang: AtomicBool::new(false),
             registry: Mutex::new(registry),
             meter: Mutex::new(Meter::start(now)),
             scopes: Mutex::default(),
             result_cap,
+            tools: Default::default(),
         })
     }
 
@@ -145,6 +147,7 @@ impl Inner {
         let slot = match self.slot(id) {
             Some(s) => s,
             None => {
+                let read_at = self.purges();
                 let metas = self.deps.store.list_meta(None).await?;
                 let meta = metas
                     .into_iter()
@@ -175,23 +178,20 @@ impl Inner {
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
-                let meta = if meta.model == model {
-                    meta
-                } else {
-                    let meta = SessionMeta { model, ..meta };
-                    self.deps.store.put_meta(&meta).await?;
-                    meta
-                };
+                let stale = meta.model != model;
+                let meta = SessionMeta { model, ..meta };
+                let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
                 let failed = lp.failed();
-                let slot = self.new_slot(meta, lp, cfg, false, &preset);
+                let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
-                let slot = lock(&self.state)
-                    .sessions
-                    .entry(id.clone())
-                    .or_insert(slot)
-                    .clone();
+                let slot = self.admit_loaded(slot, &used, (since, read_at))?;
+                // The row is written only once the session is held, where
+                // a purge finds it: one that comes meanwhile takes the row.
+                if stale && !self.put_row(&slot, &meta).await? {
+                    return Err(HostError::NotFound);
+                }
                 self.flush(&slot).await;
                 slot
             }
@@ -318,7 +318,7 @@ impl Host {
             };
             let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p);
             lock(&slot.outbox).extend(outs);
-            lock(&me.state).sessions.insert(id.clone(), slot.clone());
+            let slot = me.admit(&id, slot, None)?;
             me.flush(&slot).await;
             if let Some(t) = opts.title {
                 me.apply(&slot, LoopInput::Rename(t)).await;
@@ -438,6 +438,8 @@ impl Host {
     ) -> Fut<'_, SessionId> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            // A purge that ends while the fork is made takes the fork too.
+            let read_at = me.purges();
             let slot = me.owned(&caller, &id).await?;
             let events = lock(&slot.lp).events().to_vec();
             let own: Vec<&SessionEvent> = events.iter().filter(|e| e.session == id).collect();
@@ -491,7 +493,7 @@ impl Host {
             me.skills.iter().for_each(|k| k.fork(&id, &child));
             let new = me.new_slot(meta, lp, slot.cfg.clone(), slot.location_opt_in, &preset);
             lock(&new.outbox).extend(outs);
-            lock(&me.state).sessions.insert(child.clone(), new.clone());
+            let new = me.admit(&child, new, Some(read_at))?;
             me.flush(&new).await;
             Ok(child)
         })
@@ -502,13 +504,19 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
+            if slot.purged.load(SeqCst) {
+                return Err(HostError::NotFound);
+            }
             let meta = {
                 let mut m = lock(&slot.meta);
                 m.archived = archived;
                 m.clone()
             };
-            me.deps.store.put_meta(&meta).await?;
-            Ok(())
+            // A purge that comes as the row is written takes the row.
+            match me.put_row(&slot, &meta).await? {
+                true => Ok(()),
+                false => Err(HostError::NotFound),
+            }
         })
     }
 

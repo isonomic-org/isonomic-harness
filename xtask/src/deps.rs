@@ -8,8 +8,8 @@
 //! 1. Its resolved normal dependencies, transitively, are all on the
 //!    allow-list below. harness-core may depend directly on serde only.
 //! 2. Its `src/` never names the standard library's file, network, process,
-//!    environment or OS modules. All I/O goes through traits the engine
-//!    implements.
+//!    environment or OS modules, read as paths and not as text (`scan`).
+//!    All I/O goes through traits the engine implements.
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -171,13 +171,8 @@ fn scan(dir: &std::path::Path, krate: &str, problems: &mut Vec<String>) -> Resul
             scan(&path, krate, problems)?;
         } else if path.extension().is_some_and(|e| e == "rs") {
             let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            for (n, line) in text.lines().enumerate() {
-                let code = line.split("//").next().unwrap_or_default();
-                for bad in FORBIDDEN_PATHS {
-                    if code.contains(bad) {
-                        problems.push(format!("{krate}: {}:{} names {bad}", path.display(), n + 1));
-                    }
-                }
+            for (line, bad) in crate::scan::forbidden(&text, FORBIDDEN_PATHS) {
+                problems.push(format!("{krate}: {}:{line} names {bad}", path.display()));
             }
         }
     }

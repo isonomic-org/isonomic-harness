@@ -106,6 +106,7 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     search_finds_names_and_text(&make);
     every_change_can_be_undone(&make);
     changes_are_kept_per_session(&make);
+    forgetting_a_session_drops_what_was_kept_for_its_undo(&make);
     version_control_is_closed_through_a_link(&make);
 }
 
@@ -342,6 +343,25 @@ fn changes_are_kept_per_session<B: Bench>(make: &impl Fn() -> B) {
     assert_eq!(err(wait(b.read(&home, 99))), code::NOT_FOUND);
     wait(b.undo(&app, &call_in("s1", 2))).expect("undo");
     assert_eq!(b.snapshot("f1"), before);
+}
+
+/// A purged session's changes stay, and what was kept to undo them goes.
+fn forgetting_a_session_drops_what_was_kept_for_its_undo<B: Bench>(make: &impl Fn() -> B) {
+    let b = arranged(make);
+    let app = AppId::from("chat");
+    let notes = at("chat", "f1", "Design", "notes.md");
+    let home = at("chat", "f1", "Design", "icons/home.svg");
+    wait(b.write(&notes, "first", false, &call_in("s1", 1))).expect("one session");
+    wait(b.write(&home, "second", false, &call_in("s2", 1))).expect("another session");
+    wait(b.forget(&[SessionId::from("s1")])).expect("forget");
+    // The forgotten session's undo finds nothing and changes nothing.
+    wait(b.undo(&app, &call_in("s1", 1))).expect("undo");
+    assert_eq!(wait(b.read(&notes, 99)).expect("read"), "first");
+    // The other session's change can still be undone.
+    wait(b.undo(&app, &call_in("s2", 1))).expect("undo");
+    assert_eq!(wait(b.read(&home, 99)).expect("read"), "<svg/>");
+    // Forgetting again, or a session that changed nothing, is fine.
+    wait(b.forget(&[SessionId::from("s1"), SessionId::from("s9")])).expect("forget");
 }
 
 /// A link inside the folder never opens version-control metadata.

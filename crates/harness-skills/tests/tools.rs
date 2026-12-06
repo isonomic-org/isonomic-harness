@@ -267,3 +267,60 @@ fn every_part_of_a_load_fits_the_cap_and_the_parts_cover_the_text() {
         }
     }
 }
+
+#[test]
+fn a_result_with_a_personal_skills_text_names_the_personal_root() {
+    let b = bench();
+    b.store
+        .put(Root::Bundled, None, "tidy", &document("tidy", "Tidy notes"));
+    b.store
+        .put(Root::Personal, None, "mine", &document("mine", "My notes"));
+    b.store.approve("mine");
+    let sources = vec!["bundled".to_owned(), "personal".to_owned()];
+    let selection = Selection {
+        sources: &sources,
+        kits: &[],
+        entries: 8,
+        bytes: 4096,
+    };
+    let app = AppId::from("chat");
+    let catalog = wait(Box::pin(b.kit.catalog(&app, &selection)));
+    b.kit.open(&SessionId::from("s1"), &app, &catalog, &[]);
+    let root = |d: &ToolDone| {
+        let meta = d.meta.as_ref()?;
+        meta.get("root").and_then(Value::as_str).map(str::to_owned)
+    };
+    // A loaded part names its root, whichever it is.
+    assert_eq!(root(&b.view("s1", "mine")).as_deref(), Some("personal"));
+    assert_eq!(root(&b.view("s1", "tidy")).as_deref(), Some("bundled"));
+    // A refusal about the personal skill names it too; one about a
+    // bundled skill, or about no skill at all, records nothing.
+    let file = |name: &str| {
+        let input = Value::object([
+            ("name", Value::from(name)),
+            ("file", Value::from("references/none.md")),
+        ]);
+        b.call("s1", "chat", "skill_view", input, None)
+    };
+    assert_eq!(code(&file("mine")), Some(errors::NO_FILE));
+    assert_eq!(root(&file("mine")).as_deref(), Some("personal"));
+    assert_eq!(code(&file("tidy")), Some(errors::NO_FILE));
+    assert!(file("tidy").meta.is_none());
+    // A refusal that only lists the offered names records nothing: a
+    // name holds a to z, digits and hyphens, and no more.
+    assert!(b.view("s1", "nothing").meta.is_none());
+    // A search that returns the personal skill's summary says so.
+    let search = |query: &str| {
+        let input = Value::object([("query", Value::from(query))]);
+        b.call("s1", "chat", "skill_search", input, None)
+    };
+    let found = search("notes");
+    let meta = found.meta.expect("a personal skill was found");
+    let roots = Value::from(vec!["bundled", "personal"]);
+    assert_eq!(meta.get("roots"), Some(&roots));
+    assert!(harness_core::skills::personal_text(
+        "skill_search",
+        Some(&meta)
+    ));
+    assert!(search("tidy").meta.is_none());
+}

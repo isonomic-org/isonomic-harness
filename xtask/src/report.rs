@@ -26,6 +26,19 @@ fn median(mut v: Vec<f64>) -> f64 {
     v[v.len() / 2]
 }
 
+/// A streamed event for the step that is running: the log's last
+/// `step.start`.
+fn model(s: &Session, event: ModelEvent) -> Input {
+    let step = s.events().iter().rev().find_map(|e| match e.event {
+        Event::StepStart(_) => e.step.clone(),
+        _ => None,
+    });
+    Input::Model {
+        step: step.expect("a step is running"),
+        event,
+    }
+}
+
 fn usage() -> Usage {
     Usage {
         input_tokens: 100,
@@ -87,20 +100,22 @@ fn loop_run() -> (f64, usize, usize) {
                 context: Some(ctx),
             },
         );
-        feed(
-            &mut s,
-            Input::Model(ModelEvent::ToolCall {
+        let input = model(
+            &s,
+            ModelEvent::ToolCall {
                 tool: "now".into(),
                 input: "{}".into(),
-            }),
+            },
         );
-        let outs = feed(
-            &mut s,
-            Input::Model(ModelEvent::Done {
+        feed(&mut s, input);
+        let input = model(
+            &s,
+            ModelEvent::Done {
                 stop: ModelStop::ToolUse,
                 usage: usage(),
-            }),
+            },
         );
+        let outs = feed(&mut s, input);
         let call = outs.iter().find_map(|o| match o {
             Output::RunTool { call, .. } => Some(call.call.clone()),
             _ => None,
@@ -114,30 +129,28 @@ fn loop_run() -> (f64, usize, usize) {
                 },
             );
         }
-        feed(
-            &mut s,
-            Input::Model(ModelEvent::Text(format!("It is 10:00 (answer {i})."))),
-        );
-        feed(
-            &mut s,
-            Input::Model(ModelEvent::Done {
+        let input = model(&s, ModelEvent::Text(format!("It is 10:00 (answer {i}).")));
+        feed(&mut s, input);
+        let input = model(
+            &s,
+            ModelEvent::Done {
                 stop: ModelStop::End,
                 usage: usage(),
-            }),
+            },
         );
+        feed(&mut s, input);
         if i == 0 {
             // The title step.
-            feed(
-                &mut s,
-                Input::Model(ModelEvent::Text("Time questions".into())),
-            );
-            feed(
-                &mut s,
-                Input::Model(ModelEvent::Done {
+            let input = model(&s, ModelEvent::Text("Time questions".into()));
+            feed(&mut s, input);
+            let input = model(
+                &s,
+                ModelEvent::Done {
                     stop: ModelStop::End,
                     usage: usage(),
-                }),
+                },
             );
+            feed(&mut s, input);
         }
     }
     for e in s.events() {

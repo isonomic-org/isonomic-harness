@@ -218,6 +218,11 @@ fn verdicts(run: Run) -> (Vec<String>, Vec<Vec<String>>) {
     let calls = fixture_calls();
     let tools = plain_tools(&calls);
     let mut cfg = memory_config();
+    // Pre-approving outward tools passes only a ceiling of trusted, so
+    // the run that honours the header is given one.
+    if run == Run::Honoured {
+        cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
+    }
     cfg.tools = tools
         .iter()
         .map(|(n, e)| Arc::new(Plain(n.clone(), e.clone())) as Arc<dyn Tool>)

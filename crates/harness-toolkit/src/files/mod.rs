@@ -146,4 +146,10 @@ pub trait FileSystem: Send + Sync {
 
     /// Whether changes in `folder` can be undone by the engine.
     fn reversible(&self, folder: &str) -> bool;
+
+    /// Drop what was kept for the undo of every change `sessions` made:
+    /// those sessions were purged, and a kept file's content is the
+    /// person's data. The files stay as they are now; an undo of such a
+    /// change afterwards changes nothing.
+    fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>>;
 }

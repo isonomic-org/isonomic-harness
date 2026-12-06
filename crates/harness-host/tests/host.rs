@@ -121,8 +121,9 @@ fn apps_cannot_reach_each_others_sessions_presets_or_artifacts() {
         )
         .is_err());
 
-    // B's purge leaves A's session alone.
-    let r = m.block_on(m.host.purge(&b, &b.owner())).unwrap();
+    // A purge of B leaves A's session alone.
+    let shell = m.caller(&m.shell_token());
+    let r = m.block_on(m.host.purge(&shell, &b.owner())).unwrap();
     assert_eq!(r.sessions, 0);
     assert!(!m.log(&s).is_empty());
 }
@@ -344,19 +345,23 @@ fn a_panic_and_a_hang_in_one_session_leave_the_others_running() {
 }
 
 #[test]
-fn purge_stops_an_in_flight_turn_and_removes_only_the_callers_data() {
+fn purge_stops_an_in_flight_turn_and_removes_only_the_named_apps_data() {
     let (m, a, b) = setup();
     let s1 = create(&m, &a, "test");
     let s2 = create(&m, &b, "test");
     m.inject_hang(&s1);
     m.block_on(m.host.send(&a, &s1, text("Long task"))).unwrap();
     m.block_on(m.host.send(&b, &s2, text("Hi"))).unwrap();
-    // An app may name only itself.
-    assert_eq!(
-        m.block_on(m.host.purge(&a, &b.owner())),
-        Err(HostError::NotFound)
-    );
-    let r = m.block_on(m.host.purge(&a, &a.owner())).unwrap();
+    // An app purges nothing, not even itself: only the shell does.
+    for named in [a.owner(), b.owner()] {
+        assert_eq!(
+            m.block_on(m.host.purge(&a, &named)),
+            Err(HostError::Unauthorized)
+        );
+    }
+    assert!(!m.log(&s1).is_empty() && !m.log(&s2).is_empty());
+    let shell = m.caller(&m.shell_token());
+    let r = m.block_on(m.host.purge(&shell, &a.owner())).unwrap();
     assert_eq!(r.sessions, 1);
     assert!(r.events > 0);
     assert!(m.log(&s1).is_empty());
@@ -366,7 +371,6 @@ fn purge_stops_an_in_flight_turn_and_removes_only_the_callers_data() {
         Err(HostError::NotFound)
     );
     // The shell purges the app it names, and only that app.
-    let shell = m.caller(&m.shell_token());
     let r = m.block_on(m.host.purge(&shell, &b.owner())).unwrap();
     assert_eq!(r.sessions, 1);
     assert!(m.log(&s2).is_empty());

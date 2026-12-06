@@ -175,7 +175,8 @@ fn updates_end_after_a_purge() {
     let mut waiting = caught_up.next_update();
     assert!(waiting.as_mut().poll(&mut cx).is_pending());
 
-    m.block_on(m.host.purge(&a, &a.owner())).unwrap();
+    m.block_on(m.host.purge(&Caller::shell(), &a.owner()))
+        .unwrap();
     // The waiter ends; so does one that never read: the log is gone.
     assert_eq!(m.block_on(waiting), None);
     assert_eq!(m.block_on(behind.next_update()), None);

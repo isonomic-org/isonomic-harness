@@ -18,7 +18,7 @@
 //! - **Crash isolation and recovery.** A panic or a hang in one session
 //!   seals its turn and marks it failed; nothing else notices. On start,
 //!   interrupted turns are sealed.
-//! - **Purge.** An app deletes all of its own sessions in one call.
+//! - **Purge.** The shell deletes all of an app's sessions in one call.
 //!
 //! Everything outside goes through traits the engine implements
 //! ([`traits`]); [`MemoryHost`] implements them all in memory. The host
@@ -30,8 +30,12 @@ mod events;
 pub mod exec;
 mod flush;
 mod host;
+#[cfg(test)]
+mod inner_tests;
 mod kits;
 mod memory;
+mod purge;
+mod running;
 mod sessions;
 mod skills;
 pub mod traits;

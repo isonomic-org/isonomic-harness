@@ -180,3 +180,98 @@ fn engine_tools_run() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn the_output_limit_measures_every_block() {
+    let big = Value::object([("rows", Value::from("r".repeat(5_000)))]);
+    let small = Value::object([("ok", Value::from(true))]);
+    let mut done = ToolDone::ok("x".repeat(2_000));
+    done.content.push(Block::Json { value: big });
+    done.content.push(Block::Json {
+        value: small.clone(),
+    });
+    done.meta = Some(Value::from("kept"));
+    let cut = limit_output(done.clone(), 1_000);
+    // The block that fits stays; the large one is named and left out; the
+    // text is cut to the room that remains.
+    let Block::Text { text } = &cut.content[0] else {
+        panic!("text first: {:?}", cut.content[0]);
+    };
+    assert!(text.contains("[A json block of 5"), "{text}");
+    assert!(text.contains("bytes omitted"), "{text}");
+    assert_eq!(cut.content[1..], [Block::Json { value: small }]);
+    let t = cut.truncated.unwrap();
+    assert!(t.original_bytes > 7_000);
+    assert!(t.head_bytes + t.tail_bytes < 1_000);
+    assert!(text.len() < 1_100, "{}", text.len());
+    assert_eq!(cut.meta, done.meta);
+    // Under the limit a result with other blocks is left as it is.
+    assert_eq!(limit_output(done.clone(), 100_000), done);
+    // Text alone is cut as before, joined by line breaks.
+    let mut two = ToolDone::ok("a".repeat(700));
+    two.content.push(Block::text("b".repeat(700)));
+    let t = limit_output(two, 1_000).truncated.unwrap();
+    assert_eq!(t.original_bytes, 1_401);
+    assert_eq!(t.head_bytes + t.tail_bytes, 1_000);
+}
+
+#[test]
+fn a_result_over_the_limit_keeps_its_blocks_in_order() {
+    let json = |key: &str, text: String| Block::Json {
+        value: Value::object([(key, Value::from(text))]),
+    };
+    let (first, second) = (json("a", "1".into()), json("b", "2".into()));
+    let done = ToolDone {
+        content: vec![
+            Block::text("before"),
+            first.clone(),
+            Block::text("m".repeat(3_000)),
+            json("rows", "r".repeat(5_000)),
+            Block::text("between"),
+            second.clone(),
+            Block::text("after"),
+        ],
+        ..ToolDone::ok("")
+    };
+    let cut = limit_output(done, 1_000);
+    // The blocks that stay stand where they stood, with the text around
+    // them: the head before the first, the tail after the second.
+    let text = |b: &Block| match b {
+        Block::Text { text } => text.clone(),
+        other => panic!("text expected: {other:?}"),
+    };
+    assert_eq!(cut.content.len(), 5, "{:?}", cut.content);
+    assert_eq!(text(&cut.content[0]), "before");
+    assert_eq!(cut.content[1], first);
+    let middle = text(&cut.content[2]);
+    assert!(middle.starts_with("mmm"), "{middle}");
+    assert!(middle.contains("bytes omitted"), "{middle}");
+    assert!(middle.ends_with("between"), "{middle}");
+    assert_eq!(cut.content[3], second);
+    assert_eq!(text(&cut.content[4]), "after");
+    let t = cut.truncated.unwrap();
+    assert!(t.head_bytes + t.tail_bytes < 1_000);
+    assert!(middle.len() < 1_100, "{}", middle.len());
+
+    // Text that lies wholly in what is left out goes; the blocks on
+    // either side of it stay in their order.
+    let done = ToolDone {
+        content: vec![
+            Block::text("h".repeat(2_000)),
+            first.clone(),
+            Block::text("gone"),
+            second.clone(),
+            Block::text("t".repeat(2_000)),
+        ],
+        ..ToolDone::ok("")
+    };
+    let cut = limit_output(done, 1_000);
+    assert_eq!(cut.content.len(), 4, "{:?}", cut.content);
+    assert!(text(&cut.content[0]).ends_with("bytes omitted …]\n"));
+    assert_eq!(cut.content[1..3], [first, second]);
+    assert_eq!(
+        text(&cut.content[3]),
+        "t".repeat(text(&cut.content[3]).len())
+    );
+    assert!(!text(&cut.content[3]).is_empty());
+}

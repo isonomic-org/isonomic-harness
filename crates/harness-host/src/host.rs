@@ -83,6 +83,17 @@ pub(crate) struct State {
     pub(crate) audit: Vec<AuditRecord>,
     pub(crate) handles: Vec<RunHandle>,
     pub(crate) app_meters: BTreeMap<AppId, Meter>,
+    /// Apps being purged: they get no new session and load none.
+    pub(crate) purging: BTreeSet<AppId>,
+    /// How many purges have ended, and the count at which each app's
+    /// latest one did: a session read from the store before that is gone.
+    pub(crate) purges: u64,
+    pub(crate) last_purge: BTreeMap<AppId, u64>,
+    /// Purged sessions whose log took an append the store then could not
+    /// delete: they have no row, so the app's next purge is told here.
+    pub(crate) unpurged: BTreeMap<SessionId, AppId>,
+    /// Purges that wait for another purge of their app to end.
+    pub(crate) purge_waiters: Vec<std::task::Waker>,
 }
 
 pub(crate) struct Slot {
@@ -102,6 +113,8 @@ pub(crate) struct Slot {
     /// The host has rebuilt this session's loop from the log after its
     /// own work failed; it does so once.
     pub(crate) resealed: AtomicBool,
+    /// The session was purged: nothing more is saved or published.
+    pub(crate) purged: AtomicBool,
     pub(crate) inject_panic: AtomicBool,
     pub(crate) inject_hang: AtomicBool,
     pub(crate) registry: Mutex<Registry>,
@@ -110,6 +123,8 @@ pub(crate) struct Slot {
     pub(crate) scopes: Mutex<BTreeMap<CallId, harness_core::access::Scope>>,
     /// The largest kit result, from the capability table.
     pub(crate) result_cap: Option<usize>,
+    /// The engine tool work running for the session; a purge ends it.
+    pub(crate) tools: crate::running::Running,
 }
 
 pub(crate) struct Inner {
@@ -166,6 +181,11 @@ impl Host {
                 audit: Vec::new(),
                 handles: Vec::new(),
                 app_meters: BTreeMap::new(),
+                purging: BTreeSet::new(),
+                purges: 0,
+                last_purge: BTreeMap::new(),
+                unpurged: BTreeMap::new(),
+                purge_waiters: Vec::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
@@ -273,6 +293,15 @@ impl Inner {
     }
 
     pub(crate) fn side_effect(self: &Arc<Self>, slot: &Arc<Slot>, o: Output) {
+        // A failed session starts no work: what its loop asked for before
+        // the fault is given up with it.
+        let starts = matches!(
+            o,
+            Output::Request { .. } | Output::RunTool { .. } | Output::Resolve { .. }
+        );
+        if starts && slot.failed.load(SeqCst) {
+            return;
+        }
         match o {
             Output::Delta(d) => slot.hub.delta(&d),
             Output::Request { step, request } => self.start_model(slot, step, request),
@@ -299,8 +328,17 @@ impl Inner {
         request: harness_log::ModelRequest,
     ) {
         let token = CancelToken::new();
-        lock(&slot.tokens).insert(step, token.clone());
-        let gen = slot.gen.fetch_add(1, SeqCst) + 1;
+        let gen = {
+            // Under the lock `stop_work` takes the tokens with: a session
+            // that failed starts no stream, and one that fails after this
+            // finds the token and cancels it.
+            let mut tokens = lock(&slot.tokens);
+            if slot.failed.load(SeqCst) {
+                return;
+            }
+            tokens.insert(step.clone(), token.clone());
+            slot.gen.fetch_add(1, SeqCst) + 1
+        };
         let hang = slot.inject_hang.swap(false, SeqCst);
         let (me, s, model) = (self.clone(), slot.clone(), self.deps.model.clone());
         let task = async move {
@@ -312,12 +350,13 @@ impl Inner {
                 if token.is_cancelled() || s.gen.load(SeqCst) != gen {
                     return;
                 }
+                let step = step.clone();
                 let (input, last) = match item {
-                    Ok(ev) => {
-                        let last = matches!(ev, ModelEvent::Done { .. });
-                        (LoopInput::Model(ev), last)
+                    Ok(event) => {
+                        let last = matches!(event, ModelEvent::Done { .. });
+                        (LoopInput::Model { step, event }, last)
                     }
-                    Err(e) => (LoopInput::ModelError(e), true),
+                    Err(error) => (LoopInput::ModelError { step, error }, true),
                 };
                 me.apply(&s, input).await;
                 if last {
@@ -325,9 +364,9 @@ impl Inner {
                 }
             }
             if !token.is_cancelled() && s.gen.load(SeqCst) == gen {
-                let mut err = ErrorInfo::new("model.ended", "The model stream ended early.");
-                err.transient = true;
-                me.apply(&s, LoopInput::ModelError(err)).await;
+                let mut error = ErrorInfo::new("model.ended", "The model stream ended early.");
+                error.transient = true;
+                me.apply(&s, LoopInput::ModelError { step, error }).await;
             }
         };
         let h = self.deps.executor.run(slot.id.clone(), Box::pin(task));
@@ -374,7 +413,12 @@ impl Inner {
                 let ctx = self.tool_ctx(slot, &call);
                 let (me, s) = (self.clone(), slot.clone());
                 let task = async move {
-                    let out = CatchUnwind(Box::pin(tool.call(&call.input, &ctx))).await;
+                    // A purge stops the run where it waits: it writes no
+                    // more, and has no result.
+                    let run = CatchUnwind(Box::pin(tool.call(&call.input, &ctx)));
+                    let Some(out) = s.tools.work(run).await else {
+                        return;
+                    };
                     let output = match out {
                         Ok(o) => o,
                         Err(m) => {

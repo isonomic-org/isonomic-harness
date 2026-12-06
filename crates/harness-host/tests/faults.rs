@@ -2,13 +2,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The host's own failures: an append the store refuses, a panic inside a
-//! flush, and a session that cannot be loaded at engine start.
+//! flush, a fault while a model stream is in flight, and a session that
+//! cannot be loaded at engine start.
 
-use harness_core::future::BoxFuture;
+use harness_core::future::{BoxFuture, BoxStream, Stream};
 use harness_core::*;
 use harness_host::*;
-use harness_log::{MemoryStore, SessionMeta, SessionStore, StoreError};
+use harness_log::{MemoryStore, ModelEvent, ModelRequest, SessionMeta, SessionStore, StoreError};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+
+/// The scripted model, with streams that can be held open: a held stream
+/// gives its first words and then waits, as a slow model does.
+#[derive(Default)]
+struct Slow {
+    scripted: Arc<ScriptedModel>,
+    hold: AtomicBool,
+    /// The cancel token of every stream started, in order.
+    streams: Mutex<Vec<CancelToken>>,
+}
+
+struct Held(Option<ModelEvent>);
+
+impl Stream for Held {
+    type Item = Result<ModelEvent, ErrorInfo>;
+
+    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        match self.0.take() {
+            Some(first) => Poll::Ready(Some(Ok(first))),
+            None => Poll::Pending,
+        }
+    }
+}
+
+impl ModelClient for Slow {
+    fn caps(&self, model: &str) -> ModelCaps {
+        self.scripted.caps(model)
+    }
+
+    fn stream(
+        &self,
+        req: ModelRequest,
+        cancel: CancelToken,
+    ) -> BoxStream<'static, Result<ModelEvent, ErrorInfo>> {
+        self.streams.lock().unwrap().push(cancel.clone());
+        if self.hold.load(SeqCst) {
+            return Box::pin(Held(Some(ModelEvent::Text("Hel".into()))));
+        }
+        self.scripted.stream(req, cancel)
+    }
+}
 
 /// What the store does with an append holding an event of one type.
 #[derive(Clone, Copy, PartialEq)]
@@ -95,6 +140,7 @@ struct Rig {
     host: Host,
     store: Arc<Flaky>,
     model: Arc<ScriptedModel>,
+    slow: Arc<Slow>,
     spawner: Arc<MemorySpawner>,
     app: Caller,
 }
@@ -107,10 +153,11 @@ impl Rig {
     fn over(store: Arc<Flaky>) -> Self {
         let clock = Arc::new(ManualClock::new(1_794_646_800_000));
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
-        let model = Arc::new(ScriptedModel::default());
+        let slow = Arc::new(Slow::default());
+        let model = slow.scripted.clone();
         let deps = Deps {
             store: store.clone(),
-            model: model.clone(),
+            model: slow.clone(),
             clients: Arc::new(MemoryClients::default()),
             scopes: Arc::new(MemoryScopes::default()),
             blobs: Arc::new(MemoryBlobs::default()),
@@ -128,6 +175,7 @@ impl Rig {
             host: Host::new(deps, cfg),
             store,
             model,
+            slow,
             spawner,
             app: Caller::app("chat", AppKind::FirstParty),
         }
@@ -299,6 +347,41 @@ fn a_panic_inside_a_flush_fails_the_session_and_frees_the_next_flush() {
     r.model.text("Fine.");
     r.send(&other, "Hello?").unwrap();
     assert_eq!(r.turn_end(&other).unwrap().stop, TurnStop::Done);
+}
+
+#[test]
+fn a_fault_cancels_the_model_stream_in_flight_and_starts_no_other() {
+    let r = Rig::new();
+    let s = r.create();
+    // The reply is streaming: its first words came, the rest has not.
+    r.slow.hold.store(true, SeqCst);
+    r.send(&s, "Hi").unwrap();
+    let cancelled = |r: &Rig| -> Vec<bool> {
+        let streams = r.slow.streams.lock().unwrap();
+        streams.iter().map(CancelToken::is_cancelled).collect()
+    };
+    assert_eq!(cancelled(&r), [false]);
+    // The store stops taking appends, and the next thing to save is a
+    // rename: the session fails while the stream is still open.
+    r.store.fail_appends("title", 3, Trouble::Refuse);
+    let renamed = r.host.rename_session(&r.app, &s, "Notes".into());
+    r.block_on(renamed).unwrap();
+    assert_eq!(
+        cancelled(&r),
+        [true],
+        "the stream is cancelled, no other starts"
+    );
+    sealed_and_failed(&r, &s, "store.append");
+    let t = r.types(&s);
+    assert_eq!(count(&t, "assistant"), 0);
+    assert_eq!(count(&t, "title"), 0);
+    // The failed session asks the model for nothing more, whatever the
+    // watchdog or a late caller does.
+    r.host.tick();
+    r.spawner.run();
+    let _ = r.send(&s, "Still there?");
+    assert_eq!(cancelled(&r), [true]);
+    assert_eq!(r.audit("session.fault").len(), 1);
 }
 
 #[test]

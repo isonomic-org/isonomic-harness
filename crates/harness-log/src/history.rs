@@ -64,6 +64,10 @@ pub fn resolve_fork(parent: &[SessionEvent], child: &[SessionEvent]) -> Vec<Sess
     parent[..end].iter().chain(child).cloned().collect()
 }
 
+/// What stands in for turns left out of a request to fit the model's
+/// window: the text of a `compacted` summary that no model wrote.
+pub const NOT_SHOWN: &str = "Earlier messages are not shown to the model.";
+
 /// The request `step` made, rebuilt from `events` (a resolved history).
 pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelRequest, HistoryError> {
     let idx = events
@@ -225,7 +229,11 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
     let purposes = purposes(events);
     let mut dropped: BTreeSet<TurnId> = BTreeSet::new();
     let mut summarized: BTreeSet<TurnId> = BTreeSet::new();
+    // The newest summary a model wrote, and whether turns were left out
+    // behind the fixed note since: the note stands beside that summary,
+    // never in its place.
     let mut summary = None;
+    let mut note = false;
     let mut trims: BTreeMap<CallId, (u64, u64)> = BTreeMap::new();
     for e in events {
         match &e.event {
@@ -238,7 +246,10 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
                 }
                 if let Some(s) = &c.summary {
                     summarized.extend(s.turns.iter().cloned());
-                    summary = Some(s.text.clone());
+                    note = s.text == NOT_SHOWN;
+                    if !note {
+                        summary = Some(s.text.clone());
+                    }
                 }
             }
             _ => {}
@@ -279,10 +290,13 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
             }
             if summarized.contains(t) {
                 if !summary_placed {
-                    if let Some(text) = &summary {
+                    let texts = summary.iter().cloned();
+                    let texts = texts.chain(note.then(|| NOT_SHOWN.to_owned()));
+                    let content: Vec<Part> = texts.map(|text| Part::Summary { text }).collect();
+                    if !content.is_empty() {
                         msgs.push(Message {
                             role: Role::User,
-                            content: vec![Part::Summary { text: text.clone() }],
+                            content,
                         });
                     }
                     summary_placed = true;

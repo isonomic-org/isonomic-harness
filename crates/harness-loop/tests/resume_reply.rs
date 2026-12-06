@@ -23,9 +23,7 @@ fn continue_extends_a_cut_first_reply_after_its_title_step() {
     let mut d = Driver::new(vec![]);
     d.user("Write a welcome note.");
     // The reply runs out of output tokens: sealed, and the turn ends done.
-    d.send(Input::Model(ModelEvent::Text(
-        "Welcome, everyone! Tonight".into(),
-    )));
+    d.model(ModelEvent::Text("Welcome, everyone! Tonight".into()));
     d.done(ModelStop::MaxTokens);
     // The title step runs in the same turn, after the reply.
     d.reply("Welcome note");

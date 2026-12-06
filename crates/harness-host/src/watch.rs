@@ -14,7 +14,40 @@ use harness_policy::{Meter, PendingApproval};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
 
+/// What a session's own log says it used: the usage of every `step.end`.
+pub(crate) fn used(id: &SessionId, events: &[SessionEvent]) -> Usage {
+    let own = events.iter().filter(|e| &e.session == id);
+    own.fold(Usage::default(), |sum, e| match &e.event {
+        Event::StepEnd(StepEnd { usage: Some(u), .. }) => sum.plus(*u),
+        _ => sum,
+    })
+}
+
 impl Inner {
+    /// Hold a session loaded from the store, with what it `used` before
+    /// on its meter and on its app's, so a restart hands no budget back.
+    /// Its meter runs from `since`, when the session was created. It is
+    /// not held when a purge of its app has ended since `read_at`.
+    pub(crate) fn admit_loaded(
+        &self,
+        slot: Arc<Slot>,
+        used: &Usage,
+        (since, read_at): (Millis, u64),
+    ) -> Result<Arc<Slot>, HostError> {
+        let mut meter = Meter::start(since);
+        meter.add(used);
+        *lock(&slot.meter) = meter;
+        let held = self.admit(&slot.id, slot.clone(), Some(read_at))?;
+        // Counted once for its app: only when this load is the one kept.
+        if Arc::ptr_eq(&held, &slot) {
+            let now = self.now();
+            let mut st = lock(&self.state);
+            let app = st.app_meters.entry(slot.app.clone());
+            app.or_insert_with(|| Meter::start(now)).add(used);
+        }
+        Ok(held)
+    }
+
     /// Keep the registry, approvals, questions, audit and meters in step
     /// with the log. Returns a budget hit, if one ran out.
     pub(crate) fn observe(&self, slot: &Arc<Slot>, e: &SessionEvent) -> Option<BudgetHit> {

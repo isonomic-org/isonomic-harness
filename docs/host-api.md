@@ -7,7 +7,7 @@ broker after checking the token.
 
 Status: **built** (`crates/harness-host`, pull request #12). The call set,
 who may call what, and the semantics below are the contract. Where the
-build differs from the first publication, "As built" at the end says so;
+build differs from the first publication, `host-api-as-built.md` says so;
 every such change is also in `status.md`.
 
 ## Conventions
@@ -15,8 +15,8 @@ every such change is also in `status.md`.
 - Every call takes a `Caller`, which the host gets from the capability token
   through `ScopeResolver`. A caller is the **shell** (sees every app) or an
   **app**, which is first-party, a View or third-party.
-- **Isolation.** An app can list, open, drive and purge only its own
-  sessions, presets and artifacts. Another app's id answers `NotFound`, so an
+- **Isolation.** An app can list, open and drive only its own
+  sessions, presets and artifacts; only the shell purges. Another app's id answers `NotFound`, so an
   app cannot learn what exists outside its scope. The shell sees everything.
 - All calls are async and runtime-agnostic: futures come from the traits; the
   host never names an async runtime.
@@ -38,12 +38,12 @@ every such change is also in `status.md`.
 | `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. |
 | `sessions.continue(id)` | `continue_reply(caller, id)` | owner app | Opens a `continue` turn that extends the last sealed partial reply. Refused (`ContinueRefused`) after tool calls or a refusal, when there is nothing to continue, or when the model cannot take an assistant prefix. |
 | `sessions.cancel(id)` | `cancel(caller, id)` | owner app, shell | Stops the turn at its next await point. A streaming reply is sealed with its partial text, the request is recorded as `attempt(cancelled)`, every open tool call gets a `cancelled` result, and the turn ends `cancelled`. Idempotent. |
-| `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | app (naming itself only), shell (any app) | Stops the named app's in-flight turns, then deletes its sessions' logs, attachments and artifacts. Keys, settings and every other app's data are untouched. An app that names another app gets `NotFound`. |
+| `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | shell | Stops the named app's in-flight turns and the engine tools they have running, then deletes its sessions' kept pre-images, blobs, logs, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`), and another purge of it waits its turn. Other apps' data is untouched. An app gets `Unauthorized`. |
 | `sessions.subscribe(id, from_seq)` | `subscribe(caller, id, from_seq)` → `Subscription` | owner app, shell | Durable events with `seq > from_seq`, then live ones, with no gaps or duplicates; plus a lossy stream of `LiveDelta`. `Subscription::next_update()` awaits either. See "Events". |
 | `approvals.list(scope)` | `list_approvals(caller)` → `Vec<PendingApproval>` | app (own sessions), shell (all) | Pending `approval.request`s. |
 | `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. |
 | `questions.answer(session, id, answer)` | `answer_question(caller, session, id, answer)` | owning app, shell | Writes `answer`, then the ask-user call's `tool.result`. `NotFound` when that session has no such open question. |
-| `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. |
+| `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. |
 | `tools.result(session, call_id, outcome)` | `client_tool_result(caller, session, call, outcome)` | the app that registered the tool | Writes the call's `tool.result`. A late result after a timeout is dropped and audited against that session. `NotFound` when the session is not the caller's. |
 | `presets.list()` | `list_presets(caller)` → `Vec<PresetSummary>` | app (own and built-in), shell | Invalid presets stay listed with their diagnostics. |
 | `presets.get(id)` | `get_preset(caller, id)` → `Preset` | app (own and built-in), shell | TOML text, parsed form, diagnostics. |
@@ -240,63 +240,8 @@ Test helpers on `MemoryHost`: `app_token(app, kind)`, `shell_token()`,
 
 ## As built
 
-Differences from the first publication, all in spelling or additive:
-
-- **Calls take a resolved `Caller`.** The engine resolves the capability
-  token with `ScopeResolver::resolve` and passes the `Caller`. `Caller` has
-  `shell()` and `app(name, kind)` constructors.
-- **`decide_approval(caller, session, id, decision, token: Option<UserActionToken>)`.**
-  `None` answers `MissingUserAction`, the same as an unverified token.
-- **Pending work is named by (session, id).** `decide_approval`,
-  `answer_question` and `client_tool_result` take the session before the
-  id, and `ScopeResolver::verify_user_action` takes the session before the
-  approval. In harness-policy, `Approvals::get` and `Approvals::take` take
-  `(session, id)`.
-- **A picked model.** `CreateOptions.model: Option<String>` replaces the
-  preset's reply model for that session (`None` or blank: the preset's).
-  The name is trimmed; one over 200 bytes or with a control character is
-  refused with `HostError::Model` (code `model.name`). It is recorded as
-  `session.start`'s `model`, so resume and forks run on it. The log is the
-  source: `SessionSummary.model` and `SessionMeta.model` follow it when a
-  session loads.
-- **Compaction follows the model's window.** For every session, picked
-  model or not, the budget is the smaller of the preset's and
-  `ModelCaps::context_tokens` less the output limit; 0 means unknown. The host does not
-  check that the caller may use the model; the engine does, first.
-- **Session ids** are never minted twice, across restarts and purges.
-- **`purge(caller, app)`** names the app. An app may name only itself; the
-  shell may name any app.
-- **`Subscription::next_update()`** and the `Update` enum: one call that
-  awaits a durable event or a live delta.
-- **`get_artifact(caller, artifact, version: Option<u32>)`.** The latest
-  version when `None`.
-- **`activity(caller, app: Option<AppId>)`.** Filters by app; shell only.
-- **`Subscription::next()`** returns the next durable event, or `None` after
-  a purge. `Subscription::deltas()` drains the lossy live deltas. A delta
-  wakes the waiter but `next()` stays pending; the future can be dropped
-  between polls without losing an event, so a waiter polls it, drops it
-  when pending, and drains `deltas()`.
-- **`SessionStore::list_meta(owner)`** takes the owner only; the host applies
-  `SessionFilter`.
-- **New trait `Locale`** (in `Deps`): the request context for a session
-  (date, time zone, language, and a location only when the person opted in).
-  The engine owns these values, and the context link records them.
-- **`Host::new(Deps, HostConfig)`.** `HostConfig` holds the preset ceiling,
-  per-session and per-app limits, the engine tools, the subscriber queue
-  size, the watchdog period and the hardware profile.
-- **New error `HostError::InvalidTools(reason)`** for a refused client tool
-  registration.
-- **`Host::tick()`** runs the watchdog and deadlines. A background task also
-  calls it every `watchdog_ms`.
-- **MemoryHost** also has `insert_token(token, caller)` (and
-  `MemoryScopes::insert`) for tokens issued elsewhere, such as the SDK
-  testkit's `apps.grant`. It has `caller(token)`, `run()` and
-  `block_on(fut)`, and it exposes its parts as public fields (`store`,
-  `model`, `clients`, `scopes`, `blobs`, `spawner`, `clock`). The scripted
-  model is `ScriptedModel`, with `text`, `calls` and `push`.
-- **A hang** is a turn that makes no progress for the preset's `hang_ms`
-  while it is not waiting on a person or a client app. A **panic** inside a
-  loop rebuilds that session from its log with the turn sealed as failed.
+Where the build differs from the first publication, in spelling or by
+addition, is listed in `host-api-as-built.md`.
 
 ## Versioning of this API
 

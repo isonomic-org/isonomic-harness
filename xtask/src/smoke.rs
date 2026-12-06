@@ -231,8 +231,13 @@ pub fn run() -> Result<(), String> {
                     let t0 = Instant::now();
                     let answer = post(&url, key.as_deref(), &body(&request))?;
                     let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                    let of = step.clone();
                     sent.push((step, request, ms));
-                    pending.extend(events(&answer).into_iter().rev().map(Input::Model));
+                    let events = events(&answer).into_iter().rev();
+                    pending.extend(events.map(|event| Input::Model {
+                        step: of.clone(),
+                        event,
+                    }));
                 }
                 Output::RunTool { call, .. } => {
                     calls.push(call.tool.clone());

@@ -269,7 +269,9 @@ fn this_session_remembers_a_write_for_that_folder_and_session_only() {
     assert_eq!(requests(&m, &s2).len(), 1);
 
     // Purge takes the remembered approval with it.
-    let gone = m.block_on(m.host.purge(&a, &AppId::from("chat"))).unwrap();
+    let gone = m
+        .block_on(m.host.purge(&shell, &AppId::from("chat")))
+        .unwrap();
     assert!(gone.sessions >= 2);
     let s3 = create(&m, &a);
     m.model.calls(&[("write_file", "{\"folder\":\"design\"}")]);

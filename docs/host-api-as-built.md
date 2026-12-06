@@ -1,0 +1,72 @@
+# harness-host API: as built
+
+`host-api.md` is the contract. This file lists where the build differs
+from its first publication; every such change is also in `status.md`.
+
+- **Calls take a resolved `Caller`.** The engine resolves the capability
+  token with `ScopeResolver::resolve` and passes the `Caller`. `Caller` has
+  `shell()` and `app(name, kind)` constructors.
+- **`decide_approval(caller, session, id, decision, token: Option<UserActionToken>)`.**
+  `None` answers `MissingUserAction`, the same as an unverified token.
+- **Pending work is named by (session, id).** `decide_approval`,
+  `answer_question` and `client_tool_result` take the session before the
+  id, and `ScopeResolver::verify_user_action` takes the session before the
+  approval. In harness-policy, `Approvals::get` and `Approvals::take` take
+  `(session, id)`.
+- **A picked model.** `CreateOptions.model: Option<String>` replaces the
+  preset's reply model for that session (`None` or blank: the preset's).
+  The name is trimmed; one over 200 bytes or with a control character is
+  refused with `HostError::Model` (code `model.name`). It is recorded as
+  `session.start`'s `model`, so resume and forks run on it. The log is the
+  source: `SessionSummary.model` and `SessionMeta.model` follow it when a
+  session loads.
+- **Compaction follows the model's window.** For every session, picked
+  model or not, the budget is the smaller of the preset's and
+  `ModelCaps::context_tokens` less the output limit; 0 means unknown. The host does not
+  check that the caller may use the model; the engine does, first.
+- **Session ids** are never minted twice, across restarts and purges.
+- **`purge(caller, app)`** is shell only: it clears the app's meter and
+  audit records. If a store fails it answers the error and the host holds
+  none of the app's sessions; what the stores kept loads again and the
+  next purge finds it (rows go last). The same holds when the call's
+  future is dropped before it ends. A second purge of the app meanwhile
+  waits for the first to end, then purges what is left and answers for
+  itself.
+- **A purge and running tools.** An engine tool, or a kit call's
+  resolve, that is running when its session is purged is dropped where
+  it waits, and the purge deletes nothing until it has been: a tool
+  written for the host must be safe to drop at any await. A tool that
+  blocks its thread holds the purge until it returns. A purged session
+  is never treated as failed: no `session.fault` record, no rebuilt
+  loop. A fork made as a purge of its app ends answers `NotFound`.
+- **`Subscription::next_update()`** and the `Update` enum: one call that
+  awaits a durable event or a live delta.
+- **`get_artifact(caller, artifact, version: Option<u32>)`.** The latest
+  version when `None`.
+- **`activity(caller, app: Option<AppId>)`.** Filters by app; shell only.
+- **`Subscription::next()`** returns the next durable event, or `None` after
+  a purge. `Subscription::deltas()` drains the lossy live deltas. A delta
+  wakes the waiter but `next()` stays pending; the future can be dropped
+  between polls without losing an event, so a waiter polls it, drops it
+  when pending, and drains `deltas()`.
+- **`SessionStore::list_meta(owner)`** takes the owner only; the host applies
+  `SessionFilter`.
+- **New trait `Locale`** (in `Deps`): the request context for a session
+  (date, time zone, language, and a location only when the person opted in).
+  The engine owns these values, and the context link records them.
+- **`Host::new(Deps, HostConfig)`.** `HostConfig` holds the preset ceiling,
+  per-session and per-app limits, the engine tools, the subscriber queue
+  size, the watchdog period and the hardware profile.
+- **New error `HostError::InvalidTools(reason)`** for a refused client tool
+  registration.
+- **`Host::tick()`** runs the watchdog and deadlines. A background task also
+  calls it every `watchdog_ms`.
+- **MemoryHost** also has `insert_token(token, caller)` (and
+  `MemoryScopes::insert`) for tokens issued elsewhere, such as the SDK
+  testkit's `apps.grant`. It has `caller(token)`, `run()` and
+  `block_on(fut)`, and it exposes its parts as public fields (`store`,
+  `model`, `clients`, `scopes`, `blobs`, `spawner`, `clock`). The scripted
+  model is `ScriptedModel`, with `text`, `calls` and `push`.
+- **A hang** is a turn that makes no progress for the preset's `hang_ms`
+  while it is not waiting on a person or a client app. A **panic** inside a
+  loop rebuilds that session from its log with the turn sealed as failed.
