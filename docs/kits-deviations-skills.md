@@ -73,9 +73,8 @@ split and the merge by name.
 39. **The catalog is rebuilt when a restarted host loads a session.** The
     recorded prompt stands; a later change of tools re-records it with
     the rebuilt catalog. The design says fixed for a session.
-40. **skills-basic has no refused save yet**, and the canary's "control
-    removed" run honours the header through the preset, since a test
-    cannot remove host code. The save and its row come with `skill_save`.
+40. **The canary's "control removed" run honours the header through the
+    preset**, since a test cannot remove host code.
 41. **`bundled`, `app` and `personal` are not skill names.** The design
     says `use` takes the three roots or skill names and does not say
     which wins. A skill with a root's name is refused by the loader, and
@@ -87,9 +86,45 @@ split and the merge by name.
 43. **Skills are for interactive sessions only**, as kits are (harness-host
     `kits.rs`). The design does not say; the host
     refuses the other classes in this milestone. A preset of another
-    class with `[skills] use` is accepted and offers nothing, and
-    `save = true` does nothing until `skill_save` is built.
+    class with `[skills] use` or `save = true` is accepted and offers
+    nothing.
 44. **A result cap under 1024 bytes refuses the skill tools**
     (`skills.unavailable`, cut to the cap): a part's first line and a
     useful piece of text do not fit under it. No profile has such a cap.
     A file name over 256 bytes is refused, which bounds `meta.file`.
+
+## Saving a skill
+
+Choices `skill_save` makes where nothing else decides them
+(`docs/skills.md`, "Saving a skill").
+
+45. **`skill_save` only creates.** It takes `name`, `description` and
+    `text` and writes the header itself, so a saved skill carries no
+    metadata, kits or `allowed-tools`. There is no tool to edit, replace
+    or remove a skill, or to write its files.
+46. **The name rule is the format's** (entry 27), and a root's name is
+    refused (entry 41).
+47. **A save shadows nothing.** A name that any skill enabled for the app
+    has is refused, bundled and app skills included: personal wins over
+    both, so a saved skill of that name would replace reviewed
+    instructions once approved. A personal skill that is off, or
+    proposed and waiting, is known only to the store, so the tool asks
+    it (`SkillStore::taken`, ours as entry 52) before the person is
+    asked: no approval is spent on a name the store would refuse. The
+    answer tells the model that the name is taken and nothing else.
+48. **The text is at most 16 KiB**, since the person reads all of it
+    before answering, and a character that does not show is refused in
+    the text and the description: every character a renderer may leave
+    out, the blanks and fillers that draw as nothing, and the
+    separators. Variation selectors are among them, so an emoji that
+    needs one is refused too; plain text is enough for instructions.
+    Open: the limit's value.
+49. **No scan in the harness.** The person reads the whole text twice
+    (the approval, then the skills list); a scanner is the store's.
+50. **Grants are not consulted for the scope `skills`.** Nothing covers
+    it: the host answers "ask" itself and remembers nothing, whatever a
+    grants service holds.
+51. **`skill_save` needs no catalog.** It is offered when the preset
+    allows it and the profile has a skill budget, also with `use` empty.
+52. **`SkillStore::propose` and `taken` are ours** (as entry 37), and a save's result
+    names no root, so it does not count as personal text.

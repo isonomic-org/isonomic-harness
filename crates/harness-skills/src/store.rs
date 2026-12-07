@@ -141,6 +141,30 @@ pub trait SkillStore: Send + Sync {
 
     /// The skill's instructions were loaded at `now`.
     fn used<'a>(&'a self, app: &'a AppId, at: &'a SkillAt, now: Millis) -> BoxFuture<'a, ()>;
+
+    /// Whether a personal skill is kept in the folder `folder`, in any
+    /// state: on, off, or proposed and not yet approved. `skill_save`
+    /// asks before the person is asked, so that no approval is spent on a
+    /// name [`propose`](Self::propose) would refuse. The answer says only
+    /// that the name is taken, nothing of the skill.
+    fn taken<'a>(&'a self, app: &'a AppId, folder: &'a str) -> BoxFuture<'a, bool>;
+
+    /// Keep `document` as a new personal skill in the folder `folder`,
+    /// proposed by a session of `app` at `now`. The skill is off and not
+    /// approved: it is enabled for no app until the person reads and
+    /// approves it in their skills list, which is a separate act from the
+    /// approval that let it be saved. Nothing is replaced: a personal
+    /// skill of that name, in any state, refuses with `skills.exists`. A
+    /// document that breaks the format, or whose name is not `folder`,
+    /// refuses with `skills.invalid`. The answer is the stored content's
+    /// hash.
+    fn propose<'a>(
+        &'a self,
+        app: &'a AppId,
+        folder: &'a str,
+        document: &'a str,
+        now: Millis,
+    ) -> BoxFuture<'a, StoreResult<String>>;
 }
 
 pub mod contract;

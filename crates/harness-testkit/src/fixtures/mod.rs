@@ -18,7 +18,7 @@
 //! | kits-files-write | The files kit's changing tools: approved for the session, another folder asks, an irreversible change offers once, a denial |
 //! | kits-web | The web kit: a search and a page read run, private addresses refused, both ask once under the three-flag rule |
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
-//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search |
+//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 
 mod approval;
 mod asks;

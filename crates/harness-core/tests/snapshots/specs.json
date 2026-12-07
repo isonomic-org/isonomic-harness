@@ -765,49 +765,5 @@
     },
     "kind": "client",
     "concurrency": "serial"
-  },
-  {
-    "name": "skill_view",
-    "description": "Load a skill's instructions, or one of its reference or asset files, a part at a time.",
-    "input_schema": {
-      "properties": {
-        "file": {
-          "description": "A file of the skill, like references/forms.md",
-          "type": "string"
-        },
-        "name": {
-          "description": "The skill's name, from the skills list",
-          "type": "string"
-        },
-        "part": {
-          "description": "Which part to show, from 1",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "type": "object"
-    },
-    "kind": "engine",
-    "concurrency": "parallel"
-  },
-  {
-    "name": "skill_search",
-    "description": "Find skills by what they are for: up to five, each with its summary.",
-    "input_schema": {
-      "properties": {
-        "query": {
-          "description": "Words that describe the task",
-          "type": "string"
-        }
-      },
-      "required": [
-        "query"
-      ],
-      "type": "object"
-    },
-    "kind": "engine",
-    "concurrency": "parallel"
   }
 ]
