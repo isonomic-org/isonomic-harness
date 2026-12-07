@@ -428,25 +428,8 @@ fn a_character_that_does_not_show_is_refused_wherever_it_is() {
     assert!(!seen.chars().any(harness_skills::save::hidden));
     let got = Draft::read(&input("fix-tests", seen, seen)).unwrap();
     assert_eq!(got.text, seen);
+    assert_eq!(got.description, seen);
     assert!(b.access("s1", &input("fix-tests", seen, seen)).is_ok());
-}
-
-#[test]
-fn a_description_is_one_line_of_what_shows() {
-    // Spaces, tabs and line breaks fold to one space each.
-    let call = input("fix-tests", "  Find\twhy\r\n a test\n\nfails. ", TEXT);
-    let draft = Draft::read(&call).unwrap();
-    assert_eq!(draft.description, "Find why a test fails.");
-    assert_eq!(draft.preview()[1].value, "Find why a test fails.");
-    // A separator that is no line break, or a lone carriage return, is
-    // refused and never folded: the person would not see it was there.
-    for c in ['\u{2028}', '\u{2029}', '\u{85}', '\r', '\u{b}', '\u{c}'] {
-        let call = input("fix-tests", &format!("Find why{c}a test fails."), TEXT);
-        let (code, _) = Draft::read(&call).unwrap_err();
-        assert_eq!(code, errors::INVALID, "{c:?}");
-        let call = input("fix-tests", &format!("Find why a test fails.{c}"), TEXT);
-        assert!(Draft::read(&call).is_err(), "{c:?}");
-    }
 }
 
 /// A small generator, so the cases are the same on every run.

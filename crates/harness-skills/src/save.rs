@@ -91,9 +91,15 @@ impl Draft {
         if description.chars().any(hidden) {
             return Err(invalid("description holds characters that do not show."));
         }
-        // One line: the catalog and the approval show it as one. Only
-        // spaces that show as spaces, tabs and line breaks are folded.
-        let words: Vec<&str> = description.split_whitespace().collect();
+        // One line: the catalog and the approval show it as one. Only the
+        // plain space, the tab and the line break are folded; inside the
+        // line every other space that shows stays the character it is.
+        // At the ends any space is dropped, as the format's reader does.
+        let words: Vec<&str> = description
+            .trim()
+            .split([' ', '\t', '\n'])
+            .filter(|w| !w.is_empty())
+            .collect();
         let description = words.join(" ");
         if description.is_empty() {
             return Err(invalid(

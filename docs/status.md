@@ -47,8 +47,12 @@ which is not in this repository: a worker needs its text for those rows.
 ## 2026-12-06 — `skill_save`
 
 The agent can write down what it learned as a skill (`docs/skills.md`,
-"Saving a skill"; #51). No change to the event schema or the preset
-format: `[skills] save` was already read.
+"Saving a skill"; #51). No event kind or field is added or changed and
+the preset format is as it was (`[skills] save` was already read). What
+does change for a reader of a log: harness-core has one more tool spec,
+so a session whose preset allows saving lists `skill_save` among its
+offered tools, and the skills-basic fixture's bytes differ from its first
+step on.
 
 - **harness-core**: the `skill_save` spec (`name`, `description`,
   `text`; `modifies_data` on the scope `skills`), `SKILLS_SCOPE_ID`.
@@ -69,9 +73,14 @@ format: `[skills] save` was already read.
   refused before the person is asked (`SkillStore::taken`), and the
   characters that do not show cover fillers, blanks, variation
   selectors and separators, at the ends of a field too.
+- A description folds only the plain space, the tab and the line
+  break. Inside the line every other space that takes room stays the
+  character it is; at the ends of a field any space is dropped before
+  the person is asked. A description of spaces alone is refused.
 - Choices 45 to 52 in `docs/kits-deviations-skills.md`. Open there: the
   16 KiB limit on the text.
-- Tests: harness-skills `tests/save.rs`, `tests/tool_checks.rs`,
+- Tests: harness-skills `tests/save.rs`, `tests/save_description.rs`,
+  `tests/tool_checks.rs`,
   `tests/fixture.rs`, the contract; harness-host `tests/skill_save.rs`.
 
 ### API change other repositories must follow

@@ -6,7 +6,7 @@
 //! cap, and `skill_search` finds skills the catalog had no room for. Both
 //! have no effect and no scope. What they return is text for the model and
 //! nothing else: no field of a skill reaches policy, grants, budgets or
-//! the offered tools. Their behaviour follows R14's skill tools.
+//! the offered tools.
 //! `skill_save` proposes a new personal skill (see [`crate::save`]).
 //! A result names the root its text came from in its `meta`; the loop
 //! counts a personal skill's text as untrusted content.

@@ -5,7 +5,7 @@ skill format (R16) without changes: a `SKILL.md` with a short header and
 instructions, and optional `scripts/`, `references/` and `assets/`. The
 loader, the catalog and the tools are the crate `harness-skills`, which has
 no I/O. The store (the three roots, hashes, review) is the engine's.
-Deviations from the references are in `docs/kits-deviations-skills.md`.
+The choices made here are in `docs/kits-deviations-skills.md`.
 
 **A skill is data, never authority.** Nothing a skill carries changes a
 verdict, a grant, a budget, a preset or an offered tool. `allowed-tools` is
@@ -136,8 +136,12 @@ characters, put on one line; the text is not empty and at most 16 KiB
 a zero-width character, a filler or a blank that draws as nothing, a
 variation selector, a tag, a line or paragraph separator, or a direction
 mark. Such a character is refused wherever it is, at the ends too, and
-is never folded away: in the description only spaces, tabs and line
-breaks become one space. An emoji written with a variation selector is
+is never folded away: in the description only the plain space (U+0020),
+the tab and the line break become one space. Inside the line every
+other space that takes room (a no-break space, a wide space) stays the
+character it is. Spaces of any kind at the ends of the description or
+the text are dropped before the person is asked, and a description of
+spaces alone is refused. An emoji written with a variation selector is
 refused with the rest. Such a call fails with `skills.invalid`. The tool
 writes
 the `SKILL.md` itself: a header of `name` and `description`, then the
