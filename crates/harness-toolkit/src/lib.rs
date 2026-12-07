@@ -13,6 +13,9 @@
 //! ship over [`services::Connections`]: [`connected`] gives `connections`,
 //! `connection_read` and `connection_act`.
 //!
+//! Two kits ship over their own service traits: [`files`] over
+//! [`files::FileSystem`] and [`shell`] over [`shell::ExecBackend`].
+//!
 //! Tools never panic: bad input is a readable error result.
 
 pub mod browser;
@@ -21,6 +24,7 @@ pub mod files;
 pub mod grants;
 mod now;
 pub mod services;
+pub mod shell;
 mod state;
 pub mod web;
 

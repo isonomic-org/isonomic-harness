@@ -60,12 +60,19 @@ impl Inner {
                 core: k.core,
             })
             .collect();
-        admit(
+        let mut names = admit(
             &preset.kits,
             &candidates,
             &grants.held(app, session),
             budget,
-        )
+        );
+        // Reading and stopping a process is of no use to a session that
+        // cannot start one.
+        let shell = |n: &String| harness_core::kits::kit_spec(n).is_some_and(|k| k.kit == "shell");
+        if !names.iter().any(|n| n == "run_command") {
+            names.retain(|n| !shell(n));
+        }
+        names
     }
 
     /// The engine tools a session of `app` may call: the preset's

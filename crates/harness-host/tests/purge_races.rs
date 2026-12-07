@@ -205,6 +205,7 @@ fn start(store: Arc<Racy>, cfg: HostConfig) -> Rig {
         files: None,
         skills: None,
         web: Default::default(),
+        exec: None,
     };
     Rig {
         host: Host::new(deps, cfg),

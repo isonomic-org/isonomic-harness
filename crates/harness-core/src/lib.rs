@@ -27,6 +27,7 @@ pub mod live;
 mod memory;
 pub mod offer;
 mod payload;
+pub mod shell;
 pub mod skills;
 pub mod value;
 

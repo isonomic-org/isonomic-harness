@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The fourteen recorded session fixtures.
+//! The fifteen recorded session fixtures.
 //!
 //! | Fixture | Contents |
 //! | --- | --- |
@@ -16,6 +16,7 @@
 //! | kits-offer | For each profile, model and set of grants, the exact kit tools offered |
 //! | kits-files-read | The files kit's read tools: listings, a paged read, searches, refusals as results |
 //! | kits-files-write | The files kit's changing tools: approved for the session, another folder asks, an irreversible change offers once, a denial |
+//! | kits-shell | The shell kit: every command asks once only, a marked command denied, a process read and stopped, a command stopped by the person |
 //! | kits-web | The web kit: a search and a page read run, private addresses refused, both ask once under the three-flag rule |
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
@@ -32,6 +33,7 @@ pub mod kits_files;
 mod kits_files_read;
 mod kits_files_write;
 mod kits_offer;
+pub mod kits_shell;
 pub mod kits_web;
 mod long_thread;
 pub mod skills_basic;
@@ -80,6 +82,7 @@ pub fn all() -> Vec<Fixture> {
         kits_files_read(),
         kits_files_write(),
         skills_basic(),
+        kits_shell(),
         kits_web(),
         kits_browser(),
     ]
@@ -100,6 +103,15 @@ pub fn kits_files_write() -> Fixture {
         name: "kits-files-write",
         committed: true,
         events: kits_files_write::record(),
+    }
+}
+
+/// kits-shell.
+pub fn kits_shell() -> Fixture {
+    Fixture {
+        name: "kits-shell",
+        committed: true,
+        events: kits_shell::record(),
     }
 }
 

@@ -242,3 +242,41 @@ fn a_session_a_purge_refuses_leaves_no_skills_state() {
     assert!(kit.offered(&s).is_none());
     assert!(inner.slot(&s).is_none());
 }
+
+/// Commands on the person's machine are for interactive sessions only: a
+/// scheduled or delegated session is offered no shell tool, whatever its
+/// preset and the app's grants say.
+#[test]
+fn only_an_interactive_session_is_offered_the_shell_kit() {
+    use harness_toolkit::shell::{ExecBackend, ScriptedExec};
+    let exec = Arc::new(ScriptedExec::host()) as Arc<dyn ExecBackend>;
+    let m = MemoryHost::with_backends(memory_config(), None, None, Some(exec));
+    for effect in [Effect::ReadsPrivateData, Effect::ExecutesCode] {
+        m.grants.issue(harness_toolkit::Standing {
+            app: AppId::from("chat"),
+            effect,
+            scope: harness_core::access::Scope {
+                kind: ScopeKind::Folder,
+                id: "f1".into(),
+                label: "Design".into(),
+            },
+            ask_first: true,
+        });
+    }
+    let inner = m.host.0.clone();
+    let offered = |class: &str| {
+        let text = format!(
+            "id = \"p\"\nversion = 1\nclass = \"{class}\"\n[persona]\nname = \"Helper\"\n[model]\nid = \"test:scripted\"\n[tools]\nallow = [\"now\"]\n[kits]\nuse = [\"shell\"]\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n"
+        );
+        let parsed = harness_preset::parse(&text);
+        let preset = parsed.preset.expect("the preset is valid");
+        let (app, session) = (AppId::from("chat"), SessionId::from("s1"));
+        inner.kit_tools(&preset, &app, &session, Some(&Profile::Standard), None)
+    };
+    assert_eq!(
+        offered("interactive"),
+        ["run_command", "process_read", "process_stop"]
+    );
+    assert!(offered("autonomous").is_empty());
+    assert!(offered("delegated").is_empty());
+}

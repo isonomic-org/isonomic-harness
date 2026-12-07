@@ -232,6 +232,7 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .iter()
         .chain(WEB_SPECS)
         .chain(BROWSER_SPECS)
+        .chain(crate::shell::SHELL_SPECS)
         .find(|s| s.name == name)
 }
 

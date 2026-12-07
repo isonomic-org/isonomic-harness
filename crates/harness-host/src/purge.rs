@@ -152,10 +152,22 @@ impl Inner {
         Ok(ids)
     }
 
+    /// End what the sessions have running in the command backend: their
+    /// processes and the commands their calls wait on. A session that is
+    /// purged or archived, and every session when the engine stops, leaves
+    /// no command running.
+    pub(crate) async fn end_processes(&self, ids: &[SessionId]) {
+        if let Some(x) = &self.deps.exec {
+            x.end(ids).await;
+        }
+    }
+
     /// Delete what the engine's stores hold for the sessions. The log and
     /// the rows go last: while anything of a session is left its row is,
     /// so a purge that failed part way finds the session again.
     async fn delete_stored(&self, ids: &[SessionId]) -> Result<(u64, u64), HostError> {
+        // The sessions' processes end before anything of theirs is deleted.
+        self.end_processes(ids).await;
         if let Some(fs) = &self.deps.files {
             let kept = fs.forget(ids).await;
             kept.map_err(|e| StoreError::Backend(format!("{}: {}", e.code, e.message)))?;

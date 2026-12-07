@@ -109,6 +109,15 @@
       "sessions": 1
     },
     {
+      "bytes": 18653,
+      "committed": true,
+      "events": 69,
+      "file": "kits-shell.jsonl",
+      "fnv1a64": "8663c82efaaff0a9",
+      "name": "kits-shell",
+      "sessions": 1
+    },
+    {
       "bytes": 19893,
       "committed": true,
       "events": 72,

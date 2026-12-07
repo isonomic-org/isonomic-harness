@@ -3,8 +3,8 @@
 Newest first. Every deviation from the Milestone 0 brief is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
-November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
-(27 and 28 November) and `status-2026-11-29.md`.
+November and before), `status-2026-11-16.md` and `status-2026-11-28.md`
+(27 to 29 November).
 
 ## What is left, in priority order
 
@@ -18,16 +18,18 @@ which is not in this repository: a worker needs its text for those rows.
    to `chat`. Then the limits and the catalog text in `session.start`
    [nm]; `get_meta` and a paged `list_meta`. The meters are already
    rebuilt from the log.
-2. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
-   kits-shell fixture.
+2. **Shell kit, what is left** (#52): `send_input` is not built. The
+   engine's backend runs `shell::contract` and brings the tests that
+   need real processes; a preset that names `shell` in `[kits]` is the
+   app's.
 3. **Web and browser kits, follow-ups** (#53 shipped the kits; see the
    entry below): no built-in preset names `web` or `browser` yet.
-   **Spec size, over the limit**: with `skill_save` and the six web and
-   page tools together the kit and skill specs are 5079 bytes for 16
-   tools, 471 over the 4.5 KiB allowed for all 18. The check in
-   harness-core `tests/specs.rs` holds them at 5079 so none grows; the
-   specs need shortening (which changes the fixtures' bytes) before the
-   shell kit adds its three.
+   **Spec size, over the limit**: with `skill_save`, the six web and
+   page tools and the three shell tools together the kit and skill
+   specs are 6003 bytes for 19 tools, 1395 over the 4.5 KiB allowed.
+   The check in harness-core `tests/specs.rs` holds them at 6003 so
+   none grows; the specs need shortening (which changes the fixtures'
+   bytes).
 4. **The component catalog in the system text** (#69) [nm]: open question
    in the issue on how the text reaches the harness.
 5. **Cost per step**: planning without cloning the log
@@ -76,7 +78,7 @@ No change to the event schema or the preset format. The host API gains
   remembered for the session, never longer, although the action cannot
   be undone. Every other verdict and offer is as before.
 - **Fixtures**: kits-web and kits-browser, replayed through the tools.
-  The twelve existing fixtures are unchanged.
+  The thirteen existing fixtures are unchanged.
 - Tests: harness-core `kits::web`; harness-toolkit `tests/web.rs`,
   `tests/web_address.rs`, `tests/browser.rs`, `tests/browser_caps.rs`,
   `tests/web_fixture.rs`; harness-host `tests/web_kits.rs` and
@@ -92,6 +94,47 @@ Left for later: calls of one model reply are judged together, so an
 outward call beside the session's first private read in one reply runs
 (as before this change, for every tool). The addresses a person wrote
 are held in memory, the newest 256 a session.
+
+## 2026-12-06 — The shell kit
+
+`run_command`, `process_read` and `process_stop` (#52; `docs/kits.md`,
+"The shell kit"). No change to the event schema or the preset format.
+Host API, additive [nm]: `Deps.exec`, an optional `ExecBackend`.
+
+- **harness-core**, new module `shell`: the three specs, the limits
+  (2,000 characters, a wait of 1 to 120 seconds, 10 by default, four
+  processes) and the `shell.*` codes. `kit_spec` finds them.
+- **harness-toolkit**, new module `shell`: `ExecBackend` with
+  `Confinement`, `ScriptedExec` (the fake), `shell::contract`, the
+  danger mark (`shell::danger`) and the tools (`shell_kit`).
+- **harness-host**: registers the kit when it has a backend and grants;
+  passes a cancelled call's stop to the kit; a purge ends the purged
+  sessions' processes first. A session without `run_command` is offered
+  no process tool. `MemoryHost::with_backends`.
+- **harness-testkit**: the kits-shell fixture, appended to the manifest;
+  every other fixture is unchanged byte for byte.
+- Choices. The contract lives in harness-toolkit beside the trait, as
+  the files and grants contracts do. The stop-at-any-moment invariant is
+  walked over generated sequences from a fixed generator, with no
+  property-testing dependency. The suite's commands are plain shell, so
+  a backend that runs real ones needs no script. `wait_seconds` outside
+  its limits is brought to the nearest one instead of refused. A path
+  the grants do not name fails with the files kit's `files.not_linked`
+  and `files.outside_folder`. An allowed "once" is recorded with no
+  `remember`, as the host records every "once".
+- Fixed since. The danger mark reads `>&` as a redirect, so a download
+  piped into a shell past `2>&1` is marked as one, and skips the value
+  of a prefix's flag (`sudo -u root`, `nice -n 10`, `xargs -n 1`), so
+  the program after it is found. A call stopped just after its command
+  became a process takes the run's result and ends that process by id;
+  `ScriptedExec` has `Step::Late` and `deadline` to show it. `shutdown`
+  and archiving a session end the processes (`ExecBackend::end`).
+- Not here: a backend that runs commands (the engine's), so no test in
+  this repository starts a process.
+- Tests: harness-core `shell`; harness-toolkit `shell::contract`,
+  `tests/shell.rs`, `tests/shell_stop.rs`, `tests/shell_danger.rs`,
+  `tests/shell_fixture.rs`; harness-host `tests/shell_kit.rs`,
+  `src/inner_tests.rs`.
 
 ## 2026-12-06 — `skill_save`
 
