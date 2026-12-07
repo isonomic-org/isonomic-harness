@@ -306,8 +306,7 @@ impl Inner {
             let Some((parent, _)) = &meta.forked_from else {
                 return Ok(own);
             };
-            let metas = self.deps.store.list_meta(None).await?;
-            let Some(pm) = metas.into_iter().find(|m| &m.id == parent) else {
+            let Some(pm) = self.deps.store.get_meta(parent).await? else {
                 return Ok(own);
             };
             let parent_events = self.history(&pm).await?;
@@ -488,7 +487,7 @@ impl Inner {
     /// that check a restarted host could mint an id a second time.
     pub(crate) async fn new_id(&self) -> Result<SessionId, HostError> {
         if lock(&self.minted).is_none() {
-            let metas = self.deps.store.list_meta(None).await?;
+            let metas = harness_log::all_meta(&*self.deps.store, None).await?;
             let known: BTreeSet<SessionId> = metas.into_iter().map(|m| m.id).collect();
             lock(&self.minted).get_or_insert(known);
         }

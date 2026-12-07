@@ -150,11 +150,8 @@ impl Inner {
             Some(s) => s,
             None => {
                 let read_at = self.purges();
-                let metas = self.deps.store.list_meta(None).await?;
-                let meta = metas
-                    .into_iter()
-                    .find(|m| &m.id == id)
-                    .ok_or(HostError::NotFound)?;
+                let row = self.deps.store.get_meta(id).await?;
+                let meta = row.ok_or(HostError::NotFound)?;
                 if !caller.scope.sees(&meta.app) {
                     return Err(HostError::NotFound);
                 }
@@ -322,7 +319,7 @@ impl Host {
         let (me, caller) = (self.0.clone(), caller.clone());
         Box::pin(async move {
             let owner = caller.scope.app().cloned();
-            let mut metas = me.deps.store.list_meta(owner.as_ref()).await?;
+            let mut metas = harness_log::all_meta(&*me.deps.store, owner.as_ref()).await?;
             metas.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
             let text = filter.text.as_ref().map(|t| t.to_lowercase());
             let rows: Vec<SessionMeta> = metas

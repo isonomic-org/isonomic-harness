@@ -129,10 +129,7 @@ fn restart(m: &MemoryHost, cfg: HostConfig, keep_model: bool) -> (MemoryHost, Ca
         m2.block_on(SessionStore::append(&*m2.store, &id, &events))
             .unwrap();
     }
-    for mut meta in m
-        .block_on(SessionStore::list_meta(&*m.store, None))
-        .unwrap()
-    {
+    for mut meta in m.block_on(harness_log::all_meta(&*m.store, None)).unwrap() {
         if !keep_model {
             meta.model = None;
         }
@@ -144,7 +141,7 @@ fn restart(m: &MemoryHost, cfg: HostConfig, keep_model: bool) -> (MemoryHost, Ca
 }
 
 fn row_model(m: &MemoryHost, s: &SessionId) -> Option<String> {
-    m.block_on(SessionStore::list_meta(&*m.store, None))
+    m.block_on(harness_log::all_meta(&*m.store, None))
         .unwrap()
         .into_iter()
         .find(|meta| &meta.id == s)
@@ -186,7 +183,7 @@ fn the_log_is_the_source_when_the_registry_row_disagrees() {
 
     // A row that names a model its log never did follows the log too.
     let mut wrong = m
-        .block_on(SessionStore::list_meta(&*m.store, None))
+        .block_on(harness_log::all_meta(&*m.store, None))
         .unwrap()
         .into_iter()
         .find(|meta| meta.id == plain)

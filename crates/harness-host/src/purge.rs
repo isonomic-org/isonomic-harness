@@ -140,7 +140,7 @@ impl Inner {
     /// The app's sessions: the store's rows, the ones held in memory,
     /// and the purged ones whose log the store could not delete again.
     async fn sessions_of(&self, app: &AppId) -> Result<Vec<SessionId>, HostError> {
-        let metas = self.deps.store.list_meta(Some(app)).await?;
+        let metas = harness_log::all_meta(&*self.deps.store, Some(app)).await?;
         let mut ids: Vec<SessionId> = metas.into_iter().map(|m| m.id).collect();
         let st = lock(&self.state);
         let held = st.sessions.values().filter(|s| &s.app == app);

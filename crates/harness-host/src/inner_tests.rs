@@ -9,7 +9,6 @@ use crate::exec::lock;
 use crate::host::Slot;
 use crate::*;
 use harness_core::*;
-use harness_log::SessionStore;
 use harness_loop::{Input as LoopInput, Output};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
@@ -164,7 +163,7 @@ fn a_purged_session_saves_and_publishes_nothing_more() {
 fn a_purged_session_is_not_archived() {
     let (m, a, s, slot) = rig();
     let row = || {
-        let rows = m.block_on(m.store.list_meta(None)).unwrap();
+        let rows = m.block_on(harness_log::all_meta(&*m.store, None)).unwrap();
         rows.into_iter().find(|r| r.id == s)
     };
     // The purge has marked the session and not yet dropped it: the call

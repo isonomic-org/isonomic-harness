@@ -189,7 +189,7 @@ impl Host {
     pub fn recover(&self) -> Fut<'_, u64> {
         let me = self.0.clone();
         Box::pin(async move {
-            let metas = me.deps.store.list_meta(None).await?;
+            let metas = harness_log::all_meta(&*me.deps.store, None).await?;
             let shell = Caller::shell();
             let mut loaded = 0;
             for m in &metas {
