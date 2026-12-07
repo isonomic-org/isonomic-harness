@@ -81,6 +81,91 @@ fn a_run_that_is_given_up_stops_its_command() {
     assert_eq!(k.exec.alive(), 0);
 }
 
+fn late(k: &Kit) {
+    k.exec.on(
+        "npm start",
+        Step::Late {
+            first: "ready\n".into(),
+        },
+    );
+}
+
+/// The command reached its deadline and is a process, but its run has not
+/// given the id yet when the stop comes. The backend leaves a process
+/// alone on a stop request, so the call ends it by id.
+#[test]
+fn a_stop_after_the_deadline_ends_the_process_the_command_became() {
+    let k = kit();
+    late(&k);
+    let (input, c) = (run_in("npm start"), cx("s1", 1));
+    k.access("run_command", &input, &c).unwrap();
+    let tool = k.tool("run_command");
+    let mut run = tool.call(&input, &c);
+    let mut task = Context::from_waker(Waker::noop());
+    assert!(run.as_mut().poll(&mut task).is_pending());
+    assert!(k.exec.deadline(&c.session, &c.call));
+    assert_eq!(ExecBackend::processes(&*k.exec, &c.session).len(), 1);
+
+    tool.cancel(&c.session, &c.call);
+    assert_eq!(k.exec.alive(), 1, "the request alone leaves a process");
+    let Poll::Ready(ToolOutput::Done(done)) = run.as_mut().poll(&mut task) else {
+        panic!("the stop ends the call");
+    };
+    drop(run);
+    assert_eq!(done.outcome, ToolOutcome::Cancelled);
+    assert!(meta(&done, "process").is_none());
+    assert_eq!(k.exec.stops(), [(c.session.clone(), "p1".to_owned())]);
+    assert_eq!(k.exec.alive(), 0, "no process is left without an id");
+    assert!(ExecBackend::processes(&*k.exec, &c.session).is_empty());
+}
+
+/// Without a stop the same command gives its process id as any other.
+#[test]
+fn a_command_that_becomes_a_process_late_gives_its_id() {
+    let k = kit();
+    late(&k);
+    let (input, c) = (run_in("npm start"), cx("s1", 1));
+    k.access("run_command", &input, &c).unwrap();
+    let mut run = k.tool("run_command").call(&input, &c);
+    let mut task = Context::from_waker(Waker::noop());
+    assert!(run.as_mut().poll(&mut task).is_pending());
+    assert!(k.exec.deadline(&c.session, &c.call));
+    let Poll::Ready(ToolOutput::Done(done)) = run.as_mut().poll(&mut task) else {
+        panic!("the deadline ends the wait");
+    };
+    drop(run);
+    assert_eq!(done.outcome, ToolOutcome::Ok);
+    assert_eq!(meta(&done, "process"), Some(&Value::from("p1")));
+    assert!(k.exec.stops().is_empty());
+    assert_eq!(k.exec.alive(), 1);
+    // A stop that comes after the result changes nothing.
+    k.tool("run_command").cancel(&c.session, &c.call);
+    assert_eq!(k.exec.alive(), 1);
+}
+
+/// A stop before the deadline ends the command: it never becomes a
+/// process.
+#[test]
+fn a_stop_before_the_deadline_keeps_the_command_from_becoming_a_process() {
+    let k = kit();
+    late(&k);
+    let (input, c) = (run_in("npm start"), cx("s1", 1));
+    k.access("run_command", &input, &c).unwrap();
+    let tool = k.tool("run_command");
+    let mut run = tool.call(&input, &c);
+    let mut task = Context::from_waker(Waker::noop());
+    assert!(run.as_mut().poll(&mut task).is_pending());
+    tool.cancel(&c.session, &c.call);
+    assert!(!k.exec.deadline(&c.session, &c.call));
+    let Poll::Ready(ToolOutput::Done(done)) = run.as_mut().poll(&mut task) else {
+        panic!("the stop ends the call");
+    };
+    drop(run);
+    assert_eq!(done.outcome, ToolOutcome::Cancelled);
+    assert!(k.exec.stops().is_empty());
+    assert_eq!(k.exec.alive(), 0);
+}
+
 /// A small generator, so the walk below is the same on every run.
 struct Rng(u64);
 
@@ -103,6 +188,7 @@ fn a_stop_at_any_moment_leaves_one_result_and_no_running_child() {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let k = kit();
         hangs(&k);
+        late(&k);
         k.exec.on("make serve", stays());
         k.exec.on(
             "ls",
@@ -114,7 +200,8 @@ fn a_stop_at_any_moment_leaves_one_result_and_no_running_child() {
         let tool = k.tool("run_command");
         let mut task = Context::from_waker(Waker::noop());
         for n in 0..40u32 {
-            let line = ["sleep 600", "make serve", "ls"][rng.next(3) as usize];
+            let lines = ["sleep 600", "make serve", "ls", "npm start"];
+            let line = lines[rng.next(4) as usize];
             let (input, c) = (run_in(line), cx("s1", n));
             // When the stop comes: before the call resolves, before it
             // runs, while it runs, after it ended, or never.
@@ -133,9 +220,15 @@ fn a_stop_at_any_moment_leaves_one_result_and_no_running_child() {
             let mut run = tool.call(&input, &c);
             let mut polled = run.as_mut().poll(&mut task);
             if polled.is_pending() {
-                assert_eq!(line, "sleep 600", "only a waiting command is pending");
-                // Nothing ends it but a stop.
+                let waits = line == "sleep 600" || line == "npm start";
+                assert!(waits, "only a waiting command is pending");
+                // Nothing ends it but a stop, or its deadline.
                 assert!(run.as_mut().poll(&mut task).is_pending());
+                // Now and then the deadline passes just before the stop.
+                if rng.next(2) == 0 {
+                    let became = k.exec.deadline(&c.session, &c.call);
+                    assert_eq!(became, line == "npm start");
+                }
                 stop();
                 polled = run.as_mut().poll(&mut task);
             }
@@ -161,6 +254,8 @@ fn a_stop_at_any_moment_leaves_one_result_and_no_running_child() {
             let listed = ExecBackend::processes(&*k.exec, &c.session);
             assert_eq!(k.exec.alive(), listed.len(), "seed {seed} call {n}");
             assert!(listed.len() <= PROCESS_MAX);
+            // Every such command was stopped: none is left as a process.
+            assert!(listed.iter().all(|p| p.command != "npm start"));
             if cancelled {
                 assert!(k.exec.ran().iter().filter(|r| r.call == c.call).count() <= 1);
             }

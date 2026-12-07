@@ -172,8 +172,13 @@ and act on the linked folder a command starts in.
 - **Stops.** When a call is cancelled the host passes a stop to the kit:
   a command the call waits on is ended through `ExecBackend::cancel`, one
   that has not started never starts, and the call has one result,
-  cancelled. A run that is dropped stops its command too. A purge ends
-  the purged sessions' processes (`ExecBackend::end`) before it deletes.
+  cancelled. A command that had become a process at its deadline before
+  the stop came, with its call not yet given the id, is ended by the
+  call: a cancelled result names no process. A run that is dropped stops
+  its command too. `ExecBackend::end` ends a session's processes and
+  waiting commands: for the purged sessions before a purge deletes, for
+  a session when it is archived, and for every session when the engine
+  stops (`shutdown`).
 - **Results** are one text block that fits the cap (at least 1 KiB):
   a first line, then the output. Output that does not fit keeps its
   beginning and end around a line that counts what was left out. **Meta**

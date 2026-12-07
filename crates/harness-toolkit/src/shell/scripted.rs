@@ -49,6 +49,14 @@ pub enum Step {
         /// What it wrote before the stop.
         output: String,
     },
+    /// Waits in the foreground until its deadline passes, which a test
+    /// says with [`ScriptedExec::deadline`]. From then it is a process,
+    /// before its run has given `Running`; a stop request no longer ends
+    /// it. A stop request before the deadline ends it.
+    Late {
+        /// What it wrote before the deadline.
+        first: String,
+    },
     /// The backend refuses or fails.
     Fail(ExecError),
 }
@@ -65,6 +73,20 @@ struct Proc {
 struct Waiting {
     stopped: bool,
     waker: Option<Waker>,
+    /// The folder and command line of one that becomes a process at its
+    /// deadline.
+    late: Option<(String, String)>,
+    /// The process it became, until its run hands the id over.
+    process: Option<String>,
+}
+
+impl Waiting {
+    fn stop(&mut self) {
+        self.stopped = true;
+        if let Some(waker) = self.waker.take() {
+            waker.wake();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -157,12 +179,54 @@ impl ScriptedExec {
     /// the commands waiting in the foreground.
     pub fn alive(&self) -> usize {
         let st = lock(&self.state);
-        st.procs.values().map(Vec::len).sum::<usize>() + st.waiting.len()
+        let waiting = st.waiting.values().filter(|w| w.process.is_none());
+        st.procs.values().map(Vec::len).sum::<usize>() + waiting.count()
+    }
+
+    /// The deadline of the command `call` is waiting on passes: a
+    /// [`Step::Late`] command becomes a process there and then. False when
+    /// the call has no such command waiting.
+    pub fn deadline(&self, session: &SessionId, call: &CallId) -> bool {
+        let mut st = lock(&self.state);
+        let key = (session.clone(), call.clone());
+        let late = match st.waiting.get(&key) {
+            Some(w) if !w.stopped && w.process.is_none() => w.late.clone(),
+            _ => None,
+        };
+        let Some((folder, command)) = late else {
+            return false;
+        };
+        let id = st.mint(session);
+        st.procs.entry(session.clone()).or_default().push(Proc {
+            id: id.clone(),
+            folder,
+            command,
+            later: VecDeque::new(),
+            exit: None,
+        });
+        if let Some(w) = st.waiting.get_mut(&key) {
+            w.process = Some(id);
+            if let Some(waker) = w.waker.take() {
+                waker.wake();
+            }
+        }
+        true
     }
 }
 
-/// A foreground wait that ends only with a stop. Dropped, it is gone: a
-/// run that is given up leaves nothing behind.
+impl State {
+    /// The next process id of a session.
+    fn mint(&mut self, session: &SessionId) -> String {
+        let n = self.minted.entry(session.clone()).or_default();
+        *n += 1;
+        format!("p{n}")
+    }
+}
+
+/// A foreground wait that ends with a stop, or at its deadline for a
+/// command that becomes a process there. Dropped while it waits, it is
+/// gone: a run that is given up leaves nothing in the foreground. What
+/// had become a process stays one.
 struct Hung {
     state: Arc<Mutex<State>>,
     key: (SessionId, CallId),
@@ -174,6 +238,14 @@ impl Future for Hung {
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let mut st = lock(&self.state);
+        let became = st.waiting.get_mut(&self.key).and_then(|w| w.process.take());
+        if let Some(process) = became {
+            st.waiting.remove(&self.key);
+            return Poll::Ready(Ok(Ran::Running {
+                process,
+                output: Output::of(self.output.clone()),
+            }));
+        }
         match st.waiting.get_mut(&self.key) {
             Some(w) if !w.stopped => {
                 w.waker = Some(cx.waker().clone());
@@ -238,6 +310,7 @@ impl ExecBackend for ScriptedExec {
                 output: format!("sh: {name}: command not found\n"),
             }
         });
+        let late = matches!(step, Step::Late { .. });
         match step {
             Step::Exit { code, output } => ready(Ok(Ran::Exited {
                 code: Some(code),
@@ -248,9 +321,7 @@ impl ExecBackend for ScriptedExec {
             })),
             Step::Fail(e) => ready(Err(e)),
             Step::Stay { first, later, exit } => {
-                let n = st.minted.entry(command.session.clone()).or_default();
-                *n += 1;
-                let id = format!("p{n}");
+                let id = st.mint(&command.session);
                 st.procs
                     .entry(command.session.clone())
                     .or_default()
@@ -266,11 +337,13 @@ impl ExecBackend for ScriptedExec {
                     output: Output::of(first),
                 }))
             }
-            Step::Hang { output } => {
+            Step::Hang { output } | Step::Late { first: output } => {
                 let key = (command.session.clone(), command.call.clone());
                 let waiting = Waiting {
                     stopped: false,
                     waker: None,
+                    late: late.then(|| (command.folder.clone(), command.command.clone())),
+                    process: None,
                 };
                 st.waiting.insert(key.clone(), waiting);
                 Box::pin(Hung {
@@ -329,10 +402,10 @@ impl ExecBackend for ScriptedExec {
         if !st.cancels.contains(&key) {
             st.cancels.push(key.clone());
         }
+        // One that is a process by now is no longer in the foreground.
         if let Some(w) = st.waiting.get_mut(&key) {
-            w.stopped = true;
-            if let Some(waker) = w.waker.take() {
-                waker.wake();
+            if w.process.is_none() {
+                w.stop();
             }
         }
     }
@@ -356,10 +429,8 @@ impl ExecBackend for ScriptedExec {
         st.procs.retain(|s, _| !sessions.contains(s));
         for ((s, _), w) in st.waiting.iter_mut() {
             if sessions.contains(s) {
-                w.stopped = true;
-                if let Some(waker) = w.waker.take() {
-                    waker.wake();
-                }
+                w.process = None;
+                w.stop();
             }
         }
         ready(())

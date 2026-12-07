@@ -11,6 +11,9 @@
 //! prefixes such as `sudo` or `env`, a full path to a program, and a
 //! script handed to a shell with `-c`.
 
+mod prefix;
+
+use prefix::program;
 use std::collections::BTreeSet;
 
 /// One kind of harm, with the sentence the approval shows.
@@ -80,9 +83,6 @@ const INTERPRETERS: &[&str] = &[
     "osascript",
 ];
 const DOWNLOADERS: &[&str] = &["curl", "wget", "fetch"];
-const PREFIXES: &[&str] = &[
-    "sudo", "doas", "env", "nohup", "time", "command", "exec", "nice", "xargs", "builtin",
-];
 const STARTUP: &[&str] = &[
     ".bashrc",
     ".bash_profile",
@@ -225,10 +225,12 @@ fn split(command: &str) -> Vec<Simple> {
                 end_command!(false);
             }
             '&' => {
-                // `>&2` and `&>` are redirects, not separators.
-                let redirect = word.ends_with('>') || chars.peek() == Some(&'>');
-                if redirect {
+                if word.ends_with('<') {
+                    // `<&3` copies an input: part of its word.
                     word.push(c);
+                } else if chars.peek() == Some(&'>') {
+                    // `&>` is a redirect: the `>` that follows takes it.
+                    end_word!();
                 } else {
                     if chars.peek() == Some(&'&') {
                         chars.next();
@@ -246,13 +248,16 @@ fn split(command: &str) -> Vec<Simple> {
             }
             '>' => {
                 // The redirect is its own word, so its target is the next.
+                // A number before it only names what is redirected.
                 let digits = !word.is_empty() && word.chars().all(|d| d.is_ascii_digit());
-                if digits || word == "&" {
+                if digits {
                     word.clear();
                     has_word = false;
                 }
                 end_word!();
-                if chars.peek() == Some(&'>') || chars.peek() == Some(&'|') {
+                // `>>`, `>|` and `>&` are each one redirect: in `2>&1` the
+                // `&` separates nothing.
+                if matches!(chars.peek(), Some(&'>') | Some(&'|') | Some(&'&')) {
                     chars.next();
                 }
                 cur.words.push(">".into());
@@ -292,32 +297,6 @@ fn flag(words: &[String], short: &[char], long: &[&str]) -> bool {
 
 fn has(words: &[String], what: &str) -> bool {
     words.iter().any(|w| w == what)
-}
-
-/// The words after any prefixes, the program first; and whether a prefix
-/// gave administrator rights.
-fn program(words: &[String]) -> (&[String], bool) {
-    let mut at = 0;
-    let mut admin = false;
-    while at < words.len() {
-        let w = words[at].as_str();
-        let is_assignment = w.split_once('=').is_some_and(|(k, _)| {
-            !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_')
-        });
-        if is_assignment {
-            at += 1;
-        } else if PREFIXES.contains(&base(w)) {
-            admin |= matches!(base(w), "sudo" | "doas");
-            at += 1;
-            // The prefix's own flags.
-            while at < words.len() && words[at].starts_with('-') {
-                at += 1;
-            }
-        } else {
-            break;
-        }
-    }
-    (&words[at..], admin)
 }
 
 fn runs_text(name: &str) -> bool {

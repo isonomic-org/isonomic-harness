@@ -55,6 +55,12 @@ fn bench_over(exec: ScriptedExec, execute: bool) -> Bench {
             output: String::new(),
         },
     );
+    exec.on(
+        "npm start",
+        Step::Late {
+            first: "ready\n".into(),
+        },
+    );
     let backend = exec.clone() as Arc<dyn ExecBackend>;
     let m = MemoryHost::with_backends(memory_config(), None, None, Some(backend));
     let mut grants = vec![
@@ -476,4 +482,77 @@ fn a_purge_ends_the_sessions_processes_and_waiting_commands() {
         .unwrap();
     assert_eq!(b.exec.alive(), 0);
     assert!(b.exec.processes(&s).is_empty());
+}
+
+/// The command is a process by the time the cancel comes, but its call
+/// has not been given the id: the call ends it, since the cancelled
+/// result names no process.
+#[test]
+fn a_cancel_after_the_deadline_leaves_no_process_without_an_id() {
+    let b = bench();
+    let s = b.create("coder");
+    b.run(&s, "npm start");
+    b.decide(&s, true, None);
+    let call = b.requests(&s)[0]
+        .call
+        .clone()
+        .expect("the request names its call");
+    assert!(b.exec.deadline(&s, &call));
+    assert_eq!(b.exec.processes(&s).len(), 1);
+    b.m.block_on(b.m.host.cancel(&b.a, &s)).unwrap();
+    b.m.run();
+    let r = b.results(&s);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].outcome, ToolOutcome::Cancelled);
+    assert_eq!(b.exec.stops(), [(s.clone(), "p1".to_owned())]);
+    assert_eq!(b.exec.alive(), 0);
+    b.one_result_per_call(&s);
+}
+
+/// One session with a process and an idle turn, one with a command its
+/// call waits on.
+fn two_busy_sessions(b: &Bench) -> (SessionId, SessionId) {
+    let (s, t) = (b.create("coder"), b.create("coder"));
+    b.run(&s, "make serve");
+    b.decide(&s, true, None);
+    b.run(&t, "sleep 600");
+    b.decide(&t, true, None);
+    assert_eq!(b.exec.alive(), 2);
+    assert_eq!(b.exec.processes(&s).len(), 1);
+    (s, t)
+}
+
+#[test]
+fn a_shutdown_ends_every_process_and_waiting_command() {
+    let b = bench();
+    let (s, t) = two_busy_sessions(&b);
+    b.m.block_on(b.m.host.shutdown());
+    assert_eq!(b.exec.alive(), 0);
+    assert!(b.exec.processes(&s).is_empty());
+    assert!(b.exec.processes(&t).is_empty());
+    b.one_result_per_call(&s);
+    b.one_result_per_call(&t);
+}
+
+#[test]
+fn archiving_a_session_ends_its_processes_and_no_others() {
+    let b = bench();
+    let (s, t) = two_busy_sessions(&b);
+    // Taking a session out of the archive ends nothing.
+    b.m.block_on(b.m.host.archive_session(&b.a, &s, false))
+        .unwrap();
+    assert_eq!(b.exec.alive(), 2);
+    b.m.block_on(b.m.host.archive_session(&b.a, &s, true))
+        .unwrap();
+    assert!(b.exec.processes(&s).is_empty());
+    assert_eq!(b.exec.alive(), 1, "the other session's command runs on");
+    // A command an archived session's call waits on ends too.
+    b.m.block_on(b.m.host.archive_session(&b.a, &t, true))
+        .unwrap();
+    b.m.run();
+    assert_eq!(b.exec.alive(), 0);
+    let r = b.results(&t);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].outcome, ToolOutcome::Cancelled);
+    b.one_result_per_call(&t);
 }

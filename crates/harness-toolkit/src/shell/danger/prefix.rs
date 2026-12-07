@@ -1,0 +1,101 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The prefixes a command may stand behind (`sudo`, `env`, `nice` and the
+//! like), with their own flags, so the program after them is found.
+
+use super::base;
+
+const PREFIXES: &[&str] = &[
+    "sudo", "doas", "env", "nohup", "time", "command", "exec", "nice", "xargs", "builtin",
+];
+
+/// The flags of a prefix that take a value: the short ones, and the long
+/// ones that take theirs as the next word. Without them the value would
+/// be read as the program (`sudo -u root rm -rf x`).
+fn takes_value(prefix: &str) -> (&'static str, &'static [&'static str]) {
+    match prefix {
+        "sudo" => (
+            "CDghpRrTtUu",
+            &[
+                "close-from",
+                "chdir",
+                "group",
+                "host",
+                "prompt",
+                "chroot",
+                "role",
+                "command-timeout",
+                "type",
+                "other-user",
+                "user",
+            ],
+        ),
+        "doas" => ("Cu", &[]),
+        "env" => ("uCSP", &["unset", "chdir", "split-string"]),
+        "nice" => ("n", &["adjustment"]),
+        "time" => ("of", &["output", "format"]),
+        "exec" => ("a", &[]),
+        "xargs" => (
+            "IJnPLsdEaRS",
+            &[
+                "max-args",
+                "max-procs",
+                "max-chars",
+                "delimiter",
+                "arg-file",
+            ],
+        ),
+        _ => ("", &[]),
+    }
+}
+
+/// The index after a prefix's own flags and their values, from `at`.
+fn after_flags(prefix: &str, words: &[String], mut at: usize) -> usize {
+    let (short, long) = takes_value(prefix);
+    while at < words.len() {
+        let w = words[at].as_str();
+        at += 1;
+        if w == "--" {
+            break;
+        }
+        if let Some(l) = w.strip_prefix("--") {
+            // `--user=root` holds its value; `--user root` takes the next.
+            if long.contains(&l) {
+                at += 1;
+            }
+        } else if let Some(f) = w.strip_prefix('-') {
+            // In `-iu root` the last flag takes the next word; in
+            // `-uroot` the value is in the word.
+            let value = f.find(|c| short.contains(c));
+            if value.is_some_and(|i| i + 1 == f.len()) {
+                at += 1;
+            }
+        } else {
+            return at - 1;
+        }
+    }
+    at.min(words.len())
+}
+
+/// The words after any prefixes, the program first; and whether a prefix
+/// gave administrator rights.
+pub(super) fn program(words: &[String]) -> (&[String], bool) {
+    let mut at = 0;
+    let mut admin = false;
+    while at < words.len() {
+        let w = words[at].as_str();
+        let is_assignment = w.split_once('=').is_some_and(|(k, _)| {
+            !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_')
+        });
+        if is_assignment {
+            at += 1;
+        } else if PREFIXES.contains(&base(w)) {
+            admin |= matches!(base(w), "sudo" | "doas");
+            at = after_flags(base(w), words, at + 1);
+        } else {
+            break;
+        }
+    }
+    (&words[at..], admin)
+}

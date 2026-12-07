@@ -206,8 +206,12 @@ pub trait ExecBackend: Send + Sync {
 
     /// A stop request for the command `call` is waiting on: end it and its
     /// whole tree now, so its [`ExecBackend::run`] ends with
-    /// [`Ran::Stopped`]. It never becomes a process. A call with nothing
-    /// in the foreground is left alone.
+    /// [`Ran::Stopped`]. From this request on it never becomes a process.
+    /// A call with nothing in the foreground is left alone: a command
+    /// that was a process before the request came stays one, also when
+    /// its run has not given `Running` yet. Who asks for a stop therefore
+    /// still takes the run's result, and stops by id a process it finds
+    /// there.
     fn cancel(&self, session: &SessionId, call: &CallId);
 
     /// The session's processes, oldest first.

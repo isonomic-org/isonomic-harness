@@ -77,6 +77,13 @@ Host API, additive [nm]: `Deps.exec`, an optional `ExecBackend`.
   the grants do not name fails with the files kit's `files.not_linked`
   and `files.outside_folder`. An allowed "once" is recorded with no
   `remember`, as the host records every "once".
+- Fixed since. The danger mark reads `>&` as a redirect, so a download
+  piped into a shell past `2>&1` is marked as one, and skips the value
+  of a prefix's flag (`sudo -u root`, `nice -n 10`, `xargs -n 1`), so
+  the program after it is found. A call stopped just after its command
+  became a process takes the run's result and ends that process by id;
+  `ScriptedExec` has `Step::Late` and `deadline` to show it. `shutdown`
+  and archiving a session end the processes (`ExecBackend::end`).
 - Not here: a backend that runs commands (the engine's), so no test in
   this repository starts a process.
 - Tests: harness-core `shell`; harness-toolkit `shell::contract`,

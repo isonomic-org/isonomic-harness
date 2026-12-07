@@ -47,28 +47,48 @@ impl ShellTool {
                 };
                 guard.running = true;
                 let mut run = kit.backend.run(&command);
-                // The run, given up as soon as a stop is asked for.
+                // The run, until it ends or a stop is asked for.
+                let mut stopped = false;
                 let ran = std::future::poll_fn(|pcx| {
                     {
                         let mut kept = kit.kept();
                         match kept.iter_mut().find(|k| k.key == guard.key) {
                             Some(k) if !k.stop => k.waker = Some(pcx.waker().clone()),
-                            _ => return Poll::Ready(None),
+                            _ => stopped = true,
                         }
                     }
-                    run.as_mut().poll(pcx).map(Some)
+                    if !stopped {
+                        return run.as_mut().poll(pcx).map(Some);
+                    }
+                    // The backend is asked first, so the command cannot
+                    // become a process after this last look at its run. A
+                    // run that has no result by now is given up.
+                    kit.backend.cancel(&guard.key.0, &guard.key.1);
+                    Poll::Ready(match run.as_mut().poll(pcx) {
+                        Poll::Ready(ran) => Some(ran),
+                        Poll::Pending => None,
+                    })
                 })
                 .await;
                 drop(run);
-                let Some(ran) = ran else {
-                    // The guard asks the backend to stop it.
-                    let mut done = ToolDone::cancelled();
-                    done.meta = Some(Value::object([
-                        ("scope", Value::from(place.folder.as_str())),
-                        ("backend", Value::from(kit.backend.name())),
-                        ("path", Value::from(place.logical())),
-                    ]));
-                    return done;
+                let ran = match ran {
+                    Some(ran) if !stopped => ran,
+                    taken => {
+                        // A command that was a process before the stop
+                        // came is ended by its id: the cancelled result
+                        // names no process, so nothing could end it later.
+                        if let Some(Ok(Ran::Running { process, .. })) = &taken {
+                            let _ = kit.backend.stop(&cx.session, process).await;
+                        }
+                        guard.running = false;
+                        let mut done = ToolDone::cancelled();
+                        done.meta = Some(Value::object([
+                            ("scope", Value::from(place.folder.as_str())),
+                            ("backend", Value::from(kit.backend.name())),
+                            ("path", Value::from(place.logical())),
+                        ]));
+                        return done;
+                    }
                 };
                 guard.running = false;
                 let mut more = vec![("path", Value::from(place.logical()))];
