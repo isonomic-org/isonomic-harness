@@ -8,11 +8,18 @@
 use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::display::DISPLAY_SPECS;
 use harness_core::kits::FILES_SPECS;
+use harness_core::shell::SHELL_SPECS;
 use harness_core::skills::SKILL_SPECS;
 use harness_core::ToolSpec;
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/specs.json");
 const SKILLS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/skills.json");
+/// The shell kit's specs, in a file of their own: one file would pass the
+/// size limit for source files.
+const SHELL_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-shell.json"
+);
 
 /// `specs` against the snapshot at `path`.
 fn check(path: &str, specs: &[ToolSpec]) {
@@ -26,6 +33,12 @@ fn check(path: &str, specs: &[ToolSpec]) {
         saved == now,
         "specs changed: rerun with UPDATE_SNAPSHOTS=1 and review the diff"
     );
+}
+
+#[test]
+fn the_shell_specs_match_their_snapshot() {
+    let specs: Vec<ToolSpec> = SHELL_SPECS.iter().map(|k| k.tool_spec()).collect();
+    check(SHELL_PATH, &specs);
 }
 
 #[test]
@@ -43,6 +56,7 @@ fn every_spec_matches_its_snapshot() {
         .iter()
         .map(|k| k.tool_spec())
         .chain(SKILL_SPECS.iter().map(|k| k.tool_spec()))
+        .chain(SHELL_SPECS.iter().map(|k| k.tool_spec()))
         .collect();
     let bytes: usize = sized
         .iter()

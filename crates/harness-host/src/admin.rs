@@ -235,16 +235,22 @@ impl Host {
         })
     }
 
-    /// Engine stop: cancel in-flight turns and flush.
+    /// Engine stop: cancel in-flight turns, end every command and
+    /// process the sessions have running, and flush.
     pub fn shutdown(&self) -> BoxFuture<'_, ()> {
         let me = self.0.clone();
         Box::pin(async move {
             let slots: Vec<Arc<Slot>> = lock(&me.state).sessions.values().cloned().collect();
-            for s in slots {
+            for s in &slots {
                 if lock(&s.lp).running() {
-                    me.apply(&s, LoopInput::Cancel).await;
+                    me.apply(s, LoopInput::Cancel).await;
                 }
-                me.flush(&s).await;
+            }
+            // No process outlives the engine, also one of an idle session.
+            let ids: Vec<SessionId> = slots.iter().map(|s| s.id.clone()).collect();
+            me.end_processes(&ids).await;
+            for s in &slots {
+                me.flush(s).await;
             }
         })
     }

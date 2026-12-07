@@ -499,7 +499,8 @@ impl Host {
         })
     }
 
-    /// Archive or unarchive.
+    /// Archive or unarchive. An archived session keeps nothing running:
+    /// its processes and the commands its calls wait on are ended.
     pub fn archive_session(&self, caller: &Caller, id: &SessionId, archived: bool) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
@@ -513,10 +514,13 @@ impl Host {
                 m.clone()
             };
             // A purge that comes as the row is written takes the row.
-            match me.put_row(&slot, &meta).await? {
-                true => Ok(()),
-                false => Err(HostError::NotFound),
+            if !me.put_row(&slot, &meta).await? {
+                return Err(HostError::NotFound);
             }
+            if archived {
+                me.end_processes(std::slice::from_ref(&id)).await;
+            }
+            Ok(())
         })
     }
 

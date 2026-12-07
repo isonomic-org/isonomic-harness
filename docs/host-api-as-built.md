@@ -70,3 +70,9 @@ from its first publication; every such change is also in `status.md`.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. A **panic** inside a
   loop rebuilds that session from its log with the turn sealed as failed.
+- **`Deps.exec`**, optional: where commands run (`ExecBackend`, in
+  harness-toolkit `shell`). With it and `Deps.grants` the host registers
+  the shell kit (`docs/kits.md`); `None` registers no shell tool. A
+  cancelled call's stop is passed to the kit, and a purge calls
+  `ExecBackend::end` for the purged sessions before it deletes.
+  `MemoryHost::with_backends(cfg, files, skills, exec)`.

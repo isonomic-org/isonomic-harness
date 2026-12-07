@@ -1,0 +1,79 @@
+[
+  {
+    "name": "run_command",
+    "description": "Run a shell command in a linked folder. Gives the exit code and output, or a process id if it is still running.",
+    "input_schema": {
+      "properties": {
+        "command": {
+          "description": "The whole command, at most 2,000 characters",
+          "type": "string"
+        },
+        "path": {
+          "description": "The linked folder to start in, like Design or Design/site",
+          "type": "string"
+        },
+        "wait_seconds": {
+          "description": "Seconds to wait for it to end, 1 to 120; 10 when left out",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "command"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "executes_code",
+      "reads_private_data",
+      "ingests_untrusted_content",
+      "modifies_data",
+      "acts_outward"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
+    "name": "process_read",
+    "description": "Read the new output of a command that is still running, and whether it has ended.",
+    "input_schema": {
+      "properties": {
+        "process": {
+          "description": "The process id run_command gave, like p1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "process"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
+    "name": "process_stop",
+    "description": "Stop a command that is still running. Gives its last output.",
+    "input_schema": {
+      "properties": {
+        "process": {
+          "description": "The process id run_command gave, like p1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "process"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "serial",
+    "scope": "folder"
+  }
+]

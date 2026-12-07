@@ -4,7 +4,7 @@ Newest first. Every deviation from the Milestone 0 brief is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
 November and before), `status-2026-11-16.md` and `status-2026-11-28.md`
-(27 and 28 November).
+(27 to 29 November).
 
 ## What is left, in priority order
 
@@ -18,8 +18,10 @@ which is not in this repository: a worker needs its text for those rows.
    to `chat`. Then the limits and the catalog text in `session.start`
    [nm]; `get_meta` and a paged `list_meta`. The meters are already
    rebuilt from the log.
-2. **Shell kit** (#52; design) [nm]: `ExecBackend`, three tools, the
-   kits-shell fixture.
+2. **Shell kit, what is left** (#52): `send_input` is not built. The
+   engine's backend runs `shell::contract` and brings the tests that
+   need real processes; a preset that names `shell` in `[kits]` is the
+   app's.
 3. **Web and browser kits, the search provider** (#53; design) [nm].
 4. **The component catalog in the system text** (#69) [nm]: open question
    in the issue on how the text reaches the harness.
@@ -43,6 +45,47 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-06 — The shell kit
+
+`run_command`, `process_read` and `process_stop` (#52; `docs/kits.md`,
+"The shell kit"). No change to the event schema or the preset format.
+Host API, additive [nm]: `Deps.exec`, an optional `ExecBackend`.
+
+- **harness-core**, new module `shell`: the three specs, the limits
+  (2,000 characters, a wait of 1 to 120 seconds, 10 by default, four
+  processes) and the `shell.*` codes. `kit_spec` finds them.
+- **harness-toolkit**, new module `shell`: `ExecBackend` with
+  `Confinement`, `ScriptedExec` (the fake), `shell::contract`, the
+  danger mark (`shell::danger`) and the tools (`shell_kit`).
+- **harness-host**: registers the kit when it has a backend and grants;
+  passes a cancelled call's stop to the kit; a purge ends the purged
+  sessions' processes first. A session without `run_command` is offered
+  no process tool. `MemoryHost::with_backends`.
+- **harness-testkit**: the kits-shell fixture, appended to the manifest;
+  every other fixture is unchanged byte for byte.
+- Choices. The contract lives in harness-toolkit beside the trait, as
+  the files and grants contracts do. The stop-at-any-moment invariant is
+  walked over generated sequences from a fixed generator, with no
+  property-testing dependency. The suite's commands are plain shell, so
+  a backend that runs real ones needs no script. `wait_seconds` outside
+  its limits is brought to the nearest one instead of refused. A path
+  the grants do not name fails with the files kit's `files.not_linked`
+  and `files.outside_folder`. An allowed "once" is recorded with no
+  `remember`, as the host records every "once".
+- Fixed since. The danger mark reads `>&` as a redirect, so a download
+  piped into a shell past `2>&1` is marked as one, and skips the value
+  of a prefix's flag (`sudo -u root`, `nice -n 10`, `xargs -n 1`), so
+  the program after it is found. A call stopped just after its command
+  became a process takes the run's result and ends that process by id;
+  `ScriptedExec` has `Step::Late` and `deadline` to show it. `shutdown`
+  and archiving a session end the processes (`ExecBackend::end`).
+- Not here: a backend that runs commands (the engine's), so no test in
+  this repository starts a process.
+- Tests: harness-core `shell`; harness-toolkit `shell::contract`,
+  `tests/shell.rs`, `tests/shell_stop.rs`, `tests/shell_danger.rs`,
+  `tests/shell_fixture.rs`; harness-host `tests/shell_kit.rs`,
+  `src/inner_tests.rs`.
 
 ## 2026-12-06 — `skill_save`
 
@@ -261,64 +304,3 @@ the event schema, the preset format or any host signature.
   status is published only once the store has it, to keep
   persist-then-publish; a store that stays down gets the audit record.
 - Tests: harness-loop `tests/faults.rs`, harness-host `tests/faults.rs`.
-
-## 2026-11-29 — Skills: the loader, the catalog and the tools
-
-Per "Tool kits: architecture v0.3", "Isonomic Skills" (`docs/skills.md`).
-Deviations 26 to 44 in `docs/kits-deviations-skills.md`. `skill_save` is
-the next pull request; schema revision 1 stands. After review: a name is
-`a` to `z`, digits and hyphens only; the three root names are not skill
-names; the tools check file names themselves.
-
-Owner decisions, 29 November: the skill store interface stands as built
-(`enabled`, `skill`, `files`, `read`, `used`), and a personal skill hides
-a bundled skill of the same name.
-
-- **harness-core**: `skills` (the two tool specs, the name rule, the
-  section id) and the skill budget in `offer`. No schema change.
-- **harness-skills** (new, no I/O): the header reader, the catalog,
-  `SkillStore` with `MemorySkills` and its contract, `SkillKit`.
-- **harness-preset**: `[skills] use, save`; the section id `skills` is kept.
-  No built-in preset changes.
-- **harness-loop**: `Config.skills`, the prompt's last section.
-- **harness-host** (API change): `Deps.skills`;
-  `MemoryHost::with_services`.
-- **harness-testkit**: the skills-basic fixture.
-- `THIRD-PARTY-NOTICES.md` carries R1's skills port and R16's notice.
-
-## 2026-11-29 — Ask widgets
-
-The model can ask through a component: `ask_form`, `ask_decisions`,
-`ask_time_slot`, `ask_period` and `ask_amount`, per "Ask widgets: spec v1"
-(`docs/ask.md`). Requested by Chat (#57).
-
-- **harness-core** (contract, needs-master; no schema change, still
-  revision 1): `ask::{AskSpec, ASK_SPECS, ask_spec, ask_tool_spec,
-  validate, validate_answer}`; the input and answer schemas as files in
-  `crates/harness-core/schema/ask/`. No event type, tool kind or field was
-  added, so every existing fixture is unchanged byte for byte.
-- **harness-preset**: `[ask] tools, enabled`; an unknown name is an error,
-  more than 4 is an error in an interactive preset. `Preset::ask_tools`.
-  chat is version 8: it lists four ask tools and sets
-  `policy.client_timeout_ms = 600000`.
-- **harness-loop**: an ask call is validated before it reaches the app:
-  the reason on the first failure for a tool in a turn, then `Ask in words
-  instead.` (`ask.invalid`). `Config::offer_asks` keeps the app's ask
-  tools the preset lists, under the display gate; `Config::asks`,
-  `Config::set_tools`. The client-tool lifecycle is unchanged.
-- **harness-testkit**: the asks fixture.
-- After review: a client tool registered under a known ask name is
-  offered and run as `ask_tool_spec` gives it; `ask_decisions` refuses a
-  repeated id; `ask_period` refuses a date that is not a real YYYY-MM-DD
-  date; enum numbers compare by value.
-- Owner decisions, 29 November: the answers of `ask_time_slot`,
-  `ask_period` and `ask_amount` hold the typed answer or the plain card's
-  `text`, never neither or both; `booked` is `booked_minutes`; ranges out
-  of order and a `step` of zero or below are refused.
-- Deviations and choices: `ask_tool_spec` takes `&AskSpec`, as #57 asks,
-  not a name as the spec's 3.1 has it. The spec gives only `ask_form`'s
-  schema in full; the other four are written from its prose (7.3 to 7.5),
-  and every name and bound chosen is listed in the pull request. The
-  fixture also records `moved_on` and an unreadable answer, which #57
-  lists and the spec's 9.1 does not.
-
