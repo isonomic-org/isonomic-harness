@@ -49,8 +49,29 @@ from its first publication; every such change is also in `status.md`.
   wakes the waiter but `next()` stays pending; the future can be dropped
   between polls without losing an event, so a waiter polls it, drops it
   when pending, and drains `deltas()`.
-- **`SessionStore::list_meta(owner)`** takes the owner only; the host applies
-  `SessionFilter`.
+- **`SessionStore::list_meta(owner, after, limit)`** answers one page of
+  rows in ascending order of session id, after the id `after`; an empty
+  page ends the list. The host applies `SessionFilter` and reads every
+  page (`harness_log::all_meta`) where it needs all rows: a list, a
+  purge, recovery, the first new id. **`SessionStore::get_meta(session)`**
+  answers one row, or `None`: a session and a fork's parent load from it.
+- **New trait `PresetStore`** (`Deps.presets`, required), with
+  `MemoryPresets`: `put(record)` keeps one version of an app's preset
+  (owner, id, version, TOML text) and `list()` answers every record.
+  `put_preset` writes the store first, valid or not, so version numbers
+  go on after a restart; a version the store did not take is not kept
+  (`HostError::Store`). The host reads the records once, before its
+  first call that needs a preset, and checks each text again against the
+  ceiling it has now. Built-ins are never stored.
+- **A stored session runs on its own preset.** It loads on the version
+  it was created from. A built-in whose version has moved on runs on the
+  built-in of the same name as it is now. When the preset is not kept
+  the load answers `HostError::PresetMissing(PresetRef)` (new), and
+  `InvalidPreset` when it no longer passes; it never runs on another
+  preset. `recover()` records either as `session.recover_failed`.
+- **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
+  so they hold after a restart and for forks. Limits that set nothing
+  record nothing.
 - **New trait `Locale`** (in `Deps`): the request context for a session
   (date, time zone, language, and a location only when the person opted in).
   The engine owns these values, and the context link records them.

@@ -53,7 +53,7 @@ Ids are opaque strings. Compare them; never parse them.
 
 | Type | Payload | Notes |
 | --- | --- | --- |
-| `session.start` | `class`, `app`, `principal {kind, id?}`, `preset {id, version}`, `parent? {session, call}`, `profile?`, `model?` | Always seq 1. `model` is the model the person picked for the session, replacing the preset's; absent, the preset's model. |
+| `session.start` | `class`, `app`, `principal {kind, id?}`, `preset {id, version}`, `parent? {session, call}`, `profile?`, `model?`, `limits? {tokens?, steps?, wall_ms?, cost_micros?}` | Always seq 1. `model` is the model the person picked for the session, replacing the preset's; absent, the preset's model. `limits` are the limits the session was created with: each tightens the preset's for every turn; absent, the preset's alone. |
 | `session.status` | `status` (`active`, `awaiting_client`, `failed`), `reason?`, `calls?`, `deadline?` | Not in the brief's list; see below. |
 | `forked` | `from`, `at_seq`, `after_turn?`, `reason` (`edit`, `regenerate`, `branch`) | Seq 2 of a fork. History = parent events 1..`at_seq`, then this log. |
 | `system` | `origin` (`preset`, `context`, `notice`), `text`, `context? {date, time_zone, language, location?, folders?}`, `memory? [memory_ref]`, `memory_policy?` (`used`, `withheld`, `off`) | `text` is exactly what the model sees. On the context record, `memory` lists the revisions placed in context and `memory_policy` says whether memory was used. |
@@ -218,3 +218,13 @@ kind `client`; its answer is the `tool.result`'s content. The error codes
 `ask.invalid` (the loop refused the input) and `ask.unreadable` (the app
 could not read the answer) appear in `tool.result.error.code`, which is
 open.
+
+## Limits on `session.start` (within revision 1)
+
+Additive: `limits?` on `session.start`, an object with any of `tokens`,
+`steps`, `wall_ms` and `cost_micros`. It records the limits a session was
+created with, which until now lived only in the host's memory and were
+lost when it restarted. A session created without limits writes no
+`limits`, so every existing log and fixture is unchanged byte for byte. A
+fork's `session.start` carries its parent's. A reader that predates the
+field ignores it.

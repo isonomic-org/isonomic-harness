@@ -139,19 +139,28 @@ impl Inner {
                     return Err(HostError::NotFound);
                 }
                 let events = self.history(&meta).await?;
-                // The log says what the session runs on: profile and model.
-                let (profile, model) = events
+                // The log says what the session runs on: profile, model
+                // and the limits it was created with.
+                let (profile, model, limits) = events
                     .iter()
                     .filter(|e| &e.session == id)
                     .find_map(|e| match &e.event {
-                        Event::SessionStart(s) => Some((s.profile.clone(), s.model.clone())),
+                        Event::SessionStart(s) => {
+                            Some((s.profile.clone(), s.model.clone(), s.limits))
+                        }
                         _ => None,
                     })
                     .unwrap_or_default();
+                let limits = limits.map(harness_policy::Limits::from);
                 let preset = self.preset_of(&meta.app, &meta.preset).await?;
                 let model = harness_loop::picked_model(model.as_deref());
                 let cfg = self.model_config(
-                    self.loop_config(&preset, (&meta.app, id), (profile, model.as_deref()), None),
+                    self.loop_config(
+                        &preset,
+                        (&meta.app, id),
+                        (profile, model.as_deref()),
+                        limits,
+                    ),
                     model.as_deref(),
                 );
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
@@ -254,6 +263,7 @@ impl Host {
                 parent: None,
                 profile: me.profile(),
                 model,
+                limits: opts.limits.and_then(|l| l.recorded()),
             };
             let cfg = me.model_config(
                 me.loop_config(

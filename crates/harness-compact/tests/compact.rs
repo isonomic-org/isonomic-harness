@@ -36,6 +36,7 @@ fn session(sizes: &[usize]) -> (Recorder, Ctx) {
             parent: None,
             profile: Some(Profile::Standard),
             model: None,
+            limits: None,
         },
         "local:small",
     );

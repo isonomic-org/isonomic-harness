@@ -97,6 +97,7 @@ pub fn record() -> Vec<SessionEvent> {
             parent: None,
             profile: profile.clone(),
             model: None,
+            limits: None,
         };
         let mut s = r.session(start, model);
         let tools = admitted(profile.as_ref(), model, &grants);
