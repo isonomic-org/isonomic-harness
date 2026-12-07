@@ -17,7 +17,7 @@
 //! | kits-files-read | The files kit's read tools: listings, a paged read, searches, refusals as results |
 //! | kits-files-write | The files kit's changing tools: approved for the session, another folder asks, an irreversible change offers once, a denial |
 //! | kits-shell | The shell kit: every command asks once only, a marked command denied, a process read and stopped, a command stopped by the person |
-//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search |
+//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 
 mod approval;
 mod asks;

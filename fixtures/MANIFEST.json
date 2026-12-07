@@ -100,11 +100,11 @@
       "sessions": 1
     },
     {
-      "bytes": 15305,
+      "bytes": 19938,
       "committed": true,
-      "events": 46,
+      "events": 60,
       "file": "skills-basic.jsonl",
-      "fnv1a64": "ac9ad56818b0db41",
+      "fnv1a64": "b391ad4301e7930a",
       "name": "skills-basic",
       "sessions": 1
     },

@@ -110,8 +110,13 @@ impl Inner {
         offer(cfg.profile.as_ref(), model, caps.tools).result_cap
     }
 
-    /// The tool's act on `scope`, checked with the grants.
+    /// The tool's act on `scope`, checked with the grants. No grant
+    /// covers the person's own skills: a save there always asks, and the
+    /// grants are not consulted.
     fn check(&self, slot: &Slot, spec: &ToolSpec, scope: &Scope) -> GrantAnswer {
+        if scope.kind == ScopeKind::Skills {
+            return GrantAnswer::Ask;
+        }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
         match (&self.deps.grants, effect) {
             (Some(g), Some(e)) => g.check(&slot.app, &slot.id, &e, scope),
@@ -220,6 +225,10 @@ impl Inner {
         let (Some(g), Some(scope)) = (&self.deps.grants, &request.scope) else {
             return;
         };
+        // A save to the person's skills is never remembered.
+        if scope.kind == ScopeKind::Skills {
+            return;
+        }
         if let Some(effect) = grant_effect(Some(&scope.kind), &request.effects) {
             g.remember(owner, session, &effect, scope, how);
         }

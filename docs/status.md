@@ -4,7 +4,7 @@ Newest first. Every deviation from the Milestone 0 brief is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
 November and before), `status-2026-11-16.md` and `status-2026-11-28.md`
-(27 and 28 November).
+(27 to 29 November).
 
 ## What is left, in priority order
 
@@ -13,26 +13,22 @@ which is not in this repository: a worker needs its text for those rows.
 "Review" is `docs/architecture.md` on the branch `docs/architecture-review`
 (not merged). [nm] marks a change that needs the needs-master label.
 
-1. **`skill_save`** (#51, second pull request; design) [nm]. Always asks,
-   offers only "once", the saved skill is not listed afterwards; the
-   refused-save row of the skills-basic fixture. Blocks the SDK, the
-   skills repository and Chat's skill rows.
-2. **State that survives a restart**. Open choice: a preset snapshot in
+1. **State that survives a restart**. Open choice: a preset snapshot in
    the log [nm], or a `PresetStore` trait so a session never falls back
    to `chat`. Then the limits and the catalog text in `session.start`
    [nm]; `get_meta` and a paged `list_meta`. The meters are already
    rebuilt from the log.
-3. **Shell kit, what is left** (#52): `send_input` is not built. The
+2. **Shell kit, what is left** (#52): `send_input` is not built. The
    engine's backend runs `shell::contract` and brings the tests that
    need real processes; a preset that names `shell` in `[kits]` is the
    app's.
-4. **Web and browser kits, the search provider** (#53; design) [nm].
-5. **The component catalog in the system text** (#69) [nm]: open question
+3. **Web and browser kits, the search provider** (#53; design) [nm].
+4. **The component catalog in the system text** (#69) [nm]: open question
    in the issue on how the text reaches the harness.
-6. **Cost per step**: planning without cloning the log
+5. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-7. **Faults and untrusted content, still open**: a user-action token
+6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a session approval narrower
    than the folder; the input guard below the top level; whether Views
    may answer questions; the turn inbox closes turns by recursion as
@@ -40,14 +36,14 @@ which is not in this repository: a worker needs its text for those rows.
    name, in
    the catalog section or in a refusal that lists the offered skills,
    does not set the untrusted flag; loading it does.
-8. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
+7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
-9. **Agents as principals with their own grants** (`docs/requests.md`,
+8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
-10. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
-    one `Kit` trait, a `MemoryHost` builder.
-11. **Memory** (#15 to #20): out of version 1.
-12. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
+9. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
+   one `Kit` trait, a `MemoryHost` builder.
+10. **Memory** (#15 to #20): out of version 1.
+11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
 ## 2026-12-06 — The shell kit
@@ -90,6 +86,63 @@ Host API, additive [nm]: `Deps.exec`, an optional `ExecBackend`.
   `tests/shell.rs`, `tests/shell_stop.rs`, `tests/shell_danger.rs`,
   `tests/shell_fixture.rs`; harness-host `tests/shell_kit.rs`,
   `src/inner_tests.rs`.
+
+## 2026-12-06 — `skill_save`
+
+The agent can write down what it learned as a skill (`docs/skills.md`,
+"Saving a skill"; #51). No event kind or field is added or changed and
+the preset format is as it was (`[skills] save` was already read). What
+does change for a reader of a log: harness-core has one more tool spec,
+so a session whose preset allows saving lists `skill_save` among its
+offered tools, and the skills-basic fixture's bytes differ from its first
+step on.
+
+- **harness-core**: the `skill_save` spec (`name`, `description`,
+  `text`; `modifies_data` on the scope `skills`), `SKILLS_SCOPE_ID`.
+  `SkillToolSpec` gains `effects` and `scope`. The skill specs have a
+  snapshot of their own (`tests/snapshots/skills.json`): the one file was
+  at the size limit.
+- **harness-skills**, new module `save`: the call's checks, the
+  `SKILL.md` it writes, the access (the whole text as preview, not
+  reversible, once only). `SkillKit::open_with` says whether a session
+  may save.
+- **harness-host**: `skill_save` is offered when the preset has
+  `save = true`, with or without a catalog. A call on the scope `skills`
+  always asks: the grants are not consulted and nothing is remembered.
+- **harness-testkit**: skills-basic ends with a save that asks and is
+  denied. The fixture's first step now offers `skill_save`; the other
+  fixtures replay as before.
+- **harness-skills**: a name a personal skill holds in any state is
+  refused before the person is asked (`SkillStore::taken`), and the
+  characters that do not show cover fillers, blanks, variation
+  selectors and separators, at the ends of a field too.
+- A description folds only the plain space, the tab and the line
+  break. Inside the line every other space that takes room stays the
+  character it is; at the ends of a field any space is dropped before
+  the person is asked. A description of spaces alone is refused.
+- Choices 45 to 52 in `docs/kits-deviations-skills.md`. Open there: the
+  16 KiB limit on the text.
+- Tests: harness-skills `tests/save.rs`, `tests/save_description.rs`,
+  `tests/tool_checks.rs`,
+  `tests/fixture.rs`, the contract; harness-host `tests/skill_save.rs`.
+
+### API change other repositories must follow
+
+**`SkillStore::propose(app, folder, document, now)` is a required
+method** (harness-skills). For the engine's store: keep the document as a
+personal skill that is off and not approved, replace nothing
+(`skills.exists`), refuse a document that breaks the format or names
+another folder (`skills.invalid`), and answer the content's hash.
+`store::contract` checks it. The store must take this write only from a
+call the person allowed; the host asks every time.
+
+**`SkillStore::taken(app, folder)` is a required method.** It answers
+whether a personal skill is kept in that folder in any state (on, off,
+or proposed and not approved), and nothing else about it. The tool asks
+it before the person is asked. `store::contract` checks it.
+
+Not in this change: a way for the person to see proposed skills and
+approve them is the store's and the window's; nothing here lists them.
 
 ## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
 
@@ -251,64 +304,3 @@ the event schema, the preset format or any host signature.
   status is published only once the store has it, to keep
   persist-then-publish; a store that stays down gets the audit record.
 - Tests: harness-loop `tests/faults.rs`, harness-host `tests/faults.rs`.
-
-## 2026-11-29 — Skills: the loader, the catalog and the tools
-
-Per "Tool kits: architecture v0.3", "Isonomic Skills" (`docs/skills.md`).
-Deviations 26 to 44 in `docs/kits-deviations-skills.md`. `skill_save` is
-the next pull request; schema revision 1 stands. After review: a name is
-`a` to `z`, digits and hyphens only; the three root names are not skill
-names; the tools check file names themselves.
-
-Owner decisions, 29 November: the skill store interface stands as built
-(`enabled`, `skill`, `files`, `read`, `used`), and a personal skill hides
-a bundled skill of the same name.
-
-- **harness-core**: `skills` (the two tool specs, the name rule, the
-  section id) and the skill budget in `offer`. No schema change.
-- **harness-skills** (new, no I/O): the header reader, the catalog,
-  `SkillStore` with `MemorySkills` and its contract, `SkillKit`.
-- **harness-preset**: `[skills] use, save`; the section id `skills` is kept.
-  No built-in preset changes.
-- **harness-loop**: `Config.skills`, the prompt's last section.
-- **harness-host** (API change): `Deps.skills`;
-  `MemoryHost::with_services`.
-- **harness-testkit**: the skills-basic fixture.
-- `THIRD-PARTY-NOTICES.md` carries R1's skills port and R16's notice.
-
-## 2026-11-29 — Ask widgets
-
-The model can ask through a component: `ask_form`, `ask_decisions`,
-`ask_time_slot`, `ask_period` and `ask_amount`, per "Ask widgets: spec v1"
-(`docs/ask.md`). Requested by Chat (#57).
-
-- **harness-core** (contract, needs-master; no schema change, still
-  revision 1): `ask::{AskSpec, ASK_SPECS, ask_spec, ask_tool_spec,
-  validate, validate_answer}`; the input and answer schemas as files in
-  `crates/harness-core/schema/ask/`. No event type, tool kind or field was
-  added, so every existing fixture is unchanged byte for byte.
-- **harness-preset**: `[ask] tools, enabled`; an unknown name is an error,
-  more than 4 is an error in an interactive preset. `Preset::ask_tools`.
-  chat is version 8: it lists four ask tools and sets
-  `policy.client_timeout_ms = 600000`.
-- **harness-loop**: an ask call is validated before it reaches the app:
-  the reason on the first failure for a tool in a turn, then `Ask in words
-  instead.` (`ask.invalid`). `Config::offer_asks` keeps the app's ask
-  tools the preset lists, under the display gate; `Config::asks`,
-  `Config::set_tools`. The client-tool lifecycle is unchanged.
-- **harness-testkit**: the asks fixture.
-- After review: a client tool registered under a known ask name is
-  offered and run as `ask_tool_spec` gives it; `ask_decisions` refuses a
-  repeated id; `ask_period` refuses a date that is not a real YYYY-MM-DD
-  date; enum numbers compare by value.
-- Owner decisions, 29 November: the answers of `ask_time_slot`,
-  `ask_period` and `ask_amount` hold the typed answer or the plain card's
-  `text`, never neither or both; `booked` is `booked_minutes`; ranges out
-  of order and a `step` of zero or below are refused.
-- Deviations and choices: `ask_tool_spec` takes `&AskSpec`, as #57 asks,
-  not a name as the spec's 3.1 has it. The spec gives only `ask_form`'s
-  schema in full; the other four are written from its prose (7.3 to 7.5),
-  and every name and bound chosen is listed in the pull request. The
-  fixture also records `moved_on` and an unreadable answer, which #57
-  lists and the spec's 9.1 does not.
-
