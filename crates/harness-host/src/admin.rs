@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Presets, artifacts, activity, and the engine-only calls: recovery,
+//! Artifacts, activity, and the engine-only calls: recovery,
 //! client connection changes and shutdown.
 
 use crate::exec::lock;
@@ -10,115 +10,11 @@ use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
-use harness_preset::{parse, Diagnostic, Severity};
 use std::sync::Arc;
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
 impl Host {
-    /// Built-in presets and the caller's own (the shell sees every app's).
-    pub fn list_presets(&self, caller: &Caller) -> Fut<'_, Vec<PresetSummary>> {
-        let (me, caller) = (self.0.clone(), caller.clone());
-        Box::pin(async move {
-            let st = lock(&me.state);
-            Ok(st
-                .presets
-                .iter()
-                .filter(|((owner, _), _)| owner.as_ref().is_none_or(|o| caller.scope.sees(o)))
-                .filter_map(|(_, versions)| versions.last())
-                .map(|p| PresetSummary {
-                    reference: p.reference.clone(),
-                    owner: p.owner.clone(),
-                    name: p
-                        .preset
-                        .as_ref()
-                        .map_or_else(|| p.reference.id.to_string(), |x| x.name.clone()),
-                    diagnostics: p.diagnostics.clone(),
-                })
-                .collect())
-        })
-    }
-
-    /// A preset's latest version: the caller's own first, then built-in.
-    pub fn get_preset(&self, caller: &Caller, id: &PresetId) -> Fut<'_, StoredPreset> {
-        let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
-        Box::pin(async move {
-            let st = lock(&me.state);
-            let own = caller
-                .scope
-                .app()
-                .and_then(|a| st.presets.get(&(Some(a.clone()), id.clone())));
-            own.or_else(|| st.presets.get(&(None, id.clone())))
-                .and_then(|v| v.last().cloned())
-                .ok_or(HostError::NotFound)
-        })
-    }
-
-    /// Validate and store a new version of one of the caller's presets.
-    /// Limits and autonomy may only tighten the host's ceiling. An invalid
-    /// preset is stored (and listed) with its diagnostics.
-    pub fn put_preset(&self, caller: &Caller, toml: String) -> Fut<'_, PresetRef> {
-        let (me, caller) = (self.0.clone(), caller.clone());
-        Box::pin(async move {
-            let Scope::App { app, .. } = &caller.scope else {
-                return Err(HostError::Unauthorized);
-            };
-            let parsed = parse(&toml);
-            let mut diagnostics = parsed.diagnostics.clone();
-            let mut preset = parsed.preset.clone();
-            if let Some(p) = &preset {
-                diagnostics.extend(p.check_ceiling(&me.cfg.ceiling));
-            }
-            let id = preset
-                .as_ref()
-                .map(|p| p.reference.id.clone())
-                .or_else(|| toml_id(&toml))
-                .ok_or_else(|| HostError::InvalidPreset(diagnostics.clone()))?;
-            let mut st = lock(&me.state);
-            let versions = st
-                .presets
-                .entry((Some(app.clone()), id.clone()))
-                .or_default();
-            let latest = versions.last().map_or(0, |v| v.reference.version);
-            let Some(next) = latest.checked_add(1) else {
-                diagnostics.push(Diagnostic {
-                    severity: Severity::Error,
-                    path: "version".into(),
-                    message: format!("the stored version {latest} is the last one"),
-                });
-                return Err(HostError::InvalidPreset(diagnostics));
-            };
-            let version = preset.as_ref().map_or(next, |p| p.reference.version);
-            if version <= latest {
-                diagnostics.push(Diagnostic {
-                    severity: Severity::Error,
-                    path: "version".into(),
-                    message: format!("must be greater than the stored version {latest}"),
-                });
-            }
-            let failed = diagnostics.iter().any(|d| d.severity == Severity::Error);
-            if failed {
-                preset = None;
-            }
-            let reference = PresetRef {
-                id,
-                version: version.max(next),
-            };
-            versions.push(StoredPreset {
-                reference: reference.clone(),
-                owner: Some(app.clone()),
-                text: toml,
-                preset,
-                diagnostics: diagnostics.clone(),
-            });
-            if failed {
-                Err(HostError::InvalidPreset(diagnostics))
-            } else {
-                Ok(reference)
-            }
-        })
-    }
-
     /// An artifact version (the latest when `version` is `None`): metadata
     /// from the log, body from the blob store.
     pub fn get_artifact(
@@ -266,12 +162,4 @@ fn artifacts(slot: &Slot) -> Vec<ArtifactEvent> {
             _ => None,
         })
         .collect()
-}
-
-/// The `id` of TOML that did not validate, so it can still be listed.
-fn toml_id(text: &str) -> Option<PresetId> {
-    text.lines().find_map(|l| {
-        let (k, v) = l.split_once('=')?;
-        (k.trim() == "id").then(|| PresetId::from(v.trim().trim_matches('"')))
-    })
 }

@@ -36,6 +36,7 @@ fn start(store: Arc<MemoryStore>, cfg: HostConfig) -> Rig {
         files: None,
         skills: None,
         web: Default::default(),
+        presets: Arc::new(MemoryPresets::default()),
         exec: None,
     };
     Rig {

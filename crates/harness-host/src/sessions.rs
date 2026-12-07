@@ -48,23 +48,6 @@ fn last_seq(slot: &Slot) -> Seq {
 }
 
 impl Inner {
-    pub(crate) fn preset(
-        &self,
-        owner: &AppId,
-        id: &PresetId,
-        version: Option<u32>,
-    ) -> Option<StoredPreset> {
-        let st = lock(&self.state);
-        let pick = |list: &Vec<StoredPreset>| match version {
-            Some(v) => list.iter().find(|p| p.reference.version == v).cloned(),
-            None => list.last().cloned(),
-        };
-        st.presets
-            .get(&(Some(owner.clone()), id.clone()))
-            .and_then(pick)
-            .or_else(|| st.presets.get(&(None, id.clone())).and_then(pick))
-    }
-
     pub(crate) fn new_slot(
         &self,
         meta: SessionMeta,
@@ -165,10 +148,7 @@ impl Inner {
                         _ => None,
                     })
                     .unwrap_or_default();
-                let stored = self
-                    .preset(&meta.app, &meta.preset.id, Some(meta.preset.version))
-                    .or_else(|| self.preset(&meta.app, &PresetId::from("chat"), None));
-                let preset = stored.and_then(|p| p.preset).ok_or(HostError::NotFound)?;
+                let preset = self.preset_of(&meta.app, &meta.preset).await?;
                 let model = harness_loop::picked_model(model.as_deref());
                 let cfg = self.model_config(
                     self.loop_config(&preset, (&meta.app, id), (profile, model.as_deref()), None),
@@ -253,6 +233,7 @@ impl Host {
             let mut opts = opts;
             opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
+            me.read_presets().await?;
             let stored = me
                 .preset(&owner, &preset, None)
                 .ok_or(HostError::NotFound)?;

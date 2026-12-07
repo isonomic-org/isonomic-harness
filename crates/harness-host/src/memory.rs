@@ -271,6 +271,8 @@ pub struct MemoryHost {
     pub scopes: Arc<MemoryScopes>,
     /// Blobs.
     pub blobs: Arc<MemoryBlobs>,
+    /// The apps' presets.
+    pub presets: Arc<crate::MemoryPresets>,
     /// The spawner.
     pub spawner: Arc<MemorySpawner>,
     /// The clock.
@@ -372,6 +374,7 @@ impl MemoryHost {
         let scopes = Arc::new(MemoryScopes::default());
         let blobs = Arc::new(MemoryBlobs::default());
         let grants = Arc::new(harness_toolkit::MemoryGrants::default());
+        let presets = Arc::new(crate::MemoryPresets::default());
         let deps = Deps {
             store: store.clone(),
             model: model.clone(),
@@ -386,6 +389,7 @@ impl MemoryHost {
             files: files.map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>),
             skills,
             web,
+            presets: presets.clone(),
             exec,
         };
         Self {
@@ -395,6 +399,7 @@ impl MemoryHost {
             clients,
             scopes,
             blobs,
+            presets,
             spawner,
             clock,
             grants,

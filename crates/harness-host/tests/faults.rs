@@ -178,6 +178,7 @@ impl Rig {
             files: None,
             skills: None,
             web: Default::default(),
+            presets: Arc::new(MemoryPresets::default()),
             exec: None,
         };
         let mut cfg = memory_config();

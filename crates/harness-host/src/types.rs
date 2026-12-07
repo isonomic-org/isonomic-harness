@@ -85,6 +85,9 @@ pub enum HostError {
     ClassNotSupported(SessionClass),
     /// The preset did not validate.
     InvalidPreset(Vec<Diagnostic>),
+    /// The preset a stored session was created from is not kept, so the
+    /// session cannot run; it never runs on another preset instead.
+    PresetMissing(PresetRef),
     /// A fork point that is not a turn boundary.
     NotAtTurnBoundary,
     /// Continue is not possible, and why.

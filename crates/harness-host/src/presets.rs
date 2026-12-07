@@ -1,0 +1,308 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Presets: the built-ins and each app's own. An app's presets are kept
+//! in a [`PresetStore`], every version of them, so a host that starts
+//! again runs each session on the preset it was created from.
+
+use crate::exec::lock;
+use crate::host::{Host, Inner};
+use crate::types::*;
+use harness_core::future::{ready, BoxFuture};
+use harness_core::*;
+use harness_log::StoreError;
+use harness_preset::{parse, Diagnostic, Preset, Severity};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
+
+/// One version of an app's preset, as it is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresetRecord {
+    /// The app that owns it.
+    pub owner: AppId,
+    /// The preset.
+    pub id: PresetId,
+    /// The version the host gave it.
+    pub version: u32,
+    /// The TOML text, as the app wrote it.
+    pub text: String,
+}
+
+/// Where apps' presets live. The engine implements it; [`MemoryPresets`]
+/// is the in-memory version. The host writes a version once and reads
+/// every record once, before its first call that needs a preset.
+pub trait PresetStore: Send + Sync {
+    /// Keep one version of a preset. The host never writes an owner, id
+    /// and version twice.
+    fn put<'a>(&'a self, record: &'a PresetRecord) -> BoxFuture<'a, Result<(), StoreError>>;
+    /// Every record kept, of every app, in any order.
+    fn list(&self) -> BoxFuture<'_, Result<Vec<PresetRecord>, StoreError>>;
+}
+
+/// An in-memory [`PresetStore`].
+#[derive(Debug, Default)]
+pub struct MemoryPresets(Mutex<BTreeMap<(AppId, PresetId, u32), String>>);
+
+impl PresetStore for MemoryPresets {
+    fn put<'a>(&'a self, r: &'a PresetRecord) -> BoxFuture<'a, Result<(), StoreError>> {
+        let key = (r.owner.clone(), r.id.clone(), r.version);
+        lock(&self.0).insert(key, r.text.clone());
+        ready(Ok(()))
+    }
+
+    fn list(&self) -> BoxFuture<'_, Result<Vec<PresetRecord>, StoreError>> {
+        let all = lock(&self.0);
+        let records = all.iter().map(|((owner, id, version), text)| PresetRecord {
+            owner: owner.clone(),
+            id: id.clone(),
+            version: *version,
+            text: text.clone(),
+        });
+        ready(Ok(records.collect()))
+    }
+}
+
+fn error(path: &str, message: String) -> Diagnostic {
+    Diagnostic {
+        severity: Severity::Error,
+        path: path.into(),
+        message,
+    }
+}
+
+fn failed(diagnostics: &[Diagnostic]) -> bool {
+    diagnostics.iter().any(|d| d.severity == Severity::Error)
+}
+
+type Key = (Option<AppId>, PresetId);
+
+/// Holds a preset's name while a version of it is written to the store,
+/// and lets go of it when the call ends or is dropped.
+struct Writing<'a>(&'a Inner, Key);
+
+impl Drop for Writing<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.state).presets_writing.remove(&self.1);
+    }
+}
+
+impl Inner {
+    /// A preset the app may use: its own first, then a built-in. A given
+    /// version, or the latest.
+    pub(crate) fn preset(
+        &self,
+        owner: &AppId,
+        id: &PresetId,
+        version: Option<u32>,
+    ) -> Option<StoredPreset> {
+        let st = lock(&self.state);
+        let pick = |list: &Vec<StoredPreset>| match version {
+            Some(v) => list.iter().find(|p| p.reference.version == v).cloned(),
+            None => list.last().cloned(),
+        };
+        st.presets
+            .get(&(Some(owner.clone()), id.clone()))
+            .and_then(pick)
+            .or_else(|| st.presets.get(&(None, id.clone())).and_then(pick))
+    }
+
+    /// The preset a stored session runs on: the version it was created
+    /// from. A built-in whose version has moved on runs on the built-in of
+    /// the same name as it is now. A session never runs on another preset:
+    /// when its own is not kept, or no longer passes, it does not load.
+    pub(crate) async fn preset_of(
+        &self,
+        app: &AppId,
+        wanted: &PresetRef,
+    ) -> Result<Preset, HostError> {
+        self.read_presets().await?;
+        let exact = self.preset(app, &wanted.id, Some(wanted.version));
+        let found = exact.or_else(|| {
+            let st = lock(&self.state);
+            let builtin = st.presets.get(&(None, wanted.id.clone()));
+            builtin.and_then(|v| v.last().cloned())
+        });
+        let stored = found.ok_or_else(|| HostError::PresetMissing(wanted.clone()))?;
+        stored
+            .preset
+            .ok_or(HostError::InvalidPreset(stored.diagnostics))
+    }
+
+    /// The parsed form of a preset's text and what validation found,
+    /// against the host's ceiling as it is now.
+    fn checked(&self, text: &str) -> (Option<Preset>, Vec<Diagnostic>) {
+        let parsed = parse(text);
+        let mut diagnostics = parsed.diagnostics;
+        if let Some(p) = &parsed.preset {
+            diagnostics.extend(p.check_ceiling(&self.cfg.ceiling));
+        }
+        (parsed.preset, diagnostics)
+    }
+
+    /// Read the apps' presets from the store, once. Until that has
+    /// worked, every call that needs a preset answers the store's error.
+    pub(crate) async fn read_presets(&self) -> Result<(), HostError> {
+        if lock(&self.state).presets_read {
+            return Ok(());
+        }
+        let mut records = self.deps.presets.list().await?;
+        records.sort_by(|a, b| (&a.owner, &a.id, a.version).cmp(&(&b.owner, &b.id, b.version)));
+        let mut st = lock(&self.state);
+        if st.presets_read {
+            return Ok(());
+        }
+        for r in records {
+            let (mut preset, mut diagnostics) = self.checked(&r.text);
+            // A text that names another version was refused when it came.
+            if preset
+                .as_ref()
+                .is_some_and(|p| p.reference.version != r.version)
+            {
+                let said = format!("is kept as version {}", r.version);
+                diagnostics.push(error("version", said));
+            }
+            if failed(&diagnostics) {
+                preset = None;
+            }
+            let key = (Some(r.owner.clone()), r.id.clone());
+            st.presets.entry(key).or_default().push(StoredPreset {
+                reference: PresetRef {
+                    id: r.id,
+                    version: r.version,
+                },
+                owner: Some(r.owner),
+                text: r.text,
+                preset,
+                diagnostics,
+            });
+        }
+        st.presets_read = true;
+        Ok(())
+    }
+}
+
+impl Host {
+    /// Built-in presets and the caller's own (the shell sees every app's).
+    pub fn list_presets(&self, caller: &Caller) -> Fut<'_, Vec<PresetSummary>> {
+        let (me, caller) = (self.0.clone(), caller.clone());
+        Box::pin(async move {
+            me.read_presets().await?;
+            let st = lock(&me.state);
+            Ok(st
+                .presets
+                .iter()
+                .filter(|((owner, _), _)| owner.as_ref().is_none_or(|o| caller.scope.sees(o)))
+                .filter_map(|(_, versions)| versions.last())
+                .map(|p| PresetSummary {
+                    reference: p.reference.clone(),
+                    owner: p.owner.clone(),
+                    name: p
+                        .preset
+                        .as_ref()
+                        .map_or_else(|| p.reference.id.to_string(), |x| x.name.clone()),
+                    diagnostics: p.diagnostics.clone(),
+                })
+                .collect())
+        })
+    }
+
+    /// A preset's latest version: the caller's own first, then built-in.
+    pub fn get_preset(&self, caller: &Caller, id: &PresetId) -> Fut<'_, StoredPreset> {
+        let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
+        Box::pin(async move {
+            me.read_presets().await?;
+            let st = lock(&me.state);
+            let own = caller
+                .scope
+                .app()
+                .and_then(|a| st.presets.get(&(Some(a.clone()), id.clone())));
+            own.or_else(|| st.presets.get(&(None, id.clone())))
+                .and_then(|v| v.last().cloned())
+                .ok_or(HostError::NotFound)
+        })
+    }
+
+    /// Validate and store a new version of one of the caller's presets.
+    /// Limits and autonomy may only tighten the host's ceiling. An invalid
+    /// preset is stored (and listed) with its diagnostics. The version is
+    /// written to the preset store first: one the store did not take is
+    /// not kept, and the call answers the store's error.
+    pub fn put_preset(&self, caller: &Caller, toml: String) -> Fut<'_, PresetRef> {
+        let (me, caller) = (self.0.clone(), caller.clone());
+        Box::pin(async move {
+            let Scope::App { app, .. } = &caller.scope else {
+                return Err(HostError::Unauthorized);
+            };
+            me.read_presets().await?;
+            let (mut preset, mut diagnostics) = me.checked(&toml);
+            let id = preset
+                .as_ref()
+                .map(|p| p.reference.id.clone())
+                .or_else(|| toml_id(&toml))
+                .ok_or_else(|| HostError::InvalidPreset(diagnostics.clone()))?;
+            let key = (Some(app.clone()), id.clone());
+            let (reference, writing) = {
+                let mut st = lock(&me.state);
+                let latest = st
+                    .presets
+                    .get(&key)
+                    .and_then(|v| v.last())
+                    .map_or(0, |v| v.reference.version);
+                let Some(next) = latest.checked_add(1) else {
+                    let said = format!("the stored version {latest} is the last one");
+                    diagnostics.push(error("version", said));
+                    return Err(HostError::InvalidPreset(diagnostics));
+                };
+                // One version of a preset is written at a time, so two
+                // calls never take the same number.
+                if !st.presets_writing.insert(key.clone()) {
+                    let said = "another version of this preset is being stored".to_owned();
+                    diagnostics.push(error("version", said));
+                    return Err(HostError::InvalidPreset(diagnostics));
+                }
+                let version = preset.as_ref().map_or(next, |p| p.reference.version);
+                if version <= latest {
+                    let said = format!("must be greater than the stored version {latest}");
+                    diagnostics.push(error("version", said));
+                }
+                let version = version.max(next);
+                (PresetRef { id, version }, Writing(&me, key.clone()))
+            };
+            let failed = failed(&diagnostics);
+            if failed {
+                preset = None;
+            }
+            let record = PresetRecord {
+                owner: app.clone(),
+                id: reference.id.clone(),
+                version: reference.version,
+                text: toml,
+            };
+            me.deps.presets.put(&record).await?;
+            let stored = StoredPreset {
+                reference: reference.clone(),
+                owner: Some(app.clone()),
+                text: record.text,
+                preset,
+                diagnostics: diagnostics.clone(),
+            };
+            lock(&me.state).presets.entry(key).or_default().push(stored);
+            drop(writing);
+            if failed {
+                Err(HostError::InvalidPreset(diagnostics))
+            } else {
+                Ok(reference)
+            }
+        })
+    }
+}
+
+/// The `id` of TOML that did not validate, so it can still be listed.
+fn toml_id(text: &str) -> Option<PresetId> {
+    text.lines().find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        (k.trim() == "id").then(|| PresetId::from(v.trim().trim_matches('"')))
+    })
+}
