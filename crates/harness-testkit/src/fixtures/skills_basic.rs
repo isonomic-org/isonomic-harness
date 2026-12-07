@@ -5,14 +5,16 @@
 //! system prompt ends with the catalog; a skill is loaded, a long one is
 //! loaded in two parts, one of its files is shown, a skill that needs a kit
 //! the session does not offer cannot be loaded, and a search finds a skill
-//! the catalog had no room for, which is then loaded. No call asks. The
-//! results are what the skill tools return over this seed; harness-skills'
-//! tests replay every recorded call to check. A refused save joins the
-//! fixture with the skill_save tool.
+//! the catalog had no room for, which is then loaded. No load or search
+//! asks. The preset allows saving: the session proposes a skill, the
+//! person is asked with the whole text, offered "once" only, and says no,
+//! so nothing is saved. The results are what the skill tools return over
+//! this seed; harness-skills' tests replay every recorded call to check.
 
 use super::build::*;
 use crate::recorder::{Ctx, Recorder};
-use harness_core::skills::SKILL_SPECS;
+use harness_core::access::{PreviewItem, Scope};
+use harness_core::skills::{SKILLS_SCOPE_ID, SKILL_SPECS};
 use harness_core::*;
 
 /// The preset's `[skills] use`.
@@ -316,5 +318,95 @@ pub fn record() -> Vec<SessionEvent> {
         &mut s,
         "I have no way to work in your folders here. For the release, here are the steps.",
     );
+
+    open(&mut r, &mut s, "Keep that release plan as a skill.", false);
+    refused_save(&mut r, &mut s);
+    close(&mut r, &mut s, "Understood, I did not save it.");
     r.finish()
+}
+
+/// The skill the session proposes, as (name, description, text).
+pub const SAVE: (&str, &str, &str) = (
+    "plan-release",
+    "Plan a release in small steps. Use when the person asks what is left before a release.",
+    "# Plan a release\n\n1. List what changed since the last release.\n2. Mark what still needs a test.\n3. Name the one thing that could stop the release.\n4. Give the steps in order, each with its owner.",
+);
+
+/// What the person sees the save's scope called.
+pub const SAVE_LABEL: &str = "Your skills";
+
+/// A save that asks and is denied: the approval names the person's own
+/// skills, shows the name, the description and the whole text, cannot be
+/// undone and offers "once" only. Nothing is saved.
+fn refused_save(r: &mut Recorder, s: &mut Ctx) {
+    let id = "cal_0008";
+    let input = Value::object([
+        ("name", Value::from(SAVE.0)),
+        ("description", Value::from(SAVE.1)),
+        ("text", Value::from(SAVE.2)),
+    ]);
+    let tool = spec("skill_save");
+    // The loop's summary: the tool and its input, cut at 200 bytes.
+    let mut summary = format!(
+        "{} {}",
+        tool.name,
+        serde_json::to_string(&input).unwrap_or_default()
+    );
+    let mut cut = 197;
+    while !summary.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    summary.truncate(cut);
+    summary.push('…');
+    r.call(s, call(id, &tool, input, None));
+    let approval = ApprovalId::new(r.id("apv"));
+    let item = |label: &str, value: &str| PreviewItem {
+        label: label.to_owned(),
+        value: value.to_owned(),
+    };
+    r.emit(
+        s,
+        Event::ApprovalRequest(ApprovalRequest {
+            approval: approval.clone(),
+            call: Some(CallId::from(id)),
+            summary,
+            rule: ApprovalRule::Grant,
+            effects: tool.effects.clone(),
+            expires_at: Some(r.now() + 300_000),
+            scope: Some(Scope {
+                kind: ScopeKind::Skills,
+                id: SKILLS_SCOPE_ID.to_owned(),
+                label: SAVE_LABEL.to_owned(),
+            }),
+            preview: vec![
+                item("Name", SAVE.0),
+                item("Description", SAVE.1),
+                item("Instructions", SAVE.2),
+            ],
+            reversible: Some(false),
+            remember: Some(Remember::Once),
+        }),
+    );
+    r.advance(4_000);
+    r.emit(
+        s,
+        Event::ApprovalDecision(ApprovalDecision {
+            approval,
+            decision: Decision::Deny,
+            basis: Basis::User,
+            by: by(DeciderScope::Shell, None),
+            answer: None,
+            reason: None,
+            remember: None,
+        }),
+    );
+    r.result(
+        s,
+        result(
+            id,
+            ToolOutcome::Denied,
+            text("The person denied this action. Do not retry it unless they ask."),
+        ),
+        0,
+    );
 }

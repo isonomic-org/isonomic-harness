@@ -1,12 +1,12 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Isonomic Skills in the core (`docs/skills.md`): the specs of the two
-//! skill tools, beside the kit specs, and the skill format's name rule,
-//! which presets and the loader share. A skill is data and never authority;
-//! the loader, the catalog and the tools live in harness-skills.
+//! Isonomic Skills in the core (`docs/skills.md`): the specs of the skill
+//! tools, beside the kit specs, and the skill format's name rule, which
+//! presets and the loader share. A skill is data and never authority; the
+//! loader, the catalog and the tools live in harness-skills.
 
-use crate::kinds::{Concurrency, ToolKind};
+use crate::kinds::{Concurrency, Effect, ScopeKind, ToolKind};
 use crate::kits::KitField;
 use crate::payload::ToolSpec;
 use crate::value::Value;
@@ -19,10 +19,11 @@ pub const SKILLS_SECTION: &str = "skills";
 /// The longest skill name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
 
-/// A skill tool as specified. Skill tools have no effect and no scope, and
-/// sit outside the kit tool budget: they are offered whenever the session
-/// has a skill catalog.
-#[derive(Clone, Copy, Debug)]
+/// A skill tool as specified. The two that read have no effect and no
+/// scope and are offered whenever the session has a skill catalog;
+/// `skill_save` changes the person's data on the scope `skills` and is
+/// offered when the preset allows it. All sit outside the kit tool budget.
+#[derive(Clone, Debug)]
 pub struct SkillToolSpec {
     /// The name the model calls.
     pub name: &'static str,
@@ -30,6 +31,10 @@ pub struct SkillToolSpec {
     pub description: &'static str,
     /// At most four flat fields.
     pub fields: &'static [KitField],
+    /// What a call can do; empty for the tools that read.
+    pub effects: &'static [Effect],
+    /// The kind of thing a call touches; `None` for the tools that read.
+    pub scope: Option<ScopeKind>,
     /// The schema revision that added it.
     pub since_revision: u32,
 }
@@ -59,9 +64,12 @@ impl SkillToolSpec {
                 ("required", Value::from(required)),
             ]),
             kind: ToolKind::Engine,
-            effects: Vec::new(),
-            concurrency: Concurrency::Parallel,
-            scope: None,
+            effects: self.effects.to_vec(),
+            concurrency: match self.effects.is_empty() {
+                true => Concurrency::Parallel,
+                false => Concurrency::Serial,
+            },
+            scope: self.scope.clone(),
         }
     }
 }
@@ -84,6 +92,13 @@ const fn field(
 pub const SKILL_VIEW: &str = "skill_view";
 /// `skill_search`: skills the catalog had no room for.
 pub const SKILL_SEARCH: &str = "skill_search";
+/// `skill_save`: propose a new personal skill. It always asks, and the
+/// skill stays off until the person approves it in their skills list.
+pub const SKILL_SAVE: &str = "skill_save";
+
+/// The id of the scope a `skill_save` call touches: the person's own
+/// skills. No grant covers it, so every call asks.
+pub const SKILLS_SCOPE_ID: &str = "personal";
 
 /// The skill tools, in a fixed order.
 pub const SKILL_SPECS: &[SkillToolSpec] = &[
@@ -106,6 +121,8 @@ pub const SKILL_SPECS: &[SkillToolSpec] = &[
             ),
             field("part", "integer", "Which part to show, from 1", false),
         ],
+        effects: &[],
+        scope: None,
         since_revision: 1,
     },
     SkillToolSpec {
@@ -117,6 +134,36 @@ pub const SKILL_SPECS: &[SkillToolSpec] = &[
             "Words that describe the task",
             true,
         )],
+        effects: &[],
+        scope: None,
+        since_revision: 1,
+    },
+    SkillToolSpec {
+        name: SKILL_SAVE,
+        description:
+            "Propose a new skill from what you learned. The person is asked, and it stays off until they approve it.",
+        fields: &[
+            field(
+                "name",
+                "string",
+                "A new name: lowercase letters, digits and hyphens, like fix-tests",
+                true,
+            ),
+            field(
+                "description",
+                "string",
+                "One or two sentences: what the skill does and when to use it",
+                true,
+            ),
+            field(
+                "text",
+                "string",
+                "The skill's instructions, whole",
+                true,
+            ),
+        ],
+        effects: &[Effect::ModifiesData],
+        scope: Some(ScopeKind::Skills),
         since_revision: 1,
     },
 ];
@@ -127,7 +174,8 @@ pub fn skill_tool_spec(name: &str) -> Option<&'static SkillToolSpec> {
 }
 
 /// Whether `name` is a skill tool. Skill tools are offered with a skill
-/// catalog, never by being named in a preset's `tools.allow`.
+/// catalog, or by the preset's `[skills] save`, never by being named in a
+/// preset's `tools.allow`.
 pub fn is_skill_tool(name: &str) -> bool {
     skill_tool_spec(name).is_some()
 }
@@ -216,8 +264,8 @@ mod tests {
     use crate::kits::FILES_SPECS;
 
     #[test]
-    fn specs_are_flat_short_and_without_effect_or_scope() {
-        assert_eq!(SKILL_SPECS.len(), 2);
+    fn specs_are_flat_short_and_only_the_save_has_an_effect_and_a_scope() {
+        assert_eq!(SKILL_SPECS.len(), 3);
         for s in SKILL_SPECS {
             assert!(s.name.chars().count() <= 24, "{}", s.name);
             assert!(s.fields.len() <= 4, "{}", s.name);
@@ -227,7 +275,14 @@ mod tests {
                 assert!(f.description.chars().count() <= 80, "{}.{}", s.name, f.name);
             }
             let t = s.tool_spec();
-            assert!(t.effects.is_empty() && t.scope.is_none());
+            if s.name == SKILL_SAVE {
+                assert_eq!(t.effects, [Effect::ModifiesData]);
+                assert_eq!(t.scope, Some(ScopeKind::Skills));
+                assert_eq!(t.concurrency, Concurrency::Serial);
+                assert!(s.fields.iter().all(|f| f.required && f.kind == "string"));
+            } else {
+                assert!(t.effects.is_empty() && t.scope.is_none());
+            }
             assert_eq!(t.kind, ToolKind::Engine);
             assert!(is_skill_tool(s.name));
         }
@@ -243,6 +298,12 @@ mod tests {
         assert!(!personal_text("read_file", Some(&root("personal"))));
         let roots = Value::object([("roots", Value::from(vec!["app", "personal"]))]);
         assert!(personal_text(SKILL_SEARCH, Some(&roots)));
+        // A save brings no skill's text in: what it stores is the model's.
+        let saved = Value::object([
+            ("skill", Value::from("x")),
+            ("state", Value::from("proposed")),
+        ]);
+        assert!(!personal_text(SKILL_SAVE, Some(&saved)));
     }
 
     #[test]

@@ -16,7 +16,7 @@
 //! | kits-offer | For each profile, model and set of grants, the exact kit tools offered |
 //! | kits-files-read | The files kit's read tools: listings, a paged read, searches, refusals as results |
 //! | kits-files-write | The files kit's changing tools: approved for the session, another folder asks, an irreversible change offers once, a denial |
-//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search |
+//! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 
 mod approval;
 mod asks;

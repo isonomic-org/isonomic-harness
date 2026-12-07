@@ -5,13 +5,15 @@
 //! built again over the fixture's seed with the Intel profile's budget and
 //! must be the recorded system prompt's last section; every recorded call
 //! is run again, in order, and its content, meta and error code must match
-//! the recorded result.
+//! the recorded result. The save is resolved again: the approval the
+//! fixture records must be what the tool resolves, and the denied call
+//! stores nothing.
 
 use harness_core::offer::offer;
 use harness_core::*;
 use harness_skills::catalog::Selection;
 use harness_skills::store::contract::wait;
-use harness_skills::{MemorySkills, Root, SkillKit};
+use harness_skills::{MemorySkills, Root, SkillKit, SkillStore};
 use harness_testkit::fixtures::{skills_basic, skills_basic as seed};
 use harness_tools::{ToolCtx, ToolOutput};
 use std::collections::HashMap;
@@ -31,7 +33,7 @@ fn the_fixture_is_what_the_catalog_and_the_tools_return() {
         }
         store.pin(root, s.folder, s.pinned);
     }
-    let kit = SkillKit::new(store);
+    let kit = SkillKit::new(store.clone());
     let app = AppId::from("chat");
     let fixture = skills_basic();
     let session = fixture.events[0].session.clone();
@@ -63,32 +65,63 @@ fn the_fixture_is_what_the_catalog_and_the_tools_return() {
     });
     let mut names: Vec<String> = tools.unwrap().into_iter().map(|t| t.name).collect();
     names.sort();
+    // The preset allows saving, so the save comes with the catalog's two.
     let mut brings = catalog.tools();
+    brings.push("skill_save");
     brings.sort();
     assert_eq!(names, brings);
-    kit.open(&session, &app, &catalog, &[]);
+    kit.open_with(&session, &app, &catalog, &[], true);
+    let before = wait(store.enabled(&app)).len();
 
     let tools = kit.tools();
     let mut open: HashMap<CallId, ToolCall> = HashMap::new();
-    let mut checked = 0;
+    let (mut checked, mut asked) = (0, 0);
     for e in fixture.events {
+        let cx = |call: &CallId| ToolCtx {
+            session: e.session.clone(),
+            app: app.clone(),
+            call: call.clone(),
+            now: 0,
+            child: None,
+            result_cap: Some(seed::CAP),
+        };
         match e.event {
             Event::ToolCall(c) => {
-                assert!(c.effects.is_empty(), "skill tools have no effect");
+                let reads = c.tool != "skill_save";
+                assert_eq!(c.effects.is_empty(), reads, "only a save has an effect");
                 open.insert(c.call.clone(), c);
             }
-            Event::ApprovalRequest(a) => panic!("a skill tool asked: {a:?}"),
+            Event::ApprovalRequest(a) => {
+                // Only the save asks, and the request is its access.
+                let c = &open[a.call.as_ref().expect("an approval for a call")];
+                assert_eq!(c.tool, "skill_save");
+                let t = tools.iter().find(|t| t.spec().name == c.tool).unwrap();
+                let cx = cx(&c.call);
+                let access = wait(t.access(&c.input, &cx).expect("a save resolves")).unwrap();
+                assert_eq!(a.scope, Some(access.scope));
+                assert_eq!(a.preview, access.preview);
+                assert_eq!(a.preview[2].value, seed::SAVE.2, "the whole text");
+                assert_eq!(a.reversible, Some(false));
+                assert_eq!(access.remember, Remember::Once);
+                assert_eq!(a.remember, Some(Remember::Once));
+                assert_eq!(
+                    (a.rule, a.effects),
+                    (ApprovalRule::Grant, c.effects.clone())
+                );
+                asked += 1;
+            }
+            Event::ApprovalDecision(d) => {
+                assert_eq!((d.decision, d.remember), (Decision::Deny, None));
+            }
+            Event::ToolResult(r) if r.outcome == ToolOutcome::Denied => {
+                // The denied save never ran.
+                let c = open.remove(&r.call).expect("a result follows its call");
+                assert_eq!(c.tool, "skill_save");
+            }
             Event::ToolResult(r) => {
                 let c = open.remove(&r.call).expect("a result follows its call");
                 let t = tools.iter().find(|t| t.spec().name == c.tool).unwrap();
-                let cx = ToolCtx {
-                    session: e.session.clone(),
-                    app: app.clone(),
-                    call: c.call.clone(),
-                    now: 0,
-                    child: None,
-                    result_cap: Some(seed::CAP),
-                };
+                let cx = cx(&c.call);
                 let ToolOutput::Done(done) = wait(t.call(&c.input, &cx)) else {
                     panic!("skill tools never ask");
                 };
@@ -104,5 +137,9 @@ fn the_fixture_is_what_the_catalog_and_the_tools_return() {
             _ => {}
         }
     }
-    assert_eq!(checked, 7);
+    assert_eq!((checked, asked), (7, 1));
+    // Nothing was saved: the store holds what it held, and approving the
+    // proposed name finds nothing to approve.
+    store.approve(seed::SAVE.0);
+    assert_eq!(wait(store.enabled(&app)).len(), before);
 }
