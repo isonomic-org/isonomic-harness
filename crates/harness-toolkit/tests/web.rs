@@ -198,7 +198,10 @@ fn every_web_error_is_a_result() {
         ("example.org", code::INSECURE, false),
         ("https://user@example.org/", code::FAILED, false),
         ("https://127.0.0.1/", code::BLOCKED_ADDRESS, false),
-        ("https://inside.example/", code::BLOCKED_ADDRESS, false),
+        ("https://[2606::1]evil.example/", code::FAILED, false),
+        ("https://192.88.99.1/", code::BLOCKED_ADDRESS, false),
+        // A name is looked up only when the call runs.
+        ("https://inside.example/", code::BLOCKED_ADDRESS, true),
         ("https://example.org/in", code::BLOCKED_ADDRESS, true),
         ("https://example.org/no", code::DISALLOWED, true),
         ("https://example.org/big", code::TOO_LARGE, true),
@@ -343,10 +346,48 @@ fn crawler_rules_are_skipped_only_for_an_address_the_person_wrote() {
     assert_eq!(code_of(&done), Some(code::DISALLOWED));
 }
 
-/// The run fetches from the address its access checked: a name pointed
-/// at a private address after the check is not followed there.
+/// Resolving a call looks nothing up: a call that is then denied, or
+/// refused for its address, has sent no name anywhere. The one lookup is
+/// made when the call runs.
 #[test]
-fn the_run_uses_the_address_the_access_checked() {
+fn a_call_that_does_not_run_looks_no_name_up() {
+    let k = kit();
+    k.web.serve("https://example.org/tea", "Tea", "Tea.\n");
+    let t = &k.tools[0];
+    // Resolved, shown to the person, and never run: a denied call.
+    let secret = url("https://the-secret-words.leak.example/x");
+    let access = wait(t.access(&secret, &cx("c1", None)).unwrap()).expect("resolved");
+    assert_eq!(
+        access.preview[0].value,
+        "https://the-secret-words.leak.example/x"
+    );
+    // Refused while resolving.
+    for refused in [
+        "https://10.0.0.1/",
+        "https://printer.local/",
+        "http://plain.example/",
+        "https://[2606::1]leak.example/",
+    ] {
+        wait(t.access(&url(refused), &cx("c2", None)).unwrap()).expect_err(refused);
+    }
+    assert_eq!(k.web.lookups(), [""; 0]);
+    assert!(k.web.connections().is_empty());
+    // An allowed call looks its name up once, when it runs.
+    let (_, done) = run(
+        &k,
+        "read_url",
+        &url("https://example.org/tea"),
+        &cx("c3", None),
+    );
+    assert_eq!(code_of(&done), None);
+    assert_eq!(k.web.lookups(), ["example.org"]);
+}
+
+/// The run checks the address once and fetches from what it checked: a
+/// name pointed at a private address after the check is not followed
+/// there.
+#[test]
+fn the_run_reads_from_the_address_it_checked() {
     let k = kit();
     k.web.serve("https://moved.example/", "Moved", "Here.\n");
     k.web.point("moved.example", &[PUBLIC, "10.0.0.5"]);
@@ -361,6 +402,7 @@ fn the_run_uses_the_address_the_access_checked() {
         k.web.connections(),
         [("moved.example".to_owned(), PUBLIC.to_owned())]
     );
+    assert_eq!(k.web.lookups(), ["moved.example"]);
     // A call that was never resolved, or resolved for another app or
     // call, does not run.
     let t = &k.tools[0];

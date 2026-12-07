@@ -41,11 +41,15 @@ both session flags are set; from then on each call asks under the
 three-flag rule, shows the whole address or query, and offers "once".
 What either returns sets the untrusted flag.
 
-- **`read_url`** resolves its address once. `access` reads the address
-  apart, refuses anything but `https://`, and asks `Egress::check`, which
-  applies the address rules and pins the network address. The run reads
-  from that pinned address (`Egress::read`) and never looks the name up
-  again, so a name pointed elsewhere after the check is not followed.
+- **`read_url`** looks its address up once, and only when it runs.
+  `access` judges the address as text: it reads it apart, refuses
+  anything but `https://`, and refuses an address literal or a local name
+  that is never reached. It looks nothing up, so a call that is refused
+  or denied sends no name anywhere. The run asks `Egress::check`, which
+  applies the address rules and pins the network address, and reads from
+  that pinned address (`Egress::read`). The name is never looked up
+  again, so a name pointed elsewhere after the check is not followed. A
+  name that answers with a private address fails as the run's result.
 - **Address rules** (the service's, at every hop): secure addresses only;
   private, loopback, link-local and the other special ranges are refused,
   in every spelling, as are local names; a redirect is checked as the
@@ -57,8 +61,10 @@ What either returns sets the untrusted flag.
   the address. An address that appears in a message the person wrote in
   that session is the person's own request and is read without that check
   (`Chosen::Person`). Only `user` events count: the host tells the kit
-  what the person wrote as it arrives, and again from the log when a
-  session is loaded or forked. An address in a tool result or in the
+  what the person wrote when the message's event goes to the log, and
+  again from the log when a session is loaded or forked. A message that
+  was refused, or is still waiting behind a running turn, has no event
+  and counts for nothing. An address in a tool result or in the
   model's words is the model's choice. The match is on the whole address
   after it is normalised (scheme and host in lower case, no fragment),
   never on a prefix.
@@ -119,6 +125,8 @@ open pages, so there are no tab tools.
   cannot take the action.
 - **Result meta**: `scope` (`pages`, or the site for an action),
   `backend`, `page`, `address`.
+- **Every result ends with the open pages**, three at most by name and
+  the rest as a count, so the line never crowds out the page's text.
 
 ## Computer control
 
@@ -138,8 +146,11 @@ and forgets the addresses their person wrote.
 ## Choices worth knowing
 
 1. **`Egress` has two calls, `check` and `read`**, where it had `search`
-   and `read`: the check must happen before the person is asked and the
-   read must use what was checked. Search moved to `SearchProvider`.
+   and `read`: the read must use what was checked. Both are made when
+   the call runs, the check first; before the person has allowed the
+   call only the address's text is judged, because a lookup would carry
+   a name the model chose out of the machine. Search moved to
+   `SearchProvider`.
 2. **Remembering a site.** An action on a page cannot be undone, and the
    frame offers only "once" for what cannot be undone. An access whose
    scope is a site is the exception: it is remembered as it says, for the
@@ -175,9 +186,13 @@ and forgets the addresses their person wrote.
   `tests/browser.rs`, `tests/snapshots/browser.txt`).
 - The fixtures kits-web and kits-browser, replayed through the tools
   (`tests/web_fixture.rs`).
-- Through the host: the offer, the three-flag rule, the untrusted flag,
-  crawler rules across a fork, `page_act` at each autonomy level, the
-  refusals, purge, and the kept names (harness-host `tests/web_kits.rs`).
+- A call that does not run looks no name up (`tests/web.rs`); results
+  inside the cap whatever a surface lists (`tests/browser_caps.rs`).
+- Through the host: the offer, the three-flag rule, a denied read that
+  looks nothing up, the untrusted flag, crawler rules across a fork,
+  `page_act` at each autonomy level, the refusals, purge, and the kept
+  names (harness-host `tests/web_kits.rs`); the addresses a person wrote
+  are the ones in the log (harness-host `web_tests`).
 - Remembering a site (harness-policy `verdict_tests`).
 
 ## Not here yet

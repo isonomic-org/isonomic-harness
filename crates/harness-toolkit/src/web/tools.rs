@@ -1,17 +1,19 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `read_url` and `web_search`. `access` checks the address once and
-//! keeps what it checked for that session's call, so the run fetches
-//! from the network address that passed and never looks the name up a
-//! second time. Every result fits the session's cap.
+//! `read_url` and `web_search`. `access` only reads the address as
+//! text: nothing is looked up before the call is allowed, so a call that
+//! is refused or denied sends nothing anywhere. The run checks the
+//! address once, which pins its network address, and fetches from what
+//! it checked; the name is never looked up a second time. Every result
+//! fits the session's cap.
 
-use super::address::{addresses_in, parse};
+use super::address::{addresses_in, classify, parse, HostKind};
 use super::parts::{clip, pick};
-use super::{Checked, Chosen, Egress, Kept, SearchProvider, WebError};
+use super::{Chosen, Egress, Kept, SearchProvider, WebError};
 use crate::grants::Standing;
 use harness_core::access::{Access, PreviewItem, Scope};
-use harness_core::kits::{kit_spec, KitSpec, WEB_SPECS};
+use harness_core::kits::{kit_spec, web_errors, KitSpec, WEB_SPECS};
 use harness_core::offer::KitMember;
 use harness_core::{
     future::BoxFuture, AppId, Effect, Number, Remember, ScopeKind, SessionId, Value,
@@ -24,6 +26,8 @@ use std::sync::{Arc, Mutex};
 pub const DEFAULT_CAP: usize = 8 * 1024;
 /// The smallest cap the tools work to; a smaller one is raised to it.
 pub const MIN_CAP: usize = 1024;
+/// The fewest bytes of a page's text one part holds.
+pub(crate) const MIN_ROOM: usize = 64;
 /// The most results a search shows.
 pub const MAX_RESULTS: usize = 5;
 /// The addresses a person wrote that are kept for one session; the
@@ -52,6 +56,13 @@ pub(crate) fn from_one(input: &Value, key: &str) -> Result<Option<usize>, WebErr
 /// A call's input is missing a field or has a malformed one.
 pub(crate) fn bad_input(message: impl Into<String>) -> WebError {
     WebError::new("tool.input", message)
+}
+
+/// What is left of `cap` for a page's text beside the `used` bytes of
+/// its head and foot and the line that says which part it is. Never
+/// under [`MIN_ROOM`], whatever the head and foot take.
+pub(crate) fn room(cap: usize, used: usize) -> usize {
+    cap.saturating_sub(used).saturating_sub(64).max(MIN_ROOM)
 }
 
 pub(crate) fn fail(e: WebError, cap: usize) -> ToolDone {
@@ -123,7 +134,9 @@ pub fn web_grants(app: &str) -> [Standing; 2] {
 }
 
 enum Resolved {
-    Read(Checked, Chosen),
+    /// The app the call was resolved for, the address as it was shown,
+    /// and who chose it.
+    Read(AppId, String, Chosen),
     Search(String),
 }
 
@@ -229,25 +242,41 @@ impl WebTool {
                 ));
             }
             from_one(input, "part")?;
+            // Only the address's text is judged here. The name is looked
+            // up when the call runs, after it is allowed: a lookup made
+            // before that would carry a name the model chose out of the
+            // machine even for a call the person then denies.
             let parsed = parse(url)?;
-            let checked = self.kit.egress.check(&cx.app, &parsed.url).await?;
+            if classify(&parsed.host) == HostKind::Blocked {
+                let msg = format!(
+                    "{} is a private or local address, which is never read. Use a public address.",
+                    parsed.host
+                );
+                return Err(WebError::new(web_errors::BLOCKED_ADDRESS, msg));
+            }
             let chosen = if self.kit.wrote(&cx.session, &parsed.url) {
                 Chosen::Person
             } else {
                 Chosen::Model
             };
-            let preview = vec![item("Address", parsed.url)];
+            let preview = vec![item("Address", parsed.url.as_str())];
             (
                 web_access("pages", preview),
-                Resolved::Read(checked, chosen),
+                Resolved::Read(cx.app.clone(), parsed.url, chosen),
             )
         };
         self.kit.kept.put(&cx.session, &cx.call, resolved);
         Ok(access)
     }
 
-    async fn read(&self, input: &Value, cx: &ToolCtx, at: Checked, chosen: Chosen) -> ToolDone {
+    /// Check the address, which pins its network address, and fetch from
+    /// what was checked: one lookup, made only once the call is allowed.
+    async fn read(&self, input: &Value, cx: &ToolCtx, url: &str, chosen: Chosen) -> ToolDone {
         let cap = cap(cx);
+        let at = match self.kit.egress.check(&cx.app, url).await {
+            Ok(at) => at,
+            Err(e) => return fail(e, cap),
+        };
         let page = match self.kit.egress.read(&at, chosen).await {
             Ok(p) => p,
             Err(e) => return fail(e, cap),
@@ -265,7 +294,7 @@ impl WebTool {
             &page.text
         };
         let wanted = from_one(input, "part").unwrap_or(None);
-        let part = match pick(body, cap - head.len() - 64, wanted) {
+        let part = match pick(body, room(cap, head.len()), wanted) {
             Ok(p) => p,
             Err(1) => {
                 return ToolDone::error("tool.input", "The page has one part; leave part out.")
@@ -359,13 +388,27 @@ impl Tool for WebTool {
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
         Box::pin(async move {
             let done = match self.kit.kept.take(&cx.session, &cx.call) {
-                Some(Resolved::Read(at, chosen)) if at.app == cx.app => {
-                    self.read(input, cx, at, chosen).await
+                Some(Resolved::Read(app, url, chosen)) if app == cx.app => {
+                    self.read(input, cx, &url, chosen).await
                 }
                 Some(Resolved::Search(query)) => self.search(cx, &query).await,
                 _ => return unresolved(),
             };
             ToolOutput::Done(done)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_always_has_room_whatever_its_head_takes() {
+        assert_eq!(room(MIN_CAP, 400), MIN_CAP - 464);
+        assert_eq!(room(MIN_CAP, MIN_CAP - 64 - MIN_ROOM), MIN_ROOM);
+        for used in [MIN_CAP - 64, MIN_CAP, MIN_CAP + 1, 5 * MIN_CAP, usize::MAX] {
+            assert_eq!(room(MIN_CAP, used), MIN_ROOM, "{used}");
+        }
     }
 }

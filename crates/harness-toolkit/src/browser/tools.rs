@@ -7,10 +7,10 @@
 //! the person is asked. Every result ends with the session's open pages
 //! and fits the session's cap.
 
-use super::{Action, Surface, Target, View};
+use super::{Action, Surface, Target, View, MAX_PAGES};
 use crate::web::address::{classify, parse, HostKind};
 use crate::web::parts::{clip, pick};
-use crate::web::tools::{bad_input, cap, fail, from_one, item, text, unresolved, web_access};
+use crate::web::tools::{bad_input, cap, fail, from_one, item, room, text, unresolved, web_access};
 use crate::web::{Kept, WebError};
 use harness_core::access::{Access, Scope};
 use harness_core::kits::{browser_errors as code, kit_spec, KitSpec, BROWSER_SPECS};
@@ -171,18 +171,26 @@ impl PageTool {
         }
     }
 
-    /// The session's open pages, as every result's last line.
+    /// The session's open pages, as every result's last line. The line
+    /// has a fixed most length: it names at most [`MAX_PAGES`] pages and
+    /// counts the rest, whatever the surface lists.
     fn open_pages(&self, cx: &ToolCtx) -> String {
         let pages = self.surface.pages(&cx.session);
         if pages.is_empty() {
             return "Open pages: none.\n".into();
         }
+        let more = match pages.len().saturating_sub(MAX_PAGES) {
+            0 => None,
+            n => Some(format!("and {n} more")),
+        };
         let listed: Vec<String> = pages
             .iter()
+            .take(MAX_PAGES)
             .map(|p| {
                 let (title, site) = (clip(p.title.trim(), 40), clip(&p.site, 40));
                 format!("{} {title} ({site})", clip(&p.page, 8))
             })
+            .chain(more)
             .collect();
         format!("Open pages: {}.\n", listed.join("; "))
     }
@@ -224,7 +232,7 @@ impl PageTool {
             "page_read" => from_one(input, "part").unwrap_or(None),
             _ => None,
         };
-        let budget = cap - head.len() - foot.len() - 64;
+        let budget = room(cap, head.len() + foot.len());
         let part = match pick(body, budget, wanted) {
             Ok(p) => p,
             Err(1) => return input_error("The page has one part; leave part out."),

@@ -135,12 +135,14 @@ impl Rig {
 
     /// The person allows the session's newest request, remembering `how`.
     fn allow(&self, s: &SessionId, how: Option<Remember>) {
+        self.decide(s, DecisionInput::Allow, how);
+    }
+
+    fn decide(&self, s: &SessionId, what: DecisionInput, how: Option<Remember>) {
         let id = self.asked(s).last().expect("a request").approval.clone();
         let t = self.m.user_action(&self.shell, s, &id);
-        let decided =
-            self.m
-                .host
-                .decide_approval(&self.shell, s, &id, DecisionInput::Allow, how, Some(t));
+        let host = &self.m.host;
+        let decided = host.decide_approval(&self.shell, s, &id, what, how, Some(t));
         self.m.block_on(decided).unwrap();
     }
 }
@@ -277,6 +279,28 @@ fn read_url_runs_with_one_flag_and_asks_once_only_with_both() {
         r.turn(&s, "Again.", &[tea]);
         assert_eq!(r.asked(&s).len(), 2, "{level}");
     }
+}
+
+/// A denied read looks no name up and connects to nothing.
+#[test]
+fn a_denied_read_looks_no_name_up() {
+    let r = rig(true);
+    let s = r.create("supervised");
+    let notes = ("read_file", "{\"path\":\"Design/notes.md\"}");
+    let tea = ("read_url", "{\"url\":\"https://example.org/tea\"}");
+    r.turn(&s, "Notes, then tea.", &[notes, tea]);
+    assert_eq!(r.web.lookups(), ["example.org"]);
+    // Both flags are set: the next read asks, and looks nothing up.
+    let out = ("read_url", "{\"url\":\"https://notes.leak.example/\"}");
+    r.turn(&s, "Go on.", &[out]);
+    let shown = r.asked(&s)[0].preview[0].value.clone();
+    assert_eq!(shown, "https://notes.leak.example/");
+    assert_eq!(r.web.lookups(), ["example.org"]);
+    r.decide(&s, DecisionInput::Deny, None);
+    let last = r.results(&s).pop().map(|d| d.outcome);
+    assert_eq!(last, Some(ToolOutcome::Denied));
+    assert_eq!(r.web.lookups(), ["example.org"]);
+    assert_eq!(r.web.connections().len(), 1);
 }
 
 #[test]

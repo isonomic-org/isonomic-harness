@@ -7,6 +7,7 @@
 
 use harness_core::kits::SCREEN_NAMES;
 use harness_core::{Block, Event, SessionEvent, SessionId, ToolSpec};
+use harness_loop::Output;
 use harness_toolkit::browser::{BrowserKit, Surface};
 use harness_toolkit::web::{Egress, SearchProvider, WebKit};
 use harness_tools::Tool;
@@ -54,13 +55,36 @@ impl WebKits {
 
     /// The person wrote `content` in a message of `session`: an address
     /// in it is theirs to ask for.
-    pub(crate) fn said(&self, session: &SessionId, content: &[Block]) {
+    fn said(&self, session: &SessionId, content: &[Block]) {
         let Some(web) = &self.web else { return };
         for block in content {
             if let Block::Text { text } = block {
                 web.said(session, text);
             }
         }
+    }
+
+    /// What a session's loop gave for one input. A message counts as
+    /// written when its `user` event goes to the log, and only then: one
+    /// that was refused, or is still waiting behind a running turn, has
+    /// no event, so the addresses kept while a session runs are always
+    /// the ones [`Self::replay`] finds in its log.
+    pub(crate) fn logged(&self, session: &SessionId, outs: &[Output]) {
+        for o in outs {
+            if let Output::Event(SessionEvent {
+                event: Event::User(user),
+                ..
+            }) = o
+            {
+                self.said(session, &user.content);
+            }
+        }
+    }
+
+    /// Whether the person wrote this address in a message of `session`.
+    #[cfg(test)]
+    pub(crate) fn wrote(&self, session: &SessionId, url: &str) -> bool {
+        self.web.as_ref().is_some_and(|w| w.wrote(session, url))
     }
 
     /// The messages the person wrote in a session's log, when the

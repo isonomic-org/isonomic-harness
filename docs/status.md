@@ -64,10 +64,12 @@ No change to the event schema or the preset format. The host API gains
   and pin an address, then read from what was checked), `SearchProvider`
   and `Surface`, each with a fake and a contract suite; the two web tools
   and the four page tools; a pure address parser and classifier. A fake
-  fetcher that looks a name up again fails the egress suite.
+  fetcher that looks a name up again fails the egress suite. `read_url`
+  looks a name up only when the call runs, never before it is allowed.
 - **harness-host**, new module `web`: registers the tools the services
   allow (`web_search` only with a provider), tells the web kit which
-  addresses the person wrote (live, and from the log on load and fork),
+  addresses the person wrote (as each message is logged, and from the
+  log on load and fork),
   closes a purged session's pages, and refuses a client tool under a
   kept name.
 - **harness-policy**: an approval for an action on a site may be
@@ -76,8 +78,9 @@ No change to the event schema or the preset format. The host API gains
 - **Fixtures**: kits-web and kits-browser, replayed through the tools.
   The twelve existing fixtures are unchanged.
 - Tests: harness-core `kits::web`; harness-toolkit `tests/web.rs`,
-  `tests/browser.rs`, `tests/web_fixture.rs`; harness-host
-  `tests/web_kits.rs`; harness-policy `verdict_tests`.
+  `tests/web_address.rs`, `tests/browser.rs`, `tests/browser_caps.rs`,
+  `tests/web_fixture.rs`; harness-host `tests/web_kits.rs` and
+  `web_tests`; harness-policy `verdict_tests`.
 
 For other repositories: `services::Egress`, `FakeEgress` and `Page` are
 gone, replaced by `web::Egress` with `check` and `read`; `Deps` has the

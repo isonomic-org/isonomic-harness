@@ -256,6 +256,7 @@ impl Inner {
         };
         match res {
             Ok(outs) => {
+                self.web.logged(&slot.id, &outs);
                 lock(&slot.outbox).extend(outs.iter().cloned());
                 outs
             }

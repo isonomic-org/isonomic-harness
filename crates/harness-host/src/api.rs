@@ -36,7 +36,6 @@ impl Host {
                     }
                 }
             }
-            me.web.said(&id, &input.content);
             let queued = lock(&slot.lp).running();
             let context = me
                 .deps

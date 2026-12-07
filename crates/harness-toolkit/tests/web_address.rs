@@ -44,6 +44,13 @@ fn the_classifier_over_a_table() {
         ("172.32.0.1", Public),
         ("192.0.0.8", Blocked),
         ("192.0.2.1", Blocked),
+        ("192.88.98.255", Public),
+        ("192.88.99.0", Blocked),
+        ("192.88.99.1", Blocked),
+        ("192.88.99.255", Blocked),
+        ("192.88.100.0", Public),
+        ("[2002:c058:6301::1]", Blocked),
+        ("[::ffff:192.88.99.1]", Blocked),
         ("192.168.0.1", Blocked),
         ("192.169.0.1", Public),
         ("198.18.0.1", Blocked),
@@ -145,6 +152,14 @@ fn addresses_are_read_apart() {
         got("https://[::1]:8443/x", "[::1]", 8443)
     );
     assert_eq!(
+        ok("https://[2606::1]"),
+        got("https://[2606::1]/", "[2606::1]", 443)
+    );
+    assert_eq!(
+        ok("https://[2606::1]:/x"),
+        got("https://[2606::1]/x", "[2606::1]", 443)
+    );
+    assert_eq!(
         ok("https://example.org:443/"),
         got("https://example.org/", "example.org", 443)
     );
@@ -171,6 +186,17 @@ fn addresses_are_read_apart() {
         "https://example.org\\@evil.example/",
         "https://example..org/",
         "https://[::1/",
+        "https://[2606::1]evil.example/",
+        "https://[2606::1]8443/",
+        "https://[2606::1].example.org/",
+        "https://[2606::1]:8443x/",
+        "https://[2606::1]]/",
+        "https://[[2606::1]/",
+        "https://[2606::1][::2]/",
+        "https://example.org]/",
+        "https://exa[mple.org/",
+        "https://2606::1/",
+        "https://a:b:443/",
         "https://exa_mple!.org/",
     ] {
         assert_eq!(parse(url).map_err(|e| e.code), Err(code::FAILED), "{url}");

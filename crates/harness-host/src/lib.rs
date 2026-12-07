@@ -42,6 +42,8 @@ pub mod traits;
 mod types;
 mod watch;
 mod web;
+#[cfg(test)]
+mod web_tests;
 
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};

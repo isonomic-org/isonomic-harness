@@ -33,6 +33,7 @@ struct Web {
     names: BTreeMap<String, (Vec<String>, usize)>,
     disallowed: BTreeSet<String>,
     connections: Vec<(String, String)>,
+    lookups: Vec<String>,
 }
 
 impl Web {
@@ -41,6 +42,7 @@ impl Web {
         if classify(host) != HostKind::Name {
             return host.trim_matches(['[', ']']).to_owned();
         }
+        self.lookups.push(host.to_owned());
         match self.names.get_mut(host) {
             Some((answers, used)) => {
                 let i = (*used).min(answers.len().saturating_sub(1));
@@ -133,6 +135,12 @@ impl FakeEgress {
     pub fn point(&self, host: &str, answers: &[&str]) {
         let answers = answers.iter().map(|a| (*a).to_owned()).collect();
         self.web().names.insert(host.to_owned(), (answers, 0));
+    }
+
+    /// Every name looked up, in order. An address literal is never
+    /// looked up.
+    pub fn lookups(&self) -> Vec<String> {
+        self.web().lookups.clone()
     }
 
     /// Every connection made, as (host, network address), in order.

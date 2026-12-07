@@ -63,13 +63,30 @@ pub fn parse(url: &str) -> Result<Parsed, WebError> {
             let (inside, after) = v6
                 .split_once(']')
                 .ok_or_else(|| bad("The address's host is not closed."))?;
-            (format!("[{inside}]"), after.strip_prefix(':'))
+            // After the closing bracket comes a port or nothing: text
+            // there is never dropped, the address is refused.
+            let port = match after {
+                "" => None,
+                a => Some(
+                    a.strip_prefix(':')
+                        .ok_or_else(|| bad("The address has text after its host."))?,
+                ),
+            };
+            (format!("[{inside}]"), port)
         }
         None => match authority.rsplit_once(':') {
             Some((h, p)) => (h.to_owned(), Some(p)),
             None => (authority.to_owned(), None),
         },
     };
+    // Brackets and colons belong only to a bracketed address literal.
+    let inner = match host.strip_prefix('[') {
+        Some(h) => h.strip_suffix(']').unwrap_or(h),
+        None => host.as_str(),
+    };
+    if inner.contains(['[', ']']) || (inner.len() == host.len() && host.contains(':')) {
+        return Err(bad("The address has no usable host."));
+    }
     let port = match port {
         None | Some("") => 443,
         Some(p) => Some(p)
@@ -209,14 +226,15 @@ pub fn v6(text: &str) -> Option<[u8; 16]> {
 
 /// Whether an IPv4 address is one a fetch may reach: not "this network",
 /// private, shared, loopback, link-local, a protocol or documentation
-/// range, a benchmark range, multicast, reserved or broadcast.
+/// range, the retired relay range, a benchmark range, multicast,
+/// reserved or broadcast.
 pub fn public_v4(a: [u8; 4]) -> bool {
     let blocked = match a {
         [0, ..] | [10, ..] | [127, ..] => true,
         [100, b, ..] if (64..128).contains(&b) => true,
         [169, 254, ..] => true,
         [172, b, ..] if (16..32).contains(&b) => true,
-        [192, 0, 0, _] | [192, 0, 2, _] | [192, 168, ..] => true,
+        [192, 0, 0, _] | [192, 0, 2, _] | [192, 88, 99, _] | [192, 168, ..] => true,
         [198, 18 | 19, ..] | [198, 51, 100, _] | [203, 0, 113, _] => true,
         [first, ..] if first >= 224 => true,
         _ => false,
