@@ -81,6 +81,7 @@ impl Inner {
             .collect();
         let result_cap = self.result_cap(&cfg);
         let registry = self.registry_for(preset, &meta.app, &kits);
+        self.web.replay(&meta.id, lp.events());
         Arc::new(Slot {
             id: meta.id.clone(),
             app: meta.app.clone(),

@@ -116,6 +116,24 @@
       "fnv1a64": "8663c82efaaff0a9",
       "name": "kits-shell",
       "sessions": 1
+    },
+    {
+      "bytes": 19893,
+      "committed": true,
+      "events": 72,
+      "file": "kits-web.jsonl",
+      "fnv1a64": "a05314f4872c7866",
+      "name": "kits-web",
+      "sessions": 1
+    },
+    {
+      "bytes": 18711,
+      "committed": true,
+      "events": 66,
+      "file": "kits-browser.jsonl",
+      "fnv1a64": "e14113da013585db",
+      "name": "kits-browser",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

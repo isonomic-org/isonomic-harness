@@ -50,6 +50,9 @@ pub struct Deps {
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
+    /// The web and browser kits' services (`docs/kits-web.md`); each is
+    /// optional.
+    pub web: crate::WebDeps,
     /// Where commands run, for the shell kit (`docs/kits.md`); `None`
     /// registers no shell tool. The kit also needs `grants`.
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
@@ -140,6 +143,8 @@ pub(crate) struct Inner {
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
     /// The skill tools and what each session may load.
     pub(crate) skills: Option<Arc<harness_skills::SkillKit>>,
+    /// The web and browser kits.
+    pub(crate) web: crate::web::WebKits,
     /// The shell tools, to pass a cancelled call's stop on to.
     pub(crate) shell: Vec<Arc<harness_toolkit::shell::ShellTool>>,
 }
@@ -156,6 +161,8 @@ impl Host {
             cfg.tools
                 .extend(harness_toolkit::files::files_kit(fs.clone()));
         }
+        let web = crate::web::WebKits::new(&deps.web);
+        cfg.tools.extend(web.tools());
         let shell = match (&deps.exec, &deps.grants) {
             (Some(x), Some(g)) => harness_toolkit::shell::shell_kit(x.clone(), g.clone()),
             _ => Vec::new(),
@@ -200,6 +207,7 @@ impl Host {
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
             skills,
+            web,
             shell,
         });
         let watch = Arc::downgrade(&inner);
@@ -259,6 +267,7 @@ impl Inner {
         };
         match res {
             Ok(outs) => {
+                self.web.logged(&slot.id, &outs);
                 lock(&slot.outbox).extend(outs.iter().cloned());
                 outs
             }

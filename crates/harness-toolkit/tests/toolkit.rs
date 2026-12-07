@@ -229,16 +229,6 @@ fn service_fakes_keep_owners_apart() {
     assert_eq!(poll(store.get(&a, &v1.artifact)).unwrap(), b"two");
     assert!(poll(store.get(&SessionId::from("b"), &v1.artifact)).is_err());
 
-    let web = FakeEgress {
-        pages: vec![Page {
-            url: "https://example.test/a".into(),
-            title: "Lead times".into(),
-            text: "Stable this week.".into(),
-        }],
-    };
-    assert_eq!(poll(web.search("lead")).unwrap().len(), 1);
-    assert!(poll(web.read("https://example.test/b")).is_err());
-
     let mem = FakeMemory::default();
     let chat = AppId::from("chat");
     poll(mem.remember(&chat, "Prefers mornings")).unwrap();

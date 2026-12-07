@@ -263,6 +263,7 @@ impl Inner {
         if let Some(k) = &self.skills {
             k.forget(sessions);
         }
+        self.web.forget(sessions);
     }
 }
 

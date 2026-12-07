@@ -123,6 +123,13 @@ the `files.*` codes in `harness_core::kits::files_errors`.
 
 Differences from the references are in `docs/kits-deviations.md`.
 
+## The web and browser kits
+
+`read_url` and `web_search` over `Egress` and a `SearchProvider`, and four
+page tools over a `Surface`: `kits-web.md`. One rule of the frame changes
+with them: an approval for an action on a site may be remembered for the
+session although the action cannot be undone.
+
 ## The shell kit
 
 Three tools over the host's `ExecBackend` (`Deps.exec`; `ScriptedExec` is

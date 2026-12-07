@@ -168,6 +168,7 @@ impl Rig {
             grants: None,
             files: None,
             skills: None,
+            web: Default::default(),
             exec: None,
         };
         let mut cfg = memory_config();

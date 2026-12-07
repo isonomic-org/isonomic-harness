@@ -203,6 +203,10 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.owned(&caller, &id).await?;
+            if let Some(name) = crate::web::kept_name(&specs) {
+                let kept = format!("{name} is kept for computer control.");
+                return Err(HostError::InvalidTools(kept));
+            }
             // What a tool of an app that is not first-party returns is not
             // the person's or Isonomic's: it counts as untrusted content,
             // whatever effects the app declared.

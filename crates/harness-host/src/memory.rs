@@ -330,7 +330,18 @@ impl MemoryHost {
         files: Option<Arc<harness_toolkit::files::MemoryFs>>,
         skills: Option<Arc<dyn harness_skills::SkillStore>>,
     ) -> Self {
-        Self::with_backends(cfg, files, skills, None)
+        Self::build(cfg, files, skills, crate::WebDeps::default(), None)
+    }
+
+    /// A host with a configuration and, when given, the files kit, skills
+    /// and the web and browser kits' services.
+    pub fn with_web(
+        cfg: HostConfig,
+        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        web: crate::WebDeps,
+    ) -> Self {
+        Self::build(cfg, files, skills, web, None)
     }
 
     /// A host with a configuration and, when given, the files kit over a
@@ -340,6 +351,17 @@ impl MemoryHost {
         cfg: HostConfig,
         files: Option<Arc<harness_toolkit::files::MemoryFs>>,
         skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
+    ) -> Self {
+        Self::build(cfg, files, skills, crate::WebDeps::default(), exec)
+    }
+
+    /// The host every constructor above makes.
+    fn build(
+        cfg: HostConfig,
+        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        web: crate::WebDeps,
         exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
     ) -> Self {
         let clock = Arc::new(ManualClock::new(1_794_646_800_000));
@@ -363,6 +385,7 @@ impl MemoryHost {
             grants: Some(grants.clone()),
             files: files.map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>),
             skills,
+            web,
             exec,
         };
         Self {

@@ -172,6 +172,7 @@ impl Inner {
             let kept = fs.forget(ids).await;
             kept.map_err(|e| StoreError::Backend(format!("{}: {}", e.code, e.message)))?;
         }
+        self.web.close(ids).await;
         let blobs = self.deps.blobs.delete_for(ids).await?;
         let events = self.deps.store.purge(ids).await?;
         Ok((events, blobs))
