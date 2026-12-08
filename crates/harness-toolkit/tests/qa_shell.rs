@@ -82,7 +82,7 @@ fn quoted_text_that_only_names_a_danger_earns_no_mark() {
 }
 
 #[test]
-#[ignore = "bug: a command substitution in backticks inside double quotes is not read"]
+#[ignore = "bug #91: a command substitution in backticks inside double quotes is not read"]
 fn backticks_inside_double_quotes_are_read() {
     // The shell runs the backticked command inside double quotes.
     assert!(has("echo \"`rm -rf build`\"", DeletesMany));
@@ -97,7 +97,7 @@ fn backticks_inside_double_quotes_are_read() {
 }
 
 #[test]
-#[ignore = "bug: a command after a shell keyword (then, do, else, !) is not read"]
+#[ignore = "bug #91: a command after a shell keyword (then, do, else, !) is not read"]
 fn commands_after_shell_keywords_are_read() {
     for c in [
         "if true; then rm -rf build; fi",
@@ -113,27 +113,27 @@ fn commands_after_shell_keywords_are_read() {
 }
 
 #[test]
-#[ignore = "bug: brace expansion hides the program from the danger mark"]
+#[ignore = "bug #91: brace expansion hides the program from the danger mark"]
 fn brace_expansion_is_read() {
     assert!(has("{rm,-rf,build}", DeletesMany));
 }
 
 #[test]
-#[ignore = "bug: a script given to a shell as a here-string is not read"]
+#[ignore = "bug #91: a script given to a shell as a here-string is not read"]
 fn a_here_string_to_a_shell_is_read() {
     assert!(has("bash <<< 'rm -rf build'", DeletesMany));
     assert!(has("sh <<<\"rm -rf build\"", DeletesMany));
 }
 
 #[test]
-#[ignore = "bug: scripts handed over as text are not read (sh -c -- 'script', trap 'script')"]
+#[ignore = "bug #91: scripts handed over as text are not read (sh -c -- 'script', trap 'script')"]
 fn scripts_handed_over_as_text_are_read() {
     assert!(has("sh -c -- 'rm -rf build'", DeletesMany));
     assert!(has("trap 'rm -rf build' EXIT", DeletesMany));
 }
 
 #[test]
-#[ignore = "bug: common wrappers hide the program (timeout, caffeinate, stdbuf, arch)"]
+#[ignore = "bug #91: common wrappers hide the program (timeout, caffeinate, stdbuf, arch)"]
 fn common_wrappers_are_seen_through() {
     for c in [
         "timeout 60 rm -rf build",
@@ -147,7 +147,7 @@ fn common_wrappers_are_seen_through() {
 }
 
 #[test]
-#[ignore = "bug: programs are matched by case, but a file system that ignores case finds RM as rm"]
+#[ignore = "bug #91: programs are matched by case, but a file system that ignores case finds RM as rm"]
 fn program_names_are_matched_without_case() {
     for c in ["RM -rf build", "/bin/Rm -rf build", "SUDO make install"] {
         assert!(!marks(c).is_empty(), "{c:?}");
@@ -155,14 +155,14 @@ fn program_names_are_matched_without_case() {
 }
 
 #[test]
-#[ignore = "bug: git flags that take their value as the next word hide the subcommand"]
+#[ignore = "bug #91: git flags that take their value as the next word hide the subcommand"]
 fn git_global_flags_with_values_are_skipped() {
     assert!(has("git --git-dir .git push -f", RewritesRemote));
     assert!(has("git --work-tree site reset --hard", DiscardsWork));
 }
 
 #[test]
-#[ignore = "bug: well-known credentials files are not marked as secrets"]
+#[ignore = "bug #91: well-known credentials files are not marked as secrets"]
 fn credentials_files_are_marked() {
     for c in [
         "cat ~/.ssh/id*",

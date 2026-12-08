@@ -203,7 +203,7 @@ fn listing_the_linked_folders_needs_only_a_read_grant_on_one_of_them() {
 }
 
 #[test]
-#[ignore = "bug: listing the linked folders checks the first folder's grant, not any of them"]
+#[ignore = "bug #88: listing the linked folders checks the first folder's grant, not any of them"]
 fn the_root_listing_is_covered_by_a_read_grant_on_any_linked_folder() {
     let b = bench(&[(Effect::ReadsPrivateData, "f2", false)]);
     b.calls(&[("list_dir", "{\"path\":\"\"}")]);

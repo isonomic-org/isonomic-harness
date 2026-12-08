@@ -329,7 +329,7 @@ fn threads_drive_hundreds_of_sessions_without_faults() {
 /// the one opened is dropped after its first piece), so `settle` times
 /// out on a turn left open.
 #[test]
-#[ignore = "bug: a cancel racing the model stream on another thread fails or stalls the session"]
+#[ignore = "bug #87: a cancel racing the model stream on another thread fails or stalls the session"]
 fn a_cancel_racing_the_stream_on_another_thread_never_fails_the_session() {
     bounded(Duration::from_secs(90), || {
         let (host, store, all) = drive(true, 20);
@@ -346,7 +346,7 @@ fn a_cancel_racing_the_stream_on_another_thread_never_fails_the_session() {
 /// Several threads write to a few sessions at once: renames and sends.
 /// Same race as above, with no model in it.
 #[test]
-#[ignore = "bug: concurrent inputs to one session reach the store out of order and fail it"]
+#[ignore = "bug #87: concurrent inputs to one session reach the store out of order and fail it"]
 fn threads_writing_one_session_never_fail_it() {
     bounded(Duration::from_secs(90), || {
         let pool = Pool::new(6);
