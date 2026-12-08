@@ -249,10 +249,15 @@ impl Inner {
             return false;
         };
         let (lp, outs) = Session::fail(slot.cfg.clone(), slot.id.clone(), events, self.now(), err);
-        // The outputs go in while the loop is held, as in `feed`.
+        // The outputs go in while the loop is held, as in `feed`. What the
+        // old loop made after the fault (a rename, a tick) follows events
+        // that were never saved, so it goes.
         let mut held = lock(&slot.lp);
         *held = lp;
-        lock(&slot.outbox).extend(outs);
+        let mut outbox = lock(&slot.outbox);
+        outbox.clear();
+        outbox.extend(outs);
+        drop(outbox);
         drop(held);
         true
     }
