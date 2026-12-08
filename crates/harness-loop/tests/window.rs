@@ -270,3 +270,49 @@ fn a_note_stands_beside_a_summary_and_never_replaces_it() {
     assert!(all.contains("Question 8."));
     d.check();
 }
+
+#[test]
+fn a_summary_that_fails_gives_way_to_a_trim_and_the_reply_runs() {
+    // Summaries allowed: the turn that passes the window asks for one.
+    let mut d = chat(Profile::Standard);
+    let mut failed = false;
+    for i in 0..7 {
+        d.user(&format!("Question {i}. {}", text(2000)));
+        while let Some((purpose, false)) = last_step(&d) {
+            match purpose {
+                Purpose::Summary if !failed => {
+                    failed = true;
+                    d.model_error(ErrorInfo::new("model.refused", "No summary."));
+                }
+                Purpose::Summary => panic!("one turn asks for one summary at most"),
+                Purpose::Title => {
+                    d.reply("A long talk");
+                }
+                _ => {
+                    d.reply("Noted.");
+                }
+            }
+            if failed && last_step(&d).is_some_and(|(p, _)| p == Purpose::Summary) {
+                break;
+            }
+        }
+        if failed {
+            break;
+        }
+    }
+    assert!(failed, "a summary step ran");
+    // The failed summary is recorded; the reply step runs on a trimmed
+    // thread that fits the window, and the person's turn ends done.
+    while let Some((purpose, false)) = last_step(&d) {
+        assert_ne!(purpose, Purpose::Summary);
+        d.reply("Noted.");
+    }
+    let end = d.last_of(|e| match e {
+        Event::TurnEnd(t) => Some(t.stop.clone()),
+        _ => None,
+    });
+    assert_eq!(end, Some(TurnStop::Done));
+    assert!(largest(&d) <= WINDOW, "{}", largest(&d));
+    assert!(!notes(&d).is_empty(), "older turns gave way to a note");
+    d.check();
+}
