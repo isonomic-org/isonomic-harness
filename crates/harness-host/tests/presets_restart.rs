@@ -329,3 +329,67 @@ fn a_store_that_is_down_at_start_is_read_when_it_is_back() {
         2
     );
 }
+
+#[test]
+fn an_app_preset_may_not_take_a_built_in_id() {
+    let disk = Disk::default();
+    let rig = start(&disk, memory_config());
+    let Err(HostError::InvalidPreset(d)) = rig.put(text("test", 7, "Mine.", 1000)) else {
+        panic!("\"test\" is a built-in")
+    };
+    assert!(d.iter().any(|d| d.path == "id"), "{d:?}");
+    assert!(rig.block_on(disk.presets.inner.list()).unwrap().is_empty());
+    // A session on the built-in still runs on it.
+    let s = rig.create("test");
+    assert!(rig.turn(&s).0.contains("You are a test assistant."));
+}
+
+#[test]
+fn a_kept_app_preset_with_a_built_in_id_runs_no_session() {
+    let disk = Disk::default();
+    let first = start(&disk, memory_config());
+    let s = first.create("test");
+    let made_from = first.open(&s).unwrap().summary.preset;
+    // As kept by a host from before built-in ids were refused.
+    let old = PresetRecord {
+        owner: AppId::from("notes"),
+        id: made_from.id.clone(),
+        version: made_from.version,
+        text: text("test", made_from.version, "Mine.", 1000),
+    };
+    first.block_on(disk.presets.inner.put(&old)).unwrap();
+
+    let second = start(&disk, memory_config());
+    let listed = second
+        .block_on(second.host.list_presets(&second.app))
+        .unwrap();
+    let own = listed.iter().find(|p| p.owner.is_some()).expect("listed");
+    assert!(own.diagnostics.iter().any(|d| d.path == "id"));
+    // Neither the app's text nor the built-in runs in its place.
+    assert!(matches!(second.open(&s), Err(HostError::InvalidPreset(_))));
+    assert!(second.model.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_lost_version_of_an_app_preset_is_missing_even_when_others_are_kept() {
+    let disk = Disk::default();
+    let first = start(&disk, memory_config());
+    let v1 = first.put(text("mine", 1, "First.", 1000)).unwrap();
+    let s = first.create("mine");
+    first.put(text("mine", 2, "Second.", 1000)).unwrap();
+
+    // Only version 2 is kept.
+    let lost = Disk {
+        store: disk.store.clone(),
+        presets: Arc::default(),
+    };
+    let all = first.block_on(disk.presets.inner.list()).unwrap();
+    for r in all.iter().filter(|r| r.version == 2) {
+        first.block_on(lost.presets.inner.put(r)).unwrap();
+    }
+    let second = start(&lost, memory_config());
+    assert_eq!(
+        second.open(&s).map(|_| ()),
+        Err(HostError::PresetMissing(v1))
+    );
+}

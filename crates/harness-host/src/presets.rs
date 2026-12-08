@@ -118,12 +118,22 @@ impl Inner {
         wanted: &PresetRef,
     ) -> Result<Preset, HostError> {
         self.read_presets().await?;
-        let exact = self.preset(app, &wanted.id, Some(wanted.version));
-        let found = exact.or_else(|| {
+        let found = {
             let st = lock(&self.state);
-            let builtin = st.presets.get(&(None, wanted.id.clone()));
-            builtin.and_then(|v| v.last().cloned())
-        });
+            let pick = |v: &Vec<StoredPreset>| {
+                let exact = v.iter().find(|p| p.reference.version == wanted.version);
+                exact.cloned()
+            };
+            match st.presets.get(&(Some(app.clone()), wanted.id.clone())) {
+                // The app has a preset of that name: the session was made
+                // from it, so a built-in never stands in for it.
+                Some(own) => pick(own),
+                None => st
+                    .presets
+                    .get(&(None, wanted.id.clone()))
+                    .and_then(|v| pick(v).or_else(|| v.last().cloned())),
+            }
+        };
         let stored = found.ok_or_else(|| HostError::PresetMissing(wanted.clone()))?;
         stored
             .preset
@@ -162,6 +172,11 @@ impl Inner {
             {
                 let said = format!("is kept as version {}", r.version);
                 diagnostics.push(error("version", said));
+            }
+            // Kept before built-in ids were refused: it runs no session,
+            // and never the built-in in its place.
+            if st.presets.contains_key(&(None, r.id.clone())) {
+                diagnostics.push(error("id", builtin_taken(&r.id)));
             }
             if failed(&diagnostics) {
                 preset = None;
@@ -245,6 +260,12 @@ impl Host {
             let key = (Some(app.clone()), id.clone());
             let (reference, writing) = {
                 let mut st = lock(&me.state);
+                // A session records only a preset's name and version, so
+                // an app's preset never shares a name with a built-in.
+                if st.presets.contains_key(&(None, id.clone())) {
+                    diagnostics.push(error("id", builtin_taken(&id)));
+                    return Err(HostError::InvalidPreset(diagnostics));
+                }
                 let latest = st
                     .presets
                     .get(&key)
@@ -297,6 +318,10 @@ impl Host {
             }
         })
     }
+}
+
+fn builtin_taken(id: &PresetId) -> String {
+    format!("\"{id}\" is the id of a built-in preset")
 }
 
 /// The `id` of TOML that did not validate, so it can still be listed.

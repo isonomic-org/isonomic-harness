@@ -355,3 +355,28 @@ fn a_hang_with_no_request_open_fails_the_session_at_the_first_fire() {
     m.advance(11_000);
     assert!(slot.failed.load(SeqCst));
 }
+
+#[test]
+fn a_preset_being_stored_takes_no_second_version_meanwhile() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let key = (Some(AppId::from("chat")), PresetId::from("helper"));
+    // As if another call were writing a version of it right now.
+    lock(&m.host.0.state).presets_writing.insert(key.clone());
+    let Err(HostError::InvalidPreset(d)) = m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+    else {
+        panic!("one version is written at a time")
+    };
+    assert!(
+        d.iter().any(|d| d.message.contains("being stored")),
+        "{d:?}"
+    );
+    let listed = m.block_on(m.host.list_presets(&a)).unwrap();
+    assert!(listed.iter().all(|p| p.reference.id.as_str() != "helper"));
+    // Once that write is done, the number is free.
+    lock(&m.host.0.state).presets_writing.remove(&key);
+    let made = m
+        .block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    assert_eq!(made.version, 1);
+}
