@@ -5,7 +5,10 @@
 //!
 //! When the app is gone its calls get a deadline (the session is *awaiting
 //! client*); a call still open at its deadline times out as a readable
-//! failure; when the app comes back, deadlines clear.
+//! failure; when the app comes back, deadlines clear. A call also has a
+//! time to be answered by, from when it was sent, which holds whether or
+//! not the app is connected: an app that stays connected and never answers
+//! does not keep the turn open for ever.
 
 use crate::ToolDone;
 use harness_core::*;
@@ -16,6 +19,7 @@ struct Pending {
     app: AppId,
     tool: String,
     deadline: Option<Millis>,
+    answer_by: Option<Millis>,
 }
 
 /// Open client calls.
@@ -30,14 +34,16 @@ impl ClientCalls {
         Self::default()
     }
 
-    /// A call was sent to `app`.
-    pub fn start(&mut self, call: CallId, app: AppId, tool: String) {
+    /// A call was sent to `app`, to be answered by `answer_by` (never,
+    /// when `None`).
+    pub fn start(&mut self, call: CallId, app: AppId, tool: String, answer_by: Option<Millis>) {
         self.pending.insert(
             call,
             Pending {
                 app,
                 tool,
                 deadline: None,
+                answer_by,
             },
         );
     }
@@ -73,17 +79,31 @@ impl ClientCalls {
         let due: Vec<CallId> = self
             .pending
             .iter()
-            .filter(|(_, p)| p.deadline.is_some_and(|d| d <= now))
+            .filter(|(_, p)| {
+                let past = |d: Option<Millis>| d.is_some_and(|d| d <= now);
+                past(p.deadline) || past(p.answer_by)
+            })
             .map(|(c, _)| c.clone())
             .collect();
         due.into_iter()
             .filter_map(|c| self.pending.remove(&c).map(|p| (c, p)))
             .map(|(c, p)| {
-                let mut done = ToolDone::timeout(&format!(
-                    "{} did not run: the app that runs it is not connected. Nothing was changed.",
-                    p.tool
-                ));
-                done.error = Some(ErrorInfo::new("client.gone", "The app is not connected."));
+                let gone = p.deadline.is_some_and(|d| d <= now);
+                let mut done = if gone {
+                    ToolDone::timeout(&format!(
+                        "{} did not run: the app that runs it is not connected. Nothing was changed.",
+                        p.tool
+                    ))
+                } else {
+                    ToolDone::timeout(&format!(
+                        "{} got no answer from the app in time. It may or may not have run.",
+                        p.tool
+                    ))
+                };
+                done.error = Some(match gone {
+                    true => ErrorInfo::new("client.gone", "The app is not connected."),
+                    false => ErrorInfo::new("client.timeout", "The app did not answer in time."),
+                });
                 (c, done)
             })
             .collect()

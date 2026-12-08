@@ -137,7 +137,12 @@ fn long_output_keeps_head_and_tail() {
 fn client_calls_wait_time_out_and_resume() {
     let mut cc = ClientCalls::new();
     let docs = AppId::from("docs");
-    cc.start(CallId::from("c1"), docs.clone(), "insert_block".into());
+    cc.start(
+        CallId::from("c1"),
+        docs.clone(),
+        "insert_block".into(),
+        None,
+    );
     assert!(!cc.awaiting());
     assert_eq!(cc.gone(&docs, 1_000, 30_000), vec![CallId::from("c1")]);
     assert!(cc.awaiting());
@@ -151,7 +156,12 @@ fn client_calls_wait_time_out_and_resume() {
         "a late result is not accepted"
     );
 
-    cc.start(CallId::from("c2"), docs.clone(), "insert_block".into());
+    cc.start(
+        CallId::from("c2"),
+        docs.clone(),
+        "insert_block".into(),
+        None,
+    );
     cc.gone(&docs, 5_000, 30_000);
     assert_eq!(cc.back(&docs), vec![CallId::from("c2")]);
     assert!(!cc.awaiting());
@@ -274,4 +284,34 @@ fn a_result_over_the_limit_keeps_its_blocks_in_order() {
         "t".repeat(text(&cut.content[3]).len())
     );
     assert!(!text(&cut.content[3]).is_empty());
+}
+
+#[test]
+fn a_client_call_with_no_answer_times_out_while_its_app_is_connected() {
+    let mut cc = ClientCalls::new();
+    let docs = AppId::from("docs");
+    cc.start(
+        CallId::from("c1"),
+        docs.clone(),
+        "insert_block".into(),
+        Some(60_000),
+    );
+    // Connected: not awaiting, and no gone deadline to show.
+    assert!(!cc.awaiting());
+    assert_eq!(cc.next_deadline(), None);
+    assert!(cc.expired(59_999).is_empty());
+    let out = cc.expired(60_000);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].1.outcome, ToolOutcome::Timeout);
+    assert_eq!(out[0].1.error.as_ref().unwrap().code, "client.timeout");
+    // Coming back does not clear the time to answer by.
+    cc.start(
+        CallId::from("c2"),
+        docs.clone(),
+        "insert_block".into(),
+        Some(90_000),
+    );
+    cc.gone(&docs, 61_000, 1_000_000);
+    cc.back(&docs);
+    assert_eq!(cc.expired(90_000).len(), 1);
 }
