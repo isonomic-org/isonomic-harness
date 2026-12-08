@@ -53,6 +53,14 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-08 — A saved skill never shadows another app's skill
+
+`SkillStore::taken` and `propose` count every kept skill of the name:
+any root, any state and any app's own skills, not only the saving app's.
+A personal skill wins over the others in every app, so `skill_save`
+refuses such a name with `skills.exists` before the person is asked. A
+store outside this repository follows the changed contract
+(`store::contract`). Tests: `store::contract`, `tests/save.rs`.
 ## 2026-12-08 — A command is shown as it runs
 
 `run_command` refuses, before any approval, a command or path holding a character
