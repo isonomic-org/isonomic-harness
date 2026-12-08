@@ -22,6 +22,7 @@
 
 mod ask;
 mod context;
+mod decide;
 mod display;
 mod machine;
 mod resolve;

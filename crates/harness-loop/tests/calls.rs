@@ -349,7 +349,9 @@ fn only_the_first_calls_of_a_step_run_and_every_call_has_a_result() {
     d.user("Call everything.");
     // More calls than a step runs, each ending as it is dispatched: no
     // tool by that name. The loop takes them one batch after another.
-    let many = MAX_STEP_CALLS + 6;
+    // The preset's limit, eight by default.
+    let most = 8;
+    let many = most + 6;
     let calls: Vec<(&str, &str)> = (0..many).map(|_| ("no_such_tool", "{}")).collect();
     d.call_tools(&calls);
     let codes: Vec<String> = d
@@ -361,8 +363,8 @@ fn only_the_first_calls_of_a_step_run_and_every_call_has_a_result() {
         })
         .collect();
     assert_eq!(codes.len(), many);
-    assert!(codes[..MAX_STEP_CALLS].iter().all(|c| c == "tool.unknown"));
-    assert!(codes[MAX_STEP_CALLS..].iter().all(|c| c == "tool.too_many"));
+    assert!(codes[..most].iter().all(|c| c == "tool.unknown"));
+    assert!(codes[most..].iter().all(|c| c == "tool.too_many"));
     assert!(d.runs.is_empty());
     // The step ended and the next one asked the model again.
     assert_eq!(d.requests.len(), 2);
@@ -398,5 +400,134 @@ fn a_client_call_unanswered_while_connected_times_out() {
         d.tool_ok(&id, "Inserted."),
         [Output::Refused(Refusal::NotOpen)]
     );
+    d.check();
+}
+
+#[test]
+fn many_calls_in_one_step_ask_once_and_a_denial_ends_the_asking() {
+    let mut d = driver();
+    d.user("Email everyone.");
+    let calls: Vec<(&str, &str)> = (0..45).map(|_| ("send_email", "{}")).collect();
+    d.call_tools(&calls);
+    let asked = |d: &Driver| {
+        d.types()
+            .iter()
+            .filter(|t| *t == "approval.request")
+            .count()
+    };
+    assert_eq!(asked(&d), 1, "serial calls ask one at a time");
+    let req = d
+        .last_of(|e| match e {
+            Event::ApprovalRequest(a) => Some(a.clone()),
+            _ => None,
+        })
+        .unwrap();
+    d.send(Input::Decision(ApprovalDecision {
+        remember: None,
+        approval: req.approval,
+        decision: Decision::Deny,
+        basis: Basis::User,
+        by: Decider {
+            scope: DeciderScope::Shell,
+            app: None,
+        },
+        answer: None,
+        reason: None,
+    }));
+    // No other call asked: the next seven end denied at once, the
+    // rest past the preset's eight are refused, and nothing ran.
+    assert_eq!(asked(&d), 1);
+    assert!(d.runs.is_empty());
+    let r = results(&d);
+    assert_eq!(r.len(), 45);
+    assert!(r[..8].iter().all(|x| x.outcome == ToolOutcome::Denied));
+    let codes = r[8..]
+        .iter()
+        .map(|x| x.error.as_ref().map(|e| e.code.as_str()));
+    assert!(codes.into_iter().all(|c| c == Some("tool.too_many")));
+    // The step ended and the model was asked again.
+    d.reply("I will not send them.");
+    d.check();
+}
+
+#[test]
+fn a_denial_closes_the_open_approvals_of_its_tool_in_a_parallel_batch() {
+    let mut tools = kit();
+    tools.push(spec(
+        "post",
+        ToolKind::Client,
+        &[Effect::ActsOutward],
+        Concurrency::Parallel,
+    ));
+    let mut d = Driver::with_profile(Config::new(preset("test"), None, tools), Profile::Intel);
+    d.user("Post three times.");
+    d.call_tools(&[("post", "{}"), ("post", "{}"), ("post", "{}")]);
+    let asks: Vec<ApprovalRequest> = d
+        .own()
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ApprovalRequest(a) => Some(a.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asks.len(), 3, "a parallel batch asks at once");
+    d.send(Input::Decision(ApprovalDecision {
+        remember: None,
+        approval: asks[0].approval.clone(),
+        decision: Decision::Deny,
+        basis: Basis::User,
+        by: Decider {
+            scope: DeciderScope::Shell,
+            app: None,
+        },
+        answer: None,
+        reason: None,
+    }));
+    // The other two approvals close, their calls end denied, and the
+    // model is asked again without waiting for anyone.
+    let decided = d
+        .types()
+        .iter()
+        .filter(|t| *t == "approval.decision")
+        .count();
+    assert_eq!(decided, 3);
+    let r = results(&d);
+    assert_eq!(r.len(), 3);
+    assert!(r.iter().all(|x| x.outcome == ToolOutcome::Denied));
+    assert!(d.runs.is_empty());
+    d.reply("I will not post.");
+    d.check();
+}
+
+#[test]
+fn approvals_that_expire_together_are_decided_once_each() {
+    let mut tools = kit();
+    tools.push(spec(
+        "post",
+        ToolKind::Client,
+        &[Effect::ActsOutward],
+        Concurrency::Parallel,
+    ));
+    let mut d = Driver::with_profile(Config::new(preset("test"), None, tools), Profile::Intel);
+    d.user("Post three times.");
+    d.call_tools(&[("post", "{}"), ("post", "{}"), ("post", "{}")]);
+    // Nobody answers: all three expire in one tick.
+    d.advance(61_000);
+    d.send(Input::Tick);
+    let decided: Vec<ApprovalId> = d
+        .own()
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ApprovalDecision(a) => Some(a.approval.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(decided.len(), 3, "{decided:?}");
+    let mut unique = decided.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), 3);
+    assert_eq!(results(&d).len(), 3);
+    d.reply("Nobody approved those.");
     d.check();
 }

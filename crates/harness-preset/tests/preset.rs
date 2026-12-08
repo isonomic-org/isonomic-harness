@@ -117,6 +117,23 @@ fn a_minimal_preset_gets_defaults() {
     assert_eq!(p.context.location, LocationMode::OptIn);
     assert!(p.tools.client);
     assert_eq!(p.limits, Limits::default());
+    assert_eq!(p.policy.max_calls_per_step, 8);
+}
+
+#[test]
+fn calls_per_step_are_one_to_sixty_four() {
+    let with = |n: i64| {
+        format!("id = \"mine\"\nversion = 1\n[persona]\nprompt = \"Hi.\"\n[policy]\nmax_calls_per_step = {n}\n")
+    };
+    for bad in [0, 65, -1] {
+        let e = errors(&with(bad));
+        assert!(
+            e.iter().any(|(p, _)| p == "policy.max_calls_per_step"),
+            "{bad}: {e:?}"
+        );
+    }
+    let p = parse(&with(2)).preset.unwrap();
+    assert_eq!(p.policy.max_calls_per_step, 2);
 }
 
 #[test]
