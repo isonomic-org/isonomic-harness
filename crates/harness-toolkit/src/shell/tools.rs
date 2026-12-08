@@ -319,6 +319,7 @@ impl ShellTool {
             remember: Remember::Once,
             confined,
             effects,
+            also: Vec::new(),
         };
         let plan = Plan::Run {
             place,
@@ -363,6 +364,7 @@ impl ShellTool {
             remember: Remember::Once,
             confined: kit.backend.confined(),
             effects: None,
+            also: Vec::new(),
         };
         let plan = Plan::Process {
             id: id.to_owned(),

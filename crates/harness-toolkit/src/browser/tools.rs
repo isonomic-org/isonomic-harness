@@ -168,6 +168,7 @@ impl PageTool {
                     remember: Remember::Session,
                     confined: false,
                     effects: None,
+                    also: Vec::new(),
                 };
                 self.kept.put(&cx.session, &cx.call, target);
                 Ok(access)

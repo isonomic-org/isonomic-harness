@@ -105,22 +105,30 @@ impl FilesTool {
         self.places.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Whether the call lists the linked folders themselves.
+    fn root(&self, input: &Value) -> bool {
+        self.name() == "list_dir" && text(input, "path").trim().is_empty()
+    }
+
     /// Resolve the call's paths and check what a change may touch.
     fn places(&self, input: &Value, cx: &ToolCtx) -> Result<Vec<Place>, FsError> {
         let linked = self.fs.linked(&cx.app);
         let at = |p: &str| resolve(&cx.app, &linked, p);
         let places = match self.name() {
-            "list_dir" if text(input, "path").trim().is_empty() => {
-                let first = linked
-                    .first()
-                    .ok_or_else(|| FsError::new(code::NOT_LINKED, "No folders are linked."))?;
-                vec![Place {
+            // Every linked folder, so a read grant on any of them covers
+            // the listing of their names.
+            "list_dir" if self.root(input) => {
+                if linked.is_empty() {
+                    return Err(FsError::new(code::NOT_LINKED, "No folders are linked."));
+                }
+                let place = |f: &super::Linked| Place {
                     app: cx.app.clone(),
-                    folder: first.id.clone(),
-                    label: first.label.clone(),
-                    read_only: first.read_only,
+                    folder: f.id.clone(),
+                    label: f.label.clone(),
+                    read_only: f.read_only,
                     path: String::new(),
-                }]
+                };
+                linked.iter().map(place).collect()
             }
             "move_path" => {
                 let (from, to) = (at(text(input, "from"))?, at(text(input, "to"))?);
@@ -162,6 +170,9 @@ impl FilesTool {
     }
 
     fn preview(&self, input: &Value, places: &[Place]) -> Vec<PreviewItem> {
+        if self.root(input) {
+            return vec![item("List", "The linked folders")];
+        }
         let path = places[0].logical();
         match self.name() {
             "write_file" => {
@@ -194,7 +205,7 @@ impl FilesTool {
             ("backend", Value::from("host")),
             ("path", Value::from(at.logical())),
         ];
-        if let Some(to) = places.get(1) {
+        if let Some(to) = places.get(1).filter(|_| self.name() == "move_path") {
             facts.push(("to", Value::from(to.logical())));
         }
         if changed && self.changes() && self.fs.reversible(&at.folder) {
@@ -271,6 +282,10 @@ impl Tool for FilesTool {
                 remember: Remember::Session,
                 confined: false,
                 effects: None,
+                also: match self.root(input) {
+                    true => places[1..].iter().map(Place::scope).collect(),
+                    false => Vec::new(),
+                },
             };
             let key = (cx.session.clone(), cx.call.clone());
             let mut kept = self.kept();

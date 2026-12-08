@@ -280,3 +280,57 @@ fn only_an_interactive_session_is_offered_the_shell_kit() {
     assert!(offered("autonomous").is_empty());
     assert!(offered("delegated").is_empty());
 }
+
+#[test]
+fn covered_picks_the_first_scope_a_grant_allows_then_one_that_asks() {
+    use harness_core::access::{Access, GrantAnswer, Scope};
+    let (m, _, _, slot) = rig();
+    let folder = |id: &str| Scope {
+        kind: ScopeKind::Folder,
+        id: id.into(),
+        label: id.into(),
+    };
+    for (id, ask_first) in [("f2", true), ("f3", false), ("f4", true)] {
+        m.grants.issue(harness_toolkit::Standing {
+            app: AppId::from("chat"),
+            effect: Effect::ReadsPrivateData,
+            scope: folder(id),
+            ask_first,
+        });
+    }
+    let spec = ToolSpec {
+        name: "list_dir".into(),
+        description: "Lists.".into(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Engine,
+        effects: vec![Effect::ReadsPrivateData],
+        concurrency: Concurrency::Serial,
+        scope: Some(ScopeKind::Folder),
+    };
+    let judged = |first: &str, also: &[&str]| {
+        let mut access = Access {
+            scope: folder(first),
+            preview: Vec::new(),
+            reversible: true,
+            remember: Remember::Session,
+            confined: false,
+            effects: None,
+            also: also.iter().map(|id| folder(id)).collect(),
+        };
+        let answer = m.host.0.covered(&slot, &spec, &mut access);
+        (answer, access.scope.id)
+    };
+    let allow = |id: &str| (GrantAnswer::Allow, id.to_owned());
+    let ask = |id: &str| (GrantAnswer::Ask, id.to_owned());
+    assert_eq!(judged("f3", &["f1"]), allow("f3"));
+    // An allow anywhere beats an earlier ask.
+    assert_eq!(judged("f1", &["f2", "f3", "f4"]), allow("f3"));
+    assert_eq!(judged("f2", &["f3"]), allow("f3"));
+    // With no allow, the access's own scope asks first, then the others.
+    assert_eq!(judged("f2", &["f4", "f5"]), ask("f2"));
+    assert_eq!(judged("f1", &["f5", "f4", "f2"]), ask("f4"));
+    // Nothing covers it: the access's own scope, denied.
+    let (answer, id) = judged("f1", &["f5"]);
+    assert!(matches!(answer, GrantAnswer::Deny(_)), "{answer:?}");
+    assert_eq!(id, "f1");
+}

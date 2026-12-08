@@ -47,6 +47,7 @@ fn access(reversible: bool, confined: bool) -> Access {
         remember: Remember::Always,
         confined,
         effects: None,
+        also: Vec::new(),
     }
 }
 

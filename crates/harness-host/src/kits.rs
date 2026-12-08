@@ -8,7 +8,7 @@
 
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
-use harness_core::access::{grant_effect, GrantAnswer, Scope};
+use harness_core::access::{grant_effect, Access, GrantAnswer, Scope};
 use harness_core::offer::{admit, offer, KitCandidate};
 use harness_core::skills::is_skill_tool;
 use harness_core::*;
@@ -124,6 +124,36 @@ impl Inner {
         }
     }
 
+    /// The grant answer for an access: its scope's, or, when no grant
+    /// covers that and the access names other scopes that would do, the
+    /// first of those a grant covers without asking, then the first that
+    /// asks. The scope the call is judged on becomes the access's scope.
+    pub(crate) fn covered(&self, slot: &Slot, spec: &ToolSpec, access: &mut Access) -> GrantAnswer {
+        let first = self.check(slot, spec, &access.scope);
+        if matches!(first, GrantAnswer::Allow) || access.also.is_empty() {
+            return first;
+        }
+        let answers: Vec<GrantAnswer> = access
+            .also
+            .iter()
+            .map(|x| self.check(slot, spec, x))
+            .collect();
+        let find = |want: fn(&GrantAnswer) -> bool| answers.iter().position(want);
+        let pick = find(|a| matches!(a, GrantAnswer::Allow)).or_else(|| match first {
+            GrantAnswer::Ask => None,
+            _ => find(|a| matches!(a, GrantAnswer::Ask)),
+        });
+        match pick {
+            Some(i) => {
+                let scope = access.also.swap_remove(i);
+                let was = std::mem::replace(&mut access.scope, scope);
+                access.also.push(was);
+                answers.into_iter().nth(i).unwrap_or(first)
+            }
+            None => first,
+        }
+    }
+
     /// Resolve a kit call: the tool's access, then the grant check, back to
     /// the loop. A failure is the call's result.
     pub(crate) fn resolve_call(self: &Arc<Self>, slot: &Arc<Slot>, call: ToolCall, spec: ToolSpec) {
@@ -162,12 +192,16 @@ impl Inner {
                     Err(ToolDone::error("kit.no_access", &msg))
                 }
                 Some(Err(done)) => Err(done),
-                Some(Ok(access)) if Some(&access.scope.kind) != spec.scope.as_ref() => {
+                Some(Ok(access))
+                    if std::iter::once(&access.scope)
+                        .chain(&access.also)
+                        .any(|x| Some(&x.kind) != spec.scope.as_ref()) =>
+                {
                     let msg = format!("{} resolved to the wrong kind of scope.", spec.name);
                     Err(ToolDone::error("kit.scope", &msg))
                 }
-                Some(Ok(access)) => {
-                    let grant = me.check(&s, &spec, &access.scope);
+                Some(Ok(mut access)) => {
+                    let grant = me.covered(&s, &spec, &mut access);
                     // A denied call never runs, so its scope is not kept.
                     if !matches!(grant, GrantAnswer::Deny(_)) {
                         lock(&s.scopes).insert(call.call.clone(), access.scope.clone());

@@ -58,7 +58,9 @@ says "Linked folders: …", so the model need not spend a call to learn them.
    result (`kit.no_access`, `kit.scope`, or the tool's own code), never an
    approval.
 3. The host checks the grants for the act (`grant_effect`): allow, ask, or
-   deny with a reason.
+   deny with a reason. An access may name other scopes (`also`), any one
+   of which covers the call; the call is judged on the first a grant
+   allows, else the first that asks, else the access's own scope.
 4. Policy judges the call on its effects (narrowed only by a confined
    access, never widened), the session's flags and the grant answer, in
    this order: cell, grant denied, three-flag rule, strict autonomy,

@@ -41,6 +41,15 @@ fn folded(name: &str) -> String {
 }
 
 impl Place {
+    /// The grant scope of the folder it is in.
+    pub fn scope(&self) -> harness_core::access::Scope {
+        harness_core::access::Scope {
+            kind: harness_core::ScopeKind::Folder,
+            id: self.folder.clone(),
+            label: self.label.clone(),
+        }
+    }
+
     /// The logical path, as the model writes it.
     pub fn logical(&self) -> String {
         if self.path.is_empty() {

@@ -142,9 +142,10 @@ the memory store.
    has the rows for a link that leads to a protected place, for a change
    and for a read of version-control metadata. Other character forms are
    covered only by the engine's Mac tier.
-8. **An empty `list_dir` path lists the linked folders**, and its access
-   names the first linked folder, because an access has one scope. A read
-   grant on any linked folder therefore covers the listing of names. The
+8. **An empty `list_dir` path lists the linked folders**. Its access
+   names the first linked folder and gives the others as `also`; the host
+   judges the call on the first of them a grant covers, so a read grant on
+   any linked folder covers the listing of names. The
    folders are listed by label, not in the order they were linked, so
    `after` continues the same order on every page.
 9. **Name search in the memory store is a simple forgiving match** (the
