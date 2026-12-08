@@ -55,16 +55,14 @@ impl Session {
             Verdict::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
             Verdict::Ask(rule) => rule,
         };
-        // A call to a tool the person already turned down in this step
-        // is not asked again.
-        let before = self
-            .calls_mut()
-            .and_then(|c| c.denied.get(&rec.tool).cloned());
+        // A call to a tool already turned down in this step, on the same
+        // scope, is not asked again.
+        let before = self.calls_mut().and_then(|c| {
+            let key = crate::tools::denial_key(c.calls.get(&id)?);
+            c.denied.get(&key).cloned()
+        });
         if let Some(reason) = before {
-            let said = format!(
-                "{reason} Other calls to {} in this step were not asked.",
-                rec.tool
-            );
+            let said = crate::tools::skipped(&rec.tool, &reason);
             return self.finish(&id, ToolDone::denied(&said), false);
         }
         let access = self

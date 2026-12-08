@@ -411,7 +411,7 @@ fn many_calls_in_one_step_ask_once_and_a_denial_ends_the_asking() {
             .filter(|t| *t == "approval.request")
             .count()
     };
-    assert_eq!(asked(&d), 1, "the calls are serial: one asks at a time");
+    assert_eq!(asked(&d), 1, "serial calls ask one at a time");
     let req = d
         .last_of(|e| match e {
             Event::ApprovalRequest(a) => Some(a.clone()),
@@ -443,5 +443,54 @@ fn many_calls_in_one_step_ask_once_and_a_denial_ends_the_asking() {
     assert!(codes.into_iter().all(|c| c == Some("tool.too_many")));
     // The step ended and the model was asked again.
     d.reply("I will not send them.");
+    d.check();
+}
+
+#[test]
+fn a_denial_closes_the_open_approvals_of_its_tool_in_a_parallel_batch() {
+    let mut tools = kit();
+    tools.push(spec(
+        "post",
+        ToolKind::Client,
+        &[Effect::ActsOutward],
+        Concurrency::Parallel,
+    ));
+    let mut d = Driver::with_profile(Config::new(preset("test"), None, tools), Profile::Intel);
+    d.user("Post three times.");
+    d.call_tools(&[("post", "{}"), ("post", "{}"), ("post", "{}")]);
+    let asks: Vec<ApprovalRequest> = d
+        .own()
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ApprovalRequest(a) => Some(a.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asks.len(), 3, "a parallel batch asks at once");
+    d.send(Input::Decision(ApprovalDecision {
+        remember: None,
+        approval: asks[0].approval.clone(),
+        decision: Decision::Deny,
+        basis: Basis::User,
+        by: Decider {
+            scope: DeciderScope::Shell,
+            app: None,
+        },
+        answer: None,
+        reason: None,
+    }));
+    // The other two approvals close, their calls end denied, and the
+    // model is asked again without waiting for anyone.
+    let decided = d
+        .types()
+        .iter()
+        .filter(|t| *t == "approval.decision")
+        .count();
+    assert_eq!(decided, 3);
+    let r = results(&d);
+    assert_eq!(r.len(), 3);
+    assert!(r.iter().all(|x| x.outcome == ToolOutcome::Denied));
+    assert!(d.runs.is_empty());
+    d.reply("I will not post.");
     d.check();
 }
