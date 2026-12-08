@@ -258,19 +258,22 @@ impl Inner {
         let boom = slot.inject_panic.swap(false, SeqCst);
         let res = {
             let mut lp = lock(&slot.lp);
-            catch_unwind(AssertUnwindSafe(|| {
+            let res = catch_unwind(AssertUnwindSafe(|| {
                 if boom {
                     panic!("injected panic");
                 }
                 lp.handle(now, input)
-            }))
+            }));
+            // Into the outbox before the loop is let go, so the outbox
+            // holds every output in the order the loop made it.
+            if let Ok(outs) = &res {
+                self.web.logged(&slot.id, outs);
+                lock(&slot.outbox).extend(outs.iter().cloned());
+            }
+            res
         };
         match res {
-            Ok(outs) => {
-                self.web.logged(&slot.id, &outs);
-                lock(&slot.outbox).extend(outs.iter().cloned());
-                outs
-            }
+            Ok(outs) => outs,
             Err(p) => {
                 self.panicked(slot, panic_text(p));
                 Vec::new()

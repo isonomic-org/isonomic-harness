@@ -39,7 +39,9 @@ struct Flushing<'a> {
 
 impl<'a> Flushing<'a> {
     fn take(flag: &'a AtomicBool) -> Option<Self> {
-        (!flag.swap(true, SeqCst)).then_some(Self { flag, held: true })
+        // Built only once the flag is taken: a guard made and dropped on
+        // a failed take would let go of another flush's flag.
+        (!flag.swap(true, SeqCst)).then(|| Self { flag, held: true })
     }
 
     fn release(&mut self) {
@@ -247,8 +249,16 @@ impl Inner {
             return false;
         };
         let (lp, outs) = Session::fail(slot.cfg.clone(), slot.id.clone(), events, self.now(), err);
-        *lock(&slot.lp) = lp;
-        lock(&slot.outbox).extend(outs);
+        // The outputs go in while the loop is held, as in `feed`. What the
+        // old loop made after the fault (a rename, a tick) follows events
+        // that were never saved, so it goes.
+        let mut held = lock(&slot.lp);
+        *held = lp;
+        let mut outbox = lock(&slot.outbox);
+        outbox.clear();
+        outbox.extend(outs);
+        drop(outbox);
+        drop(held);
         true
     }
 
@@ -274,4 +284,20 @@ fn unsaved() -> ErrorInfo {
         "store.append",
         "The session could not be saved and was stopped.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Flushing;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+    #[test]
+    fn a_take_that_fails_leaves_the_flag_with_its_holder() {
+        let flag = AtomicBool::new(false);
+        let held = Flushing::take(&flag).expect("the flag is free");
+        assert!(Flushing::take(&flag).is_none());
+        assert!(flag.load(SeqCst), "a failed take let go of the flag");
+        drop(held);
+        assert!(!flag.load(SeqCst));
+    }
 }
