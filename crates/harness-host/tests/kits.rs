@@ -78,6 +78,7 @@ impl Tool for FolderTool {
                 remember: Remember::Session,
                 confined: false,
                 effects: None,
+                also: Vec::new(),
             })
         }))
     }

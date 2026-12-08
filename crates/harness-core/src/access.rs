@@ -50,6 +50,11 @@ pub struct Access {
     /// The effects the call can really have; `None` means the tool's own.
     /// Honoured only when confined, and only to drop effects.
     pub effects: Option<Vec<Effect>>,
+    /// Other scopes of the same kind, any one of which covers the call as
+    /// well as `scope` does (listing the linked folders needs a grant on
+    /// one of them). The host checks `scope`, then these, and judges the
+    /// call on the first that a grant covers. Usually empty.
+    pub also: Vec<Scope>,
 }
 
 impl Access {
@@ -168,6 +173,7 @@ mod tests {
                         remember: Remember::Session,
                         confined,
                         effects: Some(subset(reported)),
+                        also: Vec::new(),
                     };
                     let tool = subset(declared);
                     let got = Access::narrow(Some(&a), &tool);

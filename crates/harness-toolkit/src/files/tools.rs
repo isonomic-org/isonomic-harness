@@ -105,6 +105,21 @@ impl FilesTool {
         self.places.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// For a listing of the linked folders, the folders after the first:
+    /// a read grant on any of them covers the listing as well.
+    fn root_others(&self, input: &Value, cx: &ToolCtx) -> Vec<Scope> {
+        if self.name() != "list_dir" || !text(input, "path").trim().is_empty() {
+            return Vec::new();
+        }
+        let linked = self.fs.linked(&cx.app);
+        let others = linked.iter().skip(1).map(|f| Scope {
+            kind: ScopeKind::Folder,
+            id: f.id.clone(),
+            label: f.label.clone(),
+        });
+        others.collect()
+    }
+
     /// Resolve the call's paths and check what a change may touch.
     fn places(&self, input: &Value, cx: &ToolCtx) -> Result<Vec<Place>, FsError> {
         let linked = self.fs.linked(&cx.app);
@@ -271,6 +286,7 @@ impl Tool for FilesTool {
                 remember: Remember::Session,
                 confined: false,
                 effects: None,
+                also: self.root_others(input, cx),
             };
             let key = (cx.session.clone(), cx.call.clone());
             let mut kept = self.kept();

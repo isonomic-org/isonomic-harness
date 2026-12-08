@@ -98,6 +98,7 @@ pub(crate) fn web_access(id: &str, preview: Vec<PreviewItem>) -> Access {
         remember: Remember::Once,
         confined: false,
         effects: None,
+        also: Vec::new(),
     }
 }
 
