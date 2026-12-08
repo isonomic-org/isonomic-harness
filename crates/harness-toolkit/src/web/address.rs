@@ -100,7 +100,9 @@ pub fn parse(url: &str) -> Result<Parsed, WebError> {
     let plain = host
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || "-._[]:".contains(c));
-    if host.is_empty() || host == "[]" || !plain || host.contains("..") {
+    // One trailing dot is the root; any other empty label is no host.
+    let empty_label = host.contains("..") || host.starts_with('.') || host.ends_with('.');
+    if host.is_empty() || host == "[]" || !plain || empty_label {
         return Err(bad("The address has no usable host."));
     }
     let tail = tail.split('#').next().unwrap_or("");
@@ -266,6 +268,9 @@ pub fn public_v6(a: [u8; 16]) -> bool {
     }
     let blocked = (a[0] == 0x20 && a[1] == 0x01 && a[2] == 0 && a[3] == 0)
         || (a[0] == 0x20 && a[1] == 0x01 && a[2] == 0x0d && a[3] == 0xb8)
+        // Documentation, 3fff::/20, and benchmarking, 2001:2::/48.
+        || (a[0] == 0x3f && a[1] == 0xff && a[2] & 0xf0 == 0)
+        || a[..6] == [0x20, 0x01, 0, 0x02, 0, 0]
         || a[0] & 0xfe == 0xfc
         || (a[0] == 0xfe && a[1] & 0x80 == 0x80)
         || a[0] == 0xff
