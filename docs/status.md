@@ -53,6 +53,14 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-08 — A command is shown as it runs
+
+`run_command` refuses, before any approval, a command holding a character
+that is not shown or that changes how it is shown: terminal controls
+other than newline and tab, text-direction marks and invisible format
+characters (`shell::hidden`; `tool.input`). Tests: `shell::hidden`,
+`tests/shell.rs`.
+
 ## 2026-12-08 — A client call its app never answers (#75)
 
 A client call other than an ask must be answered within the preset's

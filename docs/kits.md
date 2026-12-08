@@ -150,7 +150,10 @@ and act on the linked folder a command starts in.
   the process tools' is for read.
 - **Refused before any approval**: a command over 2,000 characters
   (`shell.too_long`: write a script file and run that, so the person can
-  read both), an empty command, and a `path` that is not plainly inside a
+  read both), an empty command, a command holding a character that is not
+  shown or that changes how it is shown (terminal controls other than
+  newline and tab, text-direction marks, invisible format characters;
+  `tool.input`, naming the character and where it is), and a `path` that is not plainly inside a
   folder the session's grants name. `wait_seconds` is 10 when left out
   and is kept between 1 and 120.
 - **Every command asks on the person's machine**, under `executes_code`,

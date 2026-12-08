@@ -8,6 +8,7 @@
 //! approval. Every result fits the session's cap.
 
 use super::danger::warning;
+use super::hidden::{first_hidden, refusal};
 use super::{Confinement, ExecBackend, ExecError};
 use crate::files::{resolve, Linked, Place};
 use crate::Grants;
@@ -290,6 +291,9 @@ impl ShellTool {
                     "The command is {length} characters and the limit is {COMMAND_MAX}. Write it to a script file and run that."
                 ),
             ));
+        }
+        if let Some((at, c)) = first_hidden(command) {
+            return Err(ExecError::new("tool.input", refusal(at, c)));
         }
         let wait = wait_seconds(input)?;
         let place = resolve(&cx.app, &kit.folders(cx), text(input, "path"))
