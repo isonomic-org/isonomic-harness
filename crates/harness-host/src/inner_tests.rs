@@ -334,3 +334,25 @@ fn covered_picks_the_first_scope_a_grant_allows_then_one_that_asks() {
     assert!(matches!(answer, GrantAnswer::Deny(_)), "{answer:?}");
     assert_eq!(id, "f1");
 }
+
+#[test]
+fn a_hang_with_no_request_open_fails_the_session_at_the_first_fire() {
+    let (m, a, s, slot) = rig();
+    let inner = m.host.0.clone();
+    m.model.text("Hello.");
+    let hi = Input {
+        content: vec![Block::text("Hi")],
+        client_ref: None,
+    };
+    m.block_on(m.host.send(&a, &s, hi)).unwrap();
+    m.run();
+    assert!(
+        lock(&slot.tokens).is_empty(),
+        "a finished request leaves no token"
+    );
+    // A turn whose request is never started: nothing is open.
+    inner.feed(&slot, user("Again"));
+    lock(&slot.outbox).retain(|o| !matches!(o, Output::Request { .. }));
+    m.advance(11_000);
+    assert!(slot.failed.load(SeqCst));
+}

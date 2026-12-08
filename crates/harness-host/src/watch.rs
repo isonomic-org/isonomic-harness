@@ -170,6 +170,9 @@ impl Inner {
                 // loop treats it as any failed request.
                 let silent = std::mem::take(&mut *lock(&s.tokens));
                 if !silent.is_empty() {
+                    // As `stop_work` does: nothing more the old streams
+                    // deliver reaches the loop.
+                    s.gen.fetch_add(1, SeqCst);
                     for (step, token) in silent {
                         token.cancel();
                         let error = ErrorInfo {

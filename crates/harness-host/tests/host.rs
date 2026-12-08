@@ -348,6 +348,8 @@ fn a_panic_and_a_hang_in_one_session_leave_the_others_running() {
     m.model.text("Again.");
     m.block_on(m.host.send(&a, &s2, text("Still there?")))
         .unwrap();
+    let ends = types(&m, &s2).iter().filter(|t| *t == "turn.end").count();
+    assert_eq!(ends, 2);
     // The others keep running.
     m.model.text("Yes.");
     m.block_on(m.host.send(&b, &s3, text("And now?"))).unwrap();
@@ -549,4 +551,54 @@ fn out_of_range_cursors_and_preset_versions_are_refused_not_a_panic() {
         panic!("no version comes after u32::MAX")
     };
     assert!(d.iter().any(|d| d.path == "version"));
+}
+
+#[test]
+fn a_model_that_never_answers_fails_its_turn_and_the_session_goes_on() {
+    let (m, a, _) = setup();
+    let s = create(&m, &a, "test");
+    m.inject_hang(&s);
+    m.block_on(m.host.send(&a, &s, text("Hang"))).unwrap();
+    // The first request and both retries hang (the test preset's hang_ms
+    // is 10 seconds).
+    for retry_hangs in [true, true, false] {
+        if retry_hangs {
+            m.inject_hang(&s);
+        }
+        m.advance(11_000);
+    }
+    let log = m.log(&s);
+    let timeouts: Vec<&Attempt> = log
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::Attempt(t) if t.error.as_ref().is_some_and(|e| e.code == "model.timeout") => {
+                Some(t)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(timeouts.len(), 3, "every attempt is recorded");
+    assert!(!timeouts[2].will_retry);
+    let end = log
+        .iter()
+        .rev()
+        .find_map(|e| match &e.event {
+            Event::TurnEnd(t) => Some(t.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(end.stop, TurnStop::Failed);
+    let err = end.error.unwrap();
+    assert_eq!(err.code, "model.timeout");
+    assert!(err.transient, "an app offers to send again");
+    let shell = m.caller(&m.shell_token());
+    let status = m.block_on(m.host.open_session(&shell, &s)).unwrap();
+    assert_eq!(status.summary.status, Status::Active);
+    m.model.text("Back.");
+    m.block_on(m.host.send(&a, &s, text("Again"))).unwrap();
+    let end = m.log(&s).iter().rev().find_map(|e| match &e.event {
+        Event::TurnEnd(t) => Some(t.stop.clone()),
+        _ => None,
+    });
+    assert_eq!(end, Some(TurnStop::Done));
 }
