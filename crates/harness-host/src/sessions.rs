@@ -231,6 +231,20 @@ pub(crate) fn boundary(own: &[&SessionEvent], seq: Seq) -> bool {
     open == 0
 }
 
+/// The longest title the host records, in bytes.
+pub(crate) const MAX_TITLE: usize = 200;
+
+/// A title the person gave, as the host records it: refused when it is
+/// too long or holds a control character. A title is in every page of a
+/// session list.
+fn titled(title: String) -> Result<String, HostError> {
+    if title.len() > MAX_TITLE || title.chars().any(char::is_control) {
+        let why = format!("A title is plain text of at most {MAX_TITLE} bytes.");
+        return Err(HostError::InvalidInput(why));
+    }
+    Ok(title)
+}
+
 /// The longest model name the host records, in bytes.
 const MAX_MODEL_NAME: usize = 200;
 
@@ -270,6 +284,8 @@ impl Host {
     ) -> Fut<'_, SessionId> {
         let (me, caller, preset) = (self.0.clone(), caller.clone(), preset.clone());
         Box::pin(async move {
+            let mut opts = opts;
+            opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
             let stored = me
                 .preset(&owner, &preset, None)
@@ -529,6 +545,7 @@ impl Host {
     pub fn rename_session(&self, caller: &Caller, id: &SessionId, title: String) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            let title = titled(title)?;
             let slot = me.load(&caller, &id).await?;
             me.apply(&slot, LoopInput::Rename(title)).await;
             Ok(())

@@ -539,3 +539,34 @@ fn out_of_range_cursors_and_preset_versions_are_refused_not_a_panic() {
     };
     assert!(d.iter().any(|d| d.path == "version"));
 }
+
+#[test]
+fn a_long_title_and_an_empty_message_are_refused() {
+    let (m, a, _) = setup();
+    let s = create(&m, &a, "test");
+    let long = m.host.rename_session(&a, &s, "t".repeat(400_000));
+    assert!(matches!(m.block_on(long), Err(HostError::InvalidInput(_))));
+    let odd = m.host.rename_session(&a, &s, "two\nlines".into());
+    assert!(matches!(m.block_on(odd), Err(HostError::InvalidInput(_))));
+    m.block_on(m.host.rename_session(&a, &s, "t".repeat(200)))
+        .unwrap();
+    let opts = CreateOptions {
+        title: Some("t".repeat(201)),
+        ..Default::default()
+    };
+    let made = m.host.create_session(&a, &PresetId::from("test"), opts);
+    assert!(matches!(m.block_on(made), Err(HostError::InvalidInput(_))));
+    // Nothing to say opens no turn and asks no model.
+    let before = m.log(&s).len();
+    for content in [vec![], vec![Block::text("  \n ")]] {
+        let input = Input {
+            content,
+            client_ref: None,
+        };
+        let sent = m.block_on(m.host.send(&a, &s, input));
+        assert!(matches!(sent, Err(HostError::InvalidInput(_))), "{sent:?}");
+    }
+    assert!(m.model.requests.lock().unwrap().is_empty());
+    let after: Vec<String> = types(&m, &s).into_iter().skip(before).collect();
+    assert!(after.iter().all(|t| t != "user"), "{after:?}");
+}

@@ -59,6 +59,10 @@ from its first publication; every such change is also in `status.md`.
   size, the watchdog period and the hardware profile.
 - **New error `HostError::InvalidTools(reason)`** for a refused client tool
   registration.
+- **New error `HostError::InvalidInput(reason)`** for input the host does
+  not take: a `send` with no text, attachment or mention (it opens no
+  turn), and a title over 200 bytes or with a control character, in
+  `rename_session` or `CreateOptions.title`.
 - **`Host::tick()`** runs the watchdog and deadlines. A background task also
   calls it every `watchdog_ms`.
 - **MemoryHost** also has `insert_token(token, caller)` (and
