@@ -369,3 +369,34 @@ fn only_the_first_calls_of_a_step_run_and_every_call_has_a_result() {
     d.reply("None of those exist.");
     d.check();
 }
+
+#[test]
+fn a_client_call_unanswered_while_connected_times_out() {
+    let mut d = driver();
+    d.user("Add a heading.");
+    d.call_tools(&[("insert_block", r#"{"text":"Overview"}"#)]);
+    let id = call_of(&d, 0);
+    // The test preset's client timeout is five seconds (each input moves
+    // the driver's clock on by 100 ms).
+    d.advance(4_700);
+    d.send(Input::Tick);
+    assert!(results(&d).is_empty(), "{:?}", results(&d));
+    d.advance(300);
+    let outs = d.send(Input::Tick);
+    assert!(outs.contains(&Output::CancelTool(id.clone())));
+    let r = results(&d).pop().unwrap();
+    assert_eq!(r.outcome, ToolOutcome::Timeout);
+    assert_eq!(r.error.unwrap().code, "client.timeout");
+    // The model reads it and goes on; a late answer is not taken.
+    d.reply("The editor did not answer.");
+    let end = d.last_of(|e| match e {
+        Event::TurnEnd(t) => Some(t.stop.clone()),
+        _ => None,
+    });
+    assert_eq!(end, Some(TurnStop::Done));
+    assert_eq!(
+        d.tool_ok(&id, "Inserted."),
+        [Output::Refused(Refusal::NotOpen)]
+    );
+    d.check();
+}

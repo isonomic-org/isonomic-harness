@@ -138,7 +138,10 @@ app is connected it has no deadline. When the app goes away the session is
 comes back the deadline clears and the ask is still open; at the deadline
 the call ends as a `timeout` with code `client.gone`. The `chat` preset
 sets `client_timeout_ms = 600000`, so closing and reopening the window
-keeps the question; the default stays 60000.
+keeps the question; the default stays 60000. Other client calls must
+also be answered within `client_timeout_ms` of being sent while the app
+is connected, or they end as a `timeout` with code `client.timeout`; an
+ask has no such limit, because it waits on the person.
 
 ## Versioning
 

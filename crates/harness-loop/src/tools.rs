@@ -214,17 +214,12 @@ impl Session {
             call.state = State::Running;
         }
         if spec.kind == ToolKind::Client {
-            // Answered by the later of the client timeout and the end of
-            // the turn's wall budget, counted from now. An ask waits on the
+            // Answered within the client timeout of being sent, so the
+            // model reads the timeout and goes on. An ask waits on the
             // person, who may take as long as they like.
-            let timeout = self.now + self.cfg.preset.policy.client_timeout_ms;
-            let wall = self.turn.as_ref().and_then(|t| {
-                let l = self.cfg.limits.wall_ms?;
-                Some(t.meter.started_at.saturating_add(l))
-            });
             let answer_by = match crate::ask::is_ask(&spec) {
                 true => None,
-                false => Some(wall.map_or(timeout, |w| w.max(timeout))),
+                false => Some(self.now + self.cfg.preset.policy.client_timeout_ms),
             };
             self.client
                 .start(id.clone(), self.app.clone(), spec.name.clone(), answer_by);
