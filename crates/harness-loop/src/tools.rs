@@ -214,8 +214,15 @@ impl Session {
             call.state = State::Running;
         }
         if spec.kind == ToolKind::Client {
+            // Answered within the client timeout of being sent, so the
+            // model reads the timeout and goes on. An ask waits on the
+            // person, who may take as long as they like.
+            let answer_by = match crate::ask::is_ask(&spec) {
+                true => None,
+                false => Some(self.now + self.cfg.preset.policy.client_timeout_ms),
+            };
             self.client
-                .start(id.clone(), self.app.clone(), spec.name.clone());
+                .start(id.clone(), self.app.clone(), spec.name.clone(), answer_by);
             if self.client_gone {
                 self.awaiting();
             }
