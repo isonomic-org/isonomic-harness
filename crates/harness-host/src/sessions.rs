@@ -7,6 +7,7 @@
 
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
+use crate::titles::{picked, titled};
 use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
@@ -229,38 +230,6 @@ pub(crate) fn boundary(own: &[&SessionEvent], seq: Seq) -> bool {
         }
     }
     open == 0
-}
-
-/// The longest title the host records, in bytes.
-pub(crate) const MAX_TITLE: usize = Title::MAX_BYTES;
-
-/// A title the person gave, as the host records it: refused when it is
-/// too long or holds a control character. A title is in every page of a
-/// session list.
-fn titled(title: String) -> Result<String, HostError> {
-    if title.len() > MAX_TITLE || title.chars().any(char::is_control) {
-        let why = format!("A title is plain text of at most {MAX_TITLE} bytes.");
-        return Err(HostError::InvalidInput(why));
-    }
-    Ok(title)
-}
-
-/// The longest model name the host records, in bytes.
-const MAX_MODEL_NAME: usize = 200;
-
-/// A picked model's name as the host records it: trimmed; `None` when
-/// blank; refused when it is too long or holds a control character.
-fn picked(name: Option<&str>) -> Result<Option<String>, HostError> {
-    let model = harness_loop::picked_model(name);
-    match &model {
-        Some(m) if m.len() > MAX_MODEL_NAME || m.chars().any(char::is_control) => {
-            Err(HostError::Model(ErrorInfo::new(
-                "model.name",
-                "The model name is too long or not plain text.",
-            )))
-        }
-        _ => Ok(model),
-    }
 }
 
 pub(crate) fn refused(outs: &[Output]) -> Option<HostError> {
