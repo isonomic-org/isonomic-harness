@@ -53,6 +53,21 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-08 — A client call its app never answers (#75)
+
+A client call other than an ask must be answered within the preset's
+`client_timeout_ms` of being sent, whether or not the app is connected.
+Past it the call ends as a `timeout` with code `client.timeout`, and the
+model goes on; a result that comes later is dropped as before. Asks keep
+no limit while their app is connected. `ClientCalls::start`
+(harness-tools) takes the time to answer by.
+
+### API change other repositories must follow
+
+**`client.timeout`** is a new tool-result error code: the app was
+connected but did not answer. An app may tell it apart from
+`client.gone`.
+
 ## 2026-12-08 — Titles and empty messages (#80)
 
 `rename_session` and `CreateOptions.title` refuse a title over 200 bytes
