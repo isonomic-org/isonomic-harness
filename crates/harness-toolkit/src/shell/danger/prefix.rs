@@ -7,8 +7,25 @@
 use super::base;
 
 const PREFIXES: &[&str] = &[
-    "sudo", "doas", "env", "nohup", "time", "command", "exec", "nice", "xargs", "builtin",
+    "sudo",
+    "doas",
+    "env",
+    "nohup",
+    "time",
+    "command",
+    "exec",
+    "nice",
+    "xargs",
+    "builtin",
+    "timeout",
+    "stdbuf",
+    "caffeinate",
+    "arch",
+    "watch",
 ];
+
+/// Shell words after which a command starts (`then rm -rf x`).
+const KEYWORDS: &[&str] = &["if", "then", "else", "elif", "do", "while", "until", "!"];
 
 /// The flags of a prefix that take a value: the short ones, and the long
 /// ones that take theirs as the next word. Without them the value would
@@ -46,6 +63,11 @@ fn takes_value(prefix: &str) -> (&'static str, &'static [&'static str]) {
                 "arg-file",
             ],
         ),
+        "timeout" => ("sk", &["signal", "kill-after"]),
+        "stdbuf" => ("ioe", &["input", "output", "error"]),
+        "caffeinate" => ("tw", &[]),
+        "arch" => ("", &["arch"]),
+        "watch" => ("dn", &["differences", "interval"]),
         _ => ("", &[]),
     }
 }
@@ -88,11 +110,15 @@ pub(super) fn program(words: &[String]) -> (&[String], bool) {
         let is_assignment = w.split_once('=').is_some_and(|(k, _)| {
             !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_')
         });
-        if is_assignment {
+        if is_assignment || KEYWORDS.contains(&w) {
             at += 1;
-        } else if PREFIXES.contains(&base(w)) {
-            admin |= matches!(base(w), "sudo" | "doas");
-            at = after_flags(base(w), words, at + 1);
+        } else if let Some(p) = PREFIXES.iter().find(|p| base(w).eq_ignore_ascii_case(p)) {
+            admin |= matches!(*p, "sudo" | "doas");
+            at = after_flags(p, words, at + 1);
+            // `timeout` takes its duration before the program.
+            if *p == "timeout" && at < words.len() {
+                at += 1;
+            }
         } else {
             break;
         }

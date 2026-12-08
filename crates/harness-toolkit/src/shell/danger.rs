@@ -12,8 +12,10 @@
 //! script handed to a shell with `-c`.
 
 mod prefix;
+mod split;
 
 use prefix::program;
+use split::split;
 use std::collections::BTreeSet;
 
 /// One kind of harm, with the sentence the approval shows.
@@ -100,7 +102,9 @@ const STARTUP: &[&str] = &[
     "LaunchDaemons/",
 ];
 const SECRETS: &[&str] = &[
-    ".ssh/id_",
+    // `.ssh/id_rsa`, and a glob such as `.ssh/id*`.
+    ".ssh/id",
+    ".git-credentials",
     ".netrc",
     ".gnupg",
     "/etc/shadow",
@@ -115,165 +119,6 @@ const HARMLESS_DEVICES: &[&str] = &[
 ];
 /// How deep a script inside a script is followed.
 const DEPTH: usize = 3;
-
-/// One simple command: its words, and whether it reads the output of the
-/// one before it. A command whose output another takes as its text (a
-/// command or process substitution) is preceded by one ending in `$(`.
-#[derive(Debug, Default)]
-struct Simple {
-    words: Vec<String>,
-    piped: bool,
-}
-
-/// Split a command line into simple commands. Single quotes hold
-/// everything; double quotes hold everything but a command substitution;
-/// a backslash takes the next character as it is.
-#[allow(unused_assignments)]
-fn split(command: &str) -> Vec<Simple> {
-    let mut out: Vec<Simple> = Vec::new();
-    let mut cur = Simple::default();
-    let mut word = String::new();
-    let mut has_word = false;
-    let (mut single, mut double, mut ticked) = (false, false, false);
-    // The quoting each open bracket interrupted, to take up again after it.
-    let mut outer: Vec<bool> = Vec::new();
-    let mut chars = command.chars().peekable();
-    macro_rules! end_word {
-        () => {
-            if has_word {
-                cur.words.push(std::mem::take(&mut word));
-                has_word = false;
-            }
-        };
-    }
-    macro_rules! end_command {
-        ($piped:expr) => {
-            end_word!();
-            let next = Simple {
-                piped: $piped,
-                ..Simple::default()
-            };
-            let done = std::mem::replace(&mut cur, next);
-            if !done.words.is_empty() {
-                out.push(done);
-            } else {
-                // Nothing stood between two separators: what the earlier
-                // one said still holds.
-                cur.piped |= done.piped;
-            }
-        };
-    }
-    while let Some(c) = chars.next() {
-        if single {
-            if c == '\'' {
-                single = false;
-            } else {
-                word.push(c);
-            }
-            continue;
-        }
-        match c {
-            '\\' => {
-                if let Some(n) = chars.next() {
-                    if n != '\n' {
-                        word.push(n);
-                        has_word = true;
-                    }
-                }
-            }
-            '\'' if !double => {
-                single = true;
-                has_word = true;
-            }
-            '"' => {
-                double = !double;
-                has_word = true;
-            }
-            '$' if chars.peek() == Some(&'(') => {
-                chars.next();
-                end_word!();
-                cur.words.push("$(".into());
-                end_command!(false);
-                outer.push(double);
-                double = false;
-            }
-            '`' => {
-                ticked = !ticked;
-                end_word!();
-                if ticked {
-                    cur.words.push("$(".into());
-                }
-                end_command!(false);
-            }
-            _ if double => word.push(c),
-            '<' if chars.peek() == Some(&'(') => {
-                chars.next();
-                end_word!();
-                cur.words.push("$(".into());
-                end_command!(false);
-                outer.push(false);
-            }
-            '(' => {
-                end_command!(false);
-                outer.push(false);
-            }
-            ')' => {
-                end_command!(false);
-                double = outer.pop().unwrap_or(false);
-            }
-            ';' | '\n' | '{' | '}' => {
-                end_command!(false);
-            }
-            '&' => {
-                if word.ends_with('<') {
-                    // `<&3` copies an input: part of its word.
-                    word.push(c);
-                } else if chars.peek() == Some(&'>') {
-                    // `&>` is a redirect: the `>` that follows takes it.
-                    end_word!();
-                } else {
-                    if chars.peek() == Some(&'&') {
-                        chars.next();
-                    }
-                    end_command!(false);
-                }
-            }
-            '|' => {
-                let or = chars.peek() == Some(&'|');
-                // `||` and `|&` are both two characters.
-                if or || chars.peek() == Some(&'&') {
-                    chars.next();
-                }
-                end_command!(!or);
-            }
-            '>' => {
-                // The redirect is its own word, so its target is the next.
-                // A number before it only names what is redirected.
-                let digits = !word.is_empty() && word.chars().all(|d| d.is_ascii_digit());
-                if digits {
-                    word.clear();
-                    has_word = false;
-                }
-                end_word!();
-                // `>>`, `>|` and `>&` are each one redirect: in `2>&1` the
-                // `&` separates nothing.
-                if matches!(chars.peek(), Some(&'>') | Some(&'|') | Some(&'&')) {
-                    chars.next();
-                }
-                cur.words.push(">".into());
-            }
-            c if c.is_whitespace() => {
-                end_word!();
-            }
-            _ => {
-                word.push(c);
-                has_word = true;
-            }
-        }
-    }
-    end_command!(false);
-    out
-}
 
 fn base(program: &str) -> &str {
     program.rsplit('/').next().unwrap_or(program)
@@ -309,7 +154,7 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
         marks.insert(Mark::ForkBomb);
     }
     let commands = split(command);
-    let mut before: Option<(&str, bool)> = None;
+    let mut before: Option<(String, bool)> = None;
     for simple in &commands {
         let (words, admin) = program(&simple.words);
         if admin {
@@ -335,10 +180,13 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
             before = None;
             continue;
         };
-        let name = base(first);
+        // A file system that ignores case finds `RM` as `rm`.
+        let lower = base(first).to_ascii_lowercase();
+        let name = lower.as_str();
         let args = &words[1..];
         // What the command before handed over.
-        if let Some((prev, prev_feeds)) = before {
+        if let Some((prev, prev_feeds)) = before.take() {
+            let prev = prev.as_str();
             let downloaded = DOWNLOADERS.contains(&prev);
             if simple.piped && runs_text(name) {
                 marks.insert(if downloaded {
@@ -446,19 +294,41 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
                 marks.insert(Mark::SendsData);
             }
             "eval" if depth < DEPTH => inspect(&args.join(" "), depth + 1, marks),
+            "trap" if depth < DEPTH => {
+                if let Some(script) = args.first() {
+                    inspect(script, depth + 1, marks);
+                }
+            }
             n if SHELLS.contains(&n) && depth < DEPTH => {
-                // The script after `-c`, read as a command of its own.
+                // The script after `-c` (and a `--`), read as a command of
+                // its own.
                 let c = args
                     .iter()
                     .position(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('c'));
-                if let Some(script) = c.and_then(|i| args.get(i + 1)) {
+                let mut script = c.map(|i| i + 1);
+                if script.is_some_and(|i| args.get(i).is_some_and(|w| w == "--")) {
+                    script = script.map(|i| i + 1);
+                }
+                if let Some(script) = script.and_then(|i| args.get(i)) {
                     inspect(script, depth + 1, marks);
+                }
+                // A script given as a here-string: `bash <<< 'script'`.
+                for (i, w) in args.iter().enumerate() {
+                    if let Some(rest) = w.strip_prefix("<<<") {
+                        let text = match rest {
+                            "" => args.get(i + 1).map(String::as_str),
+                            r => Some(r),
+                        };
+                        if let Some(text) = text {
+                            inspect(text, depth + 1, marks);
+                        }
+                    }
                 }
             }
             _ => {}
         }
         let feeds = simple.words.last().is_some_and(|w| w == "$(");
-        before = Some((name, feeds));
+        before = Some((lower, feeds));
     }
 }
 
@@ -466,7 +336,17 @@ fn git(args: &[String], marks: &mut BTreeSet<Mark>) {
     // The subcommand is the first word that is not a flag or a flag's value.
     let mut at = 0;
     while at < args.len() && args[at].starts_with('-') {
-        at += if matches!(args[at].as_str(), "-C" | "-c") {
+        // The global flags that take their value as the next word.
+        let valued = [
+            "-C",
+            "-c",
+            "--git-dir",
+            "--work-tree",
+            "--namespace",
+            "--super-prefix",
+            "--config-env",
+        ];
+        at += if valued.contains(&args[at].as_str()) {
             2
         } else {
             1
