@@ -104,7 +104,11 @@ the memory store.
    unchanged lines keep their endings and inserted lines take the file's
    first ending. R1 also gives every line of an updated file an ending;
    here a last line without one stays without one, because `edit_file`
-   changes one place and nothing else.
+   changes one place and nothing else. The exact step also gives the
+   line endings of its replacement the file's first ending (keeping a
+   CRLF pair whole where the place found starts or ends inside one), and
+   the line steps leave a leading byte order mark out of what they
+   compare and keep it in front.
 3. **An identical find and replace succeeds with "No change"**, without
    reading the file. R13 refuses it; nothing is wrong with the call.
 4. **Lines whose text is longer than 512 bytes are shown as several

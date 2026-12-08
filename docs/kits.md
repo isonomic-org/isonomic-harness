@@ -115,7 +115,7 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   exact text, then whole lines ignoring trailing spaces, then ignoring
   spaces at both ends, then with typographic punctuation folded. Each step
   must find exactly one place. The result says which step matched and
-  shows the changed lines. Line endings are kept.
+  shows the changed lines. Line endings and a byte order mark are kept.
 - **Result meta** (for the person's view, never the model): `scope` (the
   folder's id), `backend` (`host`), `path`, `to` for a move, and
   `pre_image` (the call id) for a change that was made and can be undone.

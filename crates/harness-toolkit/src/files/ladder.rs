@@ -152,25 +152,14 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
     if find.is_empty() {
         return Found::None;
     }
-    // A byte order mark is not part of the first line: it is kept out of
-    // what is compared, and put back in front of the result.
-    if let Some(rest) = content.strip_prefix('\u{FEFF}') {
-        return match replace_one(rest, find, replace) {
-            Found::One { text, step, line } => Found::One {
-                text: format!("\u{FEFF}{text}"),
-                step,
-                line,
-            },
-            other => other,
-        };
-    }
     let source = Source::parse(content);
     let offsets = line_starts(&source);
     match occurrences(content, find).as_slice() {
         [at] => {
             let mut text = String::with_capacity(content.len() + replace.len());
             text.push_str(&content[..*at]);
-            text.push_str(&with_endings(&source, replace));
+            let around = (&content[..*at], &content[at + find.len()..]);
+            text.push_str(&with_endings(&source, replace, around));
             text.push_str(&content[at + find.len()..]);
             return Found::One {
                 text,
@@ -182,6 +171,18 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
         many => return Found::Many(many.iter().map(|&at| line_of(&offsets, at)).collect()),
     }
 
+    // A byte order mark is not part of the first line: the line steps
+    // leave it out of what they compare, and it stays in front.
+    let Some(rest) = content.strip_prefix('\u{FEFF}') else {
+        return lines_ladder(&source, find, replace, "");
+    };
+    let replace = replace.strip_prefix('\u{FEFF}').unwrap_or(replace);
+    lines_ladder(&Source::parse(rest), find, replace, "\u{FEFF}")
+}
+
+/// Steps two to four, over the file's lines; `mark` goes in front of
+/// the result.
+fn lines_ladder(source: &Source<'_>, find: &str, replace: &str, mark: &str) -> Found {
     let lines = source.texts();
     let pattern = Source::parse(find).texts();
     let steps: [(Step, Key); 3] = [
@@ -194,7 +195,7 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
             [] => continue,
             [i] => {
                 return Found::One {
-                    text: splice(&source, *i, pattern.len(), replace),
+                    text: format!("{mark}{}", splice(source, *i, pattern.len(), replace)),
                     step,
                     line: i + 1,
                 }
@@ -207,12 +208,25 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
 
 /// `replace` with its line endings made the file's preferred one, as
 /// `splice` does for inserted lines. A file with no line endings takes
-/// `replace` as it is.
-fn with_endings<'a>(source: &Source<'_>, replace: &'a str) -> Cow<'a, str> {
+/// `replace` as it is. Where the place found starts or ends inside a CRLF
+/// pair (`around` is the text before and after it), the half of the pair
+/// at that edge of `replace` stays as it is, so the pair stays whole.
+fn with_endings<'a>(source: &Source<'_>, replace: &'a str, around: (&str, &str)) -> Cow<'a, str> {
     if source.lines.iter().all(|l| l.ending.is_none()) {
         return Cow::Borrowed(replace);
     }
-    let lines = Source::parse(replace).lines;
+    let lead = match replace.starts_with('\n') && around.0.ends_with('\r') {
+        true => 1,
+        false => 0,
+    };
+    let trail = match replace.ends_with('\r') && around.1.starts_with('\n') {
+        true => 1,
+        false => 0,
+    };
+    let Some(body) = replace.get(lead..replace.len().saturating_sub(trail).max(lead)) else {
+        return Cow::Borrowed(replace);
+    };
+    let lines = Source::parse(body).lines;
     let ending = source.preferred.as_str();
     if lines
         .iter()
@@ -221,12 +235,14 @@ fn with_endings<'a>(source: &Source<'_>, replace: &'a str) -> Cow<'a, str> {
         return Cow::Borrowed(replace);
     }
     let mut out = String::with_capacity(replace.len() + lines.len());
+    out.push_str(&replace[..lead]);
     for l in &lines {
         out.push_str(l.text);
         if l.ending.is_some() {
             out.push_str(ending);
         }
     }
+    out.push_str(&replace[replace.len() - trail..]);
     Cow::Owned(out)
 }
 
@@ -306,6 +322,35 @@ mod tests {
         };
         assert_eq!((step, line), (Step::TrimEnd, 1));
         assert_eq!(text, "\u{FEFF}fn go() {\n}\n");
+    }
+
+    #[test]
+    fn an_exact_edit_inside_a_crlf_pair_keeps_the_pair() {
+        let got = replace_one("a\r\nb\r\nc\r\n", "\nc", "\nC\nD");
+        assert!(
+            matches!(&got, Found::One { text, .. } if text == "a\r\nb\r\nC\r\nD\r\n"),
+            "{got:?}"
+        );
+        let got = replace_one("a\r\nb\r\nc", "b\r", "B\nE\r");
+        assert!(
+            matches!(&got, Found::One { text, .. } if text == "a\r\nB\r\nE\r\nc"),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn a_find_with_the_byte_order_mark_still_matches_exactly() {
+        let got = replace_one("\u{FEFF}fn main() {}\n", "\u{FEFF}fn main", "\u{FEFF}fn go");
+        assert!(
+            matches!(&got, Found::One { text, step: Step::Exact, .. } if text == "\u{FEFF}fn go() {}\n"),
+            "{got:?}"
+        );
+        // A replacement that brings its own mark to line 1 gives one mark.
+        let got = replace_one("\u{FEFF}x  \ny\n", "x\n", "\u{FEFF}z\n");
+        assert!(
+            matches!(&got, Found::One { text, .. } if text == "\u{FEFF}z\ny\n"),
+            "{got:?}"
+        );
     }
 
     #[test]
