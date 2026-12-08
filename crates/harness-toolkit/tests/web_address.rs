@@ -97,6 +97,11 @@ fn the_classifier_over_a_table() {
         ("[ff02::1]", Blocked),
         ("[2001:db8::1]", Blocked),
         ("[2001::1]", Blocked),
+        ("[3fff::1]", Blocked),
+        ("[3fff:fff::1]", Blocked),
+        ("[3fff:1000::1]", Public),
+        ("[2001:2::1]", Blocked),
+        ("[2001:2:1::1]", Public),
         ("[4000::1]", Blocked),
         ("[fe80::1%eth0]", Blocked),
         ("[1::2::3]", Blocked),
@@ -147,6 +152,15 @@ fn addresses_are_read_apart() {
         ok("https://example.org.?q"),
         got("https://example.org/?q", "example.org", 443)
     );
+    // An empty label is no host; one trailing dot is the root.
+    for bad in [
+        "https://example.org../",
+        "https://.example.org/",
+        "https://a..b/",
+        "https://./",
+    ] {
+        assert!(parse(bad).is_err(), "{bad}");
+    }
     assert_eq!(
         ok("https://[::1]:8443/x"),
         got("https://[::1]:8443/x", "[::1]", 8443)
