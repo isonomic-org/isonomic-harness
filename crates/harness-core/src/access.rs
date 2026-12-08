@@ -53,7 +53,9 @@ pub struct Access {
     /// Other scopes of the same kind, any one of which covers the call as
     /// well as `scope` does (listing the linked folders needs a grant on
     /// one of them). The host checks `scope`, then these, and judges the
-    /// call on the first that a grant covers. Usually empty.
+    /// call on the first that a grant covers. A tool fills it only when a
+    /// grant on any one of these scopes covers everything the call
+    /// touches. Usually empty.
     pub also: Vec<Scope>,
 }
 

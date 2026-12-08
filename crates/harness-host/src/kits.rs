@@ -128,7 +128,7 @@ impl Inner {
     /// covers that and the access names other scopes that would do, the
     /// first of those a grant covers without asking, then the first that
     /// asks. The scope the call is judged on becomes the access's scope.
-    fn covered(&self, slot: &Slot, spec: &ToolSpec, access: &mut Access) -> GrantAnswer {
+    pub(crate) fn covered(&self, slot: &Slot, spec: &ToolSpec, access: &mut Access) -> GrantAnswer {
         let first = self.check(slot, spec, &access.scope);
         if matches!(first, GrantAnswer::Allow) || access.also.is_empty() {
             return first;
