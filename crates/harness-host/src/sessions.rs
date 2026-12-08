@@ -7,6 +7,7 @@
 
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
+use crate::titles::{picked, titled};
 use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
@@ -231,24 +232,6 @@ pub(crate) fn boundary(own: &[&SessionEvent], seq: Seq) -> bool {
     open == 0
 }
 
-/// The longest model name the host records, in bytes.
-const MAX_MODEL_NAME: usize = 200;
-
-/// A picked model's name as the host records it: trimmed; `None` when
-/// blank; refused when it is too long or holds a control character.
-fn picked(name: Option<&str>) -> Result<Option<String>, HostError> {
-    let model = harness_loop::picked_model(name);
-    match &model {
-        Some(m) if m.len() > MAX_MODEL_NAME || m.chars().any(char::is_control) => {
-            Err(HostError::Model(ErrorInfo::new(
-                "model.name",
-                "The model name is too long or not plain text.",
-            )))
-        }
-        _ => Ok(model),
-    }
-}
-
 pub(crate) fn refused(outs: &[Output]) -> Option<HostError> {
     outs.iter().find_map(|o| match o {
         Output::Refused(Refusal::SessionFailed) => Some(HostError::SessionFailed),
@@ -270,6 +253,8 @@ impl Host {
     ) -> Fut<'_, SessionId> {
         let (me, caller, preset) = (self.0.clone(), caller.clone(), preset.clone());
         Box::pin(async move {
+            let mut opts = opts;
+            opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
             let stored = me
                 .preset(&owner, &preset, None)
@@ -529,6 +514,7 @@ impl Host {
     pub fn rename_session(&self, caller: &Caller, id: &SessionId, title: String) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            let title = titled(title)?;
             let slot = me.load(&caller, &id).await?;
             me.apply(&slot, LoopInput::Rename(title)).await;
             Ok(())

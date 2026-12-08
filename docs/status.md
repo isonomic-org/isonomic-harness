@@ -3,8 +3,8 @@
 Newest first. Every deviation from the Milestone 0 brief is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
-November and before), `status-2026-11-16.md` and `status-2026-11-28.md`
-(27 to 29 November).
+November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
+(27 to 29 November) and `status-2026-12-06.md` (the oldest of 6 December).
 
 ## What is left, in priority order
 
@@ -52,6 +52,21 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-08 — Titles and empty messages (#80)
+
+`rename_session` and `CreateOptions.title` refuse a title over 200 bytes
+or with a control character. `send` refuses input with no text,
+attachment or mention, before a turn opens. Titles the harness makes
+itself, the model's and the heuristic one, are tidied the same way
+(`Title::tidy`: control characters as spaces, cut on a character to 200
+bytes).
+
+### API change other repositories must follow
+
+**`HostError::InvalidInput(reason)` is a new variant.** A match on
+`HostError` with no catch-all arm needs one more arm; the SDK's agents
+map should give it its own error code, with the reason as the message.
 
 ## 2026-12-06 — Web and browser kits, the search provider (#53)
 
@@ -315,41 +330,3 @@ marked.
   `tests/faults.rs`, `src/inner_tests.rs`; harness-loop
   `tests/untrusted.rs`, `tests/window.rs`, `tests/turns.rs`,
   `tests/calls.rs`; xtask `scan`.
-
-## 2026-12-06 — Faults: a sealed log, a free flush, the flags on a failed call
-
-The first items of the review's phase 1 (R1, R4, R5, R8, S1). No change to
-the event schema, the preset format or any host signature.
-
-- **harness-loop**: a fault (`Input::Fail`) drops the queued messages
-  before it closes the turn. Before, closing the turn claimed the next
-  message and wrote `turn.start`, `user` and `step.start` that nothing
-  closed (R1).
-- **harness-loop**: a call that ran and returned an error sets the
-  session's data flags with its effects, as an ok result does: an error's
-  text can carry untrusted content (S1). A call that was denied, refused
-  before it ran or cancelled sets none. A resumed session reads the same
-  from its log: an error result with a `duration_ms` ran. This includes a
-  kit call the host refused at run (`grant.revoked`), which fails closed.
-- **harness-host**, new module `flush`: the right to flush a session is
-  given back when a flush panics or is dropped (R4). A panic inside a
-  flush fails the session (`host.panic`) instead of leaving it stuck.
-- **harness-host**: an append the storage could not take
-  (`StoreError::Backend`) is tried three times. When it still fails, or
-  the sequence is refused, the session's model streams are cancelled,
-  what was not saved is given up, and the loop is rebuilt from the log
-  with its turn sealed as failed (`store.append`), so subscribers get
-  `turn.end(failed)` and `session.status(failed)` (R5). The rebuild
-  happens once per session; if the store refuses that too, the session
-  stays failed in memory and the next load seals it as interrupted.
-  Nothing is published that the store did not take. A loop panic now
-  cancels the session's model streams too.
-- **harness-host**: `recover()` goes on past a session it cannot load and
-  returns how many loaded (R8).
-- Two audit kinds, both with `seq` 0: `session.fault` (the code, then the
-  storage's or the panic's own words, which the person never sees) and
-  `session.recover_failed`.
-- Choice: the review asks to "publish failed" when an append fails. The
-  status is published only once the store has it, to keep
-  persist-then-publish; a store that stays down gets the audit record.
-- Tests: harness-loop `tests/faults.rs`, harness-host `tests/faults.rs`.

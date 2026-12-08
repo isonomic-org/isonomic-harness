@@ -99,6 +99,9 @@ pub enum HostError {
     SessionFailed,
     /// Client tool registrations must be client tools with free names.
     InvalidTools(String),
+    /// Input the host does not take (an empty message, a title that is too
+    /// long or not plain text), and why.
+    InvalidInput(String),
     /// The store failed.
     Store(StoreError),
     /// The model failed outside a turn.

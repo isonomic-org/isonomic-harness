@@ -358,6 +358,28 @@ pub struct Title {
     pub source: TitleSource,
 }
 
+impl Title {
+    /// The longest title kept, in bytes. A title is in every page of a
+    /// session list.
+    pub const MAX_BYTES: usize = 200;
+
+    /// A title the harness made (the model's, or the heuristic one) as it
+    /// is kept: control characters as spaces, trimmed, and cut on a
+    /// character to at most [`Title::MAX_BYTES`].
+    pub fn tidy(text: &str) -> String {
+        let plain: String = text
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        let plain = plain.trim();
+        let mut end = plain.len().min(Self::MAX_BYTES);
+        while !plain.is_char_boundary(end) {
+            end -= 1;
+        }
+        plain[..end].trim_end().to_owned()
+    }
+}
+
 /// `step.end`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepEnd {

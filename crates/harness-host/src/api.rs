@@ -22,6 +22,15 @@ impl Host {
     pub fn send(&self, caller: &Caller, id: &SessionId, input: Input) -> Fut<'_, Accepted> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            // A message with nothing in it opens no turn.
+            let said = input.content.iter().any(|b| match b {
+                Block::Text { text } => !text.trim().is_empty(),
+                Block::Attachment(_) | Block::Mention { .. } => true,
+                _ => false,
+            });
+            if !said {
+                return Err(HostError::InvalidInput("The message is empty.".into()));
+            }
             let slot = me.owned(&caller, &id).await?;
             for b in &input.content {
                 if let Block::Attachment(a) = b {

@@ -34,8 +34,8 @@ every such change is also in `status.md`.
 | `sessions.open(id)` | `open_session(caller, id)` → `SessionSnapshot` | owner app, shell | Summary plus what is pending; events come from `subscribe`. |
 | `sessions.fork(id, at)` | `fork_session(caller, id, at, reason)` → `SessionId` | owner app | `at` must be a turn boundary, else `NotAtTurnBoundary`. The child starts with `session.start` and `forked`; it shares the parent's prefix and is independent from then on. |
 | `sessions.archive(id)` | `archive_session(caller, id, archived)` | owner app, shell | Registry flag; the log is untouched. |
-| `sessions.rename(id)` | `rename_session(caller, id, title)` | owner app, shell | Writes `title` with source `user`. |
-| `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. |
+| `sessions.rename(id)` | `rename_session(caller, id, title)` | owner app, shell | Writes `title` with source `user`. A title over 200 bytes or with a control character is refused (`InvalidInput`). |
+| `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. Input with no text, attachment or mention is refused (`InvalidInput`) and opens no turn. |
 | `sessions.continue(id)` | `continue_reply(caller, id)` | owner app | Opens a `continue` turn that extends the last sealed partial reply. Refused (`ContinueRefused`) after tool calls or a refusal, when there is nothing to continue, or when the model cannot take an assistant prefix. |
 | `sessions.cancel(id)` | `cancel(caller, id)` | owner app, shell | Stops the turn at its next await point. A streaming reply is sealed with its partial text, the request is recorded as `attempt(cancelled)`, every open tool call gets a `cancelled` result, and the turn ends `cancelled`. Idempotent. |
 | `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | shell | Stops the named app's in-flight turns and the engine tools they have running, then deletes its sessions' kept pre-images, blobs, logs, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`), and another purge of it waits its turn. Other apps' data is untouched. An app gets `Unauthorized`. |
@@ -94,7 +94,8 @@ pub struct PurgeReport { pub sessions: u64, pub events: u64, pub blobs: u64 }
 `HostError`: `NotFound` (also for another app's ids), `Unauthorized`,
 `ClassNotSupported`, `InvalidPreset(diagnostics)`, `NotAtTurnBoundary`,
 `ContinueRefused(reason)`, `NotAllowedToDecide`, `MissingUserAction`,
-`AlreadyDecided`, `SessionFailed`, `Store(..)`, `Model(..)`. Errors inside a
+`AlreadyDecided`, `SessionFailed`, `InvalidTools(reason)`,
+`InvalidInput(reason)`, `Store(..)`, `Model(..)`. Errors inside a
 turn are not call errors: they are recorded in the log (`attempt`, a
 `tool.result` with outcome `error`, `turn.end(failed)`).
 

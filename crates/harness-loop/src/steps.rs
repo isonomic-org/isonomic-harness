@@ -321,7 +321,7 @@ impl Session {
             Purpose::Title => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
                 let title = text_of(&step.blocks);
-                let title = title.trim().trim_matches('"').trim().to_owned();
+                let title = Title::tidy(title.trim().trim_matches('"'));
                 if title.is_empty() {
                     self.heuristic_title();
                 } else {

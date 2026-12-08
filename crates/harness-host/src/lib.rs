@@ -38,6 +38,7 @@ mod purge;
 mod running;
 mod sessions;
 mod skills;
+mod titles;
 pub mod traits;
 mod types;
 mod watch;

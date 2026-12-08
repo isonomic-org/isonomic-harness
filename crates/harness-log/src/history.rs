@@ -144,9 +144,11 @@ pub fn heuristic_title(events: &[SessionEvent]) -> String {
         .split_whitespace()
         .take(8)
         .collect();
-    words
-        .join(" ")
+    let title = words.join(" ");
+    let title = Title::tidy(&title);
+    title
         .trim_end_matches(|c: char| c.is_ascii_punctuation())
+        .trim_end()
         .to_owned()
 }
 
