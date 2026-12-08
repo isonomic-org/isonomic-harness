@@ -27,6 +27,15 @@ pub(crate) fn skipped(tool: &str, reason: &str) -> String {
 
 impl Session {
     pub(crate) fn decide(&mut self, id: CallId, d: ApprovalDecision) {
+        // Only an approval still open is decided: one that a denial of its
+        // tool closed earlier in the same tick is not decided again.
+        let open = self
+            .calls_mut()
+            .and_then(|c| c.calls.get(&id))
+            .is_some_and(|x| matches!(&x.state, State::Approval(a, _) if *a == d.approval));
+        if !open {
+            return;
+        }
         let step = self.calls_mut().map(|c| c.step.clone());
         let (decision, basis) = (d.decision.clone(), d.basis.clone());
         self.emit(step, Event::ApprovalDecision(d));

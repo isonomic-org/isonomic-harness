@@ -494,3 +494,36 @@ fn a_denial_closes_the_open_approvals_of_its_tool_in_a_parallel_batch() {
     d.reply("I will not post.");
     d.check();
 }
+
+#[test]
+fn approvals_that_expire_together_are_decided_once_each() {
+    let mut tools = kit();
+    tools.push(spec(
+        "post",
+        ToolKind::Client,
+        &[Effect::ActsOutward],
+        Concurrency::Parallel,
+    ));
+    let mut d = Driver::with_profile(Config::new(preset("test"), None, tools), Profile::Intel);
+    d.user("Post three times.");
+    d.call_tools(&[("post", "{}"), ("post", "{}"), ("post", "{}")]);
+    // Nobody answers: all three expire in one tick.
+    d.advance(61_000);
+    d.send(Input::Tick);
+    let decided: Vec<ApprovalId> = d
+        .own()
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ApprovalDecision(a) => Some(a.approval.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(decided.len(), 3, "{decided:?}");
+    let mut unique = decided.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), 3);
+    assert_eq!(results(&d).len(), 3);
+    d.reply("Nobody approved those.");
+    d.check();
+}
