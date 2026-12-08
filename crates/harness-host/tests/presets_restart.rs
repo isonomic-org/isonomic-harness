@@ -393,3 +393,27 @@ fn a_lost_version_of_an_app_preset_is_missing_even_when_others_are_kept() {
         Err(HostError::PresetMissing(v1))
     );
 }
+
+#[test]
+fn a_session_on_a_built_in_never_runs_on_an_app_version_of_that_name() {
+    let disk = Disk::default();
+    let first = start(&disk, memory_config());
+    let s = first.create("test");
+    let made_from = first.open(&s).unwrap().summary.preset;
+    // As kept by a host from before built-in ids were refused, under
+    // another version than the session's.
+    let old = PresetRecord {
+        owner: AppId::from("notes"),
+        id: made_from.id.clone(),
+        version: made_from.version + 1,
+        text: text("test", made_from.version + 1, "Mine.", 1000),
+    };
+    first.block_on(disk.presets.inner.put(&old)).unwrap();
+
+    let second = start(&disk, memory_config());
+    assert_eq!(
+        second.open(&s).map(|_| ()),
+        Err(HostError::PresetMissing(made_from))
+    );
+    assert!(second.model.requests.lock().unwrap().is_empty());
+}

@@ -112,6 +112,10 @@ impl Inner {
     /// from. A built-in whose version has moved on runs on the built-in of
     /// the same name as it is now. A session never runs on another preset:
     /// when its own is not kept, or no longer passes, it does not load.
+    /// A session records only a name and a version, so while the app has a
+    /// preset of that name, only the app's versions are looked at. A new
+    /// built-in that takes a name an app already uses leaves that app's
+    /// sessions under the name unable to load, rather than run on it.
     pub(crate) async fn preset_of(
         &self,
         app: &AppId,
@@ -241,7 +245,8 @@ impl Host {
 
     /// Validate and store a new version of one of the caller's presets.
     /// Limits and autonomy may only tighten the host's ceiling. An invalid
-    /// preset is stored (and listed) with its diagnostics. The version is
+    /// preset is stored (and listed) with its diagnostics, except one
+    /// under a built-in's id, which is refused and not stored. The version is
     /// written to the preset store first: one the store did not take is
     /// not kept, and the call answers the store's error.
     pub fn put_preset(&self, caller: &Caller, toml: String) -> Fut<'_, PresetRef> {
