@@ -92,9 +92,14 @@ impl MemoryGrants {
     /// Revoke every standing grant of `app` on `scope`, and every session
     /// approval of `app` resting on it: issuing the grant again starts
     /// from asking, with no earlier approval coming back.
+    /// Both are held together, in the order `held` and `check` take them,
+    /// so no check sees the grant gone and its approvals still there.
     pub fn revoke(&self, app: &AppId, scope: &Scope) {
-        lock(&self.standing).retain(|g| !(&g.app == app && &g.scope == scope));
-        lock(&self.approvals).retain(|(_, a, _, sc)| !(a == app && covers(scope, sc)));
+        let same = |g: &Scope| g.kind == scope.kind && g.id == scope.id;
+        let mut standing = lock(&self.standing);
+        let mut approvals = lock(&self.approvals);
+        standing.retain(|g| !(&g.app == app && same(&g.scope)));
+        approvals.retain(|(_, a, _, sc)| !(a == app && covers(scope, sc)));
     }
 }
 
@@ -380,6 +385,16 @@ pub mod revoking {
         );
         revoke(&g, &app, &any);
         issue(&g, outward(&any));
+        assert_eq!(
+            g.check(&app, &s1, &Effect::ActsOutward, &site),
+            GrantAnswer::Ask
+        );
+
+        // A grant on one site revoked while the grant on every site stays:
+        // the approval on that site is cleared, and the site asks again.
+        let g = make(vec![outward(&any), outward(&site)]);
+        g.remember(&app, &s1, &Effect::ActsOutward, &site, &Remember::Session);
+        revoke(&g, &app, &site);
         assert_eq!(
             g.check(&app, &s1, &Effect::ActsOutward, &site),
             GrantAnswer::Ask
