@@ -333,7 +333,6 @@ fn an_edit_on_crlf_text_keeps_crlf_line_endings_at_the_line_steps() {
 }
 
 #[test]
-#[ignore = "bug #89: an exact-match edit inserts LF line endings into a CRLF file"]
 fn an_exact_edit_on_crlf_text_keeps_crlf_line_endings() {
     let k = kit();
     k.fs.put("f1", "w.txt", "one\r\ntwo\r\nthree\r\n");
@@ -357,7 +356,6 @@ fn a_byte_order_mark_is_kept_by_an_exact_edit() {
 }
 
 #[test]
-#[ignore = "bug #90: the line steps never match a file's first line after a byte order mark"]
 fn the_line_steps_see_past_a_byte_order_mark() {
     let k = kit();
     k.fs.put("f1", "b.md", "\u{feff}title  \nbody\n");

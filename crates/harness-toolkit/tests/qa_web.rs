@@ -100,7 +100,6 @@ fn more_spellings_of_hosts_that_are_never_reached_are_blocked() {
 }
 
 #[test]
-#[ignore = "bug #92: the IPv6 documentation range 3fff::/20 and the benchmark range 2001:2::/48 classify as public"]
 fn the_ipv6_documentation_and_benchmark_ranges_are_not_public() {
     // The IPv4 side blocks the documentation and benchmark ranges; the
     // IPv6 side names documentation ranges as not public too.
@@ -168,7 +167,6 @@ fn addresses_are_normalised_and_odd_ones_refused() {
 }
 
 #[test]
-#[ignore = "bug #93: a host with two trailing dots or an empty first label is read as an address"]
 fn a_host_with_an_empty_label_is_refused_and_reading_is_stable() {
     // `..` is refused inside a host, but the check runs after one
     // trailing dot is dropped, so `example.org..` parses as

@@ -258,7 +258,6 @@ fn page_body(out: &str, lead: bool) -> String {
 }
 
 #[test]
-#[ignore = "bug #94: after page_act shows part 1, page_read part 2 starts further on and text between is never shown"]
 fn a_page_shown_in_parts_by_an_action_is_read_on_without_a_gap() {
     let surface = Arc::new(ScriptedSurface::new());
     let mut doc = Doc::new("Long").button(&"B".repeat(150), None);
