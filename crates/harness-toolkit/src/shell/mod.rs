@@ -8,6 +8,7 @@
 
 pub mod contract;
 pub mod danger;
+pub mod hidden;
 mod scripted;
 mod text;
 mod tools;

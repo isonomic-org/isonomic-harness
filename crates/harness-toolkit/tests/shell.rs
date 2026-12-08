@@ -101,6 +101,45 @@ fn a_command_over_the_limit_is_refused_before_any_approval() {
 }
 
 #[test]
+fn a_command_with_hidden_or_display_changing_characters_is_refused_before_any_approval() {
+    let k = kit();
+    let rows = [
+        "echo safe \u{1b}[2K\u{1b}[1Grm -rf ~",
+        "echo safe\rrm -rf ~",
+        "echo ok\u{8}\u{8}rm -rf ~",
+        "ls \u{202E}txt.hs",
+        "rm -rf\u{200B} build",
+    ];
+    for (n, command) in rows.into_iter().enumerate() {
+        let n = n as u32 + 1;
+        let refused = k
+            .access("run_command", &run_in(command), &cx("s1", n))
+            .unwrap_err();
+        assert_eq!(code(&refused), Some("tool.input"), "{command:?}");
+        assert!(
+            text(&refused).contains("could not see what runs"),
+            "{command:?}"
+        );
+        // Nothing was kept for it, so it cannot run either.
+        let done = k.call("run_command", &run_in(command), &cx("s1", n));
+        assert_eq!(code(&done), Some("tool.unresolved"));
+    }
+    assert!(k.exec.ran().is_empty());
+    let refused = k
+        .access("run_command", &run_in("echo a\u{1b}b"), &cx("s1", 9))
+        .unwrap_err();
+    assert!(text(&refused).starts_with("The command holds U+001B at character 7,"));
+    let path = args([("path", "Design/\u{202E}fdp"), ("command", "ls")]);
+    let refused = k.access("run_command", &path, &cx("s1", 11)).unwrap_err();
+    assert!(text(&refused).starts_with("The path holds U+202E at character 8,"));
+    // Escapes written as text, newlines and tabs are ordinary.
+    let plain = "printf '\\033[2K'\nmake\tall";
+    assert!(k
+        .access("run_command", &run_in(plain), &cx("s1", 10))
+        .is_ok());
+}
+
+#[test]
 fn every_field_missing_or_malformed_is_a_readable_error() {
     let k = kit();
     let c = cx("s1", 1);

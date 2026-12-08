@@ -8,6 +8,7 @@
 //! approval. Every result fits the session's cap.
 
 use super::danger::warning;
+use super::hidden::{first_hidden, refusal};
 use super::{Confinement, ExecBackend, ExecError};
 use crate::files::{resolve, Linked, Place};
 use crate::Grants;
@@ -291,9 +292,18 @@ impl ShellTool {
                 ),
             ));
         }
+        if let Some((at, c)) = first_hidden(command) {
+            return Err(ExecError::new("tool.input", refusal("command", at, c)));
+        }
         let wait = wait_seconds(input)?;
-        let place = resolve(&cx.app, &kit.folders(cx), text(input, "path"))
+        let path = text(input, "path");
+        let place = resolve(&cx.app, &kit.folders(cx), path)
             .map_err(|e| ExecError::new(e.code, e.message))?;
+        // A path the files kit refuses keeps its code; one it takes may
+        // still hold a mark that changes how the folder is shown.
+        if let Some((at, c)) = first_hidden(path) {
+            return Err(ExecError::new("tool.input", refusal("path", at, c)));
+        }
         let confinement = kit.confinement(cx);
         let mut preview = vec![item("Command", command), item("Folder", place.logical())];
         if let Some(w) = warning(command) {
