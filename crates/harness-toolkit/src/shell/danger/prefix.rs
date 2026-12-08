@@ -66,7 +66,7 @@ fn takes_value(prefix: &str) -> (&'static str, &'static [&'static str]) {
         "timeout" => ("sk", &["signal", "kill-after"]),
         "stdbuf" => ("ioe", &["input", "output", "error"]),
         "caffeinate" => ("tw", &[]),
-        "arch" => ("", &["arch"]),
+        "arch" => ("d", &["arch"]),
         "watch" => ("dn", &["differences", "interval"]),
         _ => ("", &[]),
     }
@@ -81,7 +81,9 @@ fn after_flags(prefix: &str, words: &[String], mut at: usize) -> usize {
         if w == "--" {
             break;
         }
-        if let Some(l) = w.strip_prefix("--") {
+        if prefix == "arch" && w == "-arch" {
+            at += 1;
+        } else if let Some(l) = w.strip_prefix("--") {
             // `--user=root` holds its value; `--user root` takes the next.
             if long.contains(&l) {
                 at += 1;
@@ -98,6 +100,21 @@ fn after_flags(prefix: &str, words: &[String], mut at: usize) -> usize {
         }
     }
     at.min(words.len())
+}
+
+/// For `watch` without `-x`, the script it hands to a shell: its words
+/// after its flags, joined. `None` for any other command.
+pub(super) fn watched(words: &[String]) -> Option<String> {
+    let first = words.first()?;
+    if !base(first).eq_ignore_ascii_case("watch") {
+        return None;
+    }
+    let at = after_flags("watch", words, 1);
+    let exec = words[1..at]
+        .iter()
+        .any(|w| w == "--exec" || (w.starts_with('-') && !w.starts_with("--") && w.contains('x')));
+    let rest = &words[at..];
+    (!exec && !rest.is_empty()).then(|| rest.join(" "))
 }
 
 /// The words after any prefixes, the program first; and whether a prefix

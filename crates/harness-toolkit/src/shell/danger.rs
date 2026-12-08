@@ -14,7 +14,7 @@
 mod prefix;
 mod split;
 
-use prefix::program;
+use prefix::{program, watched};
 use split::split;
 use std::collections::BTreeSet;
 
@@ -157,6 +157,10 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
     let mut before: Option<(String, bool)> = None;
     for simple in &commands {
         let (words, admin) = program(&simple.words);
+        // `watch 'rm -rf x'` runs its words as a script.
+        if let Some(script) = watched(&simple.words).filter(|_| depth < DEPTH) {
+            inspect(&script, depth + 1, marks);
+        }
         if admin {
             marks.insert(Mark::Administrator);
         }
@@ -295,7 +299,8 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
             }
             "eval" if depth < DEPTH => inspect(&args.join(" "), depth + 1, marks),
             "trap" if depth < DEPTH => {
-                if let Some(script) = args.first() {
+                let script = args.iter().find(|w| *w != "--");
+                if let Some(script) = script {
                     inspect(script, depth + 1, marks);
                 }
             }
@@ -345,6 +350,7 @@ fn git(args: &[String], marks: &mut BTreeSet<Mark>) {
             "--namespace",
             "--super-prefix",
             "--config-env",
+            "--attr-source",
         ];
         at += if valued.contains(&args[at].as_str()) {
             2

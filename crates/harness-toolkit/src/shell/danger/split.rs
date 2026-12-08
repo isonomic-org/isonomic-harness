@@ -200,5 +200,7 @@ fn braced(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Vec<St
         return None;
     }
     *chars = ahead;
-    Some(inner.split(',').map(str::to_owned).collect())
+    // An empty item expands to no word at all.
+    let items = inner.split(',').filter(|i| !i.is_empty());
+    Some(items.map(str::to_owned).collect())
 }
