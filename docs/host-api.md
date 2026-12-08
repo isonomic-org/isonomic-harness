@@ -174,8 +174,8 @@ session's: the request is cancelled and the loop gets a transient
 `model.timeout` error for it, as for any failed request (tried again up to
 the retry limit, then the turn fails), and the session stays open. A model
 that never answers holds its turn for up to (retries + 1) × `hang_ms`,
-within the turn's `wall_ms`. Milestone 0 ships an in-process executor; the trait lets loops move
-into a supervised worker process later.
+within the turn's `wall_ms`. Milestone 0 ships an in-process executor; the
+trait lets loops move into a supervised worker process later.
 
 The same holds for the host's own work. A refused append (`Backend` is
 tried three times) or a panic in a flush cancels the session's streams,
