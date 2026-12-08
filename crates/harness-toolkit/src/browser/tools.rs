@@ -19,6 +19,15 @@ use harness_core::{future::BoxFuture, Remember, ScopeKind, SessionId, Value};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
+/// The most a result around a page's text can take, in bytes: the lead
+/// line, the page's id, title and address, the words a part line gains
+/// when another tool shows it, and the open pages. The part line itself
+/// fits in the 64 bytes `room` keeps back.
+const FRAME: usize = LEAD + HEAD + "page_read, ".len() + FOOT;
+const LEAD: usize = 200 + 1;
+const HEAD: usize = "Page : \n\n".len() + 8 + 80 + 240;
+const FOOT: usize = "Open pages: .\n".len() + MAX_PAGES * (8 + 40 + 40 + "  (); ".len()) + 32;
+
 /// One page tool.
 pub struct PageTool {
     spec: &'static KitSpec,
@@ -232,7 +241,9 @@ impl PageTool {
             "page_read" => from_one(input, "part").unwrap_or(None),
             _ => None,
         };
-        let budget = room(cap, head.len() + foot.len());
+        // The same budget for every tool, so a page shown in parts by an
+        // action is read on by page_read from where the action left off.
+        let budget = room(cap, FRAME);
         let part = match pick(body, budget, wanted) {
             Ok(p) => p,
             Err(1) => return input_error("The page has one part; leave part out."),
