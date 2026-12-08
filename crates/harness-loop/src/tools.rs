@@ -5,6 +5,7 @@
 //! post_tool links, questions, batches, client tools whose app is gone, and
 //! sealing on cancel. Every call gets exactly one recorded result.
 
+use crate::decide::DenialKey;
 use crate::machine::{Phase, Session, Step};
 use crate::*;
 use harness_core::access::Access;
@@ -19,7 +20,7 @@ pub(crate) struct Calls {
     batches: Vec<Vec<CallId>>,
     next: usize,
     /// A batch is being dispatched: its results do not start the next.
-    driving: bool,
+    pub(crate) driving: bool,
     pub(crate) calls: BTreeMap<CallId, Call>,
     /// Tools whose call in this step was denied, with the reason: their
     /// other calls of the step that would ask end denied the same way.
@@ -52,22 +53,7 @@ pub(crate) enum State {
     Done,
 }
 
-/// What a denial is remembered by in a step: the tool, and the scope the
-/// call resolved to when it has one.
-pub(crate) type DenialKey = (String, Option<String>);
-
-pub(crate) fn denial_key(call: &Call) -> DenialKey {
-    let scope = call.access.as_ref().map(|a| a.scope.id.clone());
-    (call.record.tool.clone(), scope)
-}
-
-/// The result of a call that was not asked because an earlier one was
-/// turned down.
-pub(crate) fn skipped(tool: &str, reason: &str) -> String {
-    format!("An earlier call to {tool} in this step was not approved ({reason}), so this one was not asked.")
-}
-
-fn host() -> Decider {
+pub(crate) fn host() -> Decider {
     Decider {
         scope: DeciderScope::Host,
         app: None,
@@ -161,7 +147,7 @@ impl Session {
     /// has every result; then end the step and start the next. A loop: a
     /// call that ends as it is dispatched (refused, denied, shown) reports
     /// back here without starting the next batch from inside this one.
-    fn drive(&mut self) {
+    pub(crate) fn drive(&mut self) {
         loop {
             let Some(c) = self.calls_mut() else { return };
             let last = c.next.checked_sub(1).and_then(|n| c.batches.get(n));
@@ -406,103 +392,6 @@ impl Session {
             return;
         };
         self.decide(id, d);
-    }
-
-    fn decide(&mut self, id: CallId, d: ApprovalDecision) {
-        let step = self.calls_mut().map(|c| c.step.clone());
-        let (decision, basis) = (d.decision.clone(), d.basis.clone());
-        self.emit(step, Event::ApprovalDecision(d));
-        if decision == Decision::Allow {
-            return self.run(id);
-        }
-        let reason = match basis {
-            Basis::Ambiguous => "The answer was unclear, so this was not done.",
-            Basis::Timeout => "No one approved this in time, so it was not done.",
-            Basis::Cancelled => "The turn was stopped before this was approved.",
-            _ => "The person denied this action.",
-        };
-        if basis == Basis::Cancelled {
-            return self.finish(&id, ToolDone::denied(reason), false);
-        }
-        // One denial ends the asking for that tool, on that scope, in this
-        // step: later calls are not asked, and open approvals for it close.
-        let key = self
-            .calls_mut()
-            .and_then(|c| c.calls.get(&id))
-            .map(denial_key);
-        let Some(key) = key else {
-            return self.finish(&id, ToolDone::denied(reason), false);
-        };
-        let open: Vec<(CallId, ApprovalId)> = self
-            .calls_mut()
-            .map(|c| {
-                c.denied
-                    .entry(key.clone())
-                    .or_insert_with(|| reason.to_owned());
-                c.driving = true;
-                let same = c
-                    .calls
-                    .iter()
-                    .filter(|(other, x)| **other != id && denial_key(x) == key);
-                same.filter_map(|(other, x)| match &x.state {
-                    State::Approval(a, _) => Some((other.clone(), a.clone())),
-                    _ => None,
-                })
-                .collect()
-            })
-            .unwrap_or_default();
-        self.finish(&id, ToolDone::denied(reason), false);
-        for (other, approval) in open {
-            let d = ApprovalDecision {
-                remember: None,
-                approval,
-                decision: Decision::Deny,
-                basis: Basis::Policy,
-                by: host(),
-                answer: None,
-                reason: None,
-            };
-            let step = self.calls_mut().map(|c| c.step.clone());
-            self.emit(step, Event::ApprovalDecision(d));
-            let said = skipped(&key.0, reason);
-            self.finish(&other, ToolDone::denied(&said), false);
-        }
-        if let Some(c) = self.calls_mut() {
-            c.driving = false;
-        }
-        self.drive();
-    }
-
-    pub(crate) fn tick(&mut self) {
-        let now = self.now;
-        let expired: Vec<(CallId, ApprovalId)> = self
-            .calls_mut()
-            .map(|c| {
-                c.calls
-                    .iter()
-                    .filter_map(|(id, x)| match &x.state {
-                        State::Approval(a, Some(t)) if *t <= now => Some((id.clone(), a.clone())),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        for (id, approval) in expired {
-            let d = ApprovalDecision {
-                remember: None,
-                approval,
-                decision: Decision::Deny,
-                basis: Basis::Timeout,
-                by: host(),
-                answer: None,
-                reason: None,
-            };
-            self.decide(id, d);
-        }
-        for (id, done) in self.client.expired(now) {
-            self.out.push(Output::CancelTool(id.clone()));
-            self.finish(&id, done, false);
-        }
     }
 
     fn awaiting(&mut self) {

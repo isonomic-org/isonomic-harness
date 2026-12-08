@@ -58,11 +58,11 @@ impl Session {
         // A call to a tool already turned down in this step, on the same
         // scope, is not asked again.
         let before = self.calls_mut().and_then(|c| {
-            let key = crate::tools::denial_key(c.calls.get(&id)?);
+            let key = crate::decide::denial_key(c.calls.get(&id)?);
             c.denied.get(&key).cloned()
         });
         if let Some(reason) = before {
-            let said = crate::tools::skipped(&rec.tool, &reason);
+            let said = crate::decide::skipped(&rec.tool, &reason);
             return self.finish(&id, ToolDone::denied(&said), false);
         }
         let access = self
