@@ -400,6 +400,10 @@ fn a_client_call_unanswered_while_connected_times_out() {
         d.tool_ok(&id, "Inserted."),
         [Output::Refused(Refusal::NotOpen)]
     );
+    d.check();
+}
+
+#[test]
 fn many_calls_in_one_step_ask_once_and_a_denial_ends_the_asking() {
     let mut d = driver();
     d.user("Email everyone.");
