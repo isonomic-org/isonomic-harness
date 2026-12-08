@@ -349,7 +349,9 @@ fn only_the_first_calls_of_a_step_run_and_every_call_has_a_result() {
     d.user("Call everything.");
     // More calls than a step runs, each ending as it is dispatched: no
     // tool by that name. The loop takes them one batch after another.
-    let many = MAX_STEP_CALLS + 6;
+    // The preset's limit, eight by default.
+    let most = 8;
+    let many = most + 6;
     let calls: Vec<(&str, &str)> = (0..many).map(|_| ("no_such_tool", "{}")).collect();
     d.call_tools(&calls);
     let codes: Vec<String> = d
@@ -361,8 +363,8 @@ fn only_the_first_calls_of_a_step_run_and_every_call_has_a_result() {
         })
         .collect();
     assert_eq!(codes.len(), many);
-    assert!(codes[..MAX_STEP_CALLS].iter().all(|c| c == "tool.unknown"));
-    assert!(codes[MAX_STEP_CALLS..].iter().all(|c| c == "tool.too_many"));
+    assert!(codes[..most].iter().all(|c| c == "tool.unknown"));
+    assert!(codes[most..].iter().all(|c| c == "tool.too_many"));
     assert!(d.runs.is_empty());
     // The step ended and the next one asked the model again.
     assert_eq!(d.requests.len(), 2);
@@ -398,5 +400,48 @@ fn a_client_call_unanswered_while_connected_times_out() {
         d.tool_ok(&id, "Inserted."),
         [Output::Refused(Refusal::NotOpen)]
     );
+fn many_calls_in_one_step_ask_once_and_a_denial_ends_the_asking() {
+    let mut d = driver();
+    d.user("Email everyone.");
+    let calls: Vec<(&str, &str)> = (0..45).map(|_| ("send_email", "{}")).collect();
+    d.call_tools(&calls);
+    let asked = |d: &Driver| {
+        d.types()
+            .iter()
+            .filter(|t| *t == "approval.request")
+            .count()
+    };
+    assert_eq!(asked(&d), 1, "the calls are serial: one asks at a time");
+    let req = d
+        .last_of(|e| match e {
+            Event::ApprovalRequest(a) => Some(a.clone()),
+            _ => None,
+        })
+        .unwrap();
+    d.send(Input::Decision(ApprovalDecision {
+        remember: None,
+        approval: req.approval,
+        decision: Decision::Deny,
+        basis: Basis::User,
+        by: Decider {
+            scope: DeciderScope::Shell,
+            app: None,
+        },
+        answer: None,
+        reason: None,
+    }));
+    // No other call asked: the next seven end denied at once, the
+    // rest past the preset's eight are refused, and nothing ran.
+    assert_eq!(asked(&d), 1);
+    assert!(d.runs.is_empty());
+    let r = results(&d);
+    assert_eq!(r.len(), 45);
+    assert!(r[..8].iter().all(|x| x.outcome == ToolOutcome::Denied));
+    let codes = r[8..]
+        .iter()
+        .map(|x| x.error.as_ref().map(|e| e.code.as_str()));
+    assert!(codes.into_iter().all(|c| c == Some("tool.too_many")));
+    // The step ended and the model was asked again.
+    d.reply("I will not send them.");
     d.check();
 }

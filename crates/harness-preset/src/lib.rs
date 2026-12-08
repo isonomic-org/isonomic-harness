@@ -153,6 +153,8 @@ pub struct PolicySettings {
     pub hang_ms: u64,
     /// How deep delegation may go.
     pub max_delegation_depth: u32,
+    /// The most tool calls of one step that run; the rest are refused.
+    pub max_calls_per_step: u32,
 }
 
 /// When the context link adds a location.

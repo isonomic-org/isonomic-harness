@@ -55,6 +55,18 @@ impl Session {
             Verdict::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
             Verdict::Ask(rule) => rule,
         };
+        // A call to a tool the person already turned down in this step
+        // is not asked again.
+        let before = self
+            .calls_mut()
+            .and_then(|c| c.denied.get(&rec.tool).cloned());
+        if let Some(reason) = before {
+            let said = format!(
+                "{reason} Other calls to {} in this step were not asked.",
+                rec.tool
+            );
+            return self.finish(&id, ToolDone::denied(&said), false);
+        }
         let access = self
             .calls_mut()
             .and_then(|c| c.calls.get(&id))

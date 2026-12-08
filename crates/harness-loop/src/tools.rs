@@ -21,6 +21,9 @@ pub(crate) struct Calls {
     /// A batch is being dispatched: its results do not start the next.
     driving: bool,
     pub(crate) calls: BTreeMap<CallId, Call>,
+    /// Tools whose call in this step was denied, with the reason: their
+    /// other calls of the step that would ask end denied the same way.
+    pub(crate) denied: BTreeMap<String, String>,
 }
 
 pub(crate) struct Call {
@@ -30,12 +33,13 @@ pub(crate) struct Call {
     began: Millis,
     /// What resolving said, for a kit call.
     pub(crate) access: Option<Access>,
-    /// Past the step's limit ([`MAX_STEP_CALLS`]): refused, never run.
+    /// Past the step's limit (the preset's `max_calls_per_step`, at most
+    /// [`MAX_STEP_CALLS`]): refused, never run.
     over: bool,
 }
 
-/// The most tool calls of one step that run. The model is told to make the
-/// rest again in its next step.
+/// The most tool calls of one step that may ever run, whatever the preset
+/// says. The model is told to make the rest again in its next step.
 pub const MAX_STEP_CALLS: usize = 64;
 
 #[derive(Clone, PartialEq)]
@@ -56,6 +60,12 @@ fn host() -> Decider {
 }
 
 impl Session {
+    /// The most tool calls of one step that run.
+    fn step_calls(&self) -> usize {
+        let most = self.cfg.preset.policy.max_calls_per_step as usize;
+        most.clamp(1, MAX_STEP_CALLS)
+    }
+
     pub(crate) fn calls_mut(&mut self) -> Option<&mut Calls> {
         match self.turn.as_mut().map(|t| &mut t.phase) {
             Some(Phase::Tools(c)) => Some(c),
@@ -101,6 +111,7 @@ impl Session {
                 }
             }
         }
+        let most = self.step_calls();
         for (n, rec) in list.into_iter().enumerate() {
             self.emit(Some(step.id.clone()), Event::ToolCall(rec.clone()));
             let spec = self.cfg.tools.iter().find(|t| t.name == rec.tool).cloned();
@@ -112,7 +123,7 @@ impl Session {
                     state: State::Waiting,
                     began: self.now,
                     access: None,
-                    over: n >= MAX_STEP_CALLS,
+                    over: n >= most,
                 },
             );
         }
@@ -125,6 +136,7 @@ impl Session {
                 next: 0,
                 driving: false,
                 calls,
+                denied: BTreeMap::new(),
             });
         }
         self.drive();
@@ -169,8 +181,10 @@ impl Session {
         let Some(call) = c.calls.get(&id) else { return };
         let rec = call.record.clone();
         if call.over {
+            let most = self.step_calls();
             let msg = format!(
-                "Only the first {MAX_STEP_CALLS} tool calls of a step run. Make this call again."
+                "Only the first {most} tool calls of a step run. Make this call again, \
+                 or fewer calls at a time."
             );
             return self.finish(&id, ToolDone::error("tool.too_many", &msg), false);
         }
@@ -392,6 +406,15 @@ impl Session {
             Basis::Cancelled => "The turn was stopped before this was approved.",
             _ => "The person denied this action.",
         };
+        // One denial ends the asking for that tool in this step.
+        if basis != Basis::Cancelled {
+            if let Some(c) = self.calls_mut() {
+                let tool = c.calls.get(&id).map(|x| x.record.tool.clone());
+                if let Some(tool) = tool {
+                    c.denied.entry(tool).or_insert_with(|| reason.to_owned());
+                }
+            }
+        }
         self.finish(&id, ToolDone::denied(reason), false);
     }
 

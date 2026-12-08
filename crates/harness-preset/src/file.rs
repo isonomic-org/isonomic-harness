@@ -155,6 +155,7 @@ pub struct PolicyFile {
     pub client_timeout_ms: i64,
     pub hang_ms: i64,
     pub max_delegation_depth: i64,
+    pub max_calls_per_step: i64,
 }
 
 impl Default for PolicyFile {
@@ -166,6 +167,7 @@ impl Default for PolicyFile {
             client_timeout_ms: 60_000,
             hang_ms: 300_000,
             max_delegation_depth: 1,
+            max_calls_per_step: 8,
         }
     }
 }
