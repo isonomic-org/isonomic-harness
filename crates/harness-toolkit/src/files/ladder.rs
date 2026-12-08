@@ -152,13 +152,25 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
     if find.is_empty() {
         return Found::None;
     }
+    // A byte order mark is not part of the first line: it is kept out of
+    // what is compared, and put back in front of the result.
+    if let Some(rest) = content.strip_prefix('\u{FEFF}') {
+        return match replace_one(rest, find, replace) {
+            Found::One { text, step, line } => Found::One {
+                text: format!("\u{FEFF}{text}"),
+                step,
+                line,
+            },
+            other => other,
+        };
+    }
     let source = Source::parse(content);
     let offsets = line_starts(&source);
     match occurrences(content, find).as_slice() {
         [at] => {
             let mut text = String::with_capacity(content.len() + replace.len());
             text.push_str(&content[..*at]);
-            text.push_str(replace);
+            text.push_str(&with_endings(&source, replace));
             text.push_str(&content[at + find.len()..]);
             return Found::One {
                 text,
@@ -191,6 +203,31 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
         }
     }
     Found::None
+}
+
+/// `replace` with its line endings made the file's preferred one, as
+/// `splice` does for inserted lines. A file with no line endings takes
+/// `replace` as it is.
+fn with_endings<'a>(source: &Source<'_>, replace: &'a str) -> Cow<'a, str> {
+    if source.lines.iter().all(|l| l.ending.is_none()) {
+        return Cow::Borrowed(replace);
+    }
+    let lines = Source::parse(replace).lines;
+    let ending = source.preferred.as_str();
+    if lines
+        .iter()
+        .all(|l| l.ending.is_none_or(|e| e.as_str() == ending))
+    {
+        return Cow::Borrowed(replace);
+    }
+    let mut out = String::with_capacity(replace.len() + lines.len());
+    for l in &lines {
+        out.push_str(l.text);
+        if l.ending.is_some() {
+            out.push_str(ending);
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// Rebuild the file with lines `at..at + len` replaced by `replace`'s
@@ -246,6 +283,29 @@ mod tests {
                 line: 2
             }
         );
+    }
+
+    #[test]
+    fn an_exact_edit_keeps_a_crlf_file_crlf() {
+        let got = replace_one("a\r\nb\r\nc\r\n", "b", "B1\nB2");
+        let Found::One { text, step, .. } = got else {
+            panic!("{got:?}")
+        };
+        assert_eq!(step, Step::Exact);
+        assert_eq!(text, "a\r\nB1\r\nB2\r\nc\r\n");
+        // A file with no line endings takes the text as it is.
+        let got = replace_one("ab", "b", "x\r\ny");
+        assert!(matches!(got, Found::One { text, .. } if text == "ax\r\ny"));
+    }
+
+    #[test]
+    fn the_line_steps_match_the_first_line_after_a_byte_order_mark() {
+        let got = replace_one("\u{FEFF}fn main() {  \n}\n", "fn main() {\n", "fn go() {\n");
+        let Found::One { text, step, line } = got else {
+            panic!("{got:?}")
+        };
+        assert_eq!((step, line), (Step::TrimEnd, 1));
+        assert_eq!(text, "\u{FEFF}fn go() {\n}\n");
     }
 
     #[test]
