@@ -178,6 +178,12 @@ impl Session {
             self.turn = None;
             return self.claim();
         }
+        // A summary only saves room: without one the thread is trimmed, as
+        // when summaries are off, and the reply step runs. The turn is
+        // marked summarized, so the next plan asks for no summary again.
+        if purpose == Purpose::Summary && self.turn.is_some() {
+            return self.reply_step();
+        }
         let reason = err.message.clone();
         self.end_turn(TurnStop::Failed, Some(reason), Some(err), None);
     }
