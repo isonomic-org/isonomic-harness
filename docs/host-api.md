@@ -169,7 +169,10 @@ Three things a consumer should know:
 Each session's loop runs behind `Executor`. A panic, or a hang caught by the
 watchdog under policy, seals that turn (`turn.end(failed)` with the error),
 writes `session.status(failed)` and leaves the engine and every other session
-running. Milestone 0 ships an in-process executor; the trait lets loops move
+running. A hang while a model request is open is the model's, not the
+session's: the request is cancelled and the loop gets a transient
+`model.timeout` error for it, as for any failed request (tried again up to
+the retry limit, then the turn fails), and the session stays open. Milestone 0 ships an in-process executor; the trait lets loops move
 into a supervised worker process later.
 
 The same holds for the host's own work. A refused append (`Backend` is

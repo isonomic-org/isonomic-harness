@@ -165,6 +165,21 @@ impl Inner {
             }
             let hang = s.cfg.preset.policy.hang_ms;
             if now.saturating_sub(s.last_progress.load(SeqCst)) > hang {
+                // A model that stopped answering is a model error, not a
+                // fault of the session: its request is cancelled and the
+                // loop treats it as any failed request.
+                let silent = std::mem::take(&mut *lock(&s.tokens));
+                if !silent.is_empty() {
+                    for (step, token) in silent {
+                        token.cancel();
+                        let error = ErrorInfo {
+                            transient: true,
+                            ..ErrorInfo::new("model.timeout", "The model stopped answering.")
+                        };
+                        self.feed(s, LoopInput::ModelError { step, error });
+                    }
+                    continue;
+                }
                 let err = ErrorInfo::new(
                     "loop.hang",
                     "The session stopped responding and was stopped.",
