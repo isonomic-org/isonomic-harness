@@ -232,7 +232,7 @@ pub(crate) fn boundary(own: &[&SessionEvent], seq: Seq) -> bool {
 }
 
 /// The longest title the host records, in bytes.
-pub(crate) const MAX_TITLE: usize = 200;
+pub(crate) const MAX_TITLE: usize = Title::MAX_BYTES;
 
 /// A title the person gave, as the host records it: refused when it is
 /// too long or holds a control character. A title is in every page of a

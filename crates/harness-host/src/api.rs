@@ -25,8 +25,8 @@ impl Host {
             // A message with nothing in it opens no turn.
             let said = input.content.iter().any(|b| match b {
                 Block::Text { text } => !text.trim().is_empty(),
-                Block::Reasoning { .. } => false,
-                _ => true,
+                Block::Attachment(_) | Block::Mention { .. } => true,
+                _ => false,
             });
             if !said {
                 return Err(HostError::InvalidInput("The message is empty.".into()));
