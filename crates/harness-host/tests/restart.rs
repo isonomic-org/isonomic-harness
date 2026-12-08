@@ -36,6 +36,7 @@ fn start(store: Arc<MemoryStore>, cfg: HostConfig) -> Rig {
         files: None,
         skills: None,
         web: Default::default(),
+        presets: Arc::new(MemoryPresets::default()),
         exec: None,
     };
     Rig {
@@ -146,4 +147,107 @@ fn a_session_loaded_twice_is_counted_once_for_its_app() {
     second.model.calls(&[("now", "{}")]);
     second.send(&s, "What time is it?");
     assert_eq!(last_end(&store, &s).stop, TurnStop::Done);
+}
+
+/// A session made with a limit of 150 tokens a turn (a step costs 110).
+fn capped(rig: &Rig) -> SessionId {
+    let opts = CreateOptions {
+        limits: Some(Limits {
+            tokens: Some(150),
+            ..Limits::default()
+        }),
+        ..CreateOptions::default()
+    };
+    let made = rig
+        .host
+        .create_session(&rig.app, &PresetId::from("test"), opts);
+    rig.block_on(made).unwrap()
+}
+
+fn started(store: &MemoryStore, s: &SessionId) -> SessionStart {
+    match store.events(s).remove(0).event {
+        Event::SessionStart(start) => start,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A turn whose first two model steps call a tool, 220 tokens before
+/// its third; how it ended.
+fn two_steps(rig: &Rig, store: &MemoryStore, s: &SessionId) -> TurnEnd {
+    rig.model.calls(&[("now", "{}")]);
+    rig.model.calls(&[("now", "{}")]);
+    rig.send(s, "What time is it?");
+    last_end(store, s)
+}
+
+#[test]
+fn the_limits_a_session_was_made_with_hold_after_a_restart() {
+    let store = Arc::new(MemoryStore::new());
+    let mut cfg = memory_config();
+    cfg.watchdog_ms = 1_000_000;
+    let first = start(store.clone(), cfg.clone());
+    let s = capped(&first);
+    let plain = first.create();
+    let wanted = StartLimits {
+        tokens: Some(150),
+        ..StartLimits::default()
+    };
+    assert_eq!(started(&store, &s).limits, Some(wanted));
+    let hit = |end: TurnEnd| {
+        assert_eq!(end.stop, TurnStop::Budget);
+        let b = end.budget.expect("the budget that ran out");
+        (b.kind, b.limit)
+    };
+    assert_eq!(
+        hit(two_steps(&first, &store, &s)),
+        (BudgetKind::Tokens, 150)
+    );
+
+    // The engine restarts: the session's own limit is read from its log.
+    let second = start(store.clone(), cfg.clone());
+    assert_eq!(second.block_on(second.host.recover()), Ok(2));
+    assert_eq!(
+        hit(two_steps(&second, &store, &s)),
+        (BudgetKind::Tokens, 150)
+    );
+    // A session made without limits runs on its preset's, as before.
+    assert_eq!(two_steps(&second, &store, &plain).stop, TurnStop::Done);
+
+    // A fork is made with its parent's limits and keeps them too.
+    let turn = store
+        .events(&s)
+        .iter()
+        .find_map(|e| e.turn.clone())
+        .unwrap();
+    let at = ForkPoint::AfterTurn(turn);
+    let fork = second
+        .host
+        .fork_session(&second.app, &s, at, ForkReason::Branch);
+    let fork = second.block_on(fork).unwrap();
+    assert_eq!(started(&store, &fork).limits, Some(wanted));
+    let third = start(store.clone(), cfg);
+    assert_eq!(
+        hit(two_steps(&third, &store, &fork)),
+        (BudgetKind::Tokens, 150)
+    );
+}
+
+#[test]
+fn a_session_without_limits_of_its_own_records_none() {
+    let store = Arc::new(MemoryStore::new());
+    let rig = start(store.clone(), memory_config());
+    let plain = rig.create();
+    let empty = CreateOptions {
+        limits: Some(Limits::default()),
+        ..CreateOptions::default()
+    };
+    let made = rig
+        .host
+        .create_session(&rig.app, &PresetId::from("test"), empty);
+    let empty = rig.block_on(made).unwrap();
+    for s in [plain, empty] {
+        assert_eq!(started(&store, &s).limits, None);
+        let line = harness_log::encode(&store.events(&s)[..1]);
+        assert!(!line.contains("limits"), "{line}");
+    }
 }

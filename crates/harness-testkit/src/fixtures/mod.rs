@@ -290,6 +290,7 @@ pub(crate) mod build {
                 parent: None,
                 profile: Some(profile),
                 model: None,
+                limits: None,
             },
             "local:small",
         )

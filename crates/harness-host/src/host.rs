@@ -53,6 +53,8 @@ pub struct Deps {
     /// The web and browser kits' services (`docs/kits-web.md`); each is
     /// optional.
     pub web: crate::WebDeps,
+    /// Where apps' presets are kept, so they outlast the host.
+    pub presets: Arc<dyn crate::PresetStore>,
     /// Where commands run, for the shell kit (`docs/kits.md`); `None`
     /// registers no shell tool. The kit also needs `grants`.
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
@@ -80,6 +82,10 @@ pub struct HostConfig {
 pub(crate) struct State {
     pub(crate) sessions: BTreeMap<SessionId, Arc<Slot>>,
     pub(crate) presets: BTreeMap<(Option<AppId>, PresetId), Vec<StoredPreset>>,
+    /// The store's presets have been read into `presets`.
+    pub(crate) presets_read: bool,
+    /// Presets a version of which is being written to the store.
+    pub(crate) presets_writing: BTreeSet<(Option<AppId>, PresetId)>,
     pub(crate) approvals: Approvals,
     // Approval, question and call ids are minted per session, so each
     // index is keyed by (session, id).
@@ -191,6 +197,8 @@ impl Host {
             state: Mutex::new(State {
                 sessions: BTreeMap::new(),
                 presets,
+                presets_read: false,
+                presets_writing: BTreeSet::new(),
                 approvals: Approvals::new(),
                 decided: BTreeSet::new(),
                 questions: BTreeSet::new(),
@@ -306,8 +314,7 @@ impl Inner {
             let Some((parent, _)) = &meta.forked_from else {
                 return Ok(own);
             };
-            let metas = self.deps.store.list_meta(None).await?;
-            let Some(pm) = metas.into_iter().find(|m| &m.id == parent) else {
+            let Some(pm) = self.deps.store.get_meta(parent).await? else {
                 return Ok(own);
             };
             let parent_events = self.history(&pm).await?;
@@ -488,7 +495,7 @@ impl Inner {
     /// that check a restarted host could mint an id a second time.
     pub(crate) async fn new_id(&self) -> Result<SessionId, HostError> {
         if lock(&self.minted).is_none() {
-            let metas = self.deps.store.list_meta(None).await?;
+            let metas = harness_log::all_meta(&*self.deps.store, None).await?;
             let known: BTreeSet<SessionId> = metas.into_iter().map(|m| m.id).collect();
             lock(&self.minted).get_or_insert(known);
         }

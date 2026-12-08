@@ -48,23 +48,6 @@ fn last_seq(slot: &Slot) -> Seq {
 }
 
 impl Inner {
-    pub(crate) fn preset(
-        &self,
-        owner: &AppId,
-        id: &PresetId,
-        version: Option<u32>,
-    ) -> Option<StoredPreset> {
-        let st = lock(&self.state);
-        let pick = |list: &Vec<StoredPreset>| match version {
-            Some(v) => list.iter().find(|p| p.reference.version == v).cloned(),
-            None => list.last().cloned(),
-        };
-        st.presets
-            .get(&(Some(owner.clone()), id.clone()))
-            .and_then(pick)
-            .or_else(|| st.presets.get(&(None, id.clone())).and_then(pick))
-    }
-
     pub(crate) fn new_slot(
         &self,
         meta: SessionMeta,
@@ -150,31 +133,34 @@ impl Inner {
             Some(s) => s,
             None => {
                 let read_at = self.purges();
-                let metas = self.deps.store.list_meta(None).await?;
-                let meta = metas
-                    .into_iter()
-                    .find(|m| &m.id == id)
-                    .ok_or(HostError::NotFound)?;
+                let row = self.deps.store.get_meta(id).await?;
+                let meta = row.ok_or(HostError::NotFound)?;
                 if !caller.scope.sees(&meta.app) {
                     return Err(HostError::NotFound);
                 }
                 let events = self.history(&meta).await?;
-                // The log says what the session runs on: profile and model.
-                let (profile, model) = events
+                // The log says what the session runs on: profile, model
+                // and the limits it was created with.
+                let (profile, model, limits) = events
                     .iter()
                     .filter(|e| &e.session == id)
                     .find_map(|e| match &e.event {
-                        Event::SessionStart(s) => Some((s.profile.clone(), s.model.clone())),
+                        Event::SessionStart(s) => {
+                            Some((s.profile.clone(), s.model.clone(), s.limits))
+                        }
                         _ => None,
                     })
                     .unwrap_or_default();
-                let stored = self
-                    .preset(&meta.app, &meta.preset.id, Some(meta.preset.version))
-                    .or_else(|| self.preset(&meta.app, &PresetId::from("chat"), None));
-                let preset = stored.and_then(|p| p.preset).ok_or(HostError::NotFound)?;
+                let limits = limits.map(harness_policy::Limits::from);
+                let preset = self.preset_of(&meta.app, &meta.preset).await?;
                 let model = harness_loop::picked_model(model.as_deref());
                 let cfg = self.model_config(
-                    self.loop_config(&preset, (&meta.app, id), (profile, model.as_deref()), None),
+                    self.loop_config(
+                        &preset,
+                        (&meta.app, id),
+                        (profile, model.as_deref()),
+                        limits,
+                    ),
                     model.as_deref(),
                 );
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
@@ -256,6 +242,7 @@ impl Host {
             let mut opts = opts;
             opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
+            me.read_presets().await?;
             let stored = me
                 .preset(&owner, &preset, None)
                 .ok_or(HostError::NotFound)?;
@@ -276,6 +263,7 @@ impl Host {
                 parent: None,
                 profile: me.profile(),
                 model,
+                limits: opts.limits.and_then(|l| l.recorded()),
             };
             let cfg = me.model_config(
                 me.loop_config(
@@ -322,7 +310,7 @@ impl Host {
         let (me, caller) = (self.0.clone(), caller.clone());
         Box::pin(async move {
             let owner = caller.scope.app().cloned();
-            let mut metas = me.deps.store.list_meta(owner.as_ref()).await?;
+            let mut metas = harness_log::all_meta(&*me.deps.store, owner.as_ref()).await?;
             metas.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
             let text = filter.text.as_ref().map(|t| t.to_lowercase());
             let rows: Vec<SessionMeta> = metas

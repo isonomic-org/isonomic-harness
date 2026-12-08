@@ -175,6 +175,7 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         files: None,
         skills: None,
         web: Default::default(),
+        presets: Arc::new(MemoryPresets::default()),
         exec: None,
     };
     let mut cfg = memory_config();

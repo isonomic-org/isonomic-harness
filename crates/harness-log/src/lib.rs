@@ -22,4 +22,4 @@ pub mod store;
 pub use history::{heuristic_title, request_for, resolve_fork, HistoryError};
 pub use jsonl::{decode, encode, Generation, LogError};
 pub use model::{Message, ModelEvent, ModelRequest, ModelStop, Part, Role};
-pub use store::{MemoryStore, SessionMeta, SessionStore, StoreError};
+pub use store::{all_meta, MemoryStore, SessionMeta, SessionStore, StoreError, META_PAGE};

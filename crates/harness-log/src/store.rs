@@ -89,14 +89,58 @@ pub trait SessionStore: Send + Sync {
     /// Write a registry row.
     fn put_meta<'a>(&'a self, meta: &'a SessionMeta) -> BoxFuture<'a, Result<(), StoreError>>;
 
-    /// Registry rows, optionally for one owner app.
+    /// One session's registry row; `None` when the store has no row for it.
+    fn get_meta<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> BoxFuture<'a, Result<Option<SessionMeta>, StoreError>>;
+
+    /// One page of registry rows, optionally for one owner app: up to
+    /// `limit` rows in ascending order of session id, starting after the
+    /// id `after` (from the first row when `None`). An empty page means
+    /// there are no more rows. [`all_meta`] reads every page.
     fn list_meta<'a>(
         &'a self,
         owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
     ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>>;
 
     /// Delete sessions' logs and rows. Returns how many events went.
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>>;
+}
+
+/// How many registry rows [`all_meta`] asks for at a time.
+pub const META_PAGE: usize = 256;
+
+/// Every registry row, optionally for one owner app, in ascending order of
+/// session id: [`SessionStore::list_meta`] page by page, [`META_PAGE`] rows
+/// at a time, so no single store call answers the whole registry.
+pub fn all_meta<'a>(
+    store: &'a dyn SessionStore,
+    owner: Option<&'a AppId>,
+) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
+    Box::pin(async move {
+        let mut rows: Vec<SessionMeta> = Vec::new();
+        loop {
+            let after = rows.last().map(|m| m.id.clone());
+            let page = store.list_meta(owner, after.as_ref(), META_PAGE).await?;
+            if page.is_empty() {
+                return Ok(rows);
+            }
+            // A page that does not move past the last row would never end.
+            let mut last = after.as_ref();
+            for m in &page {
+                if last.is_some_and(|l| &m.id <= l) {
+                    return Err(StoreError::Backend(
+                        "registry rows are not in ascending order of session id".into(),
+                    ));
+                }
+                last = Some(&m.id);
+            }
+            rows.extend(page);
+        }
+    })
 }
 
 /// An in-memory [`SessionStore`].
@@ -173,15 +217,28 @@ impl SessionStore for MemoryStore {
         ready(Ok(()))
     }
 
+    fn get_meta<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
+        ready(Ok(self.lock().meta.get(session).cloned()))
+    }
+
     fn list_meta<'a>(
         &'a self,
         owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
     ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
-        let rows = self
-            .lock()
+        use core::ops::Bound::{Excluded, Unbounded};
+        let inner = self.lock();
+        let from = after.map_or(Unbounded, Excluded);
+        let rows = inner
             .meta
-            .values()
+            .range::<SessionId, _>((from, Unbounded))
+            .map(|(_, m)| m)
             .filter(|m| owner.is_none_or(|o| &m.app == o))
+            .take(limit)
             .cloned()
             .collect();
         ready(Ok(rows))

@@ -133,3 +133,28 @@ fn deeply_nested_model_json_is_refused_not_a_stack_overflow() {
     let deep = "{\"a\":".repeat(100_000) + "1" + &"}".repeat(100_000);
     assert!(serde_json::from_str::<Value>(&deep).is_err());
 }
+
+#[test]
+fn a_session_start_names_its_limits_only_when_it_was_made_with_some() {
+    // A log written before the field existed encodes back byte for byte.
+    let old = round_trip(
+        r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"profile":"standard"}"#,
+    );
+    match old.event {
+        Event::SessionStart(s) => assert_eq!(s.limits, None),
+        other => panic!("{other:?}"),
+    }
+    let made = round_trip(
+        r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"limits":{"tokens":150,"wall_ms":60000}}"#,
+    );
+    match made.event {
+        Event::SessionStart(s) => {
+            let l = s.limits.expect("the limits");
+            assert_eq!((l.tokens, l.steps), (Some(150), None));
+            assert_eq!((l.wall_ms, l.cost_micros), (Some(60_000), None));
+            assert!(!l.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(StartLimits::default().is_empty());
+}

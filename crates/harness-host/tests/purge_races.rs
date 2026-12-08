@@ -113,15 +113,30 @@ impl SessionStore for Racy {
         })
     }
 
+    fn get_meta<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
+        Box::pin(async move {
+            self.fire(At::List).await;
+            Ok(self.row(session))
+        })
+    }
+
     fn list_meta<'a>(
         &'a self,
         owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
     ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
         Box::pin(async move {
             self.fire(At::List).await;
             let rows = self.rows.lock().unwrap();
-            let of = rows.values().filter(|m| owner.is_none_or(|o| &m.app == o));
-            Ok(of.cloned().collect())
+            let of = rows
+                .values()
+                .filter(|m| after.is_none_or(|a| &m.id > a))
+                .filter(|m| owner.is_none_or(|o| &m.app == o));
+            Ok(of.take(limit).cloned().collect())
         })
     }
 
@@ -205,6 +220,7 @@ fn start(store: Arc<Racy>, cfg: HostConfig) -> Rig {
         files: None,
         skills: None,
         web: Default::default(),
+        presets: Arc::new(MemoryPresets::default()),
         exec: None,
     };
     Rig {
@@ -476,7 +492,9 @@ fn a_fork_made_as_a_purge_ends_is_not_kept() {
     assert_eq!(rig.block_on(forked), Err(HostError::NotFound));
     assert!(rig.raced());
     assert!(rig.gone(&s));
-    let rows = rig.block_on(rig.store.list_meta(None)).unwrap();
+    let rows = rig
+        .block_on(harness_log::all_meta(&*rig.store, None))
+        .unwrap();
     assert_eq!(rows, Vec::new(), "the fork of a purged session was kept");
 }
 

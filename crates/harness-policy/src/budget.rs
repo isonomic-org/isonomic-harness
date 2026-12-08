@@ -21,7 +21,30 @@ pub struct Limits {
     pub cost_micros: Option<u64>,
 }
 
+impl From<StartLimits> for Limits {
+    fn from(l: StartLimits) -> Self {
+        Limits {
+            tokens: l.tokens,
+            steps: l.steps,
+            wall_ms: l.wall_ms,
+            cost_micros: l.cost_micros,
+        }
+    }
+}
+
 impl Limits {
+    /// These limits as `session.start` records them; `None` when none is
+    /// set, so a session without limits of its own records nothing.
+    pub fn recorded(&self) -> Option<StartLimits> {
+        let l = StartLimits {
+            tokens: self.tokens,
+            steps: self.steps,
+            wall_ms: self.wall_ms,
+            cost_micros: self.cost_micros,
+        };
+        (!l.is_empty()).then_some(l)
+    }
+
     /// The tighter of two limit sets: each limit is the smaller. An app may
     /// only tighten its preset's defaults this way.
     pub fn tighten(&self, other: &Limits) -> Limits {
