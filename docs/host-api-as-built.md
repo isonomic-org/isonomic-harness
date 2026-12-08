@@ -68,8 +68,12 @@ from its first publication; every such change is also in `status.md`.
   `model`, `clients`, `scopes`, `blobs`, `spawner`, `clock`). The scripted
   model is `ScriptedModel`, with `text`, `calls` and `push`.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
-  while it is not waiting on a person or a client app. A **panic** inside a
-  loop rebuilds that session from its log with the turn sealed as failed.
+  while it is not waiting on a person or a client app. With a model
+  request open, the request is cancelled and fails with a transient
+  `model.timeout`, and the session stays open; otherwise the session
+  fails. A request's token is dropped once its stream has nothing more
+  to deliver, so "open" means still streaming. A **panic** inside a loop
+  rebuilds that session from its log with the turn sealed as failed.
 - **`Deps.exec`**, optional: where commands run (`ExecBackend`, in
   harness-toolkit `shell`). With it and `Deps.grants` the host registers
   the shell kit (`docs/kits.md`); `None` registers no shell tool. A

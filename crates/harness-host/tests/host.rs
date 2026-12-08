@@ -323,6 +323,8 @@ fn a_panic_and_a_hang_in_one_session_leave_the_others_running() {
         Err(HostError::SessionFailed)
     );
 
+    // A model that stops answering costs its request, not the session:
+    // the request is cancelled and tried again, as after a model error.
     m.inject_hang(&s2);
     m.block_on(m.host.send(&a, &s2, text("Hang"))).unwrap();
     m.advance(5_000);
@@ -330,13 +332,24 @@ fn a_panic_and_a_hang_in_one_session_leave_the_others_running() {
     m.block_on(m.host.send(&b, &s3, text("Still here?")))
         .unwrap();
     assert!(types(&m, &s3).contains(&"turn.end".to_string()));
+    m.model.text("Back.");
     m.advance(10_000);
-    assert_eq!(status(&s2), Status::Failed);
+    assert_eq!(status(&s2), Status::Active);
+    let timed_out = m.log(&s2).iter().any(|e| match &e.event {
+        Event::Attempt(t) => t.error.as_ref().is_some_and(|e| e.code == "model.timeout"),
+        _ => false,
+    });
+    assert!(timed_out, "the silent request is recorded as an attempt");
     let end = m.log(&s2).iter().rev().find_map(|e| match &e.event {
         Event::TurnEnd(t) => Some(t.clone()),
         _ => None,
     });
-    assert_eq!(end.unwrap().stop, TurnStop::Failed);
+    assert_eq!(end.unwrap().stop, TurnStop::Done);
+    m.model.text("Again.");
+    m.block_on(m.host.send(&a, &s2, text("Still there?")))
+        .unwrap();
+    let ends = types(&m, &s2).iter().filter(|t| *t == "turn.end").count();
+    assert_eq!(ends, 2);
     // The others keep running.
     m.model.text("Yes.");
     m.block_on(m.host.send(&b, &s3, text("And now?"))).unwrap();

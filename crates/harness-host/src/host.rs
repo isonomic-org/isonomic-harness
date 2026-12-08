@@ -368,6 +368,14 @@ impl Inner {
         };
         let hang = slot.inject_hang.swap(false, SeqCst);
         let (me, s, model) = (self.clone(), slot.clone(), self.deps.model.clone());
+        // A request that has nothing more to deliver is no longer open: its
+        // token goes, unless a retry already put its own under the step.
+        let settle = |s: &Slot, step: &StepId, token: &CancelToken| {
+            let mut tokens = lock(&s.tokens);
+            if tokens.get(step).is_some_and(|t| t.same(token)) {
+                tokens.remove(step);
+            }
+        };
         let task = async move {
             if hang {
                 std::future::pending::<()>().await;
@@ -377,19 +385,23 @@ impl Inner {
                 if token.is_cancelled() || s.gen.load(SeqCst) != gen {
                     return;
                 }
-                let step = step.clone();
+                let this = step.clone();
                 let (input, last) = match item {
                     Ok(event) => {
                         let last = matches!(event, ModelEvent::Done { .. });
-                        (LoopInput::Model { step, event }, last)
+                        (LoopInput::Model { step: this, event }, last)
                     }
-                    Err(error) => (LoopInput::ModelError { step, error }, true),
+                    Err(error) => (LoopInput::ModelError { step: this, error }, true),
                 };
+                if last {
+                    settle(&s, &step, &token);
+                }
                 me.apply(&s, input).await;
                 if last {
                     return;
                 }
             }
+            settle(&s, &step, &token);
             if !token.is_cancelled() && s.gen.load(SeqCst) == gen {
                 let mut error = ErrorInfo::new("model.ended", "The model stream ended early.");
                 error.transient = true;

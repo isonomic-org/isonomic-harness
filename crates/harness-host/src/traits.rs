@@ -36,6 +36,11 @@ pub struct ModelCaps {
 pub struct CancelToken(Arc<AtomicBool>);
 
 impl CancelToken {
+    /// Whether `other` is this token, not just one in the same state.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// A fresh token.
     pub fn new() -> Self {
         Self::default()
