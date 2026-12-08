@@ -5,9 +5,16 @@
 //! themselves: terminal controls (escape, carriage return, backspace and
 //! the rest), text-direction marks and invisible format characters. A
 //! command that holds one could show the person something other than
-//! what runs, so it is refused before any approval. Newlines and tabs are
-//! ordinary and allowed, and so are
-//! the two marks that choose how an emoji is drawn.
+//! what runs, so it is refused before any approval, and so is a `path`.
+//!
+//! Newlines and tabs are ordinary, and so are U+FE0E and U+FE0F, which
+//! only choose how an emoji is drawn. The joiners U+200C and U+200D, the
+//! other variation selectors and the tag characters are refused although
+//! some scripts, joined emoji and flags use them: each can hide text, and
+//! the refusal says how to write the character as an escape instead.
+//! Text written right to left without any mark, and combining marks, can
+//! still change how nearby text looks; that is left to how the approval
+//! is drawn.
 
 /// Whether `c` is hidden or changes how the text around it is shown.
 pub fn is_hidden(c: char) -> bool {
@@ -32,7 +39,9 @@ pub fn is_hidden(c: char) -> bool {
                 | '\u{FE00}'..='\u{FE0D}'
                 | '\u{FEFF}'
                 | '\u{FFA0}'
-                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{FFF0}'..='\u{FFFB}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{13430}'..='\u{1343F}'
                 | '\u{1D173}'..='\u{1D17A}'
                 | '\u{E0000}'..='\u{E0FFF}'
         )
@@ -47,10 +56,10 @@ pub fn first_hidden(text: &str) -> Option<(usize, char)> {
         .map(|(i, c)| (i + 1, c))
 }
 
-/// The refusal text for a command that holds `c` at character `at`.
-pub fn refusal(at: usize, c: char) -> String {
+/// The refusal text for a `field` that holds `c` at character `at`.
+pub fn refusal(field: &str, at: usize, c: char) -> String {
     format!(
-        "The command holds U+{:04X} at character {at}, a character that is not shown or that changes how the command is shown, so the person could not see what runs. Leave it out, or write it as an escape the command reads, such as printf '\\033'.",
+        "The {field} holds U+{:04X} at character {at}, a character that is not shown or that changes how it is shown, so the person could not see what runs. Leave it out, or write it as an escape the command reads, such as printf '\\033'.",
         c as u32
     )
 }

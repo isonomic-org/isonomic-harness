@@ -129,6 +129,9 @@ fn a_command_with_hidden_or_display_changing_characters_is_refused_before_any_ap
         .access("run_command", &run_in("echo a\u{1b}b"), &cx("s1", 9))
         .unwrap_err();
     assert!(text(&refused).starts_with("The command holds U+001B at character 7,"));
+    let path = args([("path", "Design/\u{202E}fdp"), ("command", "ls")]);
+    let refused = k.access("run_command", &path, &cx("s1", 11)).unwrap_err();
+    assert!(text(&refused).starts_with("The path holds U+202E at character 8,"));
     // Escapes written as text, newlines and tabs are ordinary.
     let plain = "printf '\\033[2K'\nmake\tall";
     assert!(k

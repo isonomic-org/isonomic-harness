@@ -55,7 +55,7 @@ which is not in this repository: a worker needs its text for those rows.
 
 ## 2026-12-08 — A command is shown as it runs
 
-`run_command` refuses, before any approval, a command holding a character
+`run_command` refuses, before any approval, a command or path holding a character
 that is not shown or that changes how it is shown: terminal controls
 other than newline and tab, text-direction marks and invisible format
 characters (`shell::hidden`; `tool.input`). Tests: `shell::hidden`,
