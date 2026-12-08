@@ -176,6 +176,7 @@ pub fn replace_one(content: &str, find: &str, replace: &str) -> Found {
     let Some(rest) = content.strip_prefix('\u{FEFF}') else {
         return lines_ladder(&source, find, replace, "");
     };
+    let find = find.strip_prefix('\u{FEFF}').unwrap_or(find);
     let replace = replace.strip_prefix('\u{FEFF}').unwrap_or(replace);
     lines_ladder(&Source::parse(rest), find, replace, "\u{FEFF}")
 }
@@ -343,6 +344,12 @@ mod tests {
         let got = replace_one("\u{FEFF}fn main() {}\n", "\u{FEFF}fn main", "\u{FEFF}fn go");
         assert!(
             matches!(&got, Found::One { text, step: Step::Exact, .. } if text == "\u{FEFF}fn go() {}\n"),
+            "{got:?}"
+        );
+        // At the line steps too, the mark on a find is not compared.
+        let got = replace_one("\u{FEFF}x  \ny\n", "\u{FEFF}x\n", "B\n");
+        assert!(
+            matches!(&got, Found::One { text, step: Step::TrimEnd, .. } if text == "\u{FEFF}B\ny\n"),
             "{got:?}"
         );
         // A replacement that brings its own mark to line 1 gives one mark.
