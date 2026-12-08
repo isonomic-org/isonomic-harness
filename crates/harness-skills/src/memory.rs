@@ -3,8 +3,9 @@
 
 //! The fake [`SkillStore`]: skills held in memory, for the harness's own
 //! tests and fixtures. It keeps the store's rules (a personal skill is off
-//! until approved, another app's skills do not exist, only `references/`
-//! and `assets/` are read) and passes the contract suite.
+//! until approved, another app's skills do not exist except as a taken
+//! name, only `references/` and `assets/` are read) and passes the
+//! contract suite.
 
 use crate::errors;
 use crate::store::{file_ok, Root, SkillAt, SkillStore, StoreError, StoreResult, StoredSkill};
@@ -208,10 +209,7 @@ impl SkillStore for MemorySkills {
     }
 
     fn taken<'a>(&'a self, _app: &'a AppId, folder: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(async move {
-            let at = at(Root::Personal, folder);
-            self.lock().iter().any(|h| h.at == at)
-        })
+        Box::pin(async move { self.lock().iter().any(|h| h.at.folder == folder) })
     }
 
     fn propose<'a>(
@@ -230,8 +228,8 @@ impl SkillStore for MemorySkills {
             }
             let mut held = self.lock();
             let at = at(Root::Personal, folder);
-            if held.iter().any(|h| h.at == at) {
-                let msg = format!("A personal skill named {folder} already exists.");
+            if held.iter().any(|h| h.at.folder == folder) {
+                let msg = format!("A skill named {folder} already exists.");
                 return Err(StoreError::new(errors::EXISTS, msg));
             }
             let new = Held {

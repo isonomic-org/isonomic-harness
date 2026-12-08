@@ -281,18 +281,37 @@ fn a_proposed_skill_is_off_until_approved<B: Bench>(s: &B) {
         s.approve(folder);
     }
     assert_eq!(wait(s.enabled(&chat)).len(), 1);
-    // Taken is about personal skills only, on or off; a refused document
-    // took no name.
+    // Taken is every skill of any root, on or off, whichever app it
+    // belongs to: a personal skill of the name would shadow it. A refused
+    // document took no name.
     s.put(Root::Bundled, None, "shipped", &document("shipped", "S"));
+    s.put(Root::Bundled, None, "parked", &document("parked", "P"));
+    s.switch(Root::Bundled, "parked", false);
+    s.put(
+        Root::App,
+        Some("notes"),
+        "notes-own",
+        &document("notes-own", "N"),
+    );
     s.put(Root::Personal, None, "mine", &document("mine", "M"));
     s.switch(Root::Personal, "learned", false);
     for (folder, want) in [
         ("learned", true),
         ("mine", true),
-        ("shipped", false),
+        ("shipped", true),
+        ("parked", true),
+        ("notes-own", true),
         ("plain", false),
         ("nothing", false),
     ] {
         assert_eq!(wait(s.taken(&chat, folder)), want, "{folder}");
     }
+    // And the store refuses to keep a personal skill under any of them.
+    for folder in ["shipped", "parked", "notes-own"] {
+        let doc = document(folder, "Shadow");
+        let got = wait(s.propose(&chat, folder, &doc, 9));
+        assert_eq!(got.unwrap_err().code, errors::EXISTS, "{folder}");
+    }
+    let own = wait(s.skill(&AppId::from("notes"), &at(Root::App, "notes-own")));
+    assert_eq!(own.unwrap().document, document("notes-own", "N"));
 }

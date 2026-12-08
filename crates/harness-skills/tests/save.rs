@@ -310,6 +310,40 @@ fn a_name_a_description_or_a_text_that_breaks_the_rules_is_refused() {
 }
 
 #[test]
+fn a_name_another_apps_skill_has_is_refused_before_anyone_is_asked() {
+    let b = bench();
+    // Another app's own skill, and a bundled one that is off: this
+    // session is offered neither, but a personal skill of either name
+    // would replace it once approved.
+    let theirs = document("house-style", "Notes' reviewed style");
+    b.store
+        .put(Root::App, Some("notes"), "house-style", &theirs);
+    b.store
+        .put(Root::Bundled, None, "parked", &document("parked", "P"));
+    b.store.switch(Root::Bundled, "parked", false);
+    assert_eq!(b.open("s2", true), ["tidy"]);
+    for name in ["house-style", "parked"] {
+        let call = input(name, "Write the way the notes app does.", TEXT);
+        let refused = b.access("s2", &call).unwrap_err();
+        assert_eq!(code(&refused), Some(errors::EXISTS), "{name}");
+        assert_eq!(
+            shown(&refused),
+            format!("A skill named {name} already exists. Choose another name.")
+        );
+        let done = b.call("s2", "skill_save", &call);
+        assert_eq!(code(&done), Some(errors::EXISTS), "{name}");
+    }
+    // The other app still has its own skill, and nothing personal was kept.
+    let notes = wait(b.store.enabled(&AppId::from("notes")));
+    let notes: Vec<_> = notes
+        .iter()
+        .map(|s| (s.at.root, s.document.as_str()))
+        .collect();
+    assert!(notes.contains(&(Root::App, theirs.as_str())));
+    assert!(!notes.iter().any(|(root, _)| *root == Root::Personal));
+}
+
+#[test]
 fn a_personal_skill_that_is_off_holds_its_name_before_anyone_is_asked() {
     let b = bench();
     // Written by the person and never approved; approved, then switched

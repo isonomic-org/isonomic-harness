@@ -108,10 +108,13 @@ Choices `skill_save` makes where nothing else decides them
     has is refused, bundled and app skills included: personal wins over
     both, so a saved skill of that name would replace reviewed
     instructions once approved. A personal skill that is off, or
-    proposed and waiting, is known only to the store, so the tool asks
-    it (`SkillStore::taken`, ours as entry 52) before the person is
-    asked: no approval is spent on a name the store would refuse. The
-    answer tells the model that the name is taken and nothing else.
+    proposed and waiting, a bundled skill that is off, and another app's
+    own skill are known only to the store, so the tool asks it
+    (`SkillStore::taken`, ours as entry 52; every root, state and app)
+    before the person is asked: no approval is spent on a name the store
+    would refuse. The answer tells the model that the name is taken and
+    nothing else; that a name is taken in another app is the one thing a
+    session learns of that app's skills, on purpose.
 48. **The text is at most 16 KiB**, since the person reads all of it
     before answering, and a character that does not show is refused in
     the text and the description: every character a renderer may leave

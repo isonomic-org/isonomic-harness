@@ -170,10 +170,10 @@ impl Draft {
     }
 }
 
-/// The checked draft of a call in a session that may save, when no skill
-/// has its name: none the app can be offered (a save shadows nothing) and
-/// no personal skill in any state, one that is off or waits for the
-/// person included (a save replaces nothing).
+/// The checked draft of a call in a session that may save, when no kept
+/// skill has its name, in any root, state or app: a save shadows nothing
+/// and replaces nothing. The first two checks only spare asking the store
+/// in the common case.
 async fn draft(
     store: &dyn SkillStore,
     input: &Value,

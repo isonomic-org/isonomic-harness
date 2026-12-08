@@ -122,10 +122,11 @@ other change:
   in this session or any other, until the person reads and approves it in
   their skills list. That approval is separate from the one that saved it.
 - **A save only adds.** It never replaces, edits, enables or removes a
-  skill. A name an enabled skill has (any root), or a personal skill in
-  any state (`SkillStore::taken`: on, off, or proposed and waiting for
-  the person), is refused with `skills.exists` before the person is
-  asked. The store refuses it again as it writes.
+  skill. A name any kept skill has is refused with `skills.exists`
+  before the person is asked: any root, any state (on, off, or proposed
+  and waiting for the person), and any app's own skills, not only the
+  saving app's (`SkillStore::taken`), since a personal skill wins over
+  the others in every app. The store refuses it again as it writes.
 
 The call is checked before the person is asked, and again as it runs, so a
 save that cannot work is a result and never an approval: the name follows
