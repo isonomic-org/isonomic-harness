@@ -147,10 +147,10 @@ pub trait SkillStore: Send + Sync {
     /// the app it belongs to. A personal skill wins over a bundled or an
     /// app skill of its name in every app, so a save of a name any of
     /// them has would replace it once approved, in apps other than the
-    /// saving one too. `skill_save`
-    /// asks before the person is asked, so that no approval is spent on a
-    /// name [`propose`](Self::propose) would refuse. The answer says only
-    /// that the name is taken, nothing of the skill.
+    /// saving one too. `skill_save` asks before the person is asked, so
+    /// that no approval is spent on a name [`propose`](Self::propose)
+    /// would refuse. The answer says only that the name is taken, nothing
+    /// of the skill or the app it belongs to.
     fn taken<'a>(&'a self, app: &'a AppId, folder: &'a str) -> BoxFuture<'a, bool>;
 
     /// Keep `document` as a new personal skill in the folder `folder`,
@@ -159,10 +159,12 @@ pub trait SkillStore: Send + Sync {
     /// approves it in their skills list, which is a separate act from the
     /// approval that let it be saved. Nothing is replaced or shadowed: a
     /// name [`taken`](Self::taken) answers for refuses with
-    /// `skills.exists`. A
-    /// document that breaks the format, or whose name is not `folder`,
-    /// refuses with `skills.invalid`. The answer is the stored content's
-    /// hash.
+    /// `skills.exists`. A document that breaks the format, or whose name
+    /// is not `folder`, refuses with `skills.invalid`. The answer is the
+    /// stored content's hash. A bundled or app skill of the name kept
+    /// after the proposal would be shadowed by it once approved: the
+    /// store refuses to approve a proposal whose name has been taken
+    /// since, or keeps the other skill under another name.
     fn propose<'a>(
         &'a self,
         app: &'a AppId,

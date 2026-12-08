@@ -3,8 +3,9 @@
 
 //! The fake [`SkillStore`]: skills held in memory, for the harness's own
 //! tests and fixtures. It keeps the store's rules (a personal skill is off
-//! until approved, another app's skills do not exist, only `references/`
-//! and `assets/` are read) and passes the contract suite.
+//! until approved, another app's skills do not exist except as a taken
+//! name, only `references/` and `assets/` are read) and passes the
+//! contract suite.
 
 use crate::errors;
 use crate::store::{file_ok, Root, SkillAt, SkillStore, StoreError, StoreResult, StoredSkill};
