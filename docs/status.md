@@ -59,7 +59,8 @@ The files invariants keep their seeded generator, with no new dependency
 (deviation 14, now decided). Since it does not shrink, the smallest cases
 a shrinker would reach are kept by hand in `tests/files_caps.rs`, run
 through the same checks: edges of the empty file, the 512-byte display
-line, line endings, the smallest caps, page boundaries and clipped names.
+line, line endings, the smallest caps, a listing of exactly a page and
+one past it, clipped names, and linked folders listed out of order.
 
 ## 2026-12-08 — Revoking a grant clears the approvals based on it
 

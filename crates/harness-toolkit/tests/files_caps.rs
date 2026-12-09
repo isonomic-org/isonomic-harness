@@ -166,7 +166,7 @@ fn listings_fit_the_cap_and_cover_every_entry_once() {
 
 /// List a folder holding `names` page by page under `cap`: every page
 /// fits, each moves on, and together they show every entry once.
-fn list_covers(case: &str, mut names: Vec<String>, cap: usize) {
+fn list_covers(case: &str, mut names: Vec<String>, cap: usize) -> u32 {
     let fs = Arc::new(MemoryFs::new());
     fs.link("chat", "f1", "Design", false);
     names.sort();
@@ -194,14 +194,16 @@ fn list_covers(case: &str, mut names: Vec<String>, cap: usize) {
         }
     }
     assert_eq!(rows, names.len(), "{case}");
+    n
 }
 
 /// The generator does not shrink a failing case, so the smallest cases a
 /// shrinker would reach are kept here by hand: the empty file, one line at
 /// and around the display line's 512 bytes, a character that cannot be
-/// split across a page, each line ending alone and mixed, no ending at the
-/// end, and the smallest caps; a listing that is empty, one entry, exactly
-/// a page, one past it, and names at the clipping length.
+/// split across a display line, each line ending alone and mixed, no
+/// ending at the end, and the smallest caps; a listing that is empty, one
+/// entry, exactly a page, one past it, and names at the clipping length;
+/// and the linked folders' root listing, linked out of order.
 #[test]
 fn the_smallest_cases_are_kept_by_hand() {
     let wide = |n: usize| "🙂".repeat(n);
@@ -219,6 +221,7 @@ fn the_smallest_cases_are_kept_by_hand() {
         ("wide across 512", format!("{}{}", "a".repeat(510), wide(2))),
         ("wide only", wide(600)),
         ("one long line", "é".repeat(5000)),
+        ("two cuts then ending", format!("{}\n", "a".repeat(1025))),
         ("many short lines", "x\n".repeat(3000)),
         ("blank lines", "\n\n\r\n\r\n".repeat(400)),
     ];
@@ -231,13 +234,12 @@ fn the_smallest_cases_are_kept_by_hand() {
     let lists: Vec<(&str, Vec<String>)> = vec![
         ("empty", vec![]),
         ("one", vec!["a".into()]),
-        ("a page", (0..20).map(|i| name(i, 10)).collect()),
-        ("a page and one", (0..21).map(|i| name(i, 10)).collect()),
-        ("clipped names", (0..12).map(|i| name(i, 157)).collect()),
+        ("at the clip", (0..12).map(|i| name(i, 157)).collect()),
         ("past the clip", (0..12).map(|i| name(i, 158)).collect()),
+        // 3 + 4 * 40 bytes: the clip at 157 backs off to a character.
         (
-            "wide names",
-            (0..30).map(|i| format!("{i:03}{}", wide(20))).collect(),
+            "wide past the clip",
+            (0..12).map(|i| format!("{i:03}{}", wide(40))).collect(),
         ),
     ];
     for (what, names) in lists {
@@ -245,13 +247,39 @@ fn the_smallest_cases_are_kept_by_hand() {
             list_covers(&format!("{what} at {cap}"), names.clone(), cap);
         }
     }
+    // Exactly a page, and one past it: the last row fits with no room
+    // kept for the line that says how to go on.
+    for cap in [MIN_CAP, 1500, 2048] {
+        let names = |n: usize| (0..n).map(|i| name(i, 10)).collect::<Vec<_>>();
+        let full = (1..400)
+            .take_while(|&n| list_covers(&format!("{n} at {cap}"), names(n), cap) == 1)
+            .last()
+            .unwrap();
+        assert_eq!(list_covers("one past", names(full + 1), cap), 2, "{cap}");
+    }
+    // The root listing of linked folders, linked against their labels'
+    // order: the smallest form of the fault the generator once missed.
+    for cap in [MIN_CAP, 1500] {
+        let labels: Vec<String> = (0..400).rev().map(|i| format!("L{i:03}")).collect();
+        let linked = |n: usize| {
+            labels[400 - n..]
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        };
+        let full = (2..400)
+            .take_while(|&n| roots_cover(&format!("{n} at {cap}"), &linked(n), cap) == 1)
+            .last()
+            .unwrap();
+        assert_eq!(roots_cover("one past", &linked(full + 1), cap), 2, "{cap}");
+        roots_cover("three pages", &linked((3 * full).min(400)), cap);
+    }
 }
 
 #[test]
 fn the_linked_folders_page_in_one_order_whatever_order_they_were_linked_in() {
     let mut g = Gen(0x2545_F491_4F6C_DD1D);
     for case in 0..40 {
-        let fs = Arc::new(MemoryFs::new());
         let mut labels: Vec<String> = (0..1 + g.below(150)).map(|_| g.name()).collect();
         labels.sort();
         labels.dedup();
@@ -260,40 +288,51 @@ fn the_linked_folders_page_in_one_order_whatever_order_they_were_linked_in() {
         for i in (1..order.len()).rev() {
             order.swap(i, g.below(i as u64 + 1));
         }
-        for i in order {
-            fs.link("chat", &format!("f{i}"), &labels[i], false);
-        }
-        let tools = files_kit(fs);
-        let cap = g.cap();
-        let mut after = String::new();
-        let mut seen = Vec::new();
-        let mut n = 0;
-        loop {
-            n += 1;
-            let input = Value::object([("path", s("")), ("after", s(&after))]);
-            let page = body(&run(&tools, n, "list_dir", input, cap));
-            seen.extend(
-                page.lines()
-                    .skip(1)
-                    .filter_map(|l| l.strip_suffix('/'))
-                    .map(str::to_owned),
-            );
-            match page.split("Call again with after = ").nth(1) {
-                Some(rest) => {
-                    let next = rest.trim_end().trim_end_matches(" to go on.").to_owned();
-                    assert!(next > after, "case {case}: a page must move on");
-                    after = next;
-                }
-                None => break,
+        let linked: Vec<&str> = order.iter().map(|&i| labels[i].as_str()).collect();
+        roots_cover(&format!("case {case}"), &linked, g.cap());
+    }
+}
+
+/// Link folders labelled `linked`, in that order, and list them page by
+/// page under `cap`: every page fits and moves on, and together they show
+/// every folder once, in the labels' order. Gives the number of pages.
+fn roots_cover(case: &str, linked: &[&str], cap: usize) -> u32 {
+    let fs = Arc::new(MemoryFs::new());
+    for (i, label) in linked.iter().enumerate() {
+        fs.link("chat", &format!("f{i}"), label, false);
+    }
+    let mut labels: Vec<&str> = linked.to_vec();
+    labels.sort_unstable();
+    let tools = files_kit(fs);
+    let mut after = String::new();
+    let mut seen = Vec::new();
+    let mut n = 0;
+    loop {
+        n += 1;
+        let input = Value::object([("path", s("")), ("after", s(&after))]);
+        let page = body(&run(&tools, n, "list_dir", input, cap));
+        seen.extend(
+            page.lines()
+                .skip(1)
+                .filter_map(|l| l.strip_suffix('/'))
+                .map(str::to_owned),
+        );
+        match page.split("Call again with after = ").nth(1) {
+            Some(rest) => {
+                let next = rest.trim_end().trim_end_matches(" to go on.").to_owned();
+                assert!(next > after, "{case}: a page must move on");
+                after = next;
             }
-        }
-        // A long label is shown cut, so compare what is shown.
-        assert_eq!(seen.len(), labels.len(), "case {case}");
-        for (shown, label) in seen.iter().zip(&labels) {
-            let shown = shown.strip_suffix("...").unwrap_or(shown);
-            assert!(label.starts_with(shown), "case {case}: {shown}");
+            None => break,
         }
     }
+    // A long label is shown cut, so compare what is shown.
+    assert_eq!(seen.len(), labels.len(), "{case}");
+    for (shown, label) in seen.iter().zip(&labels) {
+        let shown = shown.strip_suffix("...").unwrap_or(shown);
+        assert!(label.starts_with(shown), "{case}: {shown}");
+    }
+    n
 }
 
 #[test]
