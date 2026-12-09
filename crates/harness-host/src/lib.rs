@@ -25,6 +25,7 @@
 //! names no async runtime: futures come from the traits.
 
 mod admin;
+mod allows;
 mod api;
 mod cancel;
 mod early;
@@ -53,7 +54,7 @@ mod web_tests;
 
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
-pub use host::{Deps, Host, HostConfig};
+pub use host::{Deps, Host};
 pub use memory::{
     memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost, MemoryScopes, ScriptedModel,
 };

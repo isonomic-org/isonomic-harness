@@ -61,6 +61,18 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — "Allow for this session" covers the same tool only
+
+A person's answer for the session covers the same tool acting the same
+way on the same folder or site, in that session: another tool on that
+place, or the tool on another place, asks again. The grants keep the
+answer for the act and the place as before (so revoking the grant ends
+it); the host keeps which tool it was for (`allows`). An answer for
+always is a standing grant, as before. API change other repositories
+must follow: the host now reads the standing grants alone with
+`Grants::check` on the empty session id, which no session has. Tests:
+`tests/session_allow.rs`.
+
 ## 2026-12-09 — The input guard checks nested fields
 
 A tool call's input is now checked below the top level too: `type` (a

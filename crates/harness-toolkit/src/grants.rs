@@ -22,7 +22,9 @@ pub trait Grants: Send + Sync {
     fn held(&self, app: &AppId, session: &SessionId) -> Vec<HeldGrant>;
 
     /// Allow, ask, or deny with a reason, for `effect` (the tool's act) on
-    /// `scope`.
+    /// `scope`. For the empty session id, which no session has, the answer
+    /// is the standing grants' alone: the host asks that to tell a
+    /// standing allow from a session approval.
     fn check(
         &self,
         app: &AppId,
@@ -257,6 +259,11 @@ pub mod contract {
             g.check(&app, &s1, &read, &notes),
             GrantAnswer::Deny(_)
         ));
+
+        // The empty session id has no approvals: the standing answer alone.
+        let standing = SessionId::from("");
+        assert_eq!(g.check(&app, &standing, &write, &design), GrantAnswer::Ask);
+        assert_eq!(g.check(&app, &standing, &read, &design), GrantAnswer::Allow);
 
         // A session approval with no standing grant behind it allows nothing.
         g.remember(&app, &s1, &write, &notes, &Remember::Session);

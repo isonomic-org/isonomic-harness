@@ -76,15 +76,19 @@ says "Linked folders: …", so the model need not spend a call to learn them.
 
 ## Remembering
 
-`decide_approval` takes an optional `remember`. With a verified user-action
-token and an allow, the host holds it to the request's `remember` and, once
-the loop has taken the decision, calls `Grants::remember`: `session` covers the same effect and scope in that
-session only (a fork has its own id), `always` issues a standing grant
-without "ask first", `once` changes nothing. A session approval answers a
-standing grant's "ask first" and never outlives it: once the grant is
-revoked, the approval allows nothing (part of the grants contract), and
-revoking clears the approvals based on it, so issuing the grant again asks
-again (`grants::revoking`). Purge forgets the purged sessions' approvals.
+`decide_approval` takes an optional `remember`. With a verified
+user-action token and an allow, the host holds it to the request's
+`remember` and, once the loop has taken the decision, calls
+`Grants::remember`. `session` covers the same tool acting the same way on
+the same folder or site, in that session only (a fork has its own id): the
+grants keep the answer for the act and the place, and the host keeps which
+tool it was for, so another tool on the same place asks again (`allows`).
+`always` issues a standing grant without "ask first", `once` changes
+nothing. A session approval answers a standing grant's "ask first" and
+never outlives it: once the grant is revoked, the approval allows nothing
+(part of the grants contract), and revoking clears the approvals based on
+it, so issuing the grant again asks again (`grants::revoking`). Purge
+forgets the purged sessions' approvals.
 
 ## The files kit
 
