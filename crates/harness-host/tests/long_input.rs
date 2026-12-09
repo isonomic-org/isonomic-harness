@@ -112,3 +112,19 @@ fn an_event_too_long_for_the_log_is_not_written_and_faults_the_session() {
         Err(HostError::SessionFailed)
     );
 }
+
+#[test]
+fn an_approval_answer_or_a_client_error_over_the_bound_is_refused() {
+    let (m, a, s) = setup();
+    let shell = m.caller(&m.shell_token());
+    let long = "y".repeat(MESSAGE_MAX);
+    let answer = DecisionInput::Text(long.clone());
+    let id = ApprovalId::from("apv_0001");
+    let why = refused(m.block_on(m.host.decide_approval(&shell, &s, &id, answer, None, None)));
+    assert!(why.starts_with("The answer takes"), "{why}");
+    let err = ErrorInfo::new("app.failed", &long);
+    let outcome = ClientOutcome::Error(err, Vec::new());
+    let call = CallId::from("cal_0001");
+    let why = refused(m.block_on(m.host.client_tool_result(&a, &s, &call, outcome)));
+    assert!(why.starts_with("The error takes"), "{why}");
+}

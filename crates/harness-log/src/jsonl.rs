@@ -123,7 +123,8 @@ impl std::error::Error for LogError {}
 
 /// The length of `value` as JSON, in bytes.
 pub fn json_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
-    serde_json::to_vec(value).map_or(0, |v| v.len())
+    // A value that cannot be written counts as too long to write.
+    serde_json::to_vec(value).map_or(usize::MAX, |v| v.len())
 }
 
 /// Refuse an event whose line would be longer than [`LINE_MAX`], which

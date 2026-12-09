@@ -130,6 +130,9 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         let session = session.clone();
         Box::pin(async move {
+            if let DecisionInput::Text(raw) = &decision {
+                too_long("answer", harness_log::json_len(raw))?;
+            }
             let pending = {
                 let st = lock(&me.state);
                 match st.approvals.get(&session, &id) {
@@ -278,6 +281,10 @@ impl Host {
         let (me, caller, call) = (self.0.clone(), caller.clone(), call.clone());
         let session = session.clone();
         Box::pin(async move {
+            // The content is cut to the result cap; an error's text is not.
+            if let ClientOutcome::Error(err, _) = &outcome {
+                too_long("error", harness_log::json_len(err))?;
+            }
             let slot = me.owned(&caller, &session).await?;
             let display = lock(&slot.lp).events().iter().any(|e| {
                 matches!(&e.event, Event::ToolCall(c) if c.call == call && c.kind == ToolKind::Display)

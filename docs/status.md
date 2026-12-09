@@ -64,8 +64,9 @@ session event schema or the SDK wire.
 - **harness-host**: every event is checked before it is appended. One
   that fails is not written and the session faults as for a refused
   append (`store.append`, the reason in the `session.fault` record),
-  so its log stays readable. Before that, `send` refuses content and
-  `answer_question` an answer of more than `MESSAGE_MAX` (8 MiB, half
+  so its log stays readable. Before that, `send` refuses content,
+  `answer_question` and `decide_approval` a worded answer, and
+  `client_tool_result` an error of more than `MESSAGE_MAX` (8 MiB, half
   of `LINE_MAX`) as JSON with `InvalidInput`, and the session goes on.
   Choice: refuse, not cut: a cut message is not what the person sent.
   What can still reach the backstop: a model reply, or client tool specs
