@@ -53,7 +53,7 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
-## 2026-12-09 — An undo never replaces a change made another way
+## 2026-12-09 — An undo never replaces a change made another way (#159)
 
 An undo used to put back what a change replaced whatever its places held
 by then, so an edit made since by another app, or outside the engine,
@@ -171,8 +171,9 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date, and the later ones numbered after them,
-touch code outside this repository when it moves to this revision. Each stays open here until that code follows.
+Four changes of this date, and those listed after them, touch code
+outside this repository when it moves to this revision. Each stays
+open here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the

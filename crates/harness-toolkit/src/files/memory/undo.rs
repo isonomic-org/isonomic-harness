@@ -142,22 +142,23 @@ impl MemoryFs {
                 .nodes
                 .keys()
                 .any(|(f, p)| *f == pre.folder && p != dir && under(p, dir));
-            if !holds && s.nodes.get(&key) == Some(&Node::Dir) {
+            // A later change put something in the folder this one made, or
+            // has a place in it still (moved or trashed out, to come back
+            // with its undo): the folder goes with the first of them to be
+            // undone after this one. Only a change after this one can hold
+            // it: an earlier one was made before the folder was.
+            let heir = s.undo[i..].iter_mut().find(|u| {
+                !u.forgotten
+                    && u.folder == pre.folder
+                    && !u.made.contains(dir)
+                    && u.roots.iter().any(|r| r != dir && under(r, dir))
+            });
+            let kept = heir.is_some();
+            if let Some(u) = heir {
+                u.made.push(dir.clone());
+            }
+            if !holds && !kept && s.nodes.get(&key) == Some(&Node::Dir) {
                 s.nodes.remove(&key);
-            } else if holds {
-                // A later change put something in the folder this one made:
-                // the folder goes with the last of them to be undone.
-                // Only a change after this one can hold it: an earlier one
-                // was made before the folder was.
-                let heir = s.undo[i..].iter_mut().find(|u| {
-                    !u.forgotten
-                        && u.folder == pre.folder
-                        && !u.made.contains(dir)
-                        && u.roots.iter().any(|r| r != dir && under(r, dir))
-                });
-                if let Some(u) = heir {
-                    u.made.push(dir.clone());
-                }
             }
         }
         if let Some(i) = pre
@@ -232,5 +233,28 @@ mod tests {
         let refused = wait(fs.undo(&AppId::from("chat"), &by("s1")));
         assert_eq!(refused.unwrap_err().code, code::UNDO_CONFLICT);
         assert_eq!(fs.snapshot("f1"), before);
+    }
+
+    /// A folder the first change made, emptied by a later change that
+    /// moved or trashed what was in it, stays for that change's undo, in
+    /// either way out.
+    #[test]
+    fn a_folder_stays_for_a_later_change_that_emptied_it() {
+        for mv in [false, true] {
+            let fs = MemoryFs::new();
+            fs.link("chat", "f1", "Design", false);
+            let before = fs.snapshot("f1");
+            wait(fs.write(&at("new/a.md"), "a", false, &by("s1"))).unwrap();
+            wait(fs.write(&at("new/q.md"), "q", false, &by("s3"))).unwrap();
+            let (q, to) = (at("new/q.md"), at("q.md"));
+            match mv {
+                true => wait(fs.rename(&q, &to, &by("s2"))).unwrap(),
+                false => wait(fs.trash(&q, &by("s2"))).unwrap(),
+            }
+            for s in ["s1", "s2", "s3"] {
+                wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
+            }
+            assert_eq!(fs.snapshot("f1"), before, "move: {mv}");
+        }
     }
 }
