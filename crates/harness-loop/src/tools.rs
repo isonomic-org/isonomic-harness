@@ -431,7 +431,9 @@ impl Session {
         }
         self.client_gone = false;
         self.client.back(&self.app.clone());
-        let last = self.events.iter().rev().find_map(|e| match &e.event {
+        // This session's own, not a fork's parent's.
+        let mine = self.events.iter().rev().filter(|e| e.session == self.id);
+        let last = mine.find_map(|e| match &e.event {
             Event::SessionStatus(s) => Some(&s.status),
             _ => None,
         });
