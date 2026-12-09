@@ -5,11 +5,12 @@
 //! models what the tools rely on a real service for: links per app, checked
 //! again at every call; read-only folders; protected names; links on disk,
 //! followed only while they stay in the folder; never replacing on a move;
-//! a Trash; the text check; and pre-images, so every change can be undone.
+//! a Trash; the text check; and pre-images, so every change can be undone,
+//! unless it was told to keep nothing.
 //! It passes [`super::contract`].
 
 use super::lines::matching_lines;
-use super::{ChangeId, Entry, FsError, FsResult, Hit, Linked, Place};
+use super::{ChangeId, ChangeKind, Entry, FsError, FsResult, Hit, Linked, Place};
 use harness_core::kits::files_errors as code;
 use harness_core::AppId;
 use std::collections::{BTreeMap, HashMap};
@@ -46,6 +47,13 @@ struct PreImage {
     made: Vec<String>,
     /// What it put in the Trash.
     trash: Option<String>,
+    /// What it did.
+    what: ChangeKind,
+    /// For each root, whether something was there before.
+    existed: Vec<bool>,
+    /// What it replaced was kept. A change told to keep nothing keeps its
+    /// places only, and its undo is refused.
+    kept: bool,
     /// Its session was purged: what was kept is gone, and only the places
     /// stay, so an earlier change on them still waits for it.
     forgotten: bool,
@@ -448,7 +456,14 @@ impl MemoryFs {
         Ok(ranked.into_iter().map(|(_, h)| h).collect())
     }
 
-    fn write_now(&self, at: &Place, text: &str, append: bool, by: &ChangeId) -> FsResult<()> {
+    fn write_now(
+        &self,
+        at: &Place,
+        text: &str,
+        append: bool,
+        by: &ChangeId,
+        keep: bool,
+    ) -> FsResult<()> {
         let mut s = self.state();
         let path = Self::writable(&s, at)?;
         let key = (at.folder.clone(), path.clone());
@@ -462,14 +477,14 @@ impl MemoryFs {
             (Some(Node::File(old)), true) => format!("{old}{text}"),
             _ => text.to_owned(),
         };
-        Self::keep(&mut s, at, by, &[&path], None);
+        Self::keep(&mut s, at, by, &[&path], None, (ChangeKind::Write, keep));
         Self::make_parents(&mut s.nodes, &at.folder, &path);
         s.nodes.insert(key, Node::File(new));
         Self::left(&mut s);
         Ok(())
     }
 
-    fn rename_now(&self, from: &Place, to: &Place, by: &ChangeId) -> FsResult<()> {
+    fn rename_now(&self, from: &Place, to: &Place, by: &ChangeId, keep: bool) -> FsResult<()> {
         if from.folder != to.folder {
             return Err(FsError::new(
                 code::CROSS_FOLDER,
@@ -494,7 +509,14 @@ impl MemoryFs {
                 "A folder cannot move inside itself.",
             ));
         }
-        Self::keep(&mut s, from, by, &[&src, &dst], None);
+        Self::keep(
+            &mut s,
+            from,
+            by,
+            &[&src, &dst],
+            None,
+            (ChangeKind::Move, keep),
+        );
         let moved: Vec<(String, String)> = s
             .nodes
             .keys()
@@ -513,7 +535,7 @@ impl MemoryFs {
         Ok(())
     }
 
-    fn trash_now(&self, at: &Place, by: &ChangeId) -> FsResult<()> {
+    fn trash_now(&self, at: &Place, by: &ChangeId, keep: bool) -> FsResult<()> {
         let mut s = self.state();
         let path = Self::writable(&s, at)?;
         if Self::node(&s, &at.folder, &path).is_none() {
@@ -521,7 +543,8 @@ impl MemoryFs {
         }
         Self::holds_no_protected(&s, at, &path)?;
         let name = format!("{}/{}", at.folder, path);
-        Self::keep(&mut s, at, by, &[&path], Some(name.clone()));
+        let how = (ChangeKind::Trash, keep);
+        Self::keep(&mut s, at, by, &[&path], Some(name.clone()), how);
         s.nodes
             .retain(|(f, p), _| !(*f == at.folder && under(p, &path)));
         s.trash.push(name);

@@ -6,13 +6,18 @@
 //! undo waits for every later change on the same places to be undone
 //! first, since putting back what it kept would replace that change and
 //! leave the later undo restoring a state that no longer exists. A change
-//! also notes what it left; an undo whose places hold anything else now,
-//! changed some other way since, is refused rather than replace it.
+//! told to keep nothing keeps its places only: it is listed as not kept,
+//! its undo is refused, and it holds its places against an earlier undo.
+//! A kept change also notes what it left; an undo whose places hold
+//! anything else now, changed some other way since, is refused rather
+//! than replace it. An undone change is gone from the list; a forgotten
+//! one (its session was purged) is not listed either, though it still
+//! holds its places.
 
-use super::super::{ChangeId, FsError, FsResult, Place};
+use super::super::{Change, ChangeId, ChangeKind, ChangeState, FsError, FsResult, Place};
 use super::{parent, under, MemoryFs, Node, Nodes, PreImage, State};
 use harness_core::kits::files_errors as code;
-use harness_core::AppId;
+use harness_core::{AppId, SessionId};
 
 impl MemoryFs {
     /// Keep what is at and under `roots` before `by` changes them.
@@ -22,15 +27,20 @@ impl MemoryFs {
         by: &ChangeId,
         roots: &[&str],
         trash: Option<String>,
+        (what, kept): (ChangeKind, bool),
     ) {
-        let nodes = s
+        let existed = roots
+            .iter()
+            .map(|r| s.nodes.contains_key(&(at.folder.clone(), (*r).to_owned())))
+            .collect();
+        let nodes: Nodes = s
             .nodes
             .iter()
-            .filter(|((f, p), _)| *f == at.folder && roots.iter().any(|r| under(p, r)))
+            .filter(|((f, p), _)| kept && *f == at.folder && roots.iter().any(|r| under(p, r)))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         let mut made = Vec::new();
-        for root in roots {
+        for root in roots.iter().filter(|_| kept) {
             let mut p = parent(root);
             while !p.is_empty() && !s.nodes.contains_key(&(at.folder.clone(), p.to_owned())) {
                 made.push(p.to_owned());
@@ -45,7 +55,10 @@ impl MemoryFs {
             nodes,
             after: Nodes::new(),
             made,
-            trash,
+            trash: trash.filter(|_| kept),
+            what,
+            existed,
+            kept,
             forgotten: false,
         });
         s.clock += 1;
@@ -60,7 +73,10 @@ impl MemoryFs {
 
     /// Note what the latest change left, once it is made.
     pub(super) fn left(s: &mut State) {
-        let Some(u) = s.undo.last() else { return };
+        // A change that keeps nothing keeps none of the content either.
+        let Some(u) = s.undo.last().filter(|u| u.kept) else {
+            return;
+        };
         let after = Self::at_roots(s, &u.folder, &u.roots);
         if let Some(u) = s.undo.last_mut() {
             u.after = after;
@@ -119,17 +135,33 @@ impl MemoryFs {
         if s.undo[i].forgotten {
             return Ok(());
         }
-        let later = s.undo[i + 1..].iter().find_map(|u| {
-            let mine = &s.undo[i];
-            (u.folder == mine.folder)
-                .then(|| {
-                    mine.roots
-                        .iter()
-                        .find(|r| u.roots.iter().any(|o| overlap(r, o)))
-                })
-                .flatten()
-        });
-        if let Some(path) = later {
+        let folder = &s.undo[i].folder;
+        match s
+            .links
+            .get(app)
+            .and_then(|l| l.iter().find(|f| f.id == *folder))
+        {
+            None => {
+                return Err(FsError::new(
+                    code::NOT_LINKED,
+                    "Permission denied: the folder of this change is not linked.",
+                ))
+            }
+            Some(f) if f.read_only => {
+                return Err(FsError::new(
+                    code::READ_ONLY,
+                    format!("{} is linked for reading only.", f.label),
+                ))
+            }
+            Some(_) => {}
+        }
+        if !s.undo[i].kept {
+            return Err(FsError::new(
+                code::NOT_UNDOABLE,
+                "This change was made with nothing kept, so it cannot be undone.",
+            ));
+        }
+        if let Some(path) = Self::later(&s, i) {
             return Err(FsError::new(
                 code::CHANGED_SINCE,
                 format!("A later change touched {path}. Undo that change first."),
@@ -187,6 +219,7 @@ impl MemoryFs {
             // it: an earlier one was made before the folder was.
             let heir = s.undo[i..].iter_mut().find(|u| {
                 !u.forgotten
+                    && u.kept
                     && u.folder == pre.folder
                     && !u.made.contains(dir)
                     && u.roots.iter().any(|r| r != dir && under(r, dir))
@@ -212,6 +245,53 @@ impl MemoryFs {
         }
         s.clock += 1;
         Ok(())
+    }
+}
+
+impl MemoryFs {
+    /// The first of change `i`'s paths that a later change touched, by
+    /// whichever session or app.
+    fn later(s: &State, i: usize) -> Option<String> {
+        let mine = &s.undo[i];
+        s.undo[i + 1..].iter().find_map(|u| {
+            (u.folder == mine.folder)
+                .then(|| {
+                    mine.roots
+                        .iter()
+                        .find(|r| u.roots.iter().any(|o| overlap(r, o)))
+                })
+                .flatten()
+                .cloned()
+        })
+    }
+
+    pub(super) fn changes_now(&self, app: &AppId, session: &SessionId, max: usize) -> Vec<Change> {
+        let s = self.state();
+        let mine = |u: &PreImage| u.app == *app && u.by.session == *session && !u.forgotten;
+        (0..s.undo.len())
+            .rev()
+            .filter(|&i| mine(&s.undo[i]))
+            .take(max)
+            .map(|i| {
+                let u = &s.undo[i];
+                let state = match Self::later(&s, i) {
+                    _ if !u.kept => ChangeState::NotKept,
+                    Some(path) => ChangeState::Blocked(path),
+                    None => match Self::conflict(&s, i, false) {
+                        Some((path, _)) => ChangeState::Conflict(path),
+                        None => ChangeState::Undoable,
+                    },
+                };
+                Change {
+                    by: u.by.clone(),
+                    folder: u.folder.clone(),
+                    paths: u.roots.clone(),
+                    existed: u.existed.clone(),
+                    what: u.what,
+                    state,
+                }
+            })
+            .collect()
     }
 }
 

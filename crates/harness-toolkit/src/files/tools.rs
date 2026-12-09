@@ -1,13 +1,13 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The seven files tools over a [`FileSystem`]. `access` resolves each path
+//! The eight files tools over a [`FileSystem`]. `access` resolves each path
 //! once and keeps the places for that session's call, so the run never
 //! looks a name up a second time; the service checks them again as it
 //! acts. Every result fits the session's cap (invariant 9).
 
 use super::text::clip;
-use super::{resolve, ChangeId, FileSystem, FsError, Place};
+use super::{resolve, Change, ChangeId, FileSystem, FsError, Place};
 use harness_core::access::{Access, PreviewItem, Scope};
 use harness_core::kits::{files_errors as code, kit_spec, KitSpec};
 use harness_core::offer::KitMember;
@@ -31,14 +31,19 @@ const KEPT_IN_ALL: usize = 4096;
 const SHOWN_PATH: usize = 160;
 
 mod run;
+mod undo;
 
 type Key = (SessionId, CallId);
+
+/// What `access` resolved for one call: its places, whether its change
+/// keeps what it replaces, and for an undo the change it undoes.
+type Held = (Key, Vec<Place>, bool, Option<Change>);
 
 /// One files tool.
 pub struct FilesTool {
     spec: &'static KitSpec,
     fs: Arc<dyn FileSystem>,
-    places: Mutex<VecDeque<(Key, Vec<Place>, bool)>>,
+    places: Mutex<VecDeque<Held>>,
 }
 
 /// The files kit over `fs`, in the specs' order.
@@ -101,7 +106,7 @@ impl FilesTool {
         matches!(done.content.first(), Some(harness_core::Block::Text { text }) if text.starts_with("No change"))
     }
 
-    fn kept(&self) -> std::sync::MutexGuard<'_, VecDeque<(Key, Vec<Place>, bool)>> {
+    fn kept(&self) -> std::sync::MutexGuard<'_, VecDeque<Held>> {
         self.places.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -214,6 +219,24 @@ impl FilesTool {
         Value::object(facts)
     }
 
+    /// Keep what `access` resolved for the call's run; a session's oldest
+    /// goes first when it holds too many.
+    fn hold(&self, cx: &ToolCtx, places: Vec<Place>, keep: bool, undo: Option<Change>) {
+        let key = (cx.session.clone(), cx.call.clone());
+        let mut kept = self.kept();
+        kept.retain(|(k, _, _, _)| *k != key);
+        let mine = kept.iter().filter(|(k, _, _, _)| k.0 == key.0).count();
+        if mine >= KEPT {
+            if let Some(i) = kept.iter().position(|(k, _, _, _)| k.0 == key.0) {
+                kept.remove(i);
+            }
+        }
+        if kept.len() >= KEPT_IN_ALL {
+            kept.pop_front();
+        }
+        kept.push_back((key, places, keep, undo));
+    }
+
     /// Whether the change can be undone at every place it touches.
     fn undoable(&self, places: &[Place]) -> bool {
         places.iter().all(|p| self.fs.reversible_at(p))
@@ -272,9 +295,14 @@ impl Tool for FilesTool {
         cx: &'a ToolCtx,
     ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
         Some(Box::pin(async move {
-            let places = self
-                .places(input, cx)
-                .map_err(|e| fail(FsError::new(e.code, clip(&e.message, Self::cap(cx)))))?;
+            let clipped = |e: FsError| fail(FsError::new(e.code, clip(&e.message, Self::cap(cx))));
+            if self.name() == "undo_change" {
+                let (access, places, change) =
+                    self.undo_access(input, cx).await.map_err(clipped)?;
+                self.hold(cx, places, false, Some(change));
+                return Ok(access);
+            }
+            let places = self.places(input, cx).map_err(clipped)?;
             let first = &places[0];
             // Asked once, before the change: the result says the same.
             let undoable = self.changes() && self.undoable(&places);
@@ -294,19 +322,7 @@ impl Tool for FilesTool {
                     false => Vec::new(),
                 },
             };
-            let key = (cx.session.clone(), cx.call.clone());
-            let mut kept = self.kept();
-            kept.retain(|(k, _, _)| *k != key);
-            let mine = kept.iter().filter(|(k, _, _)| k.0 == key.0).count();
-            if mine >= KEPT {
-                if let Some(i) = kept.iter().position(|(k, _, _)| k.0 == key.0) {
-                    kept.remove(i);
-                }
-            }
-            if kept.len() >= KEPT_IN_ALL {
-                kept.pop_front();
-            }
-            kept.push_back((key, places, undoable));
+            self.hold(cx, places, undoable, None);
             Ok(access)
         }))
     }
@@ -316,10 +332,10 @@ impl Tool for FilesTool {
             let key = (cx.session.clone(), cx.call.clone());
             let places = {
                 let mut kept = self.kept();
-                let i = kept.iter().position(|(k, _, _)| *k == key);
-                i.and_then(|i| kept.remove(i)).map(|(_, p, u)| (p, u))
+                let i = kept.iter().position(|(k, _, _, _)| *k == key);
+                i.and_then(|i| kept.remove(i)).map(|(_, p, u, c)| (p, u, c))
             };
-            let Some((places, undoable)) = places else {
+            let Some((places, undoable, change)) = places else {
                 return ToolOutput::Done(ToolDone::error(
                     "tool.unresolved",
                     "The call ran without its access check.",
@@ -330,6 +346,9 @@ impl Tool for FilesTool {
                     "tool.unresolved",
                     "The call's places were resolved for another app.",
                 ));
+            }
+            if let Some(change) = change {
+                return ToolOutput::Done(self.undo_run(cx, &places, &change).await);
             }
             let kept = places.clone();
             // The call's own answer goes with its change.
