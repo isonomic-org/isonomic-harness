@@ -53,6 +53,15 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Files: undos out of order (#66)
+
+`FileSystem::undo` refuses, changing nothing, an undo whose places a later
+change still holds (`files.changed_since`), a purged session's included,
+so undos out of order never lose a file; a folder a change made goes with
+the last change in it. A name search under a link to the folder's root
+names hits through the link. The matcher's speed tests count steps.
+API change other repositories must follow: the engine's file service
+keeps the new undo rule (`files::contract`).
 ## 2026-12-09 — Files: the smallest cases by hand (#65)
 
 The files invariants keep their seeded generator, with no new dependency

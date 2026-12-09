@@ -67,7 +67,18 @@ impl FileSystem for MemoryFs {
 
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>> {
         let mut s = self.state();
-        s.undo.retain(|u| !sessions.contains(&u.by.session));
+        // What was kept goes; the places stay, so an earlier change on
+        // them is still not undone over a change nobody can undo now.
+        for u in s
+            .undo
+            .iter_mut()
+            .filter(|u| sessions.contains(&u.by.session))
+        {
+            u.nodes.clear();
+            u.made.clear();
+            u.trash = None;
+            u.forgotten = true;
+        }
         ready(Ok(()))
     }
 }

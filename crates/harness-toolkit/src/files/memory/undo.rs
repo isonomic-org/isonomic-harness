@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Pre-images and undo in [`MemoryFs`]: a change keeps the places it
-//! touches as they were, and its undo puts back those places only.
+//! touches as they were, and its undo puts back those places only. An
+//! undo waits for every later change on the same places to be undone
+//! first, since putting back what it kept would replace that change and
+//! leave the later undo restoring a state that no longer exists.
 
-use super::super::{ChangeId, FsResult, Place};
+use super::super::{ChangeId, FsError, FsResult, Place};
 use super::{parent, under, MemoryFs, Node, PreImage, State};
+use harness_core::kits::files_errors as code;
 use harness_core::AppId;
 
 impl MemoryFs {
@@ -39,6 +43,7 @@ impl MemoryFs {
             nodes,
             made,
             trash,
+            forgotten: false,
         });
         s.clock += 1;
     }
@@ -48,6 +53,25 @@ impl MemoryFs {
         let Some(i) = s.undo.iter().rposition(|u| u.app == *app && u.by == *by) else {
             return Ok(());
         };
+        if s.undo[i].forgotten {
+            return Ok(());
+        }
+        let later = s.undo[i + 1..].iter().find_map(|u| {
+            let mine = &s.undo[i];
+            (u.folder == mine.folder)
+                .then(|| {
+                    mine.roots
+                        .iter()
+                        .find(|r| u.roots.iter().any(|o| overlap(r, o)))
+                })
+                .flatten()
+        });
+        if let Some(path) = later {
+            return Err(FsError::new(
+                code::CHANGED_SINCE,
+                format!("A later change touched {path}. Undo that change first."),
+            ));
+        }
         // Put back the places this change touched; the rest of the folder,
         // and so another session's change elsewhere in it, stays.
         let pre = s.undo.remove(i);
@@ -62,6 +86,20 @@ impl MemoryFs {
                 .any(|(f, p)| *f == pre.folder && p != dir && under(p, dir));
             if !holds && s.nodes.get(&key) == Some(&Node::Dir) {
                 s.nodes.remove(&key);
+            } else if holds {
+                // A later change put something in the folder this one made:
+                // the folder goes with the last of them to be undone.
+                // Only a change after this one can hold it: an earlier one
+                // was made before the folder was.
+                let heir = s.undo[i..].iter_mut().find(|u| {
+                    !u.forgotten
+                        && u.folder == pre.folder
+                        && !u.made.contains(dir)
+                        && u.roots.iter().any(|r| r != dir && under(r, dir))
+                });
+                if let Some(u) = heir {
+                    u.made.push(dir.clone());
+                }
             }
         }
         if let Some(i) = pre
@@ -72,5 +110,53 @@ impl MemoryFs {
         }
         s.clock += 1;
         Ok(())
+    }
+}
+
+/// Whether two touched paths share a place: one is at or under the other.
+fn overlap(a: &str, b: &str) -> bool {
+    under(a, b) || under(b, a)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::contract::wait;
+    use super::super::super::{ChangeId, FileSystem, Place};
+    use super::MemoryFs;
+    use harness_core::{AppId, CallId, SessionId};
+
+    fn at(path: &str) -> Place {
+        Place {
+            app: AppId::from("chat"),
+            folder: "f1".into(),
+            label: "Design".into(),
+            read_only: false,
+            path: path.into(),
+        }
+    }
+
+    fn by(session: &str) -> ChangeId {
+        ChangeId {
+            session: SessionId::from(session),
+            call: CallId::from("c1"),
+        }
+    }
+
+    /// An empty folder trashed by an earlier change is not handed to a
+    /// later change that made it again: it comes back with the earlier
+    /// change's undo, whatever the order of the later undos.
+    #[test]
+    fn a_folder_that_was_there_before_comes_back() {
+        let fs = MemoryFs::new();
+        fs.link("chat", "f1", "Design", false);
+        fs.mkdir("f1", "old");
+        let before = fs.snapshot("f1");
+        wait(fs.trash(&at("old"), &by("s1"))).unwrap();
+        wait(fs.write(&at("old/a.md"), "a", false, &by("s2"))).unwrap();
+        wait(fs.write(&at("old/b.md"), "b", false, &by("s3"))).unwrap();
+        for s in ["s2", "s3", "s1"] {
+            wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
+        }
+        assert_eq!(fs.snapshot("f1"), before);
     }
 }

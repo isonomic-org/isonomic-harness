@@ -210,7 +210,9 @@ the memory store.
     must be unique, which is the ladder's first step; its listing walks a
     tree on disk, which is the engine service's. R2's edit cases are
     parity vectors (`tests/parity/R2/edit.rs`), and its three write cases
-    run through the service (`write.rs`). One differs: R2 fails an
+    run through the service (`write.rs`); its fourth, a relative path
+    from a working directory, has no meaning here, where every path is
+    logical. One differs: R2 fails an
     edit whose find and replace are the same; here it is a result that
     says "No change", and nothing is written.
 21. **A change is named by its session and its call** (`ChangeId`), for
@@ -218,8 +220,12 @@ the memory store.
     result's meta gives the call id; the view knows the session. An undo
     puts back the places its change touched and nothing else, so another
     session's change elsewhere in the folder stays (the contract has the
-    row). A later change to the same place is replaced by the undo; the
-    order of undos is the caller's.
+    row). An undo whose places a later change touched is refused with
+    `files.changed_since` and changes nothing, until that change is undone,
+    so undos out of order never lose a file; one on other places goes
+    ahead. A purged session's change keeps its places, though not what was
+    kept, so an earlier change under it can no longer be undone. A folder
+    a change made goes with the last change in it to be undone.
 22. **Text search ignores letter case.** The design says a plain text
     match; R4's search ignores case, and a small model often gets the case
     of a word wrong. It is still not a pattern language.

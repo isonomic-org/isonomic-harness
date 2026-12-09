@@ -141,7 +141,11 @@ pub trait FileSystem: Send + Sync {
     /// Move to the Trash.
     fn trash<'a>(&'a self, at: &'a Place, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
-    /// Undo what `by` changed, if it changed anything.
+    /// Undo what `by` changed, if it changed anything. Refused with
+    /// `files.changed_since`, changing nothing, while a later change that
+    /// is not undone (a purged session's included) touched any of the
+    /// same places, whichever app made it; a folder `by` made goes once
+    /// nothing is left in it.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
     /// Whether changes in `folder` can be undone by the engine.
@@ -150,6 +154,7 @@ pub trait FileSystem: Send + Sync {
     /// Drop what was kept for the undo of every change `sessions` made:
     /// those sessions were purged, and a kept file's content is the
     /// person's data. The files stay as they are now; an undo of such a
-    /// change afterwards changes nothing.
+    /// change afterwards changes nothing, and the places it touched stay
+    /// held against an earlier change's undo.
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>>;
 }
