@@ -53,6 +53,18 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — A title step's reply is cleaned
+
+The title is taken from the title step's reply only after its turn
+header, special tokens, thinking blocks (with or without attributes), a
+`Title:` label or a lead-in before one ("Here's a title:"), heading, list
+and quote marks with the space after them, and quotes or emphasis that
+wrap the whole line are left out. The first line with a letter or digit
+is kept, unless it only leads into the next (`harness-loop`
+`title::from_reply`). A reply with nothing left, or a
+thinking block that never closes, gives the heuristic title. Tests:
+`title` in harness-loop.
+
 ## 2026-12-09 — An app that goes as soon as it reads a client call (#122)
 
 Tests only: `tests/client_drop.rs` disconnects the app from inside the
@@ -198,104 +210,6 @@ Left for later: calls of one model reply are judged together, so an
 outward call beside the session's first private read in one reply runs
 (as before this change, for every tool). The addresses a person wrote
 are held in memory, the newest 256 a session.
-
-## 2026-12-06 — The shell kit
-
-`run_command`, `process_read` and `process_stop` (#52; `docs/kits.md`,
-"The shell kit"). No change to the event schema or the preset format.
-Host API, additive [nm]: `Deps.exec`, an optional `ExecBackend`.
-
-- **harness-core**, new module `shell`: the three specs, the limits
-  (2,000 characters, a wait of 1 to 120 seconds, 10 by default, four
-  processes) and the `shell.*` codes. `kit_spec` finds them.
-- **harness-toolkit**, new module `shell`: `ExecBackend` with
-  `Confinement`, `ScriptedExec` (the fake), `shell::contract`, the
-  danger mark (`shell::danger`) and the tools (`shell_kit`).
-- **harness-host**: registers the kit when it has a backend and grants;
-  passes a cancelled call's stop to the kit; a purge ends the purged
-  sessions' processes first. A session without `run_command` is offered
-  no process tool. `MemoryHost::with_backends`.
-- **harness-testkit**: the kits-shell fixture, appended to the manifest;
-  every other fixture is unchanged byte for byte.
-- Choices. The contract lives in harness-toolkit beside the trait, as
-  the files and grants contracts do. The stop-at-any-moment invariant is
-  walked over generated sequences from a fixed generator, with no
-  property-testing dependency. The suite's commands are plain shell, so
-  a backend that runs real ones needs no script. `wait_seconds` outside
-  its limits is brought to the nearest one instead of refused. A path
-  the grants do not name fails with the files kit's `files.not_linked`
-  and `files.outside_folder`. An allowed "once" is recorded with no
-  `remember`, as the host records every "once".
-- Fixed since. The danger mark reads `>&` as a redirect, so a download
-  piped into a shell past `2>&1` is marked as one, and skips the value
-  of a prefix's flag (`sudo -u root`, `nice -n 10`, `xargs -n 1`), so
-  the program after it is found. A call stopped just after its command
-  became a process takes the run's result and ends that process by id;
-  `ScriptedExec` has `Step::Late` and `deadline` to show it. `shutdown`
-  and archiving a session end the processes (`ExecBackend::end`).
-- Not here: a backend that runs commands (the engine's), so no test in
-  this repository starts a process.
-- Tests: harness-core `shell`; harness-toolkit `shell::contract`,
-  `tests/shell.rs`, `tests/shell_stop.rs`, `tests/shell_danger.rs`,
-  `tests/shell_fixture.rs`; harness-host `tests/shell_kit.rs`,
-  `src/inner_tests.rs`.
-
-## 2026-12-06 — `skill_save`
-
-The agent can write down what it learned as a skill (`docs/skills.md`,
-"Saving a skill"; #51). No event kind or field is added or changed and
-the preset format is as it was (`[skills] save` was already read). What
-does change for a reader of a log: harness-core has one more tool spec,
-so a session whose preset allows saving lists `skill_save` among its
-offered tools, and the skills-basic fixture's bytes differ from its first
-step on.
-
-- **harness-core**: the `skill_save` spec (`name`, `description`,
-  `text`; `modifies_data` on the scope `skills`), `SKILLS_SCOPE_ID`.
-  `SkillToolSpec` gains `effects` and `scope`. The skill specs have a
-  snapshot of their own (`tests/snapshots/skills.json`): the one file was
-  at the size limit.
-- **harness-skills**, new module `save`: the call's checks, the
-  `SKILL.md` it writes, the access (the whole text as preview, not
-  reversible, once only). `SkillKit::open_with` says whether a session
-  may save.
-- **harness-host**: `skill_save` is offered when the preset has
-  `save = true`, with or without a catalog. A call on the scope `skills`
-  always asks: the grants are not consulted and nothing is remembered.
-- **harness-testkit**: skills-basic ends with a save that asks and is
-  denied. The fixture's first step now offers `skill_save`; the other
-  fixtures replay as before.
-- **harness-skills**: a name a personal skill holds in any state is
-  refused before the person is asked (`SkillStore::taken`), and the
-  characters that do not show cover fillers, blanks, variation
-  selectors and separators, at the ends of a field too.
-- A description folds only the plain space, the tab and the line
-  break. Inside the line every other space that takes room stays the
-  character it is; at the ends of a field any space is dropped before
-  the person is asked. A description of spaces alone is refused.
-- Choices 45 to 52 in `docs/kits-deviations-skills.md`. Open there: the
-  16 KiB limit on the text.
-- Tests: harness-skills `tests/save.rs`, `tests/save_description.rs`,
-  `tests/tool_checks.rs`,
-  `tests/fixture.rs`, the contract; harness-host `tests/skill_save.rs`.
-
-### API change other repositories must follow
-
-**`SkillStore::propose(app, folder, document, now)` is a required
-method** (harness-skills). For the engine's store: keep the document as a
-personal skill that is off and not approved, replace nothing
-(`skills.exists`), refuse a document that breaks the format or names
-another folder (`skills.invalid`), and answer the content's hash.
-`store::contract` checks it. The store must take this write only from a
-call the person allowed; the host asks every time.
-
-**`SkillStore::taken(app, folder)` is a required method.** It answers
-whether a personal skill is kept in that folder in any state (on, off,
-or proposed and not approved), and nothing else about it. The tool asks
-it before the person is asked. `store::contract` checks it.
-
-Not in this change: a way for the person to see proposed skills and
-approve them is the store's and the window's; nothing here lists them.
 
 ## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
 
