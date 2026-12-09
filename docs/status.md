@@ -37,7 +37,7 @@ which is not in this repository: a worker needs its text for those rows.
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a session approval narrower
-   than the folder; the input guard below the top level; whether Views
+   than the folder; whether Views
    may answer questions; the turn inbox closes turns by recursion as
    calls did; an engine tool that never returns (its task stays);
    fork and decode hygiene. A personal skill's
@@ -60,6 +60,18 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — The input guard checks nested fields
+
+A tool call's input is now checked below the top level too: `type` (a
+name or a list of names), `required` and `properties` of nested objects,
+the `items` schema of arrays, and `enum` at any level (numbers compare
+by value). A reason names the path, such as `options.mode` or
+`edits[2].path`. The walk stops descending after `DEPTH_MAX` (16)
+levels and after `NODES_MAX` (10,000) checked values, leaving the rest
+to the tool, so a huge input costs bounded work and nothing accepted
+before is refused unless its schema forbids it. Top-level reasons are
+unchanged. Tests: `guard` in harness-tools.
 
 ## 2026-12-09 — A cancelled model stream ends at once; task handles go
 
