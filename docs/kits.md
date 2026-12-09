@@ -117,7 +117,9 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   undone first, and refuses, with `files.undo_conflict`, while a place
   it would put back holds anything but what the change left there
   (changed outside the engine since), or a folder above one is no longer
-  a folder. A purge drops what was kept for the
+  a folder. Once the person confirms, `undo_with(.., overwrite: true)`
+  puts the places back over such a change and notes that it overwrote;
+  every other refusal stays. A purge drops what was kept for the
   undo of the purged sessions' changes (`FileSystem::forget`): a kept
   file's content is the person's data. `files::contract` is the suite;
   the engine's service runs it too.

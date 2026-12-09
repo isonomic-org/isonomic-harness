@@ -53,6 +53,17 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — An undo the person confirmed may overwrite
+
+`FileSystem::undo_with(app, by, overwrite)` (additive; by default
+`undo`) is for an undo the person confirmed after a
+`files.undo_conflict`: with `overwrite` the places are put back over
+what was changed outside the engine since, and the service notes that
+the undo overwrote (`MemoryFs::overwritten`). Every other refusal
+stays: `files.changed_since`, the permission checks, and a folder above
+a place that is no longer a folder. Contract row in
+`contract/conflict.rs`; `MemoryFs` test in `memory/undo.rs`.
+
 ## 2026-12-09 — An undo never replaces a change made another way (#159)
 
 An undo used to put back what a change replaced whatever its places held
@@ -200,3 +211,9 @@ open here until that code follows.
    content), and refuse an undo, changing nothing, while a place holds
    anything else or a folder above one is no longer a folder.
    `files::contract` checks it.
+6. **`FileSystem::undo_with(app, by, overwrite)`** (9 December;
+   provided, by default `undo`). For a `FileSystem` that refuses with
+   `files.undo_conflict`: with `overwrite`, put the places back all the
+   same and note that the undo overwrote; keep `files.changed_since`,
+   every permission check, and the refusal for a folder above that is no
+   longer a folder. `files::contract` checks it.

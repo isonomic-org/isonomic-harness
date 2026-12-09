@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The undo rows for places changed some other way since a change: by
-//! another app, or outside the engine.
+//! another app, or outside the engine; and an undo told to overwrite.
 
 use super::{arranged, at, call_in, err, wait, Bench};
 use harness_core::kits::files_errors as code;
@@ -50,4 +50,30 @@ pub(super) fn an_undo_never_replaces_a_change_made_another_way<B: Bench>(make: &
         code::UNDO_CONFLICT
     );
     assert_eq!(b.snapshot("f1"), before);
+    an_undo_told_to_overwrite_puts_back_over_a_change_made_another_way(make);
+}
+
+/// `undo_with(.., overwrite: true)`, sent once the person confirms: the
+/// places are put back over what was changed outside the engine since.
+/// Only that refusal goes: a later change through the engine still holds
+/// them with `files.changed_since`, and nothing changes.
+fn an_undo_told_to_overwrite_puts_back_over_a_change_made_another_way<B: Bench>(
+    make: &impl Fn() -> B,
+) {
+    let b = arranged(make);
+    let app = AppId::from("chat");
+    let notes = at("chat", "f1", "Design", "notes.md");
+    wait(b.write(&notes, "mine", false, &call_in("s1", 1))).expect("write");
+    b.put("f1", "notes.md", "theirs");
+    let refused = wait(b.undo_with(&app, &call_in("s1", 1), false));
+    assert_eq!(err(refused), code::UNDO_CONFLICT);
+    wait(b.undo_with(&app, &call_in("s1", 1), true)).expect("overwrite");
+    assert_eq!(wait(b.read(&notes, 99)).as_deref(), Ok("one\ntwo\n"));
+    // A later change through the engine still comes first.
+    wait(b.write(&notes, "a", false, &call_in("s1", 2))).expect("write");
+    wait(b.write(&notes, "b", false, &call_in("s2", 1))).expect("write");
+    b.put("f1", "notes.md", "outside");
+    let refused = wait(b.undo_with(&app, &call_in("s1", 2), true));
+    assert_eq!(err(refused), code::CHANGED_SINCE);
+    assert_eq!(wait(b.read(&notes, 99)).as_deref(), Ok("outside"));
 }

@@ -67,15 +67,17 @@ impl MemoryFs {
         }
     }
 
-    /// The first place of change `i` that no longer holds what it left,
-    /// or a folder above one that is no longer a folder (or is gone, but
-    /// for those the change made).
-    fn conflict(s: &State, i: usize) -> Option<String> {
+    /// The first place of change `i` that no longer holds what it left
+    /// (unless told to overwrite), or a folder above one that is no longer
+    /// a folder (or is gone, but for those the change made).
+    fn conflict(s: &State, i: usize, overwrite: bool) -> Option<(String, bool)> {
         let u = &s.undo[i];
         let now = Self::at_roots(s, &u.folder, &u.roots);
         let differs = |k: &&(String, String)| now.get(*k) != u.after.get(*k);
         if let Some((_, p)) = now.keys().chain(u.after.keys()).find(differs) {
-            return Some(p.clone());
+            if !overwrite {
+                return Some((p.clone(), true));
+            }
         }
         for root in &u.roots {
             let mut p = parent(root);
@@ -83,7 +85,7 @@ impl MemoryFs {
                 match s.nodes.get(&(u.folder.clone(), p.to_owned())) {
                     Some(Node::Dir) => {}
                     None if u.made.iter().any(|m| m == p) => {}
-                    _ => return Some(p.to_owned()),
+                    _ => return Some((p.to_owned(), false)),
                 }
                 p = parent(p);
             }
@@ -91,7 +93,7 @@ impl MemoryFs {
         None
     }
 
-    pub(super) fn undo_now(&self, app: &AppId, by: &ChangeId) -> FsResult<()> {
+    pub(super) fn undo_now(&self, app: &AppId, by: &ChangeId, overwrite: bool) -> FsResult<()> {
         let mut s = self.state();
         let Some(i) = s.undo.iter().rposition(|u| u.app == *app && u.by == *by) else {
             return Ok(());
@@ -117,18 +119,26 @@ impl MemoryFs {
         }
         // Changed some other way since: putting back what was kept would
         // replace that change, so the undo is refused.
-        if let Some(path) = Self::conflict(&s, i) {
+        if let Some((path, content)) = Self::conflict(&s, i, overwrite) {
             let label = s
                 .links
                 .get(app)
                 .and_then(|l| l.iter().find(|f| f.id == s.undo[i].folder))
                 .map_or(String::new(), |f| format!("{}/", f.label));
+            let why = match content {
+                true => {
+                    "was changed since this change was made, so undoing it would overwrite that"
+                }
+                false => "is no longer a folder, so nothing can be put back inside it",
+            };
             return Err(FsError::new(
                 code::UNDO_CONFLICT,
-                format!(
-                    "{label}{path} was changed since this change was made, so undoing it would overwrite that. Nothing was undone."
-                ),
+                format!("{label}{path} {why}. Nothing was undone."),
             ));
+        }
+        // Told to overwrite, and it does: noted.
+        if overwrite && Self::conflict(&s, i, false).is_some() {
+            s.overwrote.push(by.clone());
         }
         // Put back the places this change touched; the rest of the folder,
         // and so another session's change elsewhere in it, stays.
@@ -256,5 +266,32 @@ mod tests {
             }
             assert_eq!(fs.snapshot("f1"), before, "move: {mv}");
         }
+    }
+
+    /// An undo told to overwrite puts back over an outside edit and is
+    /// noted; one that needed no overwrite is not. A folder above made a
+    /// file is still refused: nothing can go inside a file.
+    #[test]
+    fn an_undo_that_overwrites_is_noted() {
+        let fs = MemoryFs::new();
+        let app = AppId::from("chat");
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", "notes.md", "one");
+        let mut two = by("s2");
+        two.call = CallId::from("c2");
+        wait(fs.write(&at("notes.md"), "mine", false, &by("s1"))).unwrap();
+        fs.put("f1", "notes.md", "theirs");
+        wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
+        assert_eq!(fs.get("f1", "notes.md").as_deref(), Some("one"));
+        wait(fs.write(&at("b.md"), "b", false, &two)).unwrap();
+        wait(fs.undo_with(&app, &two, true)).unwrap();
+        assert_eq!(fs.overwritten(), [by("s1")]);
+        fs.put("f1", "d/a.md", "a");
+        wait(fs.trash(&at("d/a.md"), &by("s3"))).unwrap();
+        fs.put("f1", "d", "file now");
+        let refused = wait(fs.undo_with(&app, &by("s3"), true));
+        assert_eq!(refused.unwrap_err().code, code::UNDO_CONFLICT);
+        assert_eq!(fs.get("f1", "d").as_deref(), Some("file now"));
+        assert_eq!(fs.overwritten(), [by("s1")]);
     }
 }

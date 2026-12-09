@@ -152,6 +152,24 @@ pub trait FileSystem: Send + Sync {
     /// above one is no longer a folder.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
+    /// [`undo`](Self::undo), told whether the person confirmed that it
+    /// may overwrite what was changed outside the engine since. With
+    /// `overwrite`, a place holding something other than what `by` left is
+    /// put back all the same, and the service notes that this undo
+    /// overwrote; every other refusal stays, `files.changed_since` and
+    /// every permission check included, and so does `files.undo_conflict`
+    /// for a folder above a place that is no longer a folder. Without it,
+    /// or by default, it is `undo`.
+    fn undo_with<'a>(
+        &'a self,
+        app: &'a AppId,
+        by: &'a ChangeId,
+        overwrite: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        let _ = overwrite;
+        self.undo(app, by)
+    }
+
     /// [`write`](Self::write), told what this call's approval said:
     /// `keep` is the call's own answer from
     /// [`reversible_at`](Self::reversible_at), asked once at access. With
