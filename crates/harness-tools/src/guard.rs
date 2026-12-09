@@ -9,6 +9,11 @@
 //! `enum`, at the top level and in nested objects and arrays. Anything
 //! else in a schema is left to the tool. A reason names the field by its
 //! path, such as `options.mode` or `edits[2].path`.
+//!
+//! A schema is checked as written, a client tool's too: a `nullable`
+//! keyword is not understood (write a type list such as
+//! `["string", "null"]`), and `null` for an optional field, top level or
+//! nested, is refused unless its schema allows `"null"`.
 
 use harness_core::*;
 

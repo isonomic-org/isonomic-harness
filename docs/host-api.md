@@ -35,16 +35,16 @@ every such change is also in `status.md`.
 | `sessions.fork(id, at)` | `fork_session(caller, id, at, reason)` → `SessionId` | owner app | `at` must be a turn boundary, else `NotAtTurnBoundary`. The child starts with `session.start` and `forked`; it shares the parent's prefix and is independent from then on. |
 | `sessions.archive(id)` | `archive_session(caller, id, archived)` | owner app, shell | Registry flag; the log is untouched. |
 | `sessions.rename(id)` | `rename_session(caller, id, title)` | owner app, shell | Writes `title` with source `user`. A title over 200 bytes or with a control character is refused (`InvalidInput`). |
-| `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. Input with no text, attachment or mention is refused (`InvalidInput`) and opens no turn. |
+| `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. Input with no text, attachment or mention, or whose content takes more than `MESSAGE_MAX` (8 MiB) as JSON, is refused (`InvalidInput`) and opens no turn. |
 | `sessions.continue(id)` | `continue_reply(caller, id)` | owner app | Opens a `continue` turn that extends the last sealed partial reply. Refused (`ContinueRefused`) after tool calls or a refusal, when there is nothing to continue, or when the model cannot take an assistant prefix. |
 | `sessions.cancel(id)` | `cancel(caller, id)` | owner app, shell | Stops the turn at its next await point. A streaming reply is sealed with its partial text, the request is recorded as `attempt(cancelled)`, every open tool call gets a `cancelled` result, and the turn ends `cancelled`. Idempotent. |
 | `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | shell | Stops the named app's in-flight turns and the engine tools they have running, then deletes its sessions' kept pre-images, blobs, logs, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`), and another purge of it waits its turn. Other apps' data is untouched. An app gets `Unauthorized`. |
 | `sessions.subscribe(id, from_seq)` | `subscribe(caller, id, from_seq)` → `Subscription` | owner app, shell | Durable events with `seq > from_seq`, then live ones, with no gaps or duplicates; plus a lossy stream of `LiveDelta`. `Subscription::next_update()` awaits either. See "Events". |
 | `approvals.list(scope)` | `list_approvals(caller)` → `Vec<PendingApproval>` | app (own sessions), shell (all) | Pending `approval.request`s. |
-| `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. |
-| `questions.answer(session, id, answer)` | `answer_question(caller, session, id, answer)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`. |
-| `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. |
-| `tools.result(session, call_id, outcome)` | `client_tool_result(caller, session, call, outcome)` | the app that registered the tool | Writes the call's `tool.result`. A late result after a timeout is dropped and audited against that session. `NotFound` when the session is not the caller's. |
+| `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. A worded answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
+| `questions.answer(session, id, answer)` | `answer_question(caller, session, id, answer)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`, so a question in a session a third-party app owns can be answered only by the shell. An answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
+| `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. Each call's input is checked against `input_schema` as written (see "Client tool schemas"). |
+| `tools.result(session, call_id, outcome)` | `client_tool_result(caller, session, call, outcome)` | the app that registered the tool | Writes the call's `tool.result`; its content is cut to the result cap, and an error over `MESSAGE_MAX` as JSON is `InvalidInput`. A late result after a timeout is dropped and audited against that session. `NotFound` when the session is not the caller's. |
 | `presets.list()` | `list_presets(caller)` → `Vec<PresetSummary>` | app (own and built-in), shell | Invalid presets stay listed with their diagnostics. |
 | `presets.get(id)` | `get_preset(caller, id)` → `Preset` | app (own and built-in), shell | TOML text, parsed form, diagnostics. |
 | `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. |
@@ -98,6 +98,17 @@ pub struct PurgeReport { pub sessions: u64, pub events: u64, pub blobs: u64 }
 `InvalidInput(reason)`, `Store(..)`, `Model(..)`. Errors inside a
 turn are not call errors: they are recorded in the log (`attempt`, a
 `tool.result` with outcome `error`, `turn.end(failed)`).
+
+### Client tool schemas
+
+A client tool's `input_schema` is checked as written, with the subset the
+input guard reads (`type` as a name or a list of names, `properties`,
+`required`, `items`, `enum`, at every level). Two consequences:
+
+- A `nullable` keyword is not understood and is ignored: write a type list
+  such as `"type": ["string", "null"]` instead.
+- `null` for an optional field, top level or nested, is refused unless its
+  schema allows `"null"`; to leave an optional field out, omit it.
 
 ## Approvals
 
@@ -181,7 +192,12 @@ trait lets loops move into a supervised worker process later.
 The same holds for the host's own work. A refused append (`Backend` is
 tried three times) or a panic in a flush cancels the session's streams,
 drops what was not saved and rebuilds the loop from the log, sealed as
-failed (`store.append`, `host.panic`). `recover()` skips a session it
+failed (`store.append`, `host.panic`). An event whose line would be
+longer than the log reads back (`harness_log::LINE_MAX`, 16 MiB; a model
+reply that long, say) is not written and faults the session the same way,
+so the log stays readable; a message, an answer or a client error that
+would make one is refused before, by `MESSAGE_MAX`. A model reply, client
+tool specs or a preset's text can still reach the check. `recover()` skips a session it
 cannot load and counts the rest. Audit: `session.fault`,
 `session.recover_failed`.
 

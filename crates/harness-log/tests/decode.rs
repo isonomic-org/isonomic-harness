@@ -1,8 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Decode errors name the line and the field, a line has a length bound,
-//! and the version 0 migration makes up no values.
+//! Decode errors name the line and the field, a line has a length bound
+//! that writing keeps too, and the version 0 migration makes up no values.
 
 use harness_log::*;
 
@@ -116,4 +116,48 @@ fn the_v0_migration_makes_up_no_values() {
         migrate::step_checked(1, serde_json::json!({})),
         Err(migrate::StepError::NoMigration(1))
     );
+}
+
+#[test]
+fn an_event_over_the_bound_is_refused_before_it_is_written() {
+    let title = "{\"session\":\"ses_1\",\"seq\":2,\"at\":6,\"type\":\"title\",\
+\"title\":\"Hi\",\"source\":\"user\"}";
+    let mut e = decode(&v1(&[title])).unwrap().events.remove(1);
+    assert_eq!(check_event(&e), Ok(()));
+    // Exactly at the bound is written and read back.
+    let fixed = json_len(&e) - 2;
+    let harness_core::Event::Title(t) = &mut e.event else {
+        panic!("a title")
+    };
+    t.title = "x".repeat(LINE_MAX - fixed);
+    assert_eq!(json_len(&e), LINE_MAX);
+    assert_eq!(check_event(&e), Ok(()));
+    assert!(decode(&encode(std::slice::from_ref(&e))).is_ok());
+    // One byte more is refused, and the error says which event and why.
+    let harness_core::Event::Title(t) = &mut e.event else {
+        panic!("a title")
+    };
+    t.title.push('x');
+    let err = check_event(&e).unwrap_err();
+    assert_eq!(
+        err,
+        LogError::EventTooLong {
+            seq: 2,
+            kind: "title".into(),
+            bytes: LINE_MAX + 1,
+            max: LINE_MAX,
+        }
+    );
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "event 2 (title) takes {} bytes, more than the {LINE_MAX} a log line may",
+            LINE_MAX + 1
+        )
+    );
+    // That is the line decode would refuse.
+    assert!(matches!(
+        decode(&encode(&[e])),
+        Err(LogError::LineTooLong { line: 2, .. })
+    ));
 }

@@ -17,8 +17,20 @@ type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
 use crate::sessions::refused;
 
+/// Refuse input of more than [`MESSAGE_MAX`] bytes as JSON: the
+/// event that carries it could not be written to the log.
+fn too_long(what: &str, bytes: usize) -> Result<(), HostError> {
+    if bytes <= MESSAGE_MAX {
+        return Ok(());
+    }
+    Err(HostError::InvalidInput(format!(
+        "The {what} takes {bytes} bytes, more than the {MESSAGE_MAX} allowed."
+    )))
+}
+
 impl Host {
-    /// Send input; a turn opens when it is claimed.
+    /// Send input; a turn opens when it is claimed. Content over
+    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`.
     pub fn send(&self, caller: &Caller, id: &SessionId, input: Input) -> Fut<'_, Accepted> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
@@ -31,6 +43,7 @@ impl Host {
             if !said {
                 return Err(HostError::InvalidInput("The message is empty.".into()));
             }
+            too_long("message", harness_log::json_len(&input.content))?;
             let slot = me.owned(&caller, &id).await?;
             for b in &input.content {
                 if let Block::Attachment(a) = b {
@@ -117,6 +130,9 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         let session = session.clone();
         Box::pin(async move {
+            if let DecisionInput::Text(raw) = &decision {
+                too_long("answer", harness_log::json_len(raw))?;
+            }
             let pending = {
                 let st = lock(&me.state);
                 match st.approvals.get(&session, &id) {
@@ -169,7 +185,9 @@ impl Host {
 
     /// Answer an ask-user question of a session. The shell or the owning
     /// app may answer; Views and third-party code never do
-    /// (`NotAllowedToDecide`), as for approvals.
+    /// (`NotAllowedToDecide`), as for approvals: a question in a session a
+    /// third-party app owns is answered by the shell only. An answer over
+    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`.
     pub fn answer_question(
         &self,
         caller: &Caller,
@@ -185,6 +203,8 @@ impl Host {
                 return Err(HostError::NotFound);
             }
             may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
+            let bytes = harness_log::json_len(&(&answer.selected, &answer.text));
+            too_long("answer", bytes)?;
             let a = Answer {
                 question: id,
                 selected: answer.selected,
@@ -261,6 +281,10 @@ impl Host {
         let (me, caller, call) = (self.0.clone(), caller.clone(), call.clone());
         let session = session.clone();
         Box::pin(async move {
+            // The content is cut to the result cap; an error's text is not.
+            if let ClientOutcome::Error(err, _) = &outcome {
+                too_long("error", harness_log::json_len(err))?;
+            }
             let slot = me.owned(&caller, &session).await?;
             let display = lock(&slot.lp).events().iter().any(|e| {
                 matches!(&e.event, Event::ToolCall(c) if c.call == call && c.kind == ToolKind::Display)
