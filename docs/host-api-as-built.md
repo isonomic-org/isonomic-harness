@@ -75,7 +75,8 @@ from its first publication; every such change is also in `status.md`.
   testkit's `apps.grant`. It has `caller(token)`, `run()` and
   `block_on(fut)`, and it exposes its parts as public fields (`store`,
   `model`, `clients`, `scopes`, `blobs`, `spawner`, `clock`). The scripted
-  model is `ScriptedModel`, with `text`, `calls` and `push`.
+  model is `ScriptedModel`, with `text`, `calls`, `push` and `hang` (a
+  reply whose stream then never yields again).
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. With a model
   request open, the request is cancelled and fails with a transient

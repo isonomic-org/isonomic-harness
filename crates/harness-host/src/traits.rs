@@ -11,6 +11,7 @@ use harness_log::{ModelEvent, ModelRequest, StoreError};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+pub use crate::cancel::{CancelToken, Cancelled};
 pub use harness_log::SessionStore;
 
 /// A streamed model event.
@@ -29,30 +30,6 @@ pub struct ModelCaps {
     pub tools: bool,
     /// Its context size in tokens.
     pub context_tokens: u64,
-}
-
-/// Cancels a request when set.
-#[derive(Clone, Debug, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
-
-impl CancelToken {
-    /// Whether `other` is this token, not just one in the same state.
-    pub(crate) fn same(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-
-    /// A fresh token.
-    pub fn new() -> Self {
-        Self::default()
-    }
-    /// Cancel.
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-    /// Whether it was cancelled.
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
 }
 
 /// The models.

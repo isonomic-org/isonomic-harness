@@ -216,7 +216,7 @@ impl Inner {
             me.apply(&s, input).await;
         };
         let h = self.deps.executor.run(slot.id.clone(), Box::pin(task));
-        lock(&self.state).handles.push(h);
+        self.hold(h);
     }
 
     /// The check again, as the call runs: a grant revoked since the verdict

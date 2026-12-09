@@ -39,6 +39,9 @@ which is not in this repository: a worker needs its text for those rows.
    bound to the input and used once [nm]; a session approval narrower
    than the folder; the input guard below the top level; whether Views
    may answer questions; the turn inbox closes turns by recursion as
+   calls did; an engine tool that never returns (its task stays);
+   fork and decode hygiene. A personal skill's
+
    calls did; hung tasks; fork hygiene. A personal skill's
 
    than the folder; the input guard below the top level; a user-action
@@ -57,6 +60,19 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — A cancelled model stream ends at once; task handles go
+
+A model request's task (`harness-host` `stream.rs`, moved out of
+`host.rs`) waits on its stream's next item and on its cancel token
+together: a cancel (the person's, a stop, or the watchdog giving up on
+a silent request) ends the task even when the stream never yields
+again. `CancelToken::cancelled` is the future for that. The host keeps
+a task's handle only until the task is over: finished handles go
+whenever a new task starts (one that panicked stays until the watchdog
+reports it), so they no longer pile up between watchdog passes. For
+tests, `ScriptedModel::hang` queues a reply whose stream then never
+yields. Tests: `stream_tests` in harness-host.
 
 ## 2026-12-09 — Log decode names the line and field
 
