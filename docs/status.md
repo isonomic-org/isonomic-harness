@@ -38,9 +38,9 @@ session event schema or the SDK wire.
 5. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-6. **Faults and untrusted content, still open**: a personal skill's name, in the catalog
-   section or in a refusal that lists the offered skills, does not set
-   the untrusted flag; loading it does.
+6. **Faults and untrusted content, still open**: a personal skill's
+   name, in the catalog section or in a refusal that lists the offered
+   skills, does not set the untrusted flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -258,5 +258,7 @@ moves to this revision. Each stays open here until that code follows.
 6. **An answer needs a user-action token** (2026-12-09). For the
    engine: implement `ScopeResolver::verify_answer_action` by the same
    rules for open questions, and pass the token to `answer_question`.
-   For isonomic-sdk: `questions.answer` must carry a `user_action` token
-   minted when the person answers, as `approvals.decide` does.
+   For isonomic-sdk (requested in isonomic-sdk#142): `questions.answer`
+   carries a `user_action` token, and a call mints one for an open
+   question, as `approvals.user_action` does for an approval. Until it
+   does, every answer is refused, so this lands with that change.
