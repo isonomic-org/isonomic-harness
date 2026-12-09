@@ -263,6 +263,9 @@ pub mod files_errors {
     /// An undo of a change whose places a later change touched, which is
     /// to be undone first.
     pub const CHANGED_SINCE: &str = "files.changed_since";
+    /// An undo of a change whose places no longer hold what it left: they
+    /// were changed some other way since, and the undo would replace that.
+    pub const UNDO_CONFLICT: &str = "files.undo_conflict";
 }
 
 #[cfg(test)]

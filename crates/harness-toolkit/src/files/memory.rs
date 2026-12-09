@@ -40,6 +40,8 @@ struct PreImage {
     roots: Vec<String>,
     /// What was at and under them.
     nodes: Nodes,
+    /// What the change left at and under them.
+    after: Nodes,
     /// The parent folders the change had to make.
     made: Vec<String>,
     /// What it put in the Trash.
@@ -453,6 +455,7 @@ impl MemoryFs {
         Self::keep(&mut s, at, by, &[&path], None);
         Self::make_parents(&mut s.nodes, &at.folder, &path);
         s.nodes.insert(key, Node::File(new));
+        Self::left(&mut s);
         Ok(())
     }
 
@@ -496,6 +499,7 @@ impl MemoryFs {
                     .insert((to.folder.clone(), format!("{dst}{rest}")), n);
             }
         }
+        Self::left(&mut s);
         Ok(())
     }
 
@@ -511,6 +515,7 @@ impl MemoryFs {
         s.nodes
             .retain(|(f, p), _| !(*f == at.folder && under(p, &path)));
         s.trash.push(name);
+        Self::left(&mut s);
         Ok(())
     }
 }

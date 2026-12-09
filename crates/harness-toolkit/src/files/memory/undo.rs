@@ -5,10 +5,12 @@
 //! touches as they were, and its undo puts back those places only. An
 //! undo waits for every later change on the same places to be undone
 //! first, since putting back what it kept would replace that change and
-//! leave the later undo restoring a state that no longer exists.
+//! leave the later undo restoring a state that no longer exists. A change
+//! also notes what it left; an undo whose places hold anything else now,
+//! changed some other way since, is refused rather than replace it.
 
 use super::super::{ChangeId, FsError, FsResult, Place};
-use super::{parent, under, MemoryFs, Node, PreImage, State};
+use super::{parent, under, MemoryFs, Node, Nodes, PreImage, State};
 use harness_core::kits::files_errors as code;
 use harness_core::AppId;
 
@@ -41,11 +43,52 @@ impl MemoryFs {
             folder: at.folder.clone(),
             roots: roots.iter().map(|r| (*r).to_owned()).collect(),
             nodes,
+            after: Nodes::new(),
             made,
             trash,
             forgotten: false,
         });
         s.clock += 1;
+    }
+
+    /// What is at and under `roots` in `folder` now.
+    fn at_roots(s: &State, folder: &str, roots: &[String]) -> Nodes {
+        let at = |(f, p): &(String, String)| f == folder && roots.iter().any(|r| under(p, r));
+        let nodes = s.nodes.iter().filter(|(k, _)| at(k));
+        nodes.map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// Note what the latest change left, once it is made.
+    pub(super) fn left(s: &mut State) {
+        let Some(u) = s.undo.last() else { return };
+        let after = Self::at_roots(s, &u.folder, &u.roots);
+        if let Some(u) = s.undo.last_mut() {
+            u.after = after;
+        }
+    }
+
+    /// The first place of change `i` that no longer holds what it left,
+    /// or a folder above one that is no longer a folder (or is gone, but
+    /// for those the change made).
+    fn conflict(s: &State, i: usize) -> Option<String> {
+        let u = &s.undo[i];
+        let now = Self::at_roots(s, &u.folder, &u.roots);
+        let differs = |k: &&(String, String)| now.get(*k) != u.after.get(*k);
+        if let Some((_, p)) = now.keys().chain(u.after.keys()).find(differs) {
+            return Some(p.clone());
+        }
+        for root in &u.roots {
+            let mut p = parent(root);
+            while !p.is_empty() {
+                match s.nodes.get(&(u.folder.clone(), p.to_owned())) {
+                    Some(Node::Dir) => {}
+                    None if u.made.iter().any(|m| m == p) => {}
+                    _ => return Some(p.to_owned()),
+                }
+                p = parent(p);
+            }
+        }
+        None
     }
 
     pub(super) fn undo_now(&self, app: &AppId, by: &ChangeId) -> FsResult<()> {
@@ -72,6 +115,21 @@ impl MemoryFs {
                 format!("A later change touched {path}. Undo that change first."),
             ));
         }
+        // Changed some other way since: putting back what was kept would
+        // replace that change, so the undo is refused.
+        if let Some(path) = Self::conflict(&s, i) {
+            let label = s
+                .links
+                .get(app)
+                .and_then(|l| l.iter().find(|f| f.id == s.undo[i].folder))
+                .map_or(String::new(), |f| format!("{}/", f.label));
+            return Err(FsError::new(
+                code::UNDO_CONFLICT,
+                format!(
+                    "{label}{path} was changed since this change was made, so undoing it would overwrite that. Nothing was undone."
+                ),
+            ));
+        }
         // Put back the places this change touched; the rest of the folder,
         // and so another session's change elsewhere in it, stays.
         let pre = s.undo.remove(i);
@@ -84,22 +142,23 @@ impl MemoryFs {
                 .nodes
                 .keys()
                 .any(|(f, p)| *f == pre.folder && p != dir && under(p, dir));
-            if !holds && s.nodes.get(&key) == Some(&Node::Dir) {
+            // A later change put something in the folder this one made, or
+            // has a place in it still (moved or trashed out, to come back
+            // with its undo): the folder goes with the first of them to be
+            // undone after this one. Only a change after this one can hold
+            // it: an earlier one was made before the folder was.
+            let heir = s.undo[i..].iter_mut().find(|u| {
+                !u.forgotten
+                    && u.folder == pre.folder
+                    && !u.made.contains(dir)
+                    && u.roots.iter().any(|r| r != dir && under(r, dir))
+            });
+            let kept = heir.is_some();
+            if let Some(u) = heir {
+                u.made.push(dir.clone());
+            }
+            if !holds && !kept && s.nodes.get(&key) == Some(&Node::Dir) {
                 s.nodes.remove(&key);
-            } else if holds {
-                // A later change put something in the folder this one made:
-                // the folder goes with the last of them to be undone.
-                // Only a change after this one can hold it: an earlier one
-                // was made before the folder was.
-                let heir = s.undo[i..].iter_mut().find(|u| {
-                    !u.forgotten
-                        && u.folder == pre.folder
-                        && !u.made.contains(dir)
-                        && u.roots.iter().any(|r| r != dir && under(r, dir))
-                });
-                if let Some(u) = heir {
-                    u.made.push(dir.clone());
-                }
             }
         }
         if let Some(i) = pre
@@ -123,6 +182,7 @@ mod tests {
     use super::super::super::contract::wait;
     use super::super::super::{ChangeId, FileSystem, Place};
     use super::MemoryFs;
+    use harness_core::kits::files_errors as code;
     use harness_core::{AppId, CallId, SessionId};
 
     fn at(path: &str) -> Place {
@@ -158,5 +218,43 @@ mod tests {
             wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
         }
         assert_eq!(fs.snapshot("f1"), before);
+    }
+
+    /// A folder above a trashed file made a file outside the engine: the
+    /// undo would put the file inside a file, so it is refused.
+    #[test]
+    fn an_undo_never_puts_a_file_inside_a_file() {
+        let fs = MemoryFs::new();
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", "d/a.md", "a");
+        wait(fs.trash(&at("d/a.md"), &by("s1"))).unwrap();
+        fs.put("f1", "d", "file now");
+        let before = fs.snapshot("f1");
+        let refused = wait(fs.undo(&AppId::from("chat"), &by("s1")));
+        assert_eq!(refused.unwrap_err().code, code::UNDO_CONFLICT);
+        assert_eq!(fs.snapshot("f1"), before);
+    }
+
+    /// A folder the first change made, emptied by a later change that
+    /// moved or trashed what was in it, stays for that change's undo, in
+    /// either way out.
+    #[test]
+    fn a_folder_stays_for_a_later_change_that_emptied_it() {
+        for mv in [false, true] {
+            let fs = MemoryFs::new();
+            fs.link("chat", "f1", "Design", false);
+            let before = fs.snapshot("f1");
+            wait(fs.write(&at("new/a.md"), "a", false, &by("s1"))).unwrap();
+            wait(fs.write(&at("new/q.md"), "q", false, &by("s3"))).unwrap();
+            let (q, to) = (at("new/q.md"), at("q.md"));
+            match mv {
+                true => wait(fs.rename(&q, &to, &by("s2"))).unwrap(),
+                false => wait(fs.trash(&q, &by("s2"))).unwrap(),
+            }
+            for s in ["s1", "s2", "s3"] {
+                wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
+            }
+            assert_eq!(fs.snapshot("f1"), before, "move: {mv}");
+        }
     }
 }

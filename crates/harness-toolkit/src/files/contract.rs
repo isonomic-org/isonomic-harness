@@ -6,6 +6,8 @@
 //! service runs the same suite over real folders. A service gives the
 //! suite a [`Bench`] to arrange folders with.
 
+mod conflict;
+
 use super::{ChangeId, FileSystem, FsResult, MemoryFs, Place};
 use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;
@@ -108,6 +110,7 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     changes_are_kept_per_session(&make);
     forgetting_a_session_drops_what_was_kept_for_its_undo(&make);
     an_undo_waits_for_a_later_change_on_its_places(&make);
+    conflict::an_undo_never_replaces_a_change_made_another_way(&make);
     version_control_is_closed_through_a_link(&make);
 }
 

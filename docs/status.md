@@ -53,6 +53,19 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — An undo never replaces a change made another way (#159)
+
+An undo used to put back what a change replaced whatever its places held
+by then, so an edit made since by another app, or outside the engine,
+was lost. Now it puts it back only while each place it touched holds
+exactly what the change left there; otherwise it is refused with the new
+code `files.undo_conflict` and changes nothing. A place edited back to
+what the change left undoes again. The code is a constant, not a new
+type. `MemoryFs` notes what each change left and compares at the undo; a
+service of the engine does the same (a content hash or the kept
+post-image). Contract row: `contract/conflict.rs` (a write edited
+outside, a trashed path made again, a file added where a folder moved).
+
 ## 2026-12-09 — Each change is told its own call's answer (#156)
 
 `FileSystem::write_with`, `rename_with` and `trash_with` (additive; by
@@ -158,8 +171,9 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date touch code outside this repository when it
-moves to this revision. Each stays open here until that code follows.
+Four changes of this date, and those listed after them, touch code
+outside this repository when it moves to this revision. Each stays
+open here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the
@@ -180,3 +194,9 @@ moves to this revision. Each stays open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
+5. **`FileSystem::undo` refuses with `files.undo_conflict`** (9
+   December). For every `FileSystem` implementation, the engine's first:
+   note what each change left at its places (a content hash or the kept
+   content), and refuse an undo, changing nothing, while a place holds
+   anything else or a folder above one is no longer a folder.
+   `files::contract` checks it.
