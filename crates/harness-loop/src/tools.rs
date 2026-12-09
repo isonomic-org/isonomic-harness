@@ -422,12 +422,22 @@ impl Session {
         self.awaiting();
     }
 
+    /// The app is back. Only a session whose latest status is awaiting it
+    /// is told it is active again: one that had no call open for the app,
+    /// and so wrote nothing when it went, writes nothing now.
     pub(crate) fn client_back(&mut self) {
         if !self.client_gone {
             return;
         }
         self.client_gone = false;
         self.client.back(&self.app.clone());
+        let last = self.events.iter().rev().find_map(|e| match &e.event {
+            Event::SessionStatus(s) => Some(&s.status),
+            _ => None,
+        });
+        if last != Some(&Status::AwaitingClient) {
+            return;
+        }
         self.emit(
             None,
             Event::SessionStatus(SessionStatus {
