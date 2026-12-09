@@ -152,6 +152,32 @@ pub trait FileSystem: Send + Sync {
     /// above one is no longer a folder.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
+    /// [`undo`](Self::undo), told whether the person confirmed that it
+    /// may overwrite what was changed outside the engine since. With
+    /// `overwrite`, a place holding something other than what `by` left is
+    /// put back all the same: what is there now (an edited file, a file or
+    /// folder added since) goes to the Trash, never away; a folder above
+    /// what comes back that was removed is made again; and the service
+    /// notes that this undo overwrote, with what it moved to the Trash.
+    /// Every other refusal stays, `files.changed_since` and every
+    /// permission check included, and so does `files.undo_conflict` for a
+    /// folder above a place that is now a file. All or nothing: every
+    /// place it touches, both ends of a move, and every folder above them
+    /// is checked before anything is written or moved; if one fails it is
+    /// refused and nothing changes. Without `overwrite` it is `undo`. The
+    /// default is `undo` either way, which does not pass `files::contract`
+    /// for a service that refuses with `files.undo_conflict`; a service
+    /// that wraps another passes this on, or the overwrite is lost.
+    fn undo_with<'a>(
+        &'a self,
+        app: &'a AppId,
+        by: &'a ChangeId,
+        overwrite: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        let _ = overwrite;
+        self.undo(app, by)
+    }
+
     /// [`write`](Self::write), told what this call's approval said:
     /// `keep` is the call's own answer from
     /// [`reversible_at`](Self::reversible_at), asked once at access. With

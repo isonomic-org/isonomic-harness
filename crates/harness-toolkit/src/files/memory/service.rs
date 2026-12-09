@@ -58,7 +58,16 @@ impl FileSystem for MemoryFs {
     }
 
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.undo_now(app, by))
+        ready(self.undo_now(app, by, false))
+    }
+
+    fn undo_with<'a>(
+        &'a self,
+        app: &'a AppId,
+        by: &'a ChangeId,
+        overwrite: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        ready(self.undo_now(app, by, overwrite))
     }
 
     fn reversible(&self, folder: &str) -> bool {
