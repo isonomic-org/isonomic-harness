@@ -13,6 +13,8 @@ use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;
 use harness_core::{AppId, CallId, SessionId};
 
+mod listing;
+
 /// What the suite needs beside the service: a way to arrange and inspect
 /// folders from outside the kit.
 pub trait Bench: FileSystem {
@@ -112,6 +114,7 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     an_undo_waits_for_a_later_change_on_its_places(&make);
     conflict::an_undo_never_replaces_a_change_made_another_way(&make);
     version_control_is_closed_through_a_link(&make);
+    listing::changes_are_listed_newest_first(&make);
 }
 
 /// The rows a service that only reads must pass: links, links on disk,
