@@ -114,10 +114,14 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
 /// The rows a service that only reads must pass: links, links on disk,
 /// reads, listing, search and version control, without any change. A
 /// service that also changes files runs [`run`]. `make` gives an empty
-/// bench each time; its `put` and `symlink` arrange the folders, so a
-/// read-only service still needs a way to set them up for the suite.
+/// bench each time: a read-only service still offers the whole [`Bench`]
+/// to arrange and inspect folders, and a read from a folder linked for
+/// reading only is checked too.
 pub fn run_reads<B: Bench>(make: impl Fn() -> B) {
     links_are_per_app_and_checked_at_every_call(&make, Rows::Reads);
+    let b = arranged(&make);
+    let old = at("chat", "f2", "Archive", "old.md");
+    assert_eq!(wait(b.read(&old, 1 << 20)).as_deref(), Ok("old\n"));
     links_on_disk_never_lead_out(&make, Rows::Reads);
     writes_are_whole_and_reads_are_text(&make, Rows::Reads);
     search_finds_names_and_text(&make);
