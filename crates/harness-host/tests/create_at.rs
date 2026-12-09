@@ -108,3 +108,32 @@ fn a_built_in_preset_opens_as_checked() {
         .unwrap();
     assert_eq!(started(&m, &s), checked.reference);
 }
+
+#[test]
+fn a_session_reads_back_the_preset_it_runs_on() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    m.block_on(m.host.put_preset(&a, preset(1, "test:small")))
+        .unwrap();
+    let opts = CreateOptions {
+        model: Some("local:picked".into()),
+        ..CreateOptions::default()
+    };
+    let s = m
+        .block_on(m.host.create_session(&a, &PresetId::from("notes"), opts))
+        .unwrap();
+    // A newer version stored later changes nothing for this session.
+    m.block_on(m.host.put_preset(&a, preset(2, "test:other")))
+        .unwrap();
+    let runs = m.block_on(m.host.session_preset(&a, &s)).unwrap();
+    assert_eq!(runs.reference.version, 1);
+    assert_eq!(runs.model.title_model.as_deref(), Some("test:small"));
+    // The picked model in place of the preset's reply model.
+    assert_eq!(runs.model.id, "local:picked");
+    // The shell may read it; another app may not.
+    let shell = m.caller(&m.shell_token());
+    assert!(m.block_on(m.host.session_preset(&shell, &s)).is_ok());
+    let other = m.caller(&m.app_token("notes", AppKind::FirstParty));
+    let r = m.block_on(m.host.session_preset(&other, &s));
+    assert!(matches!(r, Err(HostError::NotFound)), "{:?}", r.map(|_| ()));
+}

@@ -152,8 +152,9 @@ the bytes are not read for it. Tests: `tests/blob_meta.rs`.
 
 `Host::create_session_at(caller, checked, opts)`, additive: a session on
 the `StoredPreset` the caller checked; `InvalidInput` if the caller would
-now get another (newer, or an app's own over a built-in). Tests:
-`tests/create_at.rs`.
+now get another (newer, or an app's own over a built-in).
+`session_preset(caller, session)` gives back the preset a session runs
+on, for later checks. Tests: `tests/create_at.rs`.
 
 ## 2026-12-09 — Client tool specs and preset text are held to the input bound
 
