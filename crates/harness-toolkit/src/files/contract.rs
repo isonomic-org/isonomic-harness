@@ -107,6 +107,7 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     every_change_can_be_undone(&make);
     changes_are_kept_per_session(&make);
     forgetting_a_session_drops_what_was_kept_for_its_undo(&make);
+    an_undo_waits_for_a_later_change_on_its_places(&make);
     version_control_is_closed_through_a_link(&make);
 }
 
@@ -278,6 +279,11 @@ fn search_finds_names_and_text<B: Bench>(make: &impl Fn() -> B) {
     assert!(wait(b.search(&root, "core", true))
         .expect("a search")
         .is_empty());
+    // Under a link to the folder's root, a hit is named through the link.
+    b.symlink("f1", "up", Some(("f1", "")));
+    let up = at("chat", "f1", "Design", "up");
+    let named = wait(b.search(&up, "notes.md", false)).expect("a name search");
+    assert_eq!(named.first().map(|h| h.path.as_str()), Some("up/notes.md"));
 }
 
 /// Invariant 7: changes, then their undos in reverse order, leave the
@@ -343,6 +349,41 @@ fn changes_are_kept_per_session<B: Bench>(make: &impl Fn() -> B) {
     assert_eq!(err(wait(b.read(&home, 99))), code::NOT_FOUND);
     wait(b.undo(&app, &call_in("s1", 2))).expect("undo");
     assert_eq!(b.snapshot("f1"), before);
+}
+
+/// An undo whose places a later change touched is refused until that
+/// change is undone, and changes nothing; then both undo cleanly. A folder
+/// a change made goes with the last change in it to be undone. A purged
+/// session's later change still holds the places it touched.
+fn an_undo_waits_for_a_later_change_on_its_places<B: Bench>(make: &impl Fn() -> B) {
+    let b = arranged(make);
+    let app = AppId::from("chat");
+    let before = b.snapshot("f1");
+    let notes = at("chat", "f1", "Design", "notes.md");
+    wait(b.trash(&notes, &call_in("s1", 1))).expect("trash");
+    wait(b.write(&notes, "new", false, &call_in("s2", 1))).expect("write");
+    let refused = wait(b.undo(&app, &call_in("s1", 1)));
+    assert_eq!(err(refused), code::CHANGED_SINCE);
+    assert_eq!(wait(b.read(&notes, 99)).expect("read"), "new");
+    wait(b.undo(&app, &call_in("s2", 1))).expect("undo");
+    wait(b.undo(&app, &call_in("s1", 1))).expect("undo");
+    assert_eq!(b.snapshot("f1"), before);
+    // Out of order on different places is fine, and leaves no folder.
+    let a = at("chat", "f1", "Design", "new/a.md");
+    let other = at("chat", "f1", "Design", "new/b.md");
+    wait(b.write(&a, "a", false, &call_in("s1", 2))).expect("write");
+    wait(b.write(&other, "b", false, &call_in("s2", 2))).expect("write");
+    wait(b.undo(&app, &call_in("s1", 2))).expect("undo");
+    wait(b.undo(&app, &call_in("s2", 2))).expect("undo");
+    assert_eq!(b.snapshot("f1"), before);
+    // A purged session's change cannot be undone, so the earlier one
+    // under it cannot be either.
+    wait(b.write(&notes, "x", false, &call_in("s1", 3))).expect("write");
+    wait(b.write(&notes, "y", false, &call_in("s3", 1))).expect("write");
+    wait(b.forget(&[SessionId::from("s3")])).expect("forget");
+    let refused = wait(b.undo(&app, &call_in("s1", 3)));
+    assert_eq!(err(refused), code::CHANGED_SINCE);
+    assert_eq!(wait(b.read(&notes, 99)).expect("read"), "y");
 }
 
 /// A purged session's changes stay, and what was kept to undo them goes.

@@ -14,6 +14,9 @@
 //! matches more than one place stops the ladder (deviation: see
 //! `docs/kits-deviations.md`).
 
+use super::lines::{Line, Source};
+use std::borrow::Cow;
+
 /// Which step found the place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -66,9 +69,6 @@ fn normalise(s: &str) -> String {
         .collect()
 }
 
-use super::lines::{Line, Source};
-use std::borrow::Cow;
-
 /// How a step reads a line before it compares: two lines are the same
 /// at a step when their keys are equal.
 type Key = for<'a> fn(&'a str) -> Cow<'a, str>;
@@ -77,6 +77,24 @@ type Key = for<'a> fn(&'a str) -> Cow<'a, str>;
 /// R1's search, a pattern longer than the input matches nowhere. R1 tries
 /// each start in turn; this is one pass with a failure table, so the work
 /// grows with the file plus the pattern, not with their product.
+/// Counts the steps of the searches below in tests, so a test can bound
+/// the work done instead of the time taken.
+#[cfg(test)]
+mod work {
+    use std::cell::Cell;
+    thread_local!(static STEPS: Cell<u64> = const { Cell::new(0) });
+    pub fn tick() {
+        STEPS.with(|s| s.set(s.get() + 1));
+    }
+    pub fn take() -> u64 {
+        STEPS.with(|s| s.replace(0))
+    }
+}
+#[cfg(not(test))]
+mod work {
+    pub fn tick() {}
+}
+
 fn starts(lines: &[Cow<'_, str>], pattern: &[Cow<'_, str>]) -> Vec<usize> {
     if pattern.is_empty() || pattern.len() > lines.len() {
         return Vec::new();
@@ -84,7 +102,9 @@ fn starts(lines: &[Cow<'_, str>], pattern: &[Cow<'_, str>]) -> Vec<usize> {
     let mut back = vec![0; pattern.len()];
     let mut k = 0;
     for i in 1..pattern.len() {
+        work::tick();
         while k > 0 && pattern[i] != pattern[k] {
+            work::tick();
             k = back[k - 1];
         }
         if pattern[i] == pattern[k] {
@@ -95,7 +115,9 @@ fn starts(lines: &[Cow<'_, str>], pattern: &[Cow<'_, str>]) -> Vec<usize> {
     let mut out = Vec::new();
     let mut k = 0;
     for (i, line) in lines.iter().enumerate() {
+        work::tick();
         while k > 0 && *line != pattern[k] {
+            work::tick();
             k = back[k - 1];
         }
         if *line == pattern[k] {
@@ -119,6 +141,7 @@ fn occurrences(content: &str, find: &str) -> Vec<usize> {
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(at) = content[from..].find(find).map(|i| i + from) {
+        work::tick();
         out.push(at);
         let step = content[at..].chars().next().map_or(1, char::len_utf8);
         from = at + step;
@@ -133,6 +156,7 @@ fn line_starts(source: &Source<'_>) -> Vec<usize> {
         .lines
         .iter()
         .map(|l| {
+            work::tick();
             let start = at;
             at += l.text.len() + l.ending.map_or(0, |e| e.as_str().len());
             start
@@ -142,6 +166,7 @@ fn line_starts(source: &Source<'_>) -> Vec<usize> {
 
 /// The line (from 1) that byte offset `at` falls on.
 fn line_of(starts: &[usize], at: usize) -> usize {
+    work::tick();
     starts.partition_point(|&s| s <= at).max(1)
 }
 
@@ -399,13 +424,16 @@ mod tests {
     #[test]
     fn many_matches_in_a_large_file_stay_fast() {
         let content = "e e e e e e e e\r\n".repeat(120_000);
-        let began = std::time::Instant::now();
+        work::take();
         let Found::Many(lines) = replace_one(&content, "e", "E") else {
             panic!("many places");
         };
         assert_eq!(lines.len(), 960_000);
         assert_eq!((lines[0], lines[8], lines[959_999]), (1, 2, 120_000));
-        assert!(began.elapsed().as_secs() < 20);
+        let steps = work::take();
+        // One step per match and per line, a few times over: a pass per
+        // match would be about 10^11.
+        assert!(steps < 8 * (960_000 + 120_000), "{steps}");
     }
 
     #[test]
@@ -414,9 +442,12 @@ mod tests {
         // each start in turn would cost the file's lines times the find's.
         let content = " x\n".repeat(400_000);
         let find = format!("{}y", "x\n".repeat(20_000));
-        let began = std::time::Instant::now();
+        work::take();
         assert_eq!(replace_one(&content, &find, "z"), Found::None);
-        assert!(began.elapsed().as_secs() < 20);
+        let steps = work::take();
+        // Linear in the file plus the find at each step of the ladder;
+        // each start in turn would be about 8 * 10^9.
+        assert!(steps < 20 * (400_000 + 20_000), "{steps}");
         // The same search still finds its places.
         let find = "x\n".repeat(399_999);
         assert_eq!(replace_one(&content, &find, "z"), Found::Many(vec![1, 2]));

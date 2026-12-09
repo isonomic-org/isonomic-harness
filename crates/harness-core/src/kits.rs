@@ -260,6 +260,9 @@ pub mod files_errors {
     pub const MANY_MATCHES: &str = "files.many_matches";
     /// A move between two linked folders.
     pub const CROSS_FOLDER: &str = "files.cross_folder";
+    /// An undo of a change whose places a later change touched, which is
+    /// to be undone first.
+    pub const CHANGED_SINCE: &str = "files.changed_since";
 }
 
 #[cfg(test)]

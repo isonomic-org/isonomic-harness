@@ -44,6 +44,9 @@ struct PreImage {
     made: Vec<String>,
     /// What it put in the Trash.
     trash: Option<String>,
+    /// Its session was purged: what was kept is gone, and only the places
+    /// stay, so an earlier change on them still waits for it.
+    forgotten: bool,
 }
 
 #[derive(Default)]
@@ -396,8 +399,8 @@ impl MemoryFs {
             if *f != at.folder || p.is_empty() || !under(p, &root) || inside.in_vcs() {
                 continue;
             }
-            let shown = format!("{}{}", at.path, &p[root.len()..]);
-            let shown = shown.trim_start_matches('/').to_owned();
+            let rest = p[root.len()..].trim_start_matches('/');
+            let shown = join(&at.path, rest).trim_start_matches('/').to_owned();
             match (n, text) {
                 (Node::File(body), true) if !body.contains('\0') => {
                     for (number, piece) in matching_lines(body, &needle) {
