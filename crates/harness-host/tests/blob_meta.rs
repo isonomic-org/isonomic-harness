@@ -131,3 +131,44 @@ fn a_store_without_its_own_meta_still_checks_the_owner() {
     let (r, _) = send_with(false, "notes");
     assert_eq!(r.err(), Some(HostError::NotFound));
 }
+
+/// A store that leaves `meta` to the trait's default.
+struct Plain(MemoryBlobs);
+
+impl BlobStore for Plain {
+    fn put(
+        &self,
+        owner: &AppId,
+        s: &SessionId,
+        media_type: &str,
+        bytes: Vec<u8>,
+    ) -> BoxFuture<'static, Result<BlobId, StoreError>> {
+        self.0.put(owner, s, media_type, bytes)
+    }
+
+    fn get(&self, id: &BlobId) -> BoxFuture<'static, Result<Blob, StoreError>> {
+        self.0.get(id)
+    }
+
+    fn delete_for(&self, sessions: &[SessionId]) -> BoxFuture<'static, Result<u64, StoreError>> {
+        self.0.delete_for(sessions)
+    }
+}
+
+#[test]
+fn the_default_meta_reads_the_blob_once_for_its_facts() {
+    let store = Plain(MemoryBlobs::default());
+    let spawner = MemorySpawner::new(Arc::new(ManualClock::new(0)));
+    let (app, s) = (AppId::from("chat"), SessionId::from("ses_1"));
+    let id = spawner.block_on(store.put(&app, &s, "text/plain", b"hello".to_vec()));
+    let meta = spawner.block_on(store.meta(&id.unwrap())).unwrap();
+    let want = BlobMeta {
+        owner: app,
+        session: s,
+        media_type: "text/plain".into(),
+        size: 5,
+    };
+    assert_eq!(meta, want);
+    let missing = spawner.block_on(store.meta(&BlobId::new("blb_none")));
+    assert!(missing.is_err());
+}
