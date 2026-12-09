@@ -63,13 +63,28 @@ impl Host {
             let Scope::App { app, .. } = &caller.scope else {
                 return Err(HostError::Unauthorized);
             };
-            // Its text reaches the log with every session that uses it.
-            crate::api::too_long("preset", harness_log::json_len(&toml))?;
+            // Its text reaches the log with every session that uses it:
+            // the text as given, and the prompt it composes, which
+            // escapes can make longer than the text.
+            let too_big = |path: &str, what: &str, bytes: usize| {
+                (bytes > MESSAGE_MAX).then(|| Diagnostic {
+                    severity: Severity::Error,
+                    path: path.into(),
+                    message: format!(
+                        "The {what} takes {bytes} bytes as JSON, more than the {MESSAGE_MAX} allowed."
+                    ),
+                })
+            };
+            if let Some(d) = too_big("", "preset", harness_log::json_len(&toml)) {
+                return Err(HostError::InvalidPreset(vec![d]));
+            }
             let parsed = parse(&toml);
             let mut diagnostics = parsed.diagnostics.clone();
             let mut preset = parsed.preset.clone();
             if let Some(p) = &preset {
                 diagnostics.extend(p.check_ceiling(&me.cfg.ceiling));
+                let prompt = harness_log::json_len(&p.system_prompt());
+                diagnostics.extend(too_big("prompt", "composed prompt", prompt));
             }
             let id = preset
                 .as_ref()

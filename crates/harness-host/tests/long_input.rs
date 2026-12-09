@@ -142,18 +142,29 @@ fn client_tool_specs_or_a_preset_over_the_bound_are_refused() {
         scope: None,
     };
     let long = "z".repeat(MESSAGE_MAX);
-    let why = refused(
-        m.block_on(
-            m.host
-                .register_client_tools(&a, &s, vec![spec(long.clone())]),
-        ),
+    let r = m.block_on(
+        m.host
+            .register_client_tools(&a, &s, vec![spec(long.clone())]),
     );
-    assert!(why.starts_with("The tool list takes"), "{why}");
+    match r {
+        Err(HostError::InvalidTools(why)) => assert!(why.starts_with("The tool list takes")),
+        other => panic!("{other:?}"),
+    }
     // Specs that fit are taken as before.
     let short = spec("Insert a block.".into());
     m.block_on(m.host.register_client_tools(&a, &s, vec![short]))
         .unwrap();
-    let toml = format!("id = \"big\"\n# {long}\n");
-    let why = refused(m.block_on(m.host.put_preset(&a, toml)));
-    assert!(why.starts_with("The preset takes"), "{why}");
+    let paths = |toml: String| match m.block_on(m.host.put_preset(&a, toml)) {
+        Err(HostError::InvalidPreset(d)) => d.into_iter().map(|d| d.path).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(paths(format!("id = \"big\"\n# {long}\n")), [""]);
+    // Escapes that a prompt decodes into longer JSON than the text: the
+    // composed prompt is measured too.
+    let head =
+        "id = \"esc\"\nversion = 1\nname = \"E\"\nclass = \"interactive\"\n[persona]\nprompt = \"";
+    let escapes = "\\e".repeat((MESSAGE_MAX - 2 * head.len() - 16) / 3);
+    let toml = format!("{head}{escapes}\"\n");
+    assert!(harness_log::json_len(&toml) <= MESSAGE_MAX);
+    assert!(paths(toml).contains(&"prompt".to_string()));
 }
