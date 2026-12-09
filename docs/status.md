@@ -1,17 +1,18 @@
 # Status
 
-Newest first. Every deviation from the Milestone 0 brief is stated here.
+Newest first. Every deviation from the Milestone 0 plan is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
-(27 to 29 November) and `status-2026-12-06.md` (the oldest of 6 December).
+(27 to 29 November), `status-2026-12-06.md` (6 December, but its purge
+entry, kept here for its API list) and `status-2026-12-08.md`.
 
 ## What is left, in priority order
 
-This list drives the next job. "Design" is "Tool kits: architecture v0.3",
-which is not in this repository: a worker needs its text for those rows.
-"Review" is `docs/architecture.md` on the branch `docs/architecture-review`
-(not merged). [nm] marks a change that needs the needs-master label.
+"Design" is "Tool kits: architecture v0.3", which is not in this
+repository. "Review" is `docs/architecture.md` on the branch
+`docs/architecture-review` (not merged). [nm] marks a change to the
+session event schema or the SDK wire.
 
 1. **State that survives a restart**. Open choice: a preset snapshot in
    the log [nm], or a `PresetStore` trait so a session never falls back
@@ -22,8 +23,9 @@ which is not in this repository: a worker needs its text for those rows.
    engine's backend runs `shell::contract` and brings the tests that
    need real processes; a preset that names `shell` in `[kits]` is the
    app's.
-3. **Web and browser kits, follow-ups** (#53 shipped the kits; see the
-   entry below): no built-in preset names `web` or `browser` yet.
+3. **Web and browser kits, follow-ups** (#53 shipped the kits; see its
+   entry in `status-2026-12-06.md`): no built-in preset names `web` or
+   `browser` yet.
    **Spec size, over the limit**: with `skill_save`, the six web and
    page tools and the three shell tools together the kit and skill
    specs are 6003 bytes for 19 tools, 1395 over the 4.5 KiB allowed.
@@ -195,102 +197,6 @@ a shrinker would reach are kept by hand in `tests/files_caps.rs`, run
 through the same checks: edges of the empty file, the 512-byte display
 line, line endings, the smallest caps, a listing of exactly a page and
 one past it, clipped names, and linked folders listed out of order.
-
-## 2026-12-08 — Revoking a grant clears the approvals based on it
-
-`MemoryGrants::revoke` also drops every session approval of the app on a
-scope the revoked grant covered, so issuing the grant again asks again.
-New suite `grants::revoking` for an implementation that can issue and
-revoke.
-
-## 2026-12-08 — A saved skill never shadows another app's skill
-
-`SkillStore::taken` and `propose` count every kept skill of the name:
-any root, any state and any app's own skills, not only the saving app's.
-A personal skill wins over the others in every app, so `skill_save`
-refuses such a name with `skills.exists` before the person is asked. A
-store outside this repository follows the changed contract
-(`store::contract`). Tests: `store::contract`, `tests/save.rs`.
-
-## 2026-12-08 — A command is shown as it runs
-
-`run_command` refuses, before any approval, a command or path holding a character
-that is not shown or that changes how it is shown: terminal controls
-other than newline and tab, text-direction marks and invisible format
-characters (`shell::hidden`; `tool.input`). Tests: `shell::hidden`,
-`tests/shell.rs`.
-
-## 2026-12-08 — A client call its app never answers (#75)
-
-A client call other than an ask must be answered within the preset's
-`client_timeout_ms` of being sent, whether or not the app is connected.
-Past it the call ends as a `timeout` with code `client.timeout`, and the
-model goes on; a result that comes later is dropped as before. Asks keep
-no limit while their app is connected. `ClientCalls::start`
-(harness-tools) takes the time to answer by.
-
-### API change other repositories must follow
-
-**`client.timeout`** is a new tool-result error code: the app was
-connected but did not answer. An app may tell it apart from
-`client.gone`.
-
-## 2026-12-08 — Titles and empty messages (#80)
-
-`rename_session` and `CreateOptions.title` refuse a title over 200 bytes
-or with a control character. `send` refuses input with no text,
-attachment or mention, before a turn opens. Titles the harness makes
-itself, the model's and the heuristic one, are tidied the same way
-(`Title::tidy`: control characters as spaces, cut on a character to 200
-bytes).
-
-### API change other repositories must follow
-
-**`HostError::InvalidInput(reason)` is a new variant.** A match on
-`HostError` with no catch-all arm needs one more arm; the SDK's agents
-map should give it its own error code, with the reason as the message.
-
-## 2026-12-06 — Web and browser kits, the search provider (#53)
-
-No change to the event schema or the preset format. The host API gains
-`Deps.web` [nm]. Everything is in `docs/kits-web.md`.
-
-- **harness-core**, new module `kits::web`: specs for `read_url`,
-  `web_search`, `page_open`, `page_read`, `page_act`, `page_close`; the
-  kept names `screen_read` and `screen_act` (specs of kind `cell`, never
-  registered); the `web.*` and `browser.*` codes.
-- **harness-toolkit**, new modules `web` and `browser`: `Egress` (check
-  and pin an address, then read from what was checked), `SearchProvider`
-  and `Surface`, each with a fake and a contract suite; the two web tools
-  and the four page tools; a pure address parser and classifier. A fake
-  fetcher that looks a name up again fails the egress suite. `read_url`
-  looks a name up only when the call runs, never before it is allowed.
-- **harness-host**, new module `web`: registers the tools the services
-  allow (`web_search` only with a provider), tells the web kit which
-  addresses the person wrote (as each message is logged, and from the
-  log on load and fork),
-  closes a purged session's pages, and refuses a client tool under a
-  kept name.
-- **harness-policy**: an approval for an action on a site may be
-  remembered for the session, never longer, although the action cannot
-  be undone. Every other verdict and offer is as before.
-- **Fixtures**: kits-web and kits-browser, replayed through the tools.
-  The thirteen existing fixtures are unchanged.
-- Tests: harness-core `kits::web`; harness-toolkit `tests/web.rs`,
-  `tests/web_address.rs`, `tests/browser.rs`, `tests/browser_caps.rs`,
-  `tests/web_fixture.rs`; harness-host `tests/web_kits.rs` and
-  `web_tests`; harness-policy `verdict_tests`.
-
-For other repositories: `services::Egress`, `FakeEgress` and `Page` are
-gone, replaced by `web::Egress` with `check` and `read`; `Deps` has the
-required field `web` (`WebDeps::default()` offers none of the tools);
-the engine implements `Egress`, `SearchProvider` and `Surface` and runs
-`web::contract` and `browser::contract` over them.
-
-Left for later: calls of one model reply are judged together, so an
-outward call beside the session's first private read in one reply runs
-(as before this change, for every tool). The addresses a person wrote
-are held in memory, the newest 256 a session.
 
 ## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
 
