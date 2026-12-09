@@ -208,10 +208,15 @@ impl FilesTool {
         if let Some(to) = places.get(1).filter(|_| self.name() == "move_path") {
             facts.push(("to", Value::from(to.logical())));
         }
-        if changed && self.changes() && self.fs.reversible(&at.folder) {
+        if changed && self.changes() && self.undoable(places) {
             facts.push(("pre_image", Value::from(cx.call.as_str())));
         }
         Value::object(facts)
+    }
+
+    /// Whether the change can be undone at every place it touches.
+    fn undoable(&self, places: &[Place]) -> bool {
+        places.iter().all(|p| self.fs.reversible_at(p))
     }
 
     async fn run(&self, input: &Value, cx: &ToolCtx, places: Vec<Place>) -> ToolDone {
@@ -278,7 +283,7 @@ impl Tool for FilesTool {
                     label: first.label.clone(),
                 },
                 preview: self.preview(input, &places),
-                reversible: !self.changes() || self.fs.reversible(&first.folder),
+                reversible: !self.changes() || self.undoable(&places),
                 remember: Remember::Session,
                 confined: false,
                 effects: None,

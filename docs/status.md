@@ -53,6 +53,14 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Whether a change can be undone, place by place (#153)
+
+`FileSystem::reversible_at(place)` (additive, default: the folder's
+`reversible`). The files tools ask it for every place a change touches,
+so a change the service cannot undo there (a file over the size it
+keeps, say) asks as one that cannot be undone and keeps no pre-image,
+instead of being refused. Tests: `tests/files_reversible_at.rs`.
+
 ## 2026-12-09 — The files contract's reading rows on their own (#149)
 
 `files::contract::run_reads` runs the rows a service that only reads must
