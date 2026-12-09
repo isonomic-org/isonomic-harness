@@ -82,8 +82,9 @@ the loop has taken the decision, calls `Grants::remember`: `session` covers the 
 session only (a fork has its own id), `always` issues a standing grant
 without "ask first", `once` changes nothing. A session approval answers a
 standing grant's "ask first" and never outlives it: once the grant is
-revoked, the approval allows nothing (part of the grants contract). Purge forgets the purged
-sessions' approvals.
+revoked, the approval allows nothing (part of the grants contract), and
+revoking clears the approvals based on it, so issuing the grant again asks
+again (`grants::revoking`). Purge forgets the purged sessions' approvals.
 
 ## The files kit
 

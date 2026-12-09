@@ -34,8 +34,9 @@ pub trait Grants: Send + Sync {
     /// A person approved with "this session" or "always". The host calls it
     /// only after a decision that carried a verified user-action token.
     /// `Once` changes nothing. A session approval answers a standing grant's
-    /// "ask first"; it never outlives that grant, so revoking the grant
-    /// takes the approval's effect with it.
+    /// "ask first"; it never outlives that grant: revoking the grant
+    /// clears the approvals based on it, so issuing the grant again asks
+    /// again.
     fn remember(
         &self,
         app: &AppId,
@@ -88,9 +89,17 @@ impl MemoryGrants {
         lock(&self.standing).push(grant);
     }
 
-    /// Revoke every standing grant of `app` on `scope`.
+    /// Revoke every standing grant of `app` on `scope`, and every session
+    /// approval of `app` resting on it: issuing the grant again starts
+    /// from asking, with no earlier approval coming back.
+    /// Both are held together, in the order `held` and `check` take them,
+    /// so no check sees the grant gone and its approvals still there.
     pub fn revoke(&self, app: &AppId, scope: &Scope) {
-        lock(&self.standing).retain(|g| !(&g.app == app && &g.scope == scope));
+        let same = |g: &Scope| g.kind == scope.kind && g.id == scope.id;
+        let mut standing = lock(&self.standing);
+        let mut approvals = lock(&self.approvals);
+        standing.retain(|g| !(&g.app == app && same(&g.scope)));
+        approvals.retain(|(_, a, _, sc)| !(a == app && covers(scope, sc)));
     }
 }
 
@@ -298,6 +307,101 @@ pub mod contract {
     }
 }
 
+/// The revoking rule, for an implementation that can issue and revoke
+/// grants: `make` builds one holding these standing grants, `issue` and
+/// `revoke` act as the person does in their settings.
+pub mod revoking {
+    use super::*;
+
+    /// Run the suite; panics on the first broken rule.
+    pub fn run<G: Grants>(
+        make: impl Fn(Vec<Standing>) -> G,
+        issue: impl Fn(&G, Standing),
+        revoke: impl Fn(&G, &AppId, &Scope),
+    ) {
+        let (app, other) = (AppId::from("chat"), AppId::from("notes"));
+        let (s1, s2) = (SessionId::from("s1"), SessionId::from("s2"));
+        let write = Effect::ModifiesData;
+        let scope = |kind, id: &str| Scope {
+            kind,
+            id: id.into(),
+            label: id.into(),
+        };
+        let (design, notes) = (
+            scope(ScopeKind::Folder, "design"),
+            scope(ScopeKind::Folder, "notes"),
+        );
+        let grant = |app: &AppId, scope: &Scope| Standing {
+            app: app.clone(),
+            effect: write.clone(),
+            scope: scope.clone(),
+            ask_first: true,
+        };
+        let g = make(vec![
+            grant(&app, &design),
+            grant(&app, &notes),
+            grant(&other, &design),
+        ]);
+        for (a, s, sc) in [
+            (&app, &s1, &design),
+            (&app, &s2, &design),
+            (&app, &s1, &notes),
+            (&other, &s1, &design),
+        ] {
+            g.remember(a, s, &write, sc, &Remember::Session);
+            assert_eq!(g.check(a, s, &write, sc), GrantAnswer::Allow);
+        }
+        // Revoked, then issued again: every session asks again.
+        revoke(&g, &app, &design);
+        assert!(matches!(
+            g.check(&app, &s1, &write, &design),
+            GrantAnswer::Deny(_)
+        ));
+        issue(&g, grant(&app, &design));
+        assert_eq!(g.check(&app, &s1, &write, &design), GrantAnswer::Ask);
+        assert_eq!(g.check(&app, &s2, &write, &design), GrantAnswer::Ask);
+        let held = g.held(&app, &s1);
+        assert!(
+            held.iter().all(|h| h.scope != design || h.ask_first),
+            "{held:?}"
+        );
+        // Approvals on other scopes, and other apps' approvals, stay.
+        assert_eq!(g.check(&app, &s1, &write, &notes), GrantAnswer::Allow);
+        assert_eq!(g.check(&other, &s1, &write, &design), GrantAnswer::Allow);
+
+        // A grant on every site: revoking it clears the approvals on each
+        // site it covered.
+        let any = scope(ScopeKind::Site, "*");
+        let site = scope(ScopeKind::Site, "example.org");
+        let outward = |scope: &Scope| Standing {
+            effect: Effect::ActsOutward,
+            ..grant(&app, scope)
+        };
+        let g = make(vec![outward(&any)]);
+        g.remember(&app, &s1, &Effect::ActsOutward, &site, &Remember::Session);
+        assert_eq!(
+            g.check(&app, &s1, &Effect::ActsOutward, &site),
+            GrantAnswer::Allow
+        );
+        revoke(&g, &app, &any);
+        issue(&g, outward(&any));
+        assert_eq!(
+            g.check(&app, &s1, &Effect::ActsOutward, &site),
+            GrantAnswer::Ask
+        );
+
+        // A grant on one site revoked while the grant on every site stays:
+        // the approval on that site is cleared, and the site asks again.
+        let g = make(vec![outward(&any), outward(&site)]);
+        g.remember(&app, &s1, &Effect::ActsOutward, &site, &Remember::Session);
+        revoke(&g, &app, &site);
+        assert_eq!(
+            g.check(&app, &s1, &Effect::ActsOutward, &site),
+            GrantAnswer::Ask
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,6 +409,7 @@ mod tests {
     #[test]
     fn the_fake_passes_the_contract() {
         contract::run(MemoryGrants::new);
+        revoking::run(MemoryGrants::new, MemoryGrants::issue, MemoryGrants::revoke);
     }
 
     #[test]
