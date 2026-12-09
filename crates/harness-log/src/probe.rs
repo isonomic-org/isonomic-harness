@@ -42,30 +42,39 @@ pub(crate) fn field_error(value: &Value) -> Option<(String, String)> {
         Some(_) => return Some(("type".into(), "not a string".into())),
     }
     let kind = map.get("type").and_then(Value::as_str).unwrap_or("");
-    match kind {
-        "session.start" => culprit::<SessionStart>(map),
-        "session.status" => culprit::<SessionStatus>(map),
-        "forked" => culprit::<Forked>(map),
-        "system" => culprit::<System>(map),
-        "turn.start" => culprit::<TurnStart>(map),
-        "user" => culprit::<User>(map),
-        "step.start" => culprit::<StepStart>(map),
-        "assistant" => culprit::<Assistant>(map),
-        "attempt" => culprit::<Attempt>(map),
-        "tool.call" => culprit::<ToolCall>(map),
-        "tool.result" => culprit::<ToolResult>(map),
-        "approval.request" => culprit::<ApprovalRequest>(map),
-        "approval.decision" => culprit::<ApprovalDecision>(map),
-        "question" => culprit::<Question>(map),
-        "answer" => culprit::<Answer>(map),
-        "artifact" => culprit::<ArtifactEvent>(map),
-        "title" => culprit::<Title>(map),
-        "step.end" => culprit::<StepEnd>(map),
-        "turn.end" => culprit::<TurnEnd>(map),
-        "compacted" => culprit::<Compacted>(map),
-        "memory" => culprit::<MemoryEvent>(map),
-        _ => None,
-    }
+    probe(kind).and_then(|p| p(map))
+}
+
+/// What finds the field at fault in an event of one type.
+type Probe = fn(&Map<String, Value>) -> Option<(String, String)>;
+
+/// The probe for an event type; `None` for a type this build does not
+/// know. Every type in [`EVENT_TYPES`] has one (tested below).
+fn probe(kind: &str) -> Option<Probe> {
+    Some(match kind {
+        "session.start" => culprit::<SessionStart>,
+        "session.status" => culprit::<SessionStatus>,
+        "forked" => culprit::<Forked>,
+        "system" => culprit::<System>,
+        "turn.start" => culprit::<TurnStart>,
+        "user" => culprit::<User>,
+        "step.start" => culprit::<StepStart>,
+        "assistant" => culprit::<Assistant>,
+        "attempt" => culprit::<Attempt>,
+        "tool.call" => culprit::<ToolCall>,
+        "tool.result" => culprit::<ToolResult>,
+        "approval.request" => culprit::<ApprovalRequest>,
+        "approval.decision" => culprit::<ApprovalDecision>,
+        "question" => culprit::<Question>,
+        "answer" => culprit::<Answer>,
+        "artifact" => culprit::<ArtifactEvent>,
+        "title" => culprit::<Title>,
+        "step.end" => culprit::<StepEnd>,
+        "turn.end" => culprit::<TurnEnd>,
+        "compacted" => culprit::<Compacted>,
+        "memory" => culprit::<MemoryEvent>,
+        _ => return None,
+    })
 }
 
 fn decodes<T: DeserializeOwned>(map: &Map<String, Value>) -> Result<(), String> {
@@ -97,4 +106,38 @@ fn culprit<T: DeserializeOwned>(map: &Map<String, Value>) -> Option<(String, Str
 /// The field a "missing field" error names.
 fn missing(error: &str) -> Option<&str> {
     error.strip_prefix("missing field `")?.split('`').next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A new event type without a probe would fall back to the whole
+    /// event's error, naming no field.
+    #[test]
+    fn every_event_type_has_a_probe() {
+        for name in EVENT_TYPES {
+            assert!(probe(name).is_some(), "no probe for {name}");
+        }
+        assert!(probe("later.thing").is_none());
+    }
+
+    /// Each probe reads the type it is listed for: every fixture event
+    /// passes its own type's probe, and the fixtures hold every type.
+    #[test]
+    fn every_probe_reads_its_own_type() {
+        let mut seen = std::collections::BTreeSet::new();
+        for f in harness_testkit::fixtures::all() {
+            for e in &f.events {
+                let Value::Object(map) = serde_json::to_value(e).unwrap() else {
+                    panic!("an event is an object")
+                };
+                let name = e.event.type_name();
+                let p = probe(name).unwrap();
+                assert_eq!(p(&map), None, "{}: {name}", f.name);
+                seen.insert(name.to_owned());
+            }
+        }
+        assert_eq!(seen.len(), EVENT_TYPES.len());
+    }
 }

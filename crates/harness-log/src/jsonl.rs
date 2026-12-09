@@ -10,7 +10,9 @@
 //!
 //! A generation decodes whole or not at all. When a line fails, the error
 //! names the line and, where one is at fault, the field. A line longer
-//! than [`LINE_MAX`] is refused before it is parsed.
+//! than [`LINE_MAX`] is refused before it is parsed, and [`check_event`]
+//! refuses to let one be written: the host checks every event with it
+//! before it appends, so no log it writes holds a line [`decode`] refuses.
 
 use crate::migrate::{self, StepError};
 use harness_core::*;
@@ -64,6 +66,18 @@ pub enum LogError {
         /// The longest line decoded.
         max: usize,
     },
+    /// An event whose line would be longer than [`LINE_MAX`]; it is not
+    /// written.
+    EventTooLong {
+        /// The event's seq.
+        seq: Seq,
+        /// Its type.
+        kind: String,
+        /// Its line's length in bytes.
+        bytes: usize,
+        /// The longest line written.
+        max: usize,
+    },
     /// A field of a line's event is missing or malformed, or (for an
     /// older version) lacks a value its migration would have to make up.
     Field {
@@ -89,6 +103,15 @@ impl core::fmt::Display for LogError {
             LogError::LineTooLong { line, bytes, max } => {
                 write!(f, "line {line}: {bytes} bytes, more than {max}")
             }
+            LogError::EventTooLong {
+                seq,
+                kind,
+                bytes,
+                max,
+            } => write!(
+                f,
+                "event {seq} ({kind}) takes {bytes} bytes, more than the {max} a log line may"
+            ),
             LogError::Field { line, field, error } => {
                 write!(f, "line {line}: field `{field}`: {error}")
             }
@@ -98,7 +121,30 @@ impl core::fmt::Display for LogError {
 
 impl std::error::Error for LogError {}
 
-/// Write events as a generation at the current version.
+/// The length of `value` as JSON, in bytes.
+pub fn json_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
+    serde_json::to_vec(value).map_or(0, |v| v.len())
+}
+
+/// Refuse an event whose line would be longer than [`LINE_MAX`], which
+/// [`decode`] would refuse to read back: written, it would make the whole
+/// generation unreadable.
+pub fn check_event(e: &SessionEvent) -> Result<(), LogError> {
+    let bytes = json_len(e);
+    if bytes <= LINE_MAX {
+        return Ok(());
+    }
+    Err(LogError::EventTooLong {
+        seq: e.seq,
+        kind: e.event.type_name().to_owned(),
+        bytes,
+        max: LINE_MAX,
+    })
+}
+
+/// Write events as a generation at the current version. It writes what it
+/// is given: an event [`check_event`] refuses makes a generation
+/// [`decode`] refuses.
 pub fn encode(events: &[SessionEvent]) -> String {
     let mut out = serde_json::to_string(&LogHeader::current()).expect("header serializes");
     out.push('\n');
