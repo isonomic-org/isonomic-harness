@@ -52,6 +52,17 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Client tool specs and preset text are held to the input bound
+
+`register_client_tools` refuses a tool list of more than `MESSAGE_MAX`
+as JSON, as it is kept, with `InvalidTools`; `put_preset` refuses a
+preset whose text or composed prompt is over it with `InvalidPreset` (a
+diagnostic at the top or at `prompt`: escapes can make the prompt longer
+than the text). Both reach the log: every `step.start` lists the specs,
+`system(preset)` holds the prompt. A model reply is now the only input
+the append check can meet.
+Tests: `tests/long_input.rs`.
+
 ## 2026-12-09 — Queued turns that end at once do not grow the stack
 
 The next queued message is claimed in a loop: a turn refused before its

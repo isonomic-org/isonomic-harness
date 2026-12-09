@@ -252,6 +252,13 @@ impl Host {
                 s
             });
             let specs: Vec<ToolSpec> = specs.collect();
+            // The specs, as kept, go into every step's `step.start`.
+            let bytes = harness_log::json_len(&specs);
+            if bytes > MESSAGE_MAX {
+                return Err(HostError::InvalidTools(format!(
+                    "The tool list takes {bytes} bytes as JSON, more than the {MESSAGE_MAX} allowed."
+                )));
+            }
             let specs = {
                 let mut r = lock(&slot.registry);
                 r.register_client(&slot.app, specs)

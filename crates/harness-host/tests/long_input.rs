@@ -128,3 +128,43 @@ fn an_approval_answer_or_a_client_error_over_the_bound_is_refused() {
     let why = refused(m.block_on(m.host.client_tool_result(&a, &s, &call, outcome)));
     assert!(why.starts_with("The error takes"), "{why}");
 }
+
+#[test]
+fn client_tool_specs_or_a_preset_over_the_bound_are_refused() {
+    let (m, a, s) = setup();
+    let spec = |description: String| ToolSpec {
+        name: "insert_block".into(),
+        description,
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    };
+    let long = "z".repeat(MESSAGE_MAX);
+    let r = m.block_on(
+        m.host
+            .register_client_tools(&a, &s, vec![spec(long.clone())]),
+    );
+    match r {
+        Err(HostError::InvalidTools(why)) => assert!(why.starts_with("The tool list takes")),
+        other => panic!("{other:?}"),
+    }
+    // Specs that fit are taken as before.
+    let short = spec("Insert a block.".into());
+    m.block_on(m.host.register_client_tools(&a, &s, vec![short]))
+        .unwrap();
+    let paths = |toml: String| match m.block_on(m.host.put_preset(&a, toml)) {
+        Err(HostError::InvalidPreset(d)) => d.into_iter().map(|d| d.path).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(paths(format!("id = \"big\"\n# {long}\n")), [""]);
+    // Escapes that a prompt decodes into longer JSON than the text: the
+    // composed prompt is measured too.
+    let head =
+        "id = \"esc\"\nversion = 1\nname = \"E\"\nclass = \"interactive\"\n[persona]\nprompt = \"";
+    let escapes = "\\e".repeat((MESSAGE_MAX - 2 * head.len() - 16) / 3);
+    let toml = format!("{head}{escapes}\"\n");
+    assert!(harness_log::json_len(&toml) <= MESSAGE_MAX);
+    assert!(paths(toml).contains(&"prompt".to_string()));
+}
