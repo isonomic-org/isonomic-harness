@@ -25,6 +25,7 @@
 //! names no async runtime: futures come from the traits.
 
 mod admin;
+mod allows;
 mod api;
 mod cancel;
 mod early;

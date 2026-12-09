@@ -1,0 +1,62 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! "Allow for this session": what a person's answer covers.
+//!
+//! An answer for the session covers the same tool, acting the same way on
+//! the same folder or site, in that session only: what the person saw when
+//! they answered. Another tool on the same place asks again. The grants
+//! keep the answer for the act and the place, so revoking the grant ends
+//! it; the host keeps which tool it was for, and allows a call only when
+//! both hold it. An answer for always is a standing grant, as before.
+
+use crate::exec::lock;
+use crate::host::Inner;
+use harness_core::access::Scope;
+use harness_core::*;
+
+/// One session answer: the session, the tool, the act and the place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SessionAllow {
+    pub(crate) session: SessionId,
+    pub(crate) tool: String,
+    pub(crate) effect: Effect,
+    pub(crate) kind: ScopeKind,
+    pub(crate) place: String,
+}
+
+impl SessionAllow {
+    pub(crate) fn new(session: &SessionId, tool: &str, effect: &Effect, scope: &Scope) -> Self {
+        Self {
+            session: session.clone(),
+            tool: tool.to_owned(),
+            effect: effect.clone(),
+            kind: scope.kind.clone(),
+            place: scope.id.clone(),
+        }
+    }
+}
+
+impl Inner {
+    /// Whether the person allowed this tool's act on this place for the
+    /// session.
+    pub(crate) fn allowed_for_session(&self, allow: &SessionAllow) -> bool {
+        lock(&self.state).session_allows.contains(allow)
+    }
+
+    /// Keep a session answer.
+    pub(crate) fn allow_for_session(&self, allow: SessionAllow) {
+        let mut st = lock(&self.state);
+        if !st.session_allows.contains(&allow) {
+            st.session_allows.push(allow);
+        }
+    }
+}
+
+/// The tool a call of the session was made to, from its `tool.call`.
+pub(crate) fn tool_of(events: &[SessionEvent], call: &CallId) -> Option<String> {
+    events.iter().rev().find_map(|e| match &e.event {
+        Event::ToolCall(c) if &c.call == call => Some(c.tool.clone()),
+        _ => None,
+    })
+}

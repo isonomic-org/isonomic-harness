@@ -6,6 +6,7 @@
 //! second check at run, remembered approvals, and the linked folders on the
 //! context record.
 
+use crate::allows::SessionAllow;
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
 use harness_core::access::{grant_effect, Access, GrantAnswer, Scope};
@@ -119,7 +120,24 @@ impl Inner {
         }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
         match (&self.deps.grants, effect) {
-            (Some(g), Some(e)) => g.check(&slot.app, &slot.id, &e, scope),
+            (Some(g), Some(e)) => {
+                // The standing grants alone: no session has the empty id.
+                match g.check(&slot.app, &SessionId::from(""), &e, scope) {
+                    // Asks first: allowed only by this session's answer
+                    // for this very tool, while the grants still hold the
+                    // answer (revoking the grant drops it there).
+                    GrantAnswer::Ask => {
+                        let held = g.check(&slot.app, &slot.id, &e, scope);
+                        let allow = SessionAllow::new(&slot.id, &spec.name, &e, scope);
+                        match held {
+                            GrantAnswer::Allow if self.allowed_for_session(&allow) => held,
+                            GrantAnswer::Deny(r) => GrantAnswer::Deny(r),
+                            _ => GrantAnswer::Ask,
+                        }
+                    }
+                    answer => answer,
+                }
+            }
             _ => no_grant(scope),
         }
     }
@@ -248,7 +266,9 @@ impl Inner {
     }
 
     /// A person allowed `request` for longer than once, with a verified
-    /// token: the grants remember it for its effect and scope.
+    /// token: the grants keep it for the act and the place. For the
+    /// session, the host also keeps which tool it was for, and the answer
+    /// covers that tool only.
     pub(crate) fn remember(
         &self,
         session: &SessionId,
@@ -263,8 +283,20 @@ impl Inner {
         if scope.kind == ScopeKind::Skills {
             return;
         }
-        if let Some(effect) = grant_effect(Some(&scope.kind), &request.effects) {
-            g.remember(owner, session, &effect, scope, how);
+        let Some(effect) = grant_effect(Some(&scope.kind), &request.effects) else {
+            return;
+        };
+        g.remember(owner, session, &effect, scope, how);
+        if *how != Remember::Session {
+            return;
+        }
+        let slot = lock(&self.state).sessions.get(session).cloned();
+        let tool = slot.and_then(|s| {
+            let call = request.call.as_ref()?;
+            crate::allows::tool_of(lock(&s.lp).events(), call)
+        });
+        if let Some(tool) = tool {
+            self.allow_for_session(SessionAllow::new(session, &tool, &effect, scope));
         }
     }
 
