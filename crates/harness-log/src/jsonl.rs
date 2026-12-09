@@ -7,9 +7,21 @@
 //! schema version, then one event per line. Reading migrates older versions
 //! one step at a time and refuses newer ones. A committed generation is
 //! never rewritten; migration happens on read.
+//!
+//! A generation decodes whole or not at all. When a line fails, the error
+//! names the line and, where one is at fault, the field. A line longer
+//! than [`LINE_MAX`] is refused before it is parsed.
 
-use crate::migrate;
+use crate::migrate::{self, StepError};
 use harness_core::*;
+
+/// The longest line [`decode`] parses, in bytes: 16 MiB. The largest real
+/// events are a tool result at the loop's 64 KiB output limit and a
+/// `step.start` listing every tool's spec, a few tens of KiB; the longest
+/// line in the fixtures is under 4 KiB. The bound is far above all of
+/// them and keeps one corrupt or hostile line from making the decoder
+/// build an unbounded value tree.
+pub const LINE_MAX: usize = 16 << 20;
 
 /// A decoded generation.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +55,25 @@ pub enum LogError {
         /// Why.
         error: String,
     },
+    /// A line is longer than [`LINE_MAX`]; it was not parsed.
+    LineTooLong {
+        /// Its 1-based line number.
+        line: usize,
+        /// Its length in bytes.
+        bytes: usize,
+        /// The longest line decoded.
+        max: usize,
+    },
+    /// A field of a line's event is missing or malformed, or (for an
+    /// older version) lacks a value its migration would have to make up.
+    Field {
+        /// Its 1-based line number.
+        line: usize,
+        /// The field, as the line names it.
+        field: String,
+        /// Why.
+        error: String,
+    },
 }
 
 impl core::fmt::Display for LogError {
@@ -55,6 +86,12 @@ impl core::fmt::Display for LogError {
             }
             LogError::NoMigration(v) => write!(f, "no migration from version {v}"),
             LogError::Line { line, error } => write!(f, "line {line}: {error}"),
+            LogError::LineTooLong { line, bytes, max } => {
+                write!(f, "line {line}: {bytes} bytes, more than {max}")
+            }
+            LogError::Field { line, field, error } => {
+                write!(f, "line {line}: field `{field}`: {error}")
+            }
         }
     }
 }
@@ -96,22 +133,61 @@ pub fn decode(text: &str) -> Result<Generation, LogError> {
     }
     let mut events = Vec::new();
     for (n, line) in lines {
-        let mut value: serde_json::Value =
-            serde_json::from_str(line).map_err(|e| LogError::Line {
-                line: n + 1,
-                error: e.to_string(),
-            })?;
-        for from in version..SCHEMA_VERSION {
-            value = migrate::step(from, value).ok_or(LogError::NoMigration(from))?;
-        }
-        let event: SessionEvent = serde_json::from_value(value).map_err(|e| LogError::Line {
-            line: n + 1,
-            error: e.to_string(),
-        })?;
-        events.push(event);
+        events.push(decode_line(n + 1, line, version)?);
     }
     Ok(Generation {
         written_version: version,
         events,
     })
+}
+
+/// One event line, numbered from 1, written at `version`.
+fn decode_line(n: usize, line: &str, version: u32) -> Result<SessionEvent, LogError> {
+    if line.len() > LINE_MAX {
+        return Err(LogError::LineTooLong {
+            line: n,
+            bytes: line.len(),
+            max: LINE_MAX,
+        });
+    }
+    let value = migrated(n, line, version)?;
+    serde_json::from_value(value).map_err(|e| {
+        // The failure path only: read the line again and name the field.
+        let found = migrated(n, line, version)
+            .ok()
+            .and_then(|v| crate::probe::field_error(&v));
+        match found {
+            Some((field, error)) if !field.is_empty() => LogError::Field {
+                line: n,
+                field,
+                error,
+            },
+            Some((_, error)) => LogError::Line { line: n, error },
+            None => LogError::Line {
+                line: n,
+                error: e.to_string(),
+            },
+        }
+    })
+}
+
+/// Line `n`, parsed and migrated from `version` to the current one.
+fn migrated(n: usize, line: &str, version: u32) -> Result<serde_json::Value, LogError> {
+    let mut value: serde_json::Value = serde_json::from_str(line).map_err(|e| LogError::Line {
+        line: n,
+        error: e.to_string(),
+    })?;
+    for from in version..SCHEMA_VERSION {
+        value = migrate::step_checked(from, value).map_err(|e| match e {
+            StepError::NoMigration(v) => LogError::NoMigration(v),
+            StepError::Missing(field) => LogError::Field {
+                line: n,
+                field: field.into(),
+                error: format!(
+                    "missing or empty in a version {from} event, and no value is made up"
+                ),
+            },
+        })?;
+    }
+    Ok(value)
 }

@@ -37,9 +37,14 @@ which is not in this repository: a worker needs its text for those rows.
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a session approval narrower
+   than the folder; the input guard below the top level; whether Views
+   may answer questions; the turn inbox closes turns by recursion as
+   calls did; hung tasks; fork hygiene. A personal skill's
+
    than the folder; the input guard below the top level; a user-action
    token for a question's answer [nm]; the turn inbox closes turns by recursion as
    calls did; hung tasks; fork and decode hygiene. A personal skill's
+
    name, in
    the catalog section or in a refusal that lists the offered skills,
    does not set the untrusted flag; loading it does.
@@ -52,6 +57,20 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Log decode names the line and field
+
+`harness_log::decode` still reads a generation whole or not at all, but a
+failing line now says where: `LogError::Field { line, field, error }`
+names the field at fault (the envelope's, the `type`, or the payload's,
+with the real reason instead of "malformed event"), and
+`LogError::LineTooLong` refuses a line over `LINE_MAX` (16 MiB, far
+above a 64 KiB tool result or a `step.start` with every tool spec)
+before it is parsed. Both variants are additions. The version 0
+migration makes up no values: a row without `ts`, a non-empty `kind`,
+or the `text` (and a reply's `stop`) v1 needs is refused with a `Field`
+error naming it (`migrate::step_checked`; `step` keeps its signature).
+Tests: `decode` in harness-log.
 
 ## 2026-12-09 — Only a caller that may decide answers a question
 
