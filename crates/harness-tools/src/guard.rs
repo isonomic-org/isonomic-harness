@@ -72,6 +72,13 @@ pub fn guard(spec: &ToolSpec, input: &Value, input_raw: Option<&str>) -> Result<
             ));
         }
     }
+    // Every top-level field's enum and types first, whatever the budget
+    // the nested walk then spends.
+    for (name, value) in fields {
+        if let Some(sub) = props.get(name) {
+            fits(sub, value, name, &spec.name).map_err(|message| GuardFailure { message })?;
+        }
+    }
     let mut walk = Walk {
         tool: &spec.name,
         budget: NODES_MAX,
@@ -99,22 +106,7 @@ impl Walk<'_> {
         }
         self.budget -= 1;
         let tool = self.tool;
-        if let Some(Value::Array(allowed)) = schema.get("enum") {
-            if !allowed.iter().any(|a| same(a, v)) {
-                return Err(format!(
-                    "The field `{path}` of {tool} must be one of {}.",
-                    named(allowed)
-                ));
-            }
-        }
-        if let Some(want) = types(schema) {
-            if !want.iter().any(|t| has_type(v, t)) {
-                let want = want.join(" or ");
-                return Err(format!(
-                    "The field `{path}` of {tool} must be of type {want}."
-                ));
-            }
-        }
+        fits(schema, v, path, tool)?;
         if depth >= DEPTH_MAX {
             return Ok(());
         }
@@ -148,6 +140,28 @@ impl Walk<'_> {
     }
 }
 
+/// Whether `v` at `path` is one of the schema's `enum` values and of one
+/// of its types, where it names them.
+fn fits(schema: &Value, v: &Value, path: &str, tool: &str) -> Result<(), String> {
+    if let Some(Value::Array(allowed)) = schema.get("enum") {
+        if !allowed.iter().any(|a| same(a, v)) {
+            return Err(format!(
+                "The field `{path}` of {tool} must be one of {}.",
+                named(allowed)
+            ));
+        }
+    }
+    if let Some(want) = types(schema) {
+        if !want.iter().any(|t| has_type(v, t)) {
+            let want = want.join(" or ");
+            return Err(format!(
+                "The field `{path}` of {tool} must be of type {want}."
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The type names a schema allows, if it names any.
 fn types(schema: &Value) -> Option<Vec<&str>> {
     match schema.get("type") {
@@ -168,7 +182,11 @@ fn has_type(v: &Value, t: &str) -> bool {
         | ("object", Value::Object(_))
         | ("null", Value::Null)
         | ("number", Value::Number(_)) => true,
-        ("integer", Value::Number(n)) => !matches!(n, Number::Float(_)),
+        // A whole number written with a fraction (`3.0`) is an integer.
+        ("integer", Value::Number(n)) => match n {
+            Number::Float(f) => f.fract() == 0.0 && f.is_finite(),
+            _ => true,
+        },
         _ => false,
     }
 }

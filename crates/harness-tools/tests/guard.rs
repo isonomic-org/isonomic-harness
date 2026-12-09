@@ -219,3 +219,42 @@ fn checks_stop_past_the_work_bound() {
     let input = obj([fast(), ("edits", Value::Array(items))]);
     assert!(reason(input).contains("`edits[10].path`"));
 }
+
+#[test]
+fn a_whole_number_with_a_fraction_is_an_integer() {
+    let with = |depth: f64| {
+        let options = obj([("mode", "fast".into()), ("depth", Value::from(depth))]);
+        obj([("options", options)])
+    };
+    assert_eq!(guard(&spec(), &with(3.0), None), Ok(()));
+    assert!(reason(with(3.5)).contains("`options.depth`"));
+}
+
+#[test]
+fn top_level_enums_are_checked_whatever_the_nested_work_spent() {
+    let spec = ToolSpec {
+        name: "pick".into(),
+        description: "Pick.".into(),
+        input_schema: obj([
+            ("type", "object".into()),
+            (
+                "properties",
+                obj([
+                    (
+                        "a",
+                        obj([("type", "array".into()), ("items", ty("string"))]),
+                    ),
+                    ("mode", obj([("enum", vec!["x"].into())])),
+                ]),
+            ),
+        ]),
+        kind: ToolKind::Engine,
+        effects: vec![],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    };
+    let many = Value::Array(vec![Value::from("s"); NODES_MAX + 10]);
+    let input = obj([("a", many), ("mode", "evil".into())]);
+    let bad = guard(&spec, &input, None).expect_err("refused");
+    assert!(bad.message.contains("`mode`"), "{}", bad.message);
+}
