@@ -272,13 +272,19 @@ impl Host {
             }
             // Before the state lock: the loop's lock is never taken under it.
             let open = crate::early::logged_open(&slot, &call);
-            {
+            let held = {
                 let mut st = lock(&me.state);
-                if !st.client_calls.contains(&(session.clone(), call.clone())) {
+                if st.client_calls.contains(&(session.clone(), call.clone())) {
+                    false
+                } else if open && crate::early::hold(&mut st, &session, &call, &outcome) {
                     // Logged but not dispatched yet: held until it is.
-                    if open && crate::early::hold(&mut st, &session, &call, &outcome) {
-                        return Ok(());
-                    }
+                    true
+                } else {
+                    let detail = if open {
+                        "A result over the number held for the session was dropped."
+                    } else {
+                        "A result after the call closed was dropped."
+                    };
                     st.audit.push(AuditRecord {
                         session: slot.id.clone(),
                         app: slot.app.clone(),
@@ -286,10 +292,18 @@ impl Host {
                         at: me.now(),
                         kind: "tool.result.late".into(),
                         call: Some(call),
-                        detail: "A result after the call closed was dropped.".into(),
+                        detail: detail.into(),
                     });
                     return Ok(());
                 }
+            };
+            if held {
+                // The call may have closed between the look at the log and
+                // the hold: then nothing will take it, so it goes.
+                if !crate::early::logged_open(&slot, &call) {
+                    lock(&me.state).early.remove(&(session, call));
+                }
+                return Ok(());
             }
             let output = crate::early::done(outcome);
             me.apply(&slot, LoopInput::Tool { call, output }).await;

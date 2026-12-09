@@ -17,8 +17,9 @@ use harness_core::*;
 use harness_tools::{ToolDone, ToolOutput};
 use std::sync::Arc;
 
-/// The most results held for one session at a time.
-pub(crate) const HELD_MAX: usize = 64;
+/// The most results held for one session at a time: as many as one step
+/// may have calls open, so an app answering honestly never meets it.
+pub(crate) const HELD_MAX: usize = harness_loop::MAX_STEP_CALLS;
 
 /// Whether the log shows `call` as a client call with no result yet:
 /// looked for from the end of the loop's events back to the call itself.

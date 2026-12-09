@@ -423,9 +423,8 @@ impl Inner {
                 if self.open_client_call(slot, &call.call) {
                     return;
                 }
-                // A result that comes from here on is taken as it comes; the
-                // app may still be asked once more, and a second answer is
-                // late.
+                // An app that read the call from the log and is asked too
+                // may answer twice: the second answer is late.
                 if !self.deps.clients.is_connected(&slot.app) {
                     self.feed(slot, LoopInput::ClientGone);
                     return;
