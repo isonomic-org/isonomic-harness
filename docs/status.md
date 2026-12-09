@@ -56,7 +56,7 @@ session event schema or the SDK wire.
 ## 2026-12-09 — Undo a change from the chat
 
 `undo_change` (files kit, last of the changes) undoes a change this
-session made: the latest at or under `path`, or the latest of all when
+session made: the latest at, under or above `path`, or the latest of all when
 `path` is empty. Access picks the change from `FileSystem::changes` and
 the call undoes exactly that one. It always asks, once, as a change that
 cannot be undone; a change that cannot be undone now is refused at

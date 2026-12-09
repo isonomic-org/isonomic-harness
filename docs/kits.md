@@ -96,8 +96,8 @@ Eight tools over the host's `FileSystem` (`Deps.files`; `MemoryFs` is the
 fake), specified in `harness_core::kits::FILES_SPECS`: `list_dir`,
 `read_file` and `search_files` (core, parallel, reads), then `write_file`,
 `edit_file`, `move_path`, `trash_path` and `undo_change` (serial,
-`modifies_data`). Paths
-are logical: a linked folder's label, then the path inside it. Errors are
+`modifies_data`). Paths are logical: a linked folder's label, then the
+path inside it. Errors are
 the `files.*` codes in `harness_core::kits::files_errors`.
 
 - **Resolving.** `access` resolves every path once, refuses what is not
@@ -131,12 +131,12 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   Its one field, `path`, names a changed file or folder; empty means the
   latest change. `access` picks the change once, from
   `FileSystem::changes` (this session's changes that are not undone,
-  newest first; the tool asks for 32): the latest at or under `path`, or
-  the latest of all. The call undoes exactly that change
-  (`FileSystem::undo`), after checking it is still undoable (another undo
-  may have taken it since; then it says so, and undoes nothing). Only this session's
-  changes are found, never another session's or app's, so a fork does
-  not find its parent's. The approval names the change's folder, shows
+  newest first; the tool asks for 32): the latest at, under or above
+  `path`, or the latest of all. The call undoes exactly that change
+  (`FileSystem::undo`), after checking it is still undoable (another
+  undo may have taken it since; then it says so, and undoes nothing).
+  Only this session's changes are found, never another session's or
+  app's, so a fork does not find its parent's. The approval names the change's folder, shows
   "Undo" (like "Edit of Design/notes.md", "Move of A to B", "Move of A
   to the Trash") and "Restores" for each path ("as it was before", or
   "removed (it did not exist)"), and is not reversible (there is no
@@ -145,7 +145,8 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   message names up to ten paths this chat can undo), `files.changed_since`
   (a later change, by any session, touched its places),
   `files.not_undoable` (made with nothing kept), `files.undo_conflict`
-  (its places were changed outside the engine since), and the read-only,
+  (its places were changed outside the engine since, or a folder above
+  one is no longer a folder), and the read-only,
   not-linked and protected checks of the folder as it is linked now. The
   result reads like "Undid the edit of Design/notes.md; it is as it was
   before." Offered with the other changes, last: on the smallest tool

@@ -226,8 +226,8 @@ the memory store.
     ahead. A purged session's change keeps its places, though not what was
     kept, so an earlier change under it can no longer be undone. A folder
     a change made goes with the last change in it to be undone.
-    `undo_change` undoes a change from the chat: the session's latest at
-    or under a path, picked at access from `FileSystem::changes`, so the
+    `undo_change` undoes a change from the chat: the session's latest at,
+    under or above a path, picked at access from `FileSystem::changes`, so the
     call undoes the change the person approved and no other. It always
     asks, once, since an undo has no redo. A change made with nothing
     kept (`keep` false) stays listed as not undoable and its undo is
