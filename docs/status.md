@@ -53,6 +53,17 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — An app that goes as soon as it reads a client call (#122)
+
+Tests only: `tests/client_drop.rs` disconnects the app from inside the
+append that logs a client call, with the host told before or after the
+channel shows it, for one call and for a later serial call, and after
+the call reached the app. In every order the log, a subscriber that
+comes back (from the start or from the call) and the snapshot show the
+session awaiting the app with the call named; it is active again when
+the app comes back, and awaits it again when it goes again. No change
+to the host was needed.
+
 ## 2026-12-09 — A session's row before its events reach a subscriber
 
 The host writes a session's row (title, status, meters) before it hands
@@ -82,6 +93,7 @@ the last change in it. A name search under a link to the folder's root
 names hits through the link. The matcher's speed tests count steps.
 API change other repositories must follow: the engine's file service
 keeps the new undo rule (`files::contract`).
+
 ## 2026-12-09 — Files: the smallest cases by hand (#65)
 
 The files invariants keep their seeded generator, with no new dependency
@@ -97,6 +109,7 @@ one past it, clipped names, and linked folders listed out of order.
 scope the revoked grant covered, so issuing the grant again asks again.
 New suite `grants::revoking` for an implementation that can issue and
 revoke.
+
 ## 2026-12-08 — A saved skill never shadows another app's skill
 
 `SkillStore::taken` and `propose` count every kept skill of the name:
@@ -105,6 +118,7 @@ A personal skill wins over the others in every app, so `skill_save`
 refuses such a name with `skills.exists` before the person is asked. A
 store outside this repository follows the changed contract
 (`store::contract`). Tests: `store::contract`, `tests/save.rs`.
+
 ## 2026-12-08 — A command is shown as it runs
 
 `run_command` refuses, before any approval, a command or path holding a character
