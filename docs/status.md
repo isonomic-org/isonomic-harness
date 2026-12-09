@@ -58,8 +58,10 @@ session event schema or the SDK wire.
 `FileSystem::undo_with(app, by, overwrite)` (additive; by default
 `undo`) is for an undo the person confirmed after a
 `files.undo_conflict`: with `overwrite` the places are put back over
-what was changed outside the engine since, and the service notes that
-the undo overwrote (`MemoryFs::overwritten`). Every other refusal
+what was changed outside the engine since. What is there now (an edited
+file, a file or folder added since) goes to the Trash, never away, and
+the service notes that the undo overwrote, with what it moved
+(`MemoryFs::overwritten`). Every other refusal
 stays: `files.changed_since`, the permission checks, and a folder above
 a place that is no longer a folder. Contract row in
 `contract/conflict.rs`; `MemoryFs` test in `memory/undo.rs`.
@@ -214,6 +216,7 @@ open here until that code follows.
 6. **`FileSystem::undo_with(app, by, overwrite)`** (9 December;
    provided, by default `undo`). For a `FileSystem` that refuses with
    `files.undo_conflict`: with `overwrite`, put the places back all the
-   same and note that the undo overwrote; keep `files.changed_since`,
+   same, moving what is there now to the Trash (never a plain delete),
+   and note that the undo overwrote, with what it moved; keep `files.changed_since`,
    every permission check, and the refusal for a folder above that is no
    longer a folder. `files::contract` checks it.

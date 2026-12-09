@@ -96,6 +96,21 @@ impl MemoryFs {
         None
     }
 
+    /// What was put at change `i`'s places some other way since and is
+    /// there now: each topmost path that holds other than what it left.
+    fn outside(s: &State, i: usize) -> Vec<String> {
+        let u = &s.undo[i];
+        let now = Self::at_roots(s, &u.folder, &u.roots);
+        let mut moved: Vec<String> = Vec::new();
+        for ((_, p), n) in &now {
+            let other = u.after.get(&(u.folder.clone(), p.clone())) != Some(n);
+            if other && !moved.iter().any(|m| under(p, m)) {
+                moved.push(p.clone());
+            }
+        }
+        moved
+    }
+
     pub(super) fn undo_now(&self, app: &AppId, by: &ChangeId, overwrite: bool) -> FsResult<()> {
         let mut s = self.state();
         let Some(i) = s.undo.iter().rposition(|u| u.app == *app && u.by == *by) else {
@@ -140,10 +155,12 @@ impl MemoryFs {
                 format!("{label}{path} {why}. Nothing was undone."),
             ));
         }
-        // Told to overwrite, and it does: noted.
-        if overwrite && Self::conflict(&s, i, false).is_some() {
-            s.overwrote.push(by.clone());
-        }
+        // Told to overwrite, and it does: what is there now goes to the
+        // Trash, never away, and the undo is noted with it.
+        let moved = match overwrite && Self::conflict(&s, i, false).is_some() {
+            true => Some(Self::outside(&s, i)),
+            false => None,
+        };
         // Put back the places this change touched; the rest of the folder,
         // and so another session's change elsewhere in it, stays.
         let pre = s.undo.remove(i);
@@ -186,6 +203,11 @@ impl MemoryFs {
             .and_then(|t| s.trash.iter().rposition(|x| *x == t))
         {
             s.trash.remove(i);
+        }
+        if let Some(moved) = moved {
+            let names = moved.iter().map(|p| format!("{}/{p}", pre.folder));
+            s.trash.extend(names);
+            s.overwrote.push((by.clone(), moved));
         }
         s.clock += 1;
         Ok(())
@@ -289,8 +311,9 @@ mod tests {
         }
     }
 
-    /// An undo told to overwrite puts back over an outside edit and is
-    /// noted; one that needed no overwrite is not. A folder above made a
+    /// An undo told to overwrite puts back over an outside edit, moves
+    /// the edited text to the Trash and is noted with it; one that needed
+    /// no overwrite is not. A folder above made a
     /// file is still refused: nothing can go inside a file.
     #[test]
     fn an_undo_that_overwrites_is_noted() {
@@ -304,16 +327,48 @@ mod tests {
         fs.put("f1", "notes.md", "theirs");
         wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
         assert_eq!(fs.get("f1", "notes.md").as_deref(), Some("one"));
+        assert_eq!(fs.trashed(), ["f1/notes.md"]);
+        let noted = vec![(by("s1"), vec!["notes.md".to_owned()])];
         wait(fs.write(&at("b.md"), "b", false, &two)).unwrap();
         wait(fs.undo_with(&app, &two, true)).unwrap();
-        assert_eq!(fs.overwritten(), [by("s1")]);
+        assert_eq!(fs.overwritten(), noted);
         fs.put("f1", "d/a.md", "a");
         wait(fs.trash(&at("d/a.md"), &by("s3"))).unwrap();
         fs.put("f1", "d", "file now");
         let refused = wait(fs.undo_with(&app, &by("s3"), true));
         assert_eq!(refused.unwrap_err().code, code::UNDO_CONFLICT);
         assert_eq!(fs.get("f1", "d").as_deref(), Some("file now"));
-        assert_eq!(fs.overwritten(), [by("s1")]);
+        assert_eq!(fs.overwritten(), noted);
+    }
+
+    /// A folder trashed, and a new file put where it was: told to
+    /// overwrite, the undo moves what is there now to the Trash, never
+    /// away, brings the folder back, and is noted with what it moved.
+    #[test]
+    fn an_undo_told_to_overwrite_trashes_what_was_added_since() {
+        let fs = MemoryFs::new();
+        let app = AppId::from("chat");
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", "d/a.md", "a");
+        fs.put("f1", "keep.md", "k");
+        let before = fs.snapshot("f1");
+        wait(fs.trash(&at("d"), &by("s1"))).unwrap();
+        assert_eq!(fs.trashed(), ["f1/d"]);
+        fs.put("f1", "d/new.md", "added");
+        let refused = wait(fs.undo(&app, &by("s1"))).unwrap_err();
+        assert_eq!(refused.code, code::UNDO_CONFLICT);
+        wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
+        assert_eq!(fs.snapshot("f1"), before);
+        // The folder that came back left the Trash; what was added went in.
+        assert_eq!(fs.trashed(), ["f1/d"]);
+        let noted = vec![(by("s1"), vec!["d".to_owned()])];
+        assert_eq!(fs.overwritten(), noted);
+        // A file put where a trashed file was goes alone.
+        wait(fs.trash(&at("keep.md"), &by("s2"))).unwrap();
+        fs.put("f1", "keep.md", "theirs");
+        wait(fs.undo_with(&app, &by("s2"), true)).unwrap();
+        assert_eq!(fs.get("f1", "keep.md").as_deref(), Some("k"));
+        assert_eq!(fs.trashed(), ["f1/d", "f1/keep.md"]);
     }
 
     /// A folder above a trashed file removed outside: a plain undo is

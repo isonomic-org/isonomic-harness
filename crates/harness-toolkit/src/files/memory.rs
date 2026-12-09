@@ -58,8 +58,9 @@ struct State {
     trash: Vec<String>,
     irreversible: Vec<String>,
     undo: Vec<PreImage>,
-    /// The undos that overwrote a change made outside the engine.
-    overwrote: Vec<ChangeId>,
+    /// The undos that overwrote a change made outside the engine, each
+    /// with what it moved to the Trash.
+    overwrote: Vec<(ChangeId, Vec<String>)>,
     clock: i64,
 }
 
@@ -175,8 +176,9 @@ impl MemoryFs {
     }
 
     /// The undos that overwrote what was changed outside the engine since
-    /// their change, oldest first.
-    pub fn overwritten(&self) -> Vec<ChangeId> {
+    /// their change, oldest first, each with the paths it moved to the
+    /// Trash.
+    pub fn overwritten(&self) -> Vec<(ChangeId, Vec<String>)> {
         self.state().overwrote.clone()
     }
 

@@ -155,9 +155,10 @@ pub trait FileSystem: Send + Sync {
     /// [`undo`](Self::undo), told whether the person confirmed that it
     /// may overwrite what was changed outside the engine since. With
     /// `overwrite`, a place holding something other than what `by` left is
-    /// put back all the same (what was added under it goes, and a folder
-    /// above that was removed is made again), and the service notes that
-    /// this undo overwrote; every other refusal stays, `files.changed_since`
+    /// put back all the same: what is there now (an edited file, a file
+    /// or folder added since) goes to the Trash, never away, a folder
+    /// above that was removed is made again, and the service notes that
+    /// this undo overwrote, with what it moved to the Trash; every other refusal stays, `files.changed_since`
     /// and every permission check included, and so does
     /// `files.undo_conflict` for a folder above a place that is no longer a
     /// folder. Without `overwrite` it is `undo`. The default is `undo`
