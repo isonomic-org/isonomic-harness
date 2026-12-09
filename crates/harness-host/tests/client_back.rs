@@ -164,6 +164,7 @@ fn start(store: Arc<MemoryStore>, connected: bool) -> Rig {
         grants: None,
         files: None,
         skills: None,
+        kits: Vec::new(),
         web: Default::default(),
         exec: None,
     };
