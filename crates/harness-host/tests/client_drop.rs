@@ -9,7 +9,9 @@
 //! dispatched in the same flush or after the calls before it. The log, and
 //! so a subscriber that comes back and reads it, must show the session
 //! awaiting the app with the call named, and the session must not stay
-//! active with the call open and nobody told.
+//! active with the call open and nobody told. The same holds for an app
+//! that goes after the call reached it, and for one that comes back and
+//! goes again.
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
@@ -17,6 +19,17 @@ use harness_host::*;
 use harness_log::{MemoryStore, SessionMeta, SessionStore, StoreError};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::task::{Context, Poll, Waker};
+
+/// When the app goes.
+#[derive(Clone, Copy, Debug)]
+enum When {
+    /// As the first call is logged, the host told before or after the
+    /// channel shows it.
+    AsLogged { told_first: bool },
+    /// After the call reached it.
+    AfterInvoke,
+}
 
 /// A client channel the test connects and disconnects.
 struct Channel {
@@ -107,10 +120,35 @@ impl SessionStore for Dropping {
     }
 }
 
-/// One turn whose model calls `insert_block` `n` times; the app goes as
-/// the first call is logged, the host told of it before or after the
-/// channel shows it.
-fn dropped_as_logged(n: usize, told_first: bool) {
+/// Whether a subscriber that starts after `from` reads, without waiting,
+/// a status that names `call` as awaiting the app.
+fn subscriber_sees(
+    host: &Host,
+    spawner: &MemorySpawner,
+    s: &SessionId,
+    from: Seq,
+    call: &CallId,
+) -> bool {
+    let app = Caller::app("chat", AppKind::FirstParty);
+    let mut sub = spawner.block_on(host.subscribe(&app, s, from)).unwrap();
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut seen = false;
+    loop {
+        let mut next = sub.next();
+        match next.as_mut().poll(&mut cx) {
+            Poll::Ready(Some(e)) => {
+                seen |= matches!(&e.event, Event::SessionStatus(st)
+                    if st.status == Status::AwaitingClient && st.calls.contains(call));
+            }
+            _ => return seen,
+        }
+    }
+}
+
+/// One turn whose model calls `insert_block` `n` times, with the app
+/// going `when`.
+fn dropped(n: usize, when: When) {
+    let told_first = matches!(when, When::AsLogged { told_first: true });
     let channel = Arc::new(Channel {
         connected: AtomicBool::new(true),
         invoked: Mutex::new(Vec::new()),
@@ -121,7 +159,7 @@ fn dropped_as_logged(n: usize, told_first: bool) {
         channel: channel.clone(),
         first: Mutex::new(None),
         told_first,
-        gone: AtomicBool::new(false),
+        gone: AtomicBool::new(matches!(when, When::AfterInvoke)),
     });
     let clock = Arc::new(ManualClock::new(1_794_646_800_000));
     let time = clock.clone();
@@ -168,6 +206,12 @@ fn dropped_as_logged(n: usize, told_first: bool) {
     };
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();
+    if matches!(when, When::AfterInvoke) {
+        assert_eq!(channel.invoked.lock().unwrap().len(), 1, "{when:?}");
+        channel.connected.store(false, SeqCst);
+        spawner.block_on(host.client_disconnected(&AppId::from("chat")));
+        spawner.run();
+    }
 
     let first = store
         .first
@@ -182,23 +226,36 @@ fn dropped_as_logged(n: usize, told_first: bool) {
     });
     assert!(
         awaiting,
-        "n = {n}, told first {told_first}: the log shows the call awaiting the app"
+        "n = {n}, {when:?}: the log shows the call awaiting the app"
     );
     let snap = spawner.block_on(host.open_session(&app, &s)).unwrap();
     assert_eq!(
         snap.summary.status,
         Status::AwaitingClient,
-        "n = {n}, told first {told_first}"
+        "n = {n}, {when:?}"
     );
     assert_eq!(
         snap.awaiting_client,
         std::slice::from_ref(&first),
-        "n = {n}, told first {told_first}"
+        "n = {n}, {when:?}"
     );
-    assert!(
-        channel.invoked.lock().unwrap().is_empty(),
-        "n = {n}, told first {told_first}"
-    );
+    if !matches!(when, When::AfterInvoke) {
+        assert!(
+            channel.invoked.lock().unwrap().is_empty(),
+            "n = {n}, {when:?}"
+        );
+    }
+    // A subscriber that comes back reads it, from the start or from the
+    // call itself.
+    let at = log
+        .iter()
+        .find(|e| matches!(&e.event, Event::ToolCall(c) if c.call == first))
+        .map(|e| e.seq)
+        .unwrap();
+    for from in [0, at] {
+        let seen = subscriber_sees(&host, &spawner, &s, from, &first);
+        assert!(seen, "n = {n}, {when:?}: a subscriber from {from} sees it");
+    }
 
     // The first call times out; each later one is dispatched with the app
     // still gone, and is named as awaiting it in its turn.
@@ -218,33 +275,47 @@ fn dropped_as_logged(n: usize, told_first: bool) {
             matches!(&e.event, Event::SessionStatus(st)
                 if st.status == Status::AwaitingClient && st.calls.contains(later))
         });
-        assert!(
-            named,
-            "n = {n}, told first {told_first}: {later} awaits the app"
-        );
+        assert!(named, "n = {n}, {when:?}: {later} awaits the app");
     }
 
-    // The app comes back: the session is active again, and the call
-    // waits for its answer.
+    // The app comes back: the session is active again, and nothing is
+    // shown awaiting it. Gone again, the open call is named again.
     channel.connected.store(true, SeqCst);
     spawner.block_on(host.client_connected(&AppId::from("chat")));
     spawner.run();
     let snap = spawner.block_on(host.open_session(&app, &s)).unwrap();
+    assert_eq!(snap.summary.status, Status::Active, "n = {n}, {when:?}");
+    assert!(snap.awaiting_client.is_empty(), "n = {n}, {when:?}");
+    let open = calls.last().unwrap();
+    channel.connected.store(false, SeqCst);
+    spawner.block_on(host.client_disconnected(&AppId::from("chat")));
+    spawner.run();
+    let snap = spawner.block_on(host.open_session(&app, &s)).unwrap();
     assert_eq!(
         snap.summary.status,
-        Status::Active,
-        "n = {n}, told first {told_first}"
+        Status::AwaitingClient,
+        "n = {n}, {when:?}"
+    );
+    assert_eq!(
+        snap.awaiting_client,
+        std::slice::from_ref(open),
+        "n = {n}, {when:?}"
     );
 }
 
 #[test]
 fn an_app_that_goes_as_its_call_is_logged_sees_the_session_await_it() {
-    dropped_as_logged(1, false);
-    dropped_as_logged(1, true);
+    dropped(1, When::AsLogged { told_first: false });
+    dropped(1, When::AsLogged { told_first: true });
 }
 
 #[test]
 fn an_app_that_goes_before_a_later_serial_call_sees_the_session_await_it() {
-    dropped_as_logged(2, false);
-    dropped_as_logged(2, true);
+    dropped(2, When::AsLogged { told_first: false });
+    dropped(2, When::AsLogged { told_first: true });
+}
+
+#[test]
+fn an_app_that_goes_after_the_call_reached_it_sees_the_session_await_it() {
+    dropped(1, When::AfterInvoke);
 }

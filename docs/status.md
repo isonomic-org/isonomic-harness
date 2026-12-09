@@ -57,10 +57,12 @@ which is not in this repository: a worker needs its text for those rows.
 
 Tests only: `tests/client_drop.rs` disconnects the app from inside the
 append that logs a client call, with the host told before or after the
-channel shows it, for one call and for a later serial call. In every
-order the log and the session's snapshot show the session awaiting the
-app with the call named, and the session is active again when the app
-comes back. No change to the host was needed.
+channel shows it, for one call and for a later serial call, and after
+the call reached the app. In every order the log, a subscriber that
+comes back (from the start or from the call) and the snapshot show the
+session awaiting the app with the call named; it is active again when
+the app comes back, and awaits it again when it goes again. No change
+to the host was needed.
 
 ## 2026-12-09 — A session's row before its events reach a subscriber
 
