@@ -75,6 +75,14 @@ pub trait ScopeResolver: Send + Sync {
         session: &SessionId,
         approval: &ApprovalId,
     ) -> bool;
+    /// Whether sessions of `app` may be offered `skill_save`, whatever
+    /// their preset says: an app the engine has not let save skills gets
+    /// no such tool. Asked when a session is created or loaded; a fork
+    /// keeps its parent's tools. The default lets every app, as the preset
+    /// decides.
+    fn may_save_skills(&self, _app: &AppId) -> bool {
+        true
+    }
 }
 
 /// A stored blob and who owns it.
