@@ -53,7 +53,9 @@ impl crate::host::Host {
     }
 
     /// The preset `session` runs on, as it runs: the version it was
-    /// created with, the model picked for it in place of the preset's
+    /// created with (after a restart, until stored presets are kept, the
+    /// `chat` preset it was loaded on instead), the model picked for it
+    /// in place of the preset's
     /// reply model (its title model is the preset's). A check made during
     /// the session (a turn's models, say) reads this, not the latest
     /// stored version. The owner app and the shell may read it.
