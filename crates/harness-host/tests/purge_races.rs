@@ -191,7 +191,6 @@ fn start(store: Arc<Racy>, cfg: HostConfig) -> Rig {
     let spawner = Arc::new(MemorySpawner::new(clock.clone()));
     let model = Arc::new(ScriptedModel::default());
     let blobs = Arc::new(Blobs::default());
-    #[allow(deprecated)]
     let deps = Deps {
         store: store.clone(),
         model: model.clone(),

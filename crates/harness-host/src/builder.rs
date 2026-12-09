@@ -178,7 +178,6 @@ impl MemoryHostBuilder {
         let scopes = Arc::new(MemoryScopes::default());
         let blobs = Arc::new(MemoryBlobs::default());
         let grants = self.grants;
-        #[allow(deprecated)]
         let deps = Deps {
             store: store.clone(),
             model: model.clone(),

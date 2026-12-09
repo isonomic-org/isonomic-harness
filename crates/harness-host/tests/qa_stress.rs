@@ -161,7 +161,6 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         true => Arc::new(Chatty),
         false => Arc::new(ScriptedModel::default()),
     };
-    #[allow(deprecated)]
     let deps = Deps {
         store,
         model,

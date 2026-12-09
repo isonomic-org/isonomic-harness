@@ -17,7 +17,6 @@ use std::sync::Arc;
 /// The kits of a host built with `deps`: those the deprecated fields
 /// stand for (files, web, browser, shell, skills, in the order the host
 /// always registered their tools), then `deps.kits`.
-#[allow(deprecated)]
 pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
     use harness_toolkit::{BrowserKit, FilesKit, ShellKit, WebKit};
     let mut kits: Vec<Arc<dyn Kit>> = Vec::new();

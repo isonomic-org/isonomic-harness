@@ -85,7 +85,6 @@ fn answered_as_logged(n: usize) {
     let spawner = Arc::new(MemorySpawner::new(clock.clone()));
     let model = Arc::new(ScriptedModel::default());
     let clients = Arc::new(MemoryClients::default());
-    #[allow(deprecated)]
     let deps = Deps {
         store: store.clone(),
         model: model.clone(),

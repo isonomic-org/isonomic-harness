@@ -76,11 +76,14 @@ does: every fixture replays as before.
 
 1. **`Deps` gains `kits: Vec<Arc<dyn harness_tools::Kit>>`**. Code that
    builds `Deps` adds the field. `files`, `skills`, `web` and `exec`
-   still work for one release but are deprecated: put
-   `FilesKit::new(fs)`, `SkillsKit::new(store)`, `WebKit::new(egress,
-   search)`, `Arc::new(BrowserKit::new(surface))` and
-   `ShellKit::new(exec, grants)` in `kits` instead (that order keeps
-   the tools' order), and set the old fields to `None` and
+   still work but are deprecated (use `kits`; removed in a later
+   release). The deprecation is in their docs only, not
+   `#[deprecated]`, so a struct literal that names them builds without
+   warnings. The kits the old fields stand for come before those in
+   `kits`. To move: put `FilesKit::new(fs)`, `SkillsKit::new(store)`,
+   `WebKit::new(egress, search)`, `Arc::new(BrowserKit::new(surface))`
+   and `ShellKit::new(exec, grants)` in `kits` instead (that order
+   keeps the tools' order), and set the old fields to `None` and
    `WebDeps::default()`.
 2. **`MemoryHost::builder()`** (`.kit`, `.model`, `.profile`, `.clock`,
    `.config`, `.build`) is the way to build a `MemoryHost` with kits;

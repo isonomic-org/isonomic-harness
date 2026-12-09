@@ -22,11 +22,10 @@ use std::sync::{Arc, Mutex};
 
 /// Everything the engine supplies.
 ///
-/// The fields `files`, `skills`, `web` and `exec` are deprecated: each
-/// stands for the kit that `kits` now takes, and is registered before
-/// the kits in `kits`.
+/// The fields `files`, `skills`, `web` and `exec` are deprecated (use
+/// `kits`; they are removed in a later release): each stands for a kit
+/// that `kits` now takes, and their kits come before those in `kits`.
 #[derive(Clone)]
-#[allow(deprecated)]
 pub struct Deps {
     /// The event log and registry rows.
     pub store: Arc<dyn SessionStore>,
@@ -55,18 +54,26 @@ pub struct Deps {
     pub kits: Vec<Arc<dyn harness_tools::Kit>>,
     /// The person's linked folders, for the files kit; `None` registers no
     /// files tool.
-    #[deprecated(note = "put `harness_toolkit::FilesKit::new(fs)` in `kits`")]
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::FilesKit::new(fs)`);
+    /// removed in a later release.
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
-    #[deprecated(note = "put `harness_skills::SkillsKit::new(store)` in `kits`")]
+    ///
+    /// Deprecated: use `kits` (`harness_skills::SkillsKit::new(store)`);
+    /// removed in a later release.
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
     /// The web and browser kits' services (`docs/kits-web.md`); each is
     /// optional.
-    #[deprecated(note = "put `harness_toolkit::WebKit` and `BrowserKit` in `kits`")]
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::WebKit` and
+    /// `BrowserKit`); removed in a later release.
     pub web: crate::WebDeps,
     /// Where commands run, for the shell kit (`docs/kits.md`); `None`
     /// registers no shell tool. The kit also needs `grants`.
-    #[deprecated(note = "put `harness_toolkit::ShellKit::new(exec, grants)` in `kits`")]
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::ShellKit::new(exec,
+    /// grants)`); removed in a later release.
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
 }
 

@@ -107,7 +107,6 @@ fn rig(legacy: bool) -> Rig {
             SkillsKit::new(skills.clone()),
         ]
     };
-    #[allow(deprecated)]
     let deps = Deps {
         store: store.clone(),
         model: model.clone(),
@@ -163,7 +162,7 @@ impl Rig {
 }
 
 /// Everything one host did for the script, and what its purge answered.
-fn run(legacy: bool) -> (Vec<SessionEvent>, Vec<String>, String, (u64, u64)) {
+fn run(legacy: bool) -> (Vec<SessionEvent>, Vec<Vec<String>>, String, (u64, u64)) {
     let r = rig(legacy);
     r.block_on(r.host.put_preset(&r.app, PRESET.to_owned()))
         .unwrap();
@@ -204,14 +203,17 @@ fn run(legacy: bool) -> (Vec<SessionEvent>, Vec<String>, String, (u64, u64)) {
     let first = r.store.events(&s).into_iter().find_map(|e| e.turn).unwrap();
     let at = ForkPoint::AfterTurn(first);
     let fork = r.block_on(r.host.fork_session(&r.app, &s, at, ForkReason::Branch));
+    let fork = fork.expect("the fork succeeds");
     let mut log = r.store.events(&s);
-    if let Ok(f) = &fork {
-        log.extend(r.store.events(f));
-    }
-    let tools = r.model.requests.lock().unwrap()[0]
-        .tools
+    log.extend(r.store.events(&fork));
+    // Every model request's tool names, in order.
+    let tools = r
+        .model
+        .requests
+        .lock()
+        .unwrap()
         .iter()
-        .map(|t| t.name.clone())
+        .map(|q| q.tools.iter().map(|t| t.name.clone()).collect())
         .collect();
     let notes = r.fs.get("f1", "notes.md").unwrap_or_default();
     let shell = Caller::shell();
@@ -231,7 +233,7 @@ fn the_deprecated_fields_and_the_kits_make_the_same_host() {
         "page_open",
         "skill_view",
     ] {
-        assert!(tools.contains(&name.to_string()), "{name} is offered");
+        assert!(tools[0].contains(&name.to_string()), "{name} is offered");
     }
     let ok = |tool: &str| {
         let call = log.iter().find_map(|e| match &e.event {
@@ -258,6 +260,7 @@ fn the_deprecated_fields_and_the_kits_make_the_same_host() {
         .any(|e| matches!(e.event, Event::ApprovalRequest(_))));
     assert_eq!(notes, "one\n2\n");
     assert!(purged.0 > 0);
+    assert!(tools.len() > 1, "more than one model request");
 
     let legacy = run(true);
     assert_eq!(legacy.0, log, "equal logs");

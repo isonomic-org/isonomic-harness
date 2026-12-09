@@ -155,7 +155,6 @@ impl Rig {
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
         let slow = Arc::new(Slow::default());
         let model = slow.scripted.clone();
-        #[allow(deprecated)]
         let deps = Deps {
             store: store.clone(),
             model: slow.clone(),
