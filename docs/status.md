@@ -56,9 +56,12 @@ which is not in this repository: a worker needs its text for those rows.
 ## 2026-12-09 — A title step's reply is cleaned
 
 The title is taken from the title step's reply only after its turn
-header, special tokens, thinking blocks, a `Title:` label, heading and
-list marks and quotes are left out, and only its first line is kept
-(`harness-loop` `title::from_reply`). A reply with nothing left, or a
+header, special tokens, thinking blocks (with or without attributes), a
+`Title:` label or a lead-in before one ("Here's a title:"), heading, list
+and quote marks with the space after them, and quotes or emphasis that
+wrap the whole line are left out. The first line with a letter or digit
+is kept, unless it only leads into the next (`harness-loop`
+`title::from_reply`). A reply with nothing left, or a
 thinking block that never closes, gives the heuristic title. Tests:
 `title` in harness-loop.
 

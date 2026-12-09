@@ -8,38 +8,49 @@
 
 use harness_core::Title;
 
-/// The tags a thinking block opens and closes with.
-const THINKING: &[(&str, &str)] = &[
-    ("<think>", "</think>"),
-    ("<thinking>", "</thinking>"),
-    ("<reasoning>", "</reasoning>"),
-];
+/// The names of the tags a thinking block opens and closes with.
+const THINKING: &[&str] = &["think", "thinking", "reasoning"];
 
 /// Words a reply may start with that only name who is speaking, or label
 /// what follows.
 const HEADERS: &[&str] = &["assistant", "title"];
 
 /// Marks that wrap a whole title: quotes and emphasis, as pairs.
+/// Underscores are left, since they are part of names in code.
 const WRAPS: &[(&str, &str)] = &[
     ("**", "**"),
-    ("__", "__"),
     ("\"", "\""),
     ("'", "'"),
     ("`", "`"),
     ("*", "*"),
-    ("_", "_"),
     ("\u{201c}", "\u{201d}"),
     ("\u{2018}", "\u{2019}"),
 ];
+
+/// Where a `<name>` or `<name ...>` tag starts in `lower`, from `from`.
+fn opening(lower: &str, name: &str, from: usize) -> Option<usize> {
+    let tag = format!("<{name}");
+    let mut at = from;
+    while let Some(i) = lower[at..].find(&tag) {
+        let start = at + i;
+        let next = lower.as_bytes().get(start + tag.len()).copied();
+        if matches!(next, Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n')) {
+            return Some(start);
+        }
+        at = start + tag.len();
+    }
+    None
+}
 
 /// The title in `reply`, or `None` when there is none to use: an empty
 /// reply, a thinking block that never closes, or only headers and marks.
 pub(crate) fn from_reply(reply: &str) -> Option<String> {
     let mut text = reply.to_owned();
-    for (open, close) in THINKING {
+    for name in THINKING {
+        let close = &format!("</{name}>");
         loop {
             let lower = text.to_ascii_lowercase();
-            let Some(start) = lower.find(open) else {
+            let Some(start) = opening(&lower, name, 0) else {
                 break;
             };
             // A block that never closes is all thinking: nothing to use.
@@ -58,7 +69,7 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
         .lines()
         .map(strip_marks)
         .map(|l| strip_header(&l))
-        .filter(|l| !l.is_empty())
+        .filter(|l| l.chars().any(char::is_alphanumeric))
         .collect();
     // A first line that only leads into the next one ("Here is a title:")
     // is not the title.
@@ -67,9 +78,17 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
         [first, ..] => first.clone(),
         [] => return None,
     };
-    // "Sure! Here's a short title: Trip to Lisbon".
-    let line = match line.to_ascii_lowercase().find("title:") {
-        Some(at) if at > 0 => strip_marks(&line[at + "title:".len()..]),
+    // "Sure! Here's a short title: Trip to Lisbon", but not a title that
+    // has the word in it ("HTML title: best practices").
+    let lower = line.to_ascii_lowercase();
+    let line = match lower.find("title:") {
+        Some(at)
+            if at > 0
+                && (lower[..at].contains("here")
+                    || !lower[..at].chars().any(|c| c.is_ascii_alphanumeric())) =>
+        {
+            strip_marks(&line[at + "title:".len()..])
+        }
         _ => line,
     };
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -113,7 +132,9 @@ fn strip_marks(line: &str) -> String {
         let before = line;
         for (open, close) in WRAPS {
             if line.len() >= open.len() + close.len() {
-                if let Some(inner) = line.strip_prefix(open).and_then(|l| l.strip_suffix(close)) {
+                let inner = line.strip_prefix(open).and_then(|l| l.strip_suffix(close));
+                // Not two quoted parts: `"Dune" vs "Foundation"`.
+                if let Some(inner) = inner.filter(|i| !i.contains(close)) {
                     line = inner.trim();
                 }
             }
@@ -205,6 +226,16 @@ mod tests {
             ("- **Trip to Lisbon**", "Trip to Lisbon"),
             ("“Trip to Lisbon”", "Trip to Lisbon"),
             ("<think type=\"brief\">x</think>Lisbon", "Lisbon"),
+            (
+                "Setting the page title: a guide",
+                "Setting the page title: a guide",
+            ),
+            ("HTML title: best practices", "HTML title: best practices"),
+            ("\"Dune\" vs \"Foundation\"", "\"Dune\" vs \"Foundation\""),
+            ("*foo* and *bar*", "*foo* and *bar*"),
+            ("__init__", "__init__"),
+            ("---\nTrip to Lisbon", "Trip to Lisbon"),
+            ("<thinker> club notes", "<thinker> club notes"),
             ("ǅemal's notes", "ǅemal's notes"),
         ];
         for (reply, want) in rows {
