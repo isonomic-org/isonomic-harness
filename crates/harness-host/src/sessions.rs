@@ -106,6 +106,7 @@ impl Inner {
             scopes: Mutex::default(),
             result_cap,
             tools: Default::default(),
+            calls: Mutex::default(),
         })
     }
 

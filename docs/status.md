@@ -40,10 +40,9 @@ session event schema or the SDK wire.
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a user-action token for a
    question's answer [nm]; the turn inbox closes turns by recursion as
-   calls did; an engine tool that never returns (its task stays). A
-   personal skill's name, in the catalog section or in a refusal that
-   lists the offered skills, does not set the untrusted flag; loading it
-   does.
+   calls did. A personal skill's name, in the catalog section or in a
+   refusal that lists the offered skills, does not set the untrusted
+   flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -53,6 +52,26 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — An engine tool that never returns is given up
+
+An engine tool call now runs against its own cancel token (harness-host
+`calls.rs`, moved out of `host.rs`): when the call is cancelled (the
+person cancels, the turn is cancelled, a budget stops it, the session
+fails or the engine shuts down) its task stops where it waits, even on
+a tool that never returns, and its handle goes. The result is recorded
+as cancelled, as before. A purge still stops the work as it did.
+
+Time limit: no new preset field. The preset's `policy.hang_ms`, which
+already gives up a silent model request, now also gives up engine calls
+still running when it passes: each is stopped and answered with a
+`tool.timeout` error the model reads, and the session stays open
+(before, the session failed with `loop.hang`). A shell kit call is not
+dropped: it is asked to stop, and its own stop ends the command, or the
+process it became, before the call ends. Tests: `calls_tests` in
+harness-host (cancel, shutdown, timeout, each followed by a turn that
+runs) and a shell command waited on past the hang time in
+`tests/shell_kit.rs`.
 
 ## 2026-12-09 — Input too long for the log; probes for every event type; doc notes
 

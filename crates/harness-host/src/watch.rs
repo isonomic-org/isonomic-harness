@@ -184,6 +184,11 @@ impl Inner {
                     }
                     continue;
                 }
+                // So is a tool call that stopped answering: the model
+                // reads the timeout and goes on.
+                if self.time_out_calls(s) {
+                    continue;
+                }
                 let err = ErrorInfo::new(
                     "loop.hang",
                     "The session stopped responding and was stopped.",

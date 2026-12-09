@@ -27,6 +27,9 @@
 mod admin;
 mod allows;
 mod api;
+mod calls;
+#[cfg(test)]
+mod calls_tests;
 mod cancel;
 mod early;
 mod events;
