@@ -56,8 +56,10 @@ session event schema or the SDK wire.
 
 `ScopeResolver::may_save_skills(app)` (additive, default `true`): when it
 answers `false`, a session of that app is not offered `skill_save`,
-whatever its preset says. Asked when a session is created or loaded; a
-fork keeps its parent's tools. Tests: `tests/skill_save_per_app.rs`.
+whatever its preset says. Asked when a session is created or loaded,
+and at every call, so a session opened or forked while the app could
+save is refused without asking anyone. Tests:
+`tests/skill_save_per_app.rs`.
 
 ## 2026-12-09 — An attachment's owner without its bytes (#147)
 

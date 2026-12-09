@@ -77,9 +77,11 @@ pub trait ScopeResolver: Send + Sync {
     ) -> bool;
     /// Whether sessions of `app` may be offered `skill_save`, whatever
     /// their preset says: an app the engine has not let save skills gets
-    /// no such tool. Asked when a session is created or loaded; a fork
-    /// keeps its parent's tools. The default lets every app, as the preset
-    /// decides.
+    /// no such tool. Asked when a session is created or loaded, and again
+    /// at every `skill_save` call (refused without asking anyone), so a
+    /// session opened or forked while the app could save cannot save after.
+    /// The default lets every app, as the preset decides; an engine that
+    /// gives apps this right one by one overrides it.
     fn may_save_skills(&self, _app: &AppId) -> bool {
         true
     }

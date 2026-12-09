@@ -116,6 +116,11 @@ impl Inner {
     /// grants are not consulted.
     fn check(&self, slot: &Slot, spec: &ToolSpec, scope: &Scope) -> GrantAnswer {
         if scope.kind == ScopeKind::Skills {
+            // Asked again at every call: a session opened, or forked, while
+            // the app could save keeps the tool, but not the right.
+            if !self.deps.scopes.may_save_skills(&slot.app) {
+                return GrantAnswer::Deny("This app may not save skills.".into());
+            }
             return GrantAnswer::Ask;
         }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
