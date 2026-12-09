@@ -27,6 +27,14 @@ fn undo_agrees<B: Bench>(b: &B, app: &AppId, c: &Change) {
                 "a refused undo changes nothing"
             );
         }
+        ChangeState::Conflict(_) => {
+            assert_eq!(err(done), code::UNDO_CONFLICT);
+            assert_eq!(
+                b.snapshot(&c.folder),
+                before,
+                "a refused undo changes nothing"
+            );
+        }
         ChangeState::NotKept => {
             assert_eq!(err(done), code::NOT_UNDOABLE);
             assert_eq!(
@@ -116,6 +124,13 @@ pub(super) fn changes_are_listed_newest_first<B: Bench>(make: &impl Fn() -> B) {
     if left.is_empty() {
         assert_eq!(b.snapshot("f1"), before);
     }
+    // A change whose file was edited outside since is listed in conflict.
+    wait(b.write(&notes, "mine", false, &call(6))).expect("write");
+    b.put("f1", "notes.md", "theirs");
+    let listed = wait(b.changes(&app, &s1, 32));
+    let c = listed.iter().find(|c| c.by == call(6)).expect("listed");
+    assert_eq!(c.state, ChangeState::Conflict("notes.md".into()));
+    undo_agrees(&b, &app, c);
     // A forgotten session lists nothing that can be undone.
     wait(b.write(&notes, "c", false, &call(5))).expect("write");
     wait(b.forget(std::slice::from_ref(&s1))).expect("forget");

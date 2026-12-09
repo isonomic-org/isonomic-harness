@@ -144,7 +144,8 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   access, without asking: `files.nothing_to_undo` (no such change; the
   message names up to ten paths this chat can undo), `files.changed_since`
   (a later change, by any session, touched its places),
-  `files.not_undoable` (made with nothing kept), and the read-only,
+  `files.not_undoable` (made with nothing kept), `files.undo_conflict`
+  (its places were changed outside the engine since), and the read-only,
   not-linked and protected checks of the folder as it is linked now. The
   result reads like "Undid the edit of Design/notes.md; it is as it was
   before." Offered with the other changes, last: on the smallest tool

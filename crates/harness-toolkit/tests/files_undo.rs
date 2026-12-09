@@ -325,3 +325,17 @@ fn a_path_inside_a_moved_folder_finds_the_move() {
     assert!(done.error.is_none(), "{done:?}");
     assert_eq!(k.fs.snapshot("f1"), before);
 }
+
+/// A file edited outside since the change: refused at access, without
+/// asking, and the edit stays.
+#[test]
+fn a_change_edited_outside_since_is_refused_without_asking() {
+    let k = kit();
+    write(&k, "s1", "c1", "Design/notes.md", "mine\n");
+    k.fs.put("f1", "notes.md", "theirs\n");
+    assert_eq!(
+        code_of(undo(&k, "s1", "c2", "Design/notes.md")),
+        code::UNDO_CONFLICT
+    );
+    assert_eq!(k.fs.get("f1", "notes.md").as_deref(), Some("theirs\n"));
+}

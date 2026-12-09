@@ -226,6 +226,13 @@ impl FilesTool {
                     cap,
                 ),
             )),
+            Some(ChangeState::Conflict(_)) => fail(FsError::new(
+                code::UNDO_CONFLICT,
+                clip(
+                    &format!("The {what} is not undone: it was changed since, and undoing would overwrite that."),
+                    cap,
+                ),
+            )),
             Some(ChangeState::NotKept) => fail(FsError::new(
                 code::NOT_UNDOABLE,
                 clip(&format!("The {what} cannot be undone."), cap),
