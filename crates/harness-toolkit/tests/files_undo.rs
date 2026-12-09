@@ -5,6 +5,9 @@
 //! and the call undoes exactly that one; a change that cannot be undone
 //! now is refused at access, without asking.
 
+// A refusal at access is a whole `ToolDone`, as the tool gives it.
+#![allow(clippy::result_large_err)]
+
 use harness_core::access::Access;
 use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;

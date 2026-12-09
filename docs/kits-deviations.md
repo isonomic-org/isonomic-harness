@@ -226,6 +226,14 @@ the memory store.
     ahead. A purged session's change keeps its places, though not what was
     kept, so an earlier change under it can no longer be undone. A folder
     a change made goes with the last change in it to be undone.
+    `undo_change` undoes a change from the chat: the session's latest at
+    or under a path, picked at access from `FileSystem::changes`, so the
+    call undoes the change the person approved and no other. It always
+    asks, once, since an undo has no redo. A change made with nothing
+    kept (`keep` false) stays listed as not undoable and its undo is
+    refused with `files.not_undoable`; it still holds its places. An
+    undone change leaves the list. A forgotten change (a purged session)
+    is not listed; it too still holds its places.
 22. **Text search ignores letter case.** The design says a plain text
     match; R4's search ignores case, and a small model often gets the case
     of a word wrong. It is still not a pattern language.

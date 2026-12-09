@@ -29,8 +29,8 @@ session event schema or the SDK wire.
    `browser` yet.
    **Spec size, over the limit**: with `skill_save`, the six web and
    page tools and the three shell tools together the kit and skill
-   specs are 6003 bytes for 19 tools, 1395 over the 4.5 KiB allowed.
-   The check in harness-core `tests/specs.rs` holds them at 6003 so
+   specs are 6297 bytes for 20 tools, 1689 over the 4.5 KiB allowed.
+   The check in harness-core `tests/specs.rs` holds them at 6297 so
    none grows; the specs need shortening (which changes the fixtures'
    bytes).
 4. **The component catalog in the system text** (#69) [nm]: open question
@@ -52,6 +52,32 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Undo a change from the chat
+
+`undo_change` (files kit, last of the changes) undoes a change this
+session made: the latest at or under `path`, or the latest of all when
+`path` is empty. Access picks the change from `FileSystem::changes` and
+the call undoes exactly that one. It always asks, once, as a change that
+cannot be undone; a change that cannot be undone now is refused at
+access without asking (`docs/kits.md`). `MemoryFs` honours `keep`: a
+change told to keep nothing keeps its places only. The kit and skill
+specs grow from 6003 to 6297 bytes; the files fixtures change with
+them. Tests: harness-toolkit `tests/files_undo.rs`, harness-host
+`tests/files_undo.rs`, and the contract's listing row.
+
+### API changes other repositories must follow
+
+- `FileSystem::changes(app, session, max)` (provided; by default it lists
+  none, and the chat can undo nothing): this session's changes that are
+  not undone, newest first, at most `max`, each `Undoable`,
+  `Blocked(path)`, `NotKept` or `Conflict(path)` (`files.undo_conflict`,
+  #159) as `undo` would then act. The contract's
+  new row checks it. `Change`, `ChangeKind`, `ChangeState` are new.
+- Honouring `keep` in `write_with`, `rename_with` and `trash_with`: a
+  change told to keep nothing is listed `NotKept`, and its `undo` is
+  refused with `files.not_undoable`.
+- Two new error codes: `files.nothing_to_undo`, `files.not_undoable`.
 
 ## 2026-12-09 — No stale wait on the app (#163, #164)
 
