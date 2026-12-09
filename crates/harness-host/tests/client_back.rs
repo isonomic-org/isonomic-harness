@@ -358,7 +358,7 @@ fn a_session_with_a_call_still_open_names_only_that_one() {
     assert_eq!(named.len(), 1, "{tail:?}");
     assert_eq!(named[0].status, Status::AwaitingClient);
     assert_eq!(named[0].calls, [calls[1].clone()]);
-    let at = |f: &dyn Fn(&Event) -> bool| tail.iter().position(|e| f(e)).unwrap();
+    let at = |f: &dyn Fn(&Event) -> bool| tail.iter().position(f).unwrap();
     let status = at(&|e| matches!(e, Event::SessionStatus(_)));
     let result = at(&|e| matches!(e, Event::ToolResult(t) if t.call == calls[0]));
     assert!(status < result, "{tail:?}");
