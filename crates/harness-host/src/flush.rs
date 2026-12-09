@@ -202,13 +202,14 @@ impl Inner {
         Ok(false)
     }
 
-    /// Stop what a session has running: its model streams are cancelled
-    /// and anything they still deliver is dropped.
+    /// Stop what a session has running: its model streams and engine tool
+    /// calls are cancelled and anything they still deliver is dropped.
     pub(crate) fn stop_work(&self, slot: &Slot) {
         slot.gen.fetch_add(1, SeqCst);
         for (_, token) in std::mem::take(&mut *lock(&slot.tokens)) {
             token.cancel();
         }
+        self.stop_calls(slot);
     }
 
     /// The host's own work for a session failed (an append the store

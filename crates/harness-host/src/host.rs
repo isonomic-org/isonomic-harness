@@ -5,7 +5,7 @@
 //! requests and tools. Persist-then-publish and faults are in `flush`.
 
 use crate::events::Hub;
-use crate::exec::{lock, CatchUnwind};
+use crate::exec::lock;
 use crate::flush::panic_text;
 use crate::traits::*;
 use crate::types::*;
@@ -14,7 +14,7 @@ use harness_core::*;
 use harness_log::SessionMeta;
 use harness_loop::{Input as LoopInput, Output, Session};
 use harness_policy::{Approvals, Meter};
-use harness_tools::{Handler, Registry};
+use harness_tools::Registry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -115,6 +115,8 @@ pub(crate) struct Slot {
     pub(crate) result_cap: Option<usize>,
     /// The engine tool work running for the session; a purge ends it.
     pub(crate) tools: crate::running::Running,
+    /// The engine tool calls still running, to stop them by.
+    pub(crate) calls: Mutex<BTreeMap<CallId, crate::calls::Open>>,
 }
 
 pub(crate) struct Inner {
@@ -327,10 +329,7 @@ impl Inner {
             Output::RunTool { call, spec } => self.run_tool(slot, call, spec),
             Output::Resolve { call, spec } => self.resolve_call(slot, call, spec),
             Output::CancelTool(call) => {
-                // A command the call is waiting on is asked to stop.
-                if let Some(t) = self.shell.first() {
-                    t.cancel(&slot.id, &call);
-                }
+                self.cancel_call(slot, &call);
                 lock(&self.state)
                     .client_calls
                     .remove(&(slot.id.clone(), call));
@@ -361,56 +360,7 @@ impl Inner {
                     }
                 }));
             }
-            _ => {
-                let tool = match lock(&slot.registry)
-                    .get(&spec.name)
-                    .map(|e| e.handler.clone())
-                {
-                    Some(Handler::Engine(t)) => t,
-                    _ => return,
-                };
-                if let Some(done) = self.recheck(slot, &call.call, &spec) {
-                    let output = crate::kits::refused(done);
-                    self.feed(
-                        slot,
-                        LoopInput::Tool {
-                            call: call.call,
-                            output,
-                        },
-                    );
-                    return;
-                }
-                let ctx = self.tool_ctx(slot, &call);
-                let (me, s) = (self.clone(), slot.clone());
-                let task = async move {
-                    // A purge stops the run where it waits: it writes no
-                    // more, and has no result.
-                    let run = CatchUnwind(Box::pin(tool.call(&call.input, &ctx)));
-                    let Some(out) = s.tools.work(run).await else {
-                        return;
-                    };
-                    let output = match out {
-                        Ok(o) => o,
-                        Err(m) => {
-                            let msg =
-                                format!("{} failed inside the host and did not finish.", call.tool);
-                            let mut d = harness_tools::ToolDone::error("tool.panic", &msg);
-                            d.content.push(Block::text(m));
-                            harness_tools::ToolOutput::Done(d)
-                        }
-                    };
-                    me.apply(
-                        &s,
-                        LoopInput::Tool {
-                            call: call.call.clone(),
-                            output,
-                        },
-                    )
-                    .await;
-                };
-                let h = self.deps.executor.run(slot.id.clone(), Box::pin(task));
-                self.hold(h);
-            }
+            _ => self.run_engine(slot, call, spec),
         }
     }
 

@@ -40,7 +40,7 @@ session event schema or the SDK wire.
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a user-action token for a
    question's answer [nm]; the turn inbox closes turns by recursion as
-   calls did; an engine tool that never returns (its task stays). A
+   calls did; A
    personal skill's name, in the catalog section or in a refusal that
    lists the offered skills, does not set the untrusted flag; loading it
    does.
@@ -53,6 +53,80 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — An engine tool that never returns is given up
+
+An engine tool call now runs against its own cancel token (harness-host
+`calls.rs`, moved out of `host.rs`): when the call is cancelled (the
+person cancels, the turn is cancelled, a budget stops it, the session
+fails or the engine shuts down) its task stops where it waits, even on
+a tool that never returns, and its handle goes. The result is recorded
+as cancelled, as before. A purge still stops the work as it did.
+
+Time limit: no new preset field. The preset's `policy.hang_ms`, which
+already gives up a silent model request, now also gives up engine calls
+still running when it passes: each is stopped and answered with a
+`tool.timeout` error the model reads, and the session stays open
+(before, the session failed with `loop.hang`). A shell kit call is not
+dropped: it is asked to stop, and its own stop ends the command, or the
+process it became, before the call ends. Tests: `calls_tests` in
+harness-host (cancel, shutdown, timeout, each followed by a turn that
+runs) and a shell command waited on past the hang time in
+`tests/shell_kit.rs`.
+
+## 2026-12-08 — Revoking a grant clears the approvals based on it
+
+`MemoryGrants::revoke` also drops every session approval of the app on a
+scope the revoked grant covered, so issuing the grant again asks again.
+New suite `grants::revoking` for an implementation that can issue and
+revoke.
+
+## 2026-12-08 — A saved skill never shadows another app's skill
+
+`SkillStore::taken` and `propose` count every kept skill of the name:
+any root, any state and any app's own skills, not only the saving app's.
+A personal skill wins over the others in every app, so `skill_save`
+refuses such a name with `skills.exists` before the person is asked. A
+store outside this repository follows the changed contract
+(`store::contract`). Tests: `store::contract`, `tests/save.rs`.
+
+## 2026-12-08 — A command is shown as it runs
+
+`run_command` refuses, before any approval, a command or path holding a character
+that is not shown or that changes how it is shown: terminal controls
+other than newline and tab, text-direction marks and invisible format
+characters (`shell::hidden`; `tool.input`). Tests: `shell::hidden`,
+`tests/shell.rs`.
+
+## 2026-12-08 — A client call its app never answers (#75)
+
+A client call other than an ask must be answered within the preset's
+`client_timeout_ms` of being sent, whether or not the app is connected.
+Past it the call ends as a `timeout` with code `client.timeout`, and the
+model goes on; a result that comes later is dropped as before. Asks keep
+no limit while their app is connected. `ClientCalls::start`
+(harness-tools) takes the time to answer by.
+
+### API change other repositories must follow
+
+**`client.timeout`** is a new tool-result error code: the app was
+connected but did not answer. An app may tell it apart from
+`client.gone`.
+
+## 2026-12-08 — Titles and empty messages (#80)
+
+`rename_session` and `CreateOptions.title` refuse a title over 200 bytes
+or with a control character. `send` refuses input with no text,
+attachment or mention, before a turn opens. Titles the harness makes
+itself, the model's and the heuristic one, are tidied the same way
+(`Title::tidy`: control characters as spaces, cut on a character to 200
+bytes).
+
+### API change other repositories must follow
+
+**`HostError::InvalidInput(reason)` is a new variant.** A match on
+`HostError` with no catch-all arm needs one more arm; the SDK's agents
+map should give it its own error code, with the reason as the message.
 
 ## 2026-12-09 — Input too long for the log; probes for every event type; doc notes
 

@@ -439,6 +439,28 @@ fn a_cancel_during_a_command_gives_one_cancelled_result_and_a_stop_request() {
     b.one_result_per_call(&s);
 }
 
+#[test]
+fn a_command_still_waited_on_at_the_hang_time_is_stopped_and_times_out() {
+    let b = bench();
+    let s = b.create("coder");
+    b.run(&s, "sleep 600");
+    b.decide(&s, true, None);
+    assert_eq!(b.exec.alive(), 1, "the command is waiting");
+    b.m.model.text("It took too long.");
+    // Past the preset's hang time: the call is answered with a timeout,
+    // its command is asked to stop, and the session stays open.
+    b.m.advance(301_000);
+    let r = b.results(&s);
+    assert_eq!(r.len(), 1);
+    assert_eq!(code(&r[0]), Some("tool.timeout"));
+    assert_eq!(b.exec.cancels(), [(s.clone(), r[0].call.clone())]);
+    assert_eq!(b.exec.alive(), 0, "no command is left running");
+    b.one_result_per_call(&s);
+    b.run(&s, "ls");
+    b.decide(&s, true, None);
+    assert_eq!(b.results(&s)[1].outcome, ToolOutcome::Ok);
+}
+
 /// A cancel at each moment of a call: while it waits for the person,
 /// while the command runs, and after it ended. Every call has exactly
 /// one result and nothing is left waiting.

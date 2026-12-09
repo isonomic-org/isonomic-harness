@@ -80,9 +80,13 @@ from its first publication; every such change is also in `status.md`.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. With a model
   request open, the request is cancelled and fails with a transient
-  `model.timeout`, and the session stays open; otherwise the session
-  fails. A request's token is dropped once its stream has nothing more
-  to deliver, so "open" means still streaming. A **panic** inside a loop
+  `model.timeout`, and the session stays open. With engine tool calls
+  running, each is stopped and answered with a `tool.timeout` error,
+  and the session stays open; otherwise the session fails. A request's
+  token is dropped once its stream has nothing more to deliver, so
+  "open" means still streaming. A cancelled engine tool call's task
+  stops where it waits, even on a tool that never returns; a shell kit
+  call is asked to stop and ends by itself. A **panic** inside a loop
   rebuilds that session from its log with the turn sealed as failed.
 - **`Deps.exec`**, optional: where commands run (`ExecBackend`, in
   harness-toolkit `shell`). With it and `Deps.grants` the host registers
