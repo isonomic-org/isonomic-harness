@@ -200,8 +200,9 @@ pub trait FileSystem: Send + Sync {
     /// file over it, and the change asks as one that cannot be undone
     /// instead of being refused. Asked once per call, before the change,
     /// about the place as it is then (`at.path` is the path inside the
-    /// linked folder); the result says the same. The default answers for
-    /// the folder.
+    /// linked folder); the result says the same, and the change itself is
+    /// told the answer (`write_with`, `rename_with`, `trash_with`). The
+    /// default answers for the folder.
     fn reversible_at(&self, at: &Place) -> bool {
         self.reversible(&at.folder)
     }
