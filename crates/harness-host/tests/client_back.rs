@@ -4,6 +4,8 @@
 //! An app that goes and comes back, as a chat app does when it switches
 //! streams, writes a status only into a session that has a call open for
 //! it. Its other sessions get no event and keep their place in the list.
+//! A session shown awaiting the app is active again as soon as no call is
+//! open for it: its calls timed out, or it was loaded after a restart.
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
@@ -130,4 +132,119 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
             Status::Active
         ]
     );
+}
+
+/// A host over `store`, as the engine builds one when it starts.
+struct Rig {
+    host: Host,
+    model: Arc<ScriptedModel>,
+    spawner: Arc<MemorySpawner>,
+    clock: Arc<ManualClock>,
+    channel: Arc<Channel>,
+}
+
+fn start(store: Arc<MemoryStore>, connected: bool) -> Rig {
+    let channel = Arc::new(Channel {
+        connected: AtomicBool::new(connected),
+    });
+    let clock = Arc::new(ManualClock::new(1_794_646_800_000));
+    let spawner = Arc::new(MemorySpawner::new(clock.clone()));
+    let model = Arc::new(ScriptedModel::default());
+    let deps = Deps {
+        store,
+        model: model.clone(),
+        clients: channel.clone(),
+        scopes: Arc::new(MemoryScopes::default()),
+        blobs: Arc::new(MemoryBlobs::default()),
+        spawner: spawner.clone(),
+        clock: clock.clone(),
+        executor: Arc::new(InProcessExecutor::new(spawner.clone())),
+        locale: Arc::new(FixedLocale),
+        grants: None,
+        files: None,
+        skills: None,
+        web: Default::default(),
+        exec: None,
+    };
+    Rig {
+        host: Host::new(deps, memory_config()),
+        model,
+        spawner,
+        clock,
+        channel,
+    }
+}
+
+/// A session whose turn waits on a client call while the app is gone.
+fn awaiting(r: &Rig) -> SessionId {
+    let app = Caller::app("chat", AppKind::FirstParty);
+    let made = r
+        .host
+        .create_session(&app, &PresetId::from("test"), CreateOptions::default());
+    let s = r.spawner.block_on(made).unwrap();
+    let tool = ToolSpec {
+        name: "insert_block".into(),
+        description: "Insert a block.".into(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    };
+    let tools = r.host.register_client_tools(&app, &s, vec![tool]);
+    r.spawner.block_on(tools).unwrap();
+    r.model.calls(&[("insert_block", "{}")]);
+    r.model.text("The app did not answer.");
+    let add = Input {
+        content: vec![Block::text("Add a heading.")],
+        client_ref: None,
+    };
+    r.spawner.block_on(r.host.send(&app, &s, add)).unwrap();
+    r.spawner.run();
+    r.channel.connected.store(false, SeqCst);
+    r.spawner
+        .block_on(r.host.client_disconnected(&AppId::from("chat")));
+    r.spawner.run();
+    s
+}
+
+#[test]
+fn a_session_whose_calls_timed_out_is_active_again_at_once() {
+    let store = Arc::new(MemoryStore::new());
+    let r = start(store.clone(), true);
+    let s = awaiting(&r);
+    assert_eq!(statuses(&store, &s).last(), Some(&Status::AwaitingClient));
+    r.clock.advance(6_000);
+    r.spawner.wake_timers();
+    r.spawner.run();
+    let after = statuses(&store, &s);
+    assert_eq!(after.last(), Some(&Status::Active), "{after:?}");
+    // The app coming back has nothing more to say.
+    let len = store.events(&s).len();
+    r.channel.connected.store(true, SeqCst);
+    r.spawner
+        .block_on(r.host.client_connected(&AppId::from("chat")));
+    r.spawner.run();
+    assert_eq!(statuses(&store, &s), after);
+    let tail: Vec<Event> = store.events(&s)[len..]
+        .iter()
+        .map(|e| e.event.clone())
+        .collect();
+    assert!(
+        !tail.iter().any(|e| matches!(e, Event::SessionStatus(_))),
+        "{tail:?}"
+    );
+}
+
+#[test]
+fn a_session_loaded_after_a_restart_shows_no_stale_wait() {
+    let store = Arc::new(MemoryStore::new());
+    let s = awaiting(&start(store.clone(), true));
+    assert_eq!(statuses(&store, &s).last(), Some(&Status::AwaitingClient));
+    // The engine restarts; the app is connected again.
+    let r = start(store.clone(), true);
+    r.spawner.block_on(r.host.recover()).unwrap();
+    r.spawner.run();
+    let after = statuses(&store, &s);
+    assert_eq!(after.last(), Some(&Status::Active), "{after:?}");
 }

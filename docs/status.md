@@ -53,6 +53,15 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — No stale wait on the app (#163, #164)
+
+A session shown awaiting the app is active again as soon as no client
+call is open for it: when its calls time out while the app is gone
+(#163), and when it is loaded from the log after a restart, its
+interrupted turn and so its calls sealed (#164). Before, it kept
+`awaiting_client` until the app went and came back. Tests: harness-host
+`tests/client_back.rs`.
+
 ## 2026-12-09 — An app coming back writes only where it was awaited (#161)
 
 An app that went and came back (a chat app switching streams, a view

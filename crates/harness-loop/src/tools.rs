@@ -422,6 +422,34 @@ impl Session {
         self.awaiting();
     }
 
+    /// Whether the session's own latest status (not a fork's parent's)
+    /// is awaiting the app.
+    fn shows_awaiting(&self) -> bool {
+        let mut mine = self.events.iter().rev().filter(|e| e.session == self.id);
+        let last = mine.find_map(|e| match &e.event {
+            Event::SessionStatus(s) => Some(&s.status),
+            _ => None,
+        });
+        last == Some(&Status::AwaitingClient)
+    }
+
+    /// A session shown awaiting the app with no client call open any more
+    /// (they timed out, or were sealed when it was loaded) is active again.
+    pub(crate) fn settle_awaiting(&mut self) {
+        if !self.shows_awaiting() || !self.client.open().is_empty() {
+            return;
+        }
+        self.emit(
+            None,
+            Event::SessionStatus(SessionStatus {
+                status: Status::Active,
+                reason: None,
+                calls: Vec::new(),
+                deadline: None,
+            }),
+        );
+    }
+
     /// The app is back. Only a session whose latest status is awaiting it
     /// is told it is active again: one that had no call open for the app,
     /// and so wrote nothing when it went, writes nothing now.
@@ -432,12 +460,7 @@ impl Session {
         self.client_gone = false;
         self.client.back(&self.app.clone());
         // This session's own, not a fork's parent's.
-        let mut mine = self.events.iter().rev().filter(|e| e.session == self.id);
-        let last = mine.find_map(|e| match &e.event {
-            Event::SessionStatus(s) => Some(&s.status),
-            _ => None,
-        });
-        if last != Some(&Status::AwaitingClient) {
+        if !self.shows_awaiting() {
             return;
         }
         self.emit(
