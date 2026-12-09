@@ -111,6 +111,8 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
     let app = Caller::app("chat", AppKind::FirstParty);
     let made = host.create_session(&app, &PresetId::from("test"), CreateOptions::default());
     let s = spawner.block_on(made).unwrap();
+    // Subscribed before the turn: its first rows are written before the
+    // title's batch, so by then the subscriber reads the live feed.
     let sub = spawner.block_on(host.subscribe(&app, &s, 0)).unwrap();
     *store.sub.lock().unwrap() = Some(sub);
     model.text("Hello there.");

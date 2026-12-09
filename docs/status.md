@@ -56,9 +56,10 @@ which is not in this repository: a worker needs its text for those rows.
 ## 2026-12-09 — A session's row before its events reach a subscriber
 
 The host writes a session's row (title, status, meters) before it hands
-the events that changed it to subscribers, so a list read as soon as an
-event arrives already shows it; a `title` event no longer comes before
-the title is in `list_sessions`. A session purged while its row is
+the events that changed it to live subscribers, so a list read as soon
+as an event arrives already shows it; a `title` event no longer comes
+before the title is in `list_sessions`. (A subscriber catching up from
+the store can still read an event while its row is being written.) A session purged while its row is
 written publishes nothing. Tests: `tests/row_first.rs`.
 
 ## 2026-12-09 — A client result that comes before its call is dispatched (#118)

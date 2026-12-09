@@ -149,8 +149,9 @@ impl Inner {
             return Ok(());
         }
         // What the events change (the title, the status, the meters) is
-        // in the session's row before a subscriber reads them, so a list
-        // read as soon as an event arrives already shows it.
+        // in the session's row before a live subscriber reads them, so a
+        // list read as soon as an event arrives already shows it. A slow
+        // row write delays the events with it.
         let mut hits = Vec::new();
         for e in &own {
             if let Some(hit) = self.observe(slot, e) {
