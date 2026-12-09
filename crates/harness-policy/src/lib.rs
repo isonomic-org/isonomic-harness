@@ -8,8 +8,9 @@
 //! - [`Caller`]: the shell or an app, from its capability token.
 //! - [`Policy::evaluate`]: deny by default for outward actions and code,
 //!   and the three-flag rule.
-//! - [`may_decide`] and [`interpret`]: who may decide an approval, and what
-//!   an answer means (an ambiguous answer is a denial).
+//! - [`may_decide`], [`may_answer`] and [`interpret`]: who may decide an
+//!   approval or answer a question, and what an answer means (an ambiguous
+//!   answer is a denial).
 //! - [`Limits`] and [`Meter`]: budgets that stop a turn cleanly.
 //! - [`Approvals`]: the pending approvals of a host.
 
@@ -234,6 +235,21 @@ pub enum DecideError {
     NotFound,
 }
 
+/// Whether `caller` may answer a question in a session owned by `owner`:
+/// the shell, or the owning app unless it is a View or third-party code.
+/// The same caller rule as deciding an approval, which also needs a
+/// user-action token.
+pub fn may_answer(caller: &Caller, owner: &AppId) -> Result<(), DecideError> {
+    match caller {
+        Caller::App { app, .. } if app != owner => Err(DecideError::NotFound),
+        Caller::App {
+            kind: AppKind::View | AppKind::ThirdParty,
+            ..
+        } => Err(DecideError::NotAllowedToDecide),
+        _ => Ok(()),
+    }
+}
+
 /// Whether `caller` may decide an approval in a session owned by `owner`.
 /// `verified` says whether the token checked out with the engine.
 pub fn may_decide(
@@ -242,14 +258,7 @@ pub fn may_decide(
     token: Option<&UserActionToken>,
     verified: bool,
 ) -> Result<(), DecideError> {
-    match caller {
-        Caller::App { app, .. } if app != owner => return Err(DecideError::NotFound),
-        Caller::App {
-            kind: AppKind::View | AppKind::ThirdParty,
-            ..
-        } => return Err(DecideError::NotAllowedToDecide),
-        _ => {}
-    }
+    may_answer(caller, owner)?;
     if token.is_none() || !verified {
         return Err(DecideError::MissingUserAction);
     }

@@ -8,6 +8,11 @@ from its first publication; every such change is also in `status.md`.
   `shell()` and `app(name, kind)` constructors.
 - **`decide_approval(caller, session, id, decision, token: Option<UserActionToken>)`.**
   `None` answers `MissingUserAction`, the same as an unverified token.
+- **Who answers a question.** `answer_question` takes the callers that
+  may decide an approval: the shell, or the owning app unless it is a View
+  or third-party code (`NotAllowedToDecide`, nothing written;
+  `harness_policy::may_answer`). It takes no user-action token: the call
+  carries none, and a token today names one approval.
 - **Pending work is named by (session, id).** `decide_approval`,
   `answer_question` and `client_tool_result` take the session before the
   id, and `ScopeResolver::verify_user_action` takes the session before the
