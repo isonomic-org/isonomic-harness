@@ -113,8 +113,6 @@ fn s(v: &str) -> Value {
 fn read_pages_fit_the_cap_and_cover_the_file_exactly() {
     let mut g = Gen(0x9E37_79B9_7F4A_7C15);
     for case in 0..300 {
-        let fs = Arc::new(MemoryFs::new());
-        fs.link("chat", "f1", "Design", false);
         let dir = if g.below(3) == 0 {
             g.name()
         } else {
@@ -122,67 +120,130 @@ fn read_pages_fit_the_cap_and_cover_the_file_exactly() {
         };
         let path = format!("{dir}/{}", g.name());
         let content = g.content();
-        fs.put("f1", &path, &content);
-        let tools = files_kit(fs);
-        let cap = g.cap();
-        let mut from = 1u64;
-        let mut seen = String::new();
-        let mut n = 0;
-        loop {
-            n += 1;
-            let input = Value::object([
-                ("path", s(&format!("Design/{path}"))),
-                ("from_line", Value::from(from)),
-            ]);
-            let page = body(&run(&tools, n, "read_file", input, cap));
-            let (header, text) = page.split_once('\n').unwrap();
-            seen.push_str(text);
-            match header.split("from_line = ").nth(1) {
-                Some(next) => {
-                    let next: u64 = next.trim_end_matches('.').parse().unwrap();
-                    assert!(next > from, "case {case}: a page must move on");
-                    from = next;
-                }
-                None => break,
-            }
-        }
-        assert_eq!(seen, content, "case {case}");
+        read_covers(&format!("case {case}"), &path, &content, g.cap());
     }
+}
+
+/// Read `content` at `path` page by page under `cap`: every page fits, each
+/// moves on, and together they are the file exactly.
+fn read_covers(case: &str, path: &str, content: &str, cap: usize) {
+    let fs = Arc::new(MemoryFs::new());
+    fs.link("chat", "f1", "Design", false);
+    fs.put("f1", path, content);
+    let tools = files_kit(fs);
+    let mut from = 1u64;
+    let mut seen = String::new();
+    let mut n = 0;
+    loop {
+        n += 1;
+        let input = Value::object([
+            ("path", s(&format!("Design/{path}"))),
+            ("from_line", Value::from(from)),
+        ]);
+        let page = body(&run(&tools, n, "read_file", input, cap));
+        let (header, text) = page.split_once('\n').unwrap();
+        seen.push_str(text);
+        match header.split("from_line = ").nth(1) {
+            Some(next) => {
+                let next: u64 = next.trim_end_matches('.').parse().unwrap();
+                assert!(next > from, "{case}: a page must move on");
+                from = next;
+            }
+            None => break,
+        }
+    }
+    assert_eq!(seen, content, "{case}");
 }
 
 #[test]
 fn listings_fit_the_cap_and_cover_every_entry_once() {
     let mut g = Gen(0xD1B5_4A32_D192_ED03);
     for case in 0..120 {
-        let fs = Arc::new(MemoryFs::new());
-        fs.link("chat", "f1", "Design", false);
-        let mut names: Vec<String> = (0..g.below(120)).map(|_| g.name()).collect();
-        names.sort();
-        names.dedup();
-        for name in &names {
-            fs.put("f1", &format!("d/{name}"), "x");
-        }
-        fs.mkdir("f1", "d");
-        let tools = files_kit(fs);
-        let cap = g.cap();
-        let mut after = String::new();
-        let mut rows = 0;
-        let mut n = 0;
-        loop {
-            n += 1;
-            let input = Value::object([("path", s("Design/d")), ("after", s(&after))]);
-            let page = body(&run(&tools, n, "list_dir", input, cap));
-            rows += page.lines().filter(|l| l.contains(" bytes  ")).count();
-            match page.split("Call again with after = ").nth(1) {
-                Some(rest) => {
-                    let next = rest.trim_end().trim_end_matches(" to go on.").to_owned();
-                    assert!(next > after, "case {case}: a page must move on");
-                    after = next;
-                }
-                None => break,
+        let names: Vec<String> = (0..g.below(120)).map(|_| g.name()).collect();
+        list_covers(&format!("case {case}"), names, g.cap());
+    }
+}
+
+/// List a folder holding `names` page by page under `cap`: every page
+/// fits, each moves on, and together they show every entry once.
+fn list_covers(case: &str, mut names: Vec<String>, cap: usize) {
+    let fs = Arc::new(MemoryFs::new());
+    fs.link("chat", "f1", "Design", false);
+    names.sort();
+    names.dedup();
+    for name in &names {
+        fs.put("f1", &format!("d/{name}"), "x");
+    }
+    fs.mkdir("f1", "d");
+    let tools = files_kit(fs);
+    let mut after = String::new();
+    let mut rows = 0;
+    let mut n = 0;
+    loop {
+        n += 1;
+        let input = Value::object([("path", s("Design/d")), ("after", s(&after))]);
+        let page = body(&run(&tools, n, "list_dir", input, cap));
+        rows += page.lines().filter(|l| l.contains(" bytes  ")).count();
+        match page.split("Call again with after = ").nth(1) {
+            Some(rest) => {
+                let next = rest.trim_end().trim_end_matches(" to go on.").to_owned();
+                assert!(next > after, "{case}: a page must move on");
+                after = next;
             }
+            None => break,
         }
-        assert_eq!(rows, names.len(), "case {case}");
+    }
+    assert_eq!(rows, names.len(), "{case}");
+}
+
+/// The generator does not shrink a failing case, so the smallest cases a
+/// shrinker would reach are kept here by hand: the empty file, one line at
+/// and around the display line's 512 bytes, a character that cannot be
+/// split across a page, each line ending alone and mixed, no ending at the
+/// end, and the smallest caps; a listing that is empty, one entry, exactly
+/// a page, one past it, and names at the clipping length.
+#[test]
+fn the_smallest_cases_are_kept_by_hand() {
+    let wide = |n: usize| "🙂".repeat(n);
+    let reads: Vec<(&str, String)> = vec![
+        ("empty", String::new()),
+        ("one ending", "\n".into()),
+        ("only CR", "a\rb\rc\r".into()),
+        ("only CRLF", "a\r\nb\r\n".into()),
+        ("mixed endings", "a\nb\r\nc\rd".into()),
+        ("no last ending", "a\nb".into()),
+        ("511 bytes", "a".repeat(511)),
+        ("512 bytes", "a".repeat(512)),
+        ("513 bytes", "a".repeat(513)),
+        ("512 then ending", format!("{}\n", "a".repeat(512))),
+        ("wide across 512", format!("{}{}", "a".repeat(510), wide(2))),
+        ("wide only", wide(600)),
+        ("one long line", "é".repeat(5000)),
+        ("many short lines", "x\n".repeat(3000)),
+        ("blank lines", "\n\n\r\n\r\n".repeat(400)),
+    ];
+    for (what, content) in &reads {
+        for cap in [MIN_CAP, MIN_CAP + 1, 1500, 2048] {
+            read_covers(&format!("{what} at {cap}"), "d/f.txt", content, cap);
+        }
+    }
+    let name = |i: usize, len: usize| format!("{i:03}{}", "n".repeat(len));
+    let lists: Vec<(&str, Vec<String>)> = vec![
+        ("empty", vec![]),
+        ("one", vec!["a".into()]),
+        ("a page", (0..20).map(|i| name(i, 10)).collect()),
+        ("a page and one", (0..21).map(|i| name(i, 10)).collect()),
+        ("clipped names", (0..12).map(|i| name(i, 157)).collect()),
+        ("past the clip", (0..12).map(|i| name(i, 158)).collect()),
+        (
+            "wide names",
+            (0..30).map(|i| format!("{i:03}{}", wide(20))).collect(),
+        ),
+    ];
+    for (what, names) in lists {
+        for cap in [MIN_CAP, 1500, 2048] {
+            list_covers(&format!("{what} at {cap}"), names.clone(), cap);
+        }
     }
 }
 

@@ -53,6 +53,14 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Files: the smallest cases by hand (#65)
+
+The files invariants keep their seeded generator, with no new dependency
+(deviation 14, now decided). Since it does not shrink, the smallest cases
+a shrinker would reach are kept by hand in `tests/files_caps.rs`, run
+through the same checks: edges of the empty file, the 512-byte display
+line, line endings, the smallest caps, page boundaries and clipped names.
+
 ## 2026-12-08 — Revoking a grant clears the approvals based on it
 
 `MemoryGrants::revoke` also drops every session approval of the app on a

@@ -176,9 +176,12 @@ the memory store.
     the matcher in the engine's file service, which suggests the second).
 14. **Invariant 9 is tested over generated inputs from a seeded generator,
     not a property-testing crate** (`tests/files_caps.rs`), for the reason
-    in the frame's entry 6: no new dependency. It has no shrinking. The
-    design names D4 for this as a development dependency, so this is the
-    owner's choice: open.
+    in the frame's entry 6: no new dependency. The design names D4 for
+    this as a development dependency; the owner chose to keep the
+    generator. It has no shrinking, so the smallest cases a shrinker
+    would reach are kept by hand beside it
+    (`the_smallest_cases_are_kept_by_hand`), and a failure the generator
+    finds is added there as its smallest case.
     Invariants 6 and 7 belong to the engine's service; the contract carries
     their rows (links never lead out; changes then undos in reverse leave
     the folder as it began) and the memory store passes them.
