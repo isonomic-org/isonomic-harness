@@ -67,6 +67,30 @@ impl MemoryFs {
         }
     }
 
+    /// The first place of change `i` that no longer holds what it left,
+    /// or a folder above one that is no longer a folder (or is gone, but
+    /// for those the change made).
+    fn conflict(s: &State, i: usize) -> Option<String> {
+        let u = &s.undo[i];
+        let now = Self::at_roots(s, &u.folder, &u.roots);
+        let differs = |k: &&(String, String)| now.get(*k) != u.after.get(*k);
+        if let Some((_, p)) = now.keys().chain(u.after.keys()).find(differs) {
+            return Some(p.clone());
+        }
+        for root in &u.roots {
+            let mut p = parent(root);
+            while !p.is_empty() {
+                match s.nodes.get(&(u.folder.clone(), p.to_owned())) {
+                    Some(Node::Dir) => {}
+                    None if u.made.iter().any(|m| m == p) => {}
+                    _ => return Some(p.to_owned()),
+                }
+                p = parent(p);
+            }
+        }
+        None
+    }
+
     pub(super) fn undo_now(&self, app: &AppId, by: &ChangeId) -> FsResult<()> {
         let mut s = self.state();
         let Some(i) = s.undo.iter().rposition(|u| u.app == *app && u.by == *by) else {
@@ -93,15 +117,17 @@ impl MemoryFs {
         }
         // Changed some other way since: putting back what was kept would
         // replace that change, so the undo is refused.
-        let u = &s.undo[i];
-        let now = Self::at_roots(&s, &u.folder, &u.roots);
-        if now != u.after {
-            let differs = |k: &(String, String)| now.get(k) != u.after.get(k);
-            let key = now.keys().chain(u.after.keys()).find(|k| differs(k));
-            let path = key.map_or(String::new(), |(_, p)| p.clone());
+        if let Some(path) = Self::conflict(&s, i) {
+            let label = s
+                .links
+                .get(app)
+                .and_then(|l| l.iter().find(|f| f.id == s.undo[i].folder))
+                .map_or(String::new(), |f| format!("{}/", f.label));
             return Err(FsError::new(
                 code::UNDO_CONFLICT,
-                format!("{path} was changed since, so this change is not undone over it."),
+                format!(
+                    "{label}{path} was changed since this change was made, so undoing it would overwrite that. Nothing was undone."
+                ),
             ));
         }
         // Put back the places this change touched; the rest of the folder,
@@ -155,6 +181,7 @@ mod tests {
     use super::super::super::contract::wait;
     use super::super::super::{ChangeId, FileSystem, Place};
     use super::MemoryFs;
+    use harness_core::kits::files_errors as code;
     use harness_core::{AppId, CallId, SessionId};
 
     fn at(path: &str) -> Place {
@@ -189,6 +216,21 @@ mod tests {
         for s in ["s2", "s3", "s1"] {
             wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
         }
+        assert_eq!(fs.snapshot("f1"), before);
+    }
+
+    /// A folder above a trashed file made a file outside the engine: the
+    /// undo would put the file inside a file, so it is refused.
+    #[test]
+    fn an_undo_never_puts_a_file_inside_a_file() {
+        let fs = MemoryFs::new();
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", "d/a.md", "a");
+        wait(fs.trash(&at("d/a.md"), &by("s1"))).unwrap();
+        fs.put("f1", "d", "file now");
+        let before = fs.snapshot("f1");
+        let refused = wait(fs.undo(&AppId::from("chat"), &by("s1")));
+        assert_eq!(refused.unwrap_err().code, code::UNDO_CONFLICT);
         assert_eq!(fs.snapshot("f1"), before);
     }
 }

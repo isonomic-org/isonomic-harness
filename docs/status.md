@@ -171,8 +171,8 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date touch code outside this repository when it
-moves to this revision. Each stays open here until that code follows.
+Four changes of this date, and the later ones numbered after them,
+touch code outside this repository when it moves to this revision. Each stays open here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the
@@ -193,3 +193,9 @@ moves to this revision. Each stays open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
+5. **`FileSystem::undo` refuses with `files.undo_conflict`** (9
+   December). For every `FileSystem` implementation, the engine's first:
+   note what each change left at its places (a content hash or the kept
+   content), and refuse an undo, changing nothing, while a place holds
+   anything else or a folder above one is no longer a folder.
+   `files::contract` checks it.

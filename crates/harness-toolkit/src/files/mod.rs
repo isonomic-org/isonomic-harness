@@ -145,7 +145,11 @@ pub trait FileSystem: Send + Sync {
     /// `files.changed_since`, changing nothing, while a later change that
     /// is not undone (a purged session's included) touched any of the
     /// same places, whichever app made it; a folder `by` made goes once
-    /// nothing is left in it.
+    /// nothing is left in it. Refused with `files.undo_conflict`, changing
+    /// nothing, while a place `by` touched holds anything but what `by`
+    /// left there (changed outside the engine since; edited back, it
+    /// undoes again, so the content counts, not its time), or a folder
+    /// above one is no longer a folder.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
     /// [`write`](Self::write), told what this call's approval said:

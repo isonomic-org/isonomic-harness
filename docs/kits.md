@@ -116,7 +116,8 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   `files.changed_since`, for a later change on the same places to be
   undone first, and refuses, with `files.undo_conflict`, while a place
   it would put back holds anything but what the change left there
-  (changed by another app or outside the engine since). A purge drops what was kept for the
+  (changed outside the engine since), or a folder above one is no longer
+  a folder. A purge drops what was kept for the
   undo of the purged sessions' changes (`FileSystem::forget`): a kept
   file's content is the person's data. `files::contract` is the suite;
   the engine's service runs it too.
