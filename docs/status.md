@@ -37,8 +37,8 @@ which is not in this repository: a worker needs its text for those rows.
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a session approval narrower
-   than the folder; the input guard below the top level; whether Views
-   may answer questions; the turn inbox closes turns by recursion as
+   than the folder; the input guard below the top level; a user-action
+   token for a question's answer [nm]; the turn inbox closes turns by recursion as
    calls did; hung tasks; fork and decode hygiene. A personal skill's
    name, in
    the catalog section or in a refusal that lists the offered skills,
@@ -52,6 +52,17 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Only a caller that may decide answers a question
+
+`answer_question` now takes the callers `decide_approval` takes: the
+shell, or the owning app unless it is a View or third-party code, which
+get `NotAllowedToDecide` and nothing is written (harness-policy
+`may_answer`, also the caller check of `may_decide`). No user-action
+token is asked for: the call has none to give, and a token names one
+approval; adding one changes the SDK call. Tests: `who_may_decide` in
+harness-policy, `only_a_caller_that_may_decide_answers_a_question` in
+harness-host `ask`.
 
 ## 2026-12-09 — Calls that end at once do not grow the stack
 

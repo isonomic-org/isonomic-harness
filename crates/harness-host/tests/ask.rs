@@ -4,7 +4,8 @@
 //! Ask widgets through the host (`docs/ask.md`): the app registers ask
 //! tools as client tools, the chat preset keeps the four it lists, a bad
 //! call never reaches the app, a good one stays open across a disconnect,
-//! and turning `[ask]` off leaves `ask_user` working.
+//! turning `[ask]` off leaves `ask_user` working, and only a caller that
+//! may decide answers.
 
 use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::*;
@@ -190,4 +191,59 @@ fn turning_ask_off_removes_the_ask_tools_and_ask_user_still_works() {
     m.model.text("Greeting");
     m.block_on(m.host.send(&a, &on, text("Hi."))).unwrap();
     assert_eq!(offered(&m, &on), LISTED);
+}
+
+#[test]
+fn only_a_caller_that_may_decide_answers_a_question() {
+    let (m, a, s) = setup("chat");
+    m.model
+        .calls(&[("ask_user", "{\"prompt\":\"Which day?\"}")]);
+    m.block_on(m.host.send(&a, &s, text("Plan a meeting.")))
+        .unwrap();
+    let id = m.block_on(m.host.open_session(&a, &s)).unwrap().questions[0].clone();
+    let answer = AnswerInput {
+        selected: Vec::new(),
+        text: Some("Friday".into()),
+        skipped: false,
+    };
+    let answers = |m: &MemoryHost| {
+        let log = m.log(&s);
+        log.iter()
+            .filter(|e| e.event.type_name() == "answer")
+            .count()
+    };
+    // A View or third-party code of the owning app is refused, as for
+    // approvals, and nothing is written.
+    for kind in [AppKind::View, AppKind::ThirdParty] {
+        let other = Caller::app("chat", kind);
+        assert_eq!(
+            m.block_on(m.host.answer_question(&other, &s, &id, answer.clone())),
+            Err(HostError::NotAllowedToDecide)
+        );
+    }
+    assert_eq!(answers(&m), 0);
+    // Another app learns nothing.
+    let stranger = m.caller(&m.app_token("docs", AppKind::FirstParty));
+    assert_eq!(
+        m.block_on(m.host.answer_question(&stranger, &s, &id, answer.clone())),
+        Err(HostError::NotFound)
+    );
+    // The owning first-party app answers.
+    m.model.text("Friday it is.");
+    m.model.text("Meeting day");
+    m.block_on(m.host.answer_question(&a, &s, &id, answer.clone()))
+        .unwrap();
+    assert_eq!(answers(&m), 1);
+
+    // So does the shell.
+    m.model
+        .calls(&[("ask_user", "{\"prompt\":\"Which time?\"}")]);
+    m.block_on(m.host.send(&a, &s, text("And the time?")))
+        .unwrap();
+    let id = m.block_on(m.host.open_session(&a, &s)).unwrap().questions[0].clone();
+    let shell = m.caller(&m.shell_token());
+    m.model.text("Noted.");
+    m.block_on(m.host.answer_question(&shell, &s, &id, answer))
+        .unwrap();
+    assert_eq!(answers(&m), 2);
 }

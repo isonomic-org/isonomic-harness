@@ -110,7 +110,15 @@ fn who_may_decide() {
             may_decide(&c, &mail, Some(&tok), true),
             Err(DecideError::NotAllowedToDecide)
         );
+        assert_eq!(may_answer(&c, &mail), Err(DecideError::NotAllowedToDecide));
     }
+    // Answering a question: the same callers, without a token.
+    assert_eq!(may_answer(&Caller::Shell, &mail), Ok(()));
+    assert_eq!(may_answer(&Caller::first_party("mail"), &mail), Ok(()));
+    assert_eq!(
+        may_answer(&Caller::first_party("notes"), &mail),
+        Err(DecideError::NotFound)
+    );
     assert!(Caller::Shell.sees(&mail));
     assert!(!Caller::first_party("notes").sees(&mail));
 }

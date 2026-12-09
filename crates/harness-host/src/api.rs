@@ -11,7 +11,7 @@ use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
-use harness_policy::{interpret, may_decide, DecideError, PendingApproval};
+use harness_policy::{interpret, may_answer, may_decide, DecideError, PendingApproval};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
@@ -138,13 +138,8 @@ impl Host {
             let verified = token
                 .as_ref()
                 .is_some_and(|t| me.deps.scopes.verify_user_action(&caller, t, &session, &id));
-            may_decide(&caller.scope, &pending.owner, token.as_ref(), verified).map_err(
-                |e| match e {
-                    DecideError::NotFound => HostError::NotFound,
-                    DecideError::NotAllowedToDecide => HostError::NotAllowedToDecide,
-                    DecideError::MissingUserAction => HostError::MissingUserAction,
-                },
-            )?;
+            may_decide(&caller.scope, &pending.owner, token.as_ref(), verified)
+                .map_err(decide_error)?;
             let slot = me.slot(&pending.session).ok_or(HostError::NotFound)?;
             let (decision, basis, answer) = interpret(&decision);
             let limit = pending.request.remember.clone().unwrap_or(Remember::Once);
@@ -172,7 +167,9 @@ impl Host {
         })
     }
 
-    /// Answer an ask-user question of a session.
+    /// Answer an ask-user question of a session. The shell or the owning
+    /// app may answer; Views and third-party code never do
+    /// (`NotAllowedToDecide`), as for approvals.
     pub fn answer_question(
         &self,
         caller: &Caller,
@@ -187,6 +184,7 @@ impl Host {
             if !lock(&me.state).questions.contains(&(session, id.clone())) {
                 return Err(HostError::NotFound);
             }
+            may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
             let a = Answer {
                 question: id,
                 selected: answer.selected,
@@ -324,5 +322,13 @@ impl Host {
             let feed = slot.hub.join(me.cfg.subscriber_queue);
             Ok(Subscription::new(me.deps.store.clone(), id, from_seq, feed))
         })
+    }
+}
+
+fn decide_error(e: DecideError) -> HostError {
+    match e {
+        DecideError::NotFound => HostError::NotFound,
+        DecideError::NotAllowedToDecide => HostError::NotAllowedToDecide,
+        DecideError::MissingUserAction => HostError::MissingUserAction,
     }
 }
