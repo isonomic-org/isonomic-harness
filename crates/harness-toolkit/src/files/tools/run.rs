@@ -8,7 +8,7 @@ use super::super::ladder::{replace_one, Found, Step};
 use super::super::lines::{display_lines, display_starts, Source};
 use super::super::text::{clip, date, Out};
 use super::super::{ChangeId, FsError, Place};
-use super::{flag, number, text, FilesTool, READ_MAX, SHOWN_PATH};
+use super::{flag, number, skip, text, FilesTool, READ_MAX, SHOWN_PATH};
 use harness_core::kits::files_errors as code;
 use harness_core::Value;
 use harness_tools::ToolCtx;
@@ -154,22 +154,33 @@ impl FilesTool {
                 clip(&at.logical(), SHOWN_PATH)
             ));
         }
-        let more = |left: usize| {
-            format!(
-                "{left} more matches are not shown; search a smaller folder or a longer query.\n"
-            )
+        // Hits come in one fixed order, so the number already shown names
+        // where the next page starts.
+        let from = skip(input)?;
+        if from >= hits.len() {
+            return Err(FsError::new(
+                "tool.input",
+                format!(
+                    "after = {from}, but the search has {} results. Leave after out to start again.",
+                    hits.len()
+                ),
+            ));
+        }
+        let more = |left: usize, shown: usize| {
+            format!("{left} more. Call again with after = {shown} to go on.\n")
         };
-        let room = more(hits.len()).len();
+        let room = more(hits.len(), hits.len()).len();
         let mut out = Out::new(cap);
-        for (n, h) in hits.iter().enumerate() {
+        for (n, h) in hits.iter().enumerate().skip(from) {
             let path = clip(&format!("{}/{}", at.label, h.path), SHOWN_PATH);
             let row = match &h.line {
                 Some((line, body)) => format!("{path}:{line}: {body}\n"),
                 None if h.dir => format!("{path}/\n"),
                 None => format!("{path}\n"),
             };
-            if !out.add(&row, room) {
-                out.add(&more(hits.len() - n), 0);
+            let last = n + 1 == hits.len();
+            if !out.add(&row, if last { 0 } else { room }) {
+                out.add(&more(hits.len() - n, n), 0);
                 break;
             }
         }

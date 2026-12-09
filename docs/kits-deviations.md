@@ -154,13 +154,17 @@ the memory store.
    through the same trait method; the contract fixes only that a slip
    still finds the name and that the exact name comes first. No D1
    dependency is added to the harness.
-10. **Search returns the first results that fit and a count of the rest**,
-    with no cursor, and tells the model to narrow the folder or lengthen
-    the query. This falls short of the design's rule that every tool says
-    how to get the rest. The design's table gives `search_files` three
-    inputs (`path`, `query`, `in`); a fourth, such as `after`, fits the
-    four-field limit but changes the spec beyond the design. Open, for the
-    owner: add the field, or keep this.
+10. **Search pages with a fourth input, `after`** (closed; the design's
+    table gives `search_files` three inputs). A page shows the results
+    that fit, then "N more. Call again with after = M to go on.", where M
+    is how many results were shown so far; the next call skips that many.
+    Hits come in one fixed order (names best first then by path, text by
+    path then line), so a count names one place, is short, and never has
+    to be clipped like a long path; a name hit's rank is not shown, so a
+    path alone could not say where the next page starts. `after` is a
+    whole number, also accepted as text; anything else, or a value at or
+    past the number of results, is `tool.input`. Files that change
+    between pages can make one hit show twice or not at all.
 11. **`list_dir` shows dates as UTC minutes** (`2026-11-28 06:04`). The
     harness has the person's zone only inside the `now` tool; R4 prints the
     full timestamp.

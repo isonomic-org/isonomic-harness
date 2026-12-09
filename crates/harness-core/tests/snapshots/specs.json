@@ -344,6 +344,10 @@
     "description": "Find files by name, or lines that contain some plain text, under a folder.",
     "input_schema": {
       "properties": {
+        "after": {
+          "description": "Results already shown",
+          "type": "integer"
+        },
         "in": {
           "description": "names or text; names when left out",
           "type": "string"

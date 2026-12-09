@@ -454,6 +454,30 @@ fn search_by_name_and_text_skips_vcs() {
 }
 
 #[test]
+fn search_goes_on_after_the_results_shown_and_refuses_a_bad_after() {
+    let k = kit();
+    k.fs.put("f1", "more.md", "one more\n");
+    let q = |after: Value| {
+        args([
+            ("path", s("Design")),
+            ("query", s("one")),
+            ("in", s("text")),
+            ("after", after),
+        ])
+    };
+    let all = call(&k, "search_files", q(Value::Null)).unwrap();
+    assert_eq!(all, "Design/more.md:1: one more\nDesign/notes.md:1: one\n");
+    let rest = call(&k, "search_files", q(Value::from(1u64))).unwrap();
+    assert_eq!(rest, "Design/notes.md:1: one\n");
+    assert_eq!(call(&k, "search_files", q(s(" 1 "))).unwrap(), rest);
+    for bad in [s("one"), Value::from(-1i64), Value::from(true)] {
+        assert_eq!(call(&k, "search_files", q(bad)).unwrap_err(), "tool.input");
+    }
+    let past = call(&k, "search_files", q(Value::from(2u64))).unwrap_err();
+    assert_eq!(past, "tool.input");
+}
+
+#[test]
 fn write_says_created_replaced_or_appended_with_sizes() {
     let k = kit();
     let write = |text: &str, append: bool| {

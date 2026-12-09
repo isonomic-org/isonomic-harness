@@ -113,9 +113,10 @@ the `files.*` codes in `harness_core::kits::files_errors`.
 - **Lines.** A line longer than 512 bytes is shown as several display
   lines, and every line number counts display lines: `read_file`'s header
   and `from_line`, `search_files` hits and `edit_file` results agree.
-- **Results fit the cap** (at least 1 KiB): listings and reads page with
-  `after` and `from_line`, and pages cover the content with no gap or
-  overlap; search shows what fits and counts the rest.
+- **Results fit the cap** (at least 1 KiB): listings and searches page
+  with `after`, reads with `from_line`, and pages cover the content
+  with no gap or overlap. A search's `after` is how many results were
+  already shown; its closing line counts the rest and names the value.
 - **`edit_file`** finds its place with the match ladder (`files::ladder`):
   exact text, then whole lines ignoring trailing spaces, then ignoring
   spaces at both ends, then with typographic punctuation folded. Each step

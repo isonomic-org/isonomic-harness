@@ -82,20 +82,20 @@
       "sessions": 8
     },
     {
-      "bytes": 16686,
+      "bytes": 16751,
       "committed": true,
       "events": 51,
       "file": "kits-files-read.jsonl",
-      "fnv1a64": "5312a3eb4030cfb5",
+      "fnv1a64": "23113d6272ea19c8",
       "name": "kits-files-read",
       "sessions": 1
     },
     {
-      "bytes": 22665,
+      "bytes": 22730,
       "committed": true,
       "events": 73,
       "file": "kits-files-write.jsonl",
-      "fnv1a64": "99bce5dac8c768bc",
+      "fnv1a64": "7841d8a352e504f3",
       "name": "kits-files-write",
       "sessions": 1
     },
@@ -118,11 +118,11 @@
       "sessions": 1
     },
     {
-      "bytes": 19893,
+      "bytes": 19958,
       "committed": true,
       "events": 72,
       "file": "kits-web.jsonl",
-      "fnv1a64": "a05314f4872c7866",
+      "fnv1a64": "72f1774d3488a52f",
       "name": "kits-web",
       "sessions": 1
     },
