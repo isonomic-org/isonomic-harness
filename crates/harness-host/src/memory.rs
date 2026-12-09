@@ -111,6 +111,8 @@ impl ClientToolChannel for MemoryClients {
 pub struct MemoryScopes {
     tokens: Mutex<BTreeMap<CapabilityToken, Caller>>,
     actions: Mutex<BTreeSet<(String, SessionId, ApprovalId, UserActionToken)>>,
+    /// Apps that may not save skills; every other app may.
+    no_skill_save: Mutex<BTreeSet<AppId>>,
 }
 
 impl MemoryScopes {
@@ -118,6 +120,17 @@ impl MemoryScopes {
     /// to a caller.
     pub fn insert(&self, token: CapabilityToken, caller: Caller) {
         lock(&self.tokens).insert(token, caller);
+    }
+
+    /// Let `app` save skills or not (`ScopeResolver::may_save_skills`);
+    /// every app may until told otherwise.
+    pub fn allow_skill_save(&self, app: &AppId, allowed: bool) {
+        let mut no = lock(&self.no_skill_save);
+        if allowed {
+            no.remove(app);
+        } else {
+            no.insert(app.clone());
+        }
     }
 }
 
@@ -146,6 +159,10 @@ impl ScopeResolver for MemoryScopes {
             approval.clone(),
             token.clone(),
         ))
+    }
+
+    fn may_save_skills(&self, app: &AppId) -> bool {
+        !lock(&self.no_skill_save).contains(app)
     }
 }
 

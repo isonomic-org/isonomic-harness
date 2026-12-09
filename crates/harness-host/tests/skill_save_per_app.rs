@@ -177,3 +177,41 @@ fn a_session_opened_while_the_app_could_save_cannot_save_after() {
     let app = AppId::from("chat");
     assert!(!r.spawner.block_on(r.skills.taken(&app, "fix-tests")));
 }
+
+#[test]
+fn the_memory_host_withholds_skill_save_per_app() {
+    let mut cfg = memory_config();
+    cfg.profile = Some(Profile::Standard);
+    let skills = Arc::new(MemorySkills::new());
+    skills.put(
+        Root::Bundled,
+        None,
+        "tidy",
+        "---\nname: tidy\ndescription: Tidy.\n---\nSteps.\n",
+    );
+    let m = MemoryHost::with_services(cfg, None, Some(skills as Arc<dyn SkillStore>));
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    m.block_on(m.host.put_preset(&a, PRESET.into())).unwrap();
+    let offers = |m: &MemoryHost| {
+        let s = m
+            .block_on(
+                m.host
+                    .create_session(&a, &PresetId::from("saver"), CreateOptions::default()),
+            )
+            .unwrap();
+        m.model.requests.lock().unwrap().clear();
+        m.model.text("Hello.");
+        let input = Input {
+            content: vec![Block::text("Hi")],
+            client_ref: None,
+        };
+        m.block_on(m.host.send(&a, &s, input)).unwrap();
+        let reqs = m.model.requests.lock().unwrap();
+        reqs[0].tools.iter().any(|t| t.name == "skill_save")
+    };
+    assert!(offers(&m), "every app may save by default");
+    m.scopes.allow_skill_save(&AppId::from("chat"), false);
+    assert!(!offers(&m));
+    m.scopes.allow_skill_save(&AppId::from("chat"), true);
+    assert!(offers(&m));
+}
