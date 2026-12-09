@@ -108,7 +108,9 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   puts in one, the service refuses a folder that is not linked for that
   app now, a change in a folder linked for reading only now, a link that
   leads out, and a protected place. Changes are tied to their call and can
-  be undone (`FileSystem::undo`); an undo waits, with
+  be undone (`FileSystem::undo`), where the service says so for each
+  place the change touches (`reversible_at`, the folder's answer by
+  default); an undo waits, with
   `files.changed_since`, for a later change on the same places to be
   undone first. A purge drops what was kept for the
   undo of the purged sessions' changes (`FileSystem::forget`): a kept

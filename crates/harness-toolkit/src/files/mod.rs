@@ -151,6 +151,17 @@ pub trait FileSystem: Send + Sync {
     /// Whether changes in `folder` can be undone by the engine.
     fn reversible(&self, folder: &str) -> bool;
 
+    /// Whether a change at `at` can be undone: a service that keeps what
+    /// a change replaced only up to a size, say, answers `false` for a
+    /// file over it, and the change asks as one that cannot be undone
+    /// instead of being refused. Asked once per call, before the change,
+    /// about the place as it is then (`at.path` is the path inside the
+    /// linked folder); the result says the same. The default answers for
+    /// the folder.
+    fn reversible_at(&self, at: &Place) -> bool {
+        self.reversible(&at.folder)
+    }
+
     /// Drop what was kept for the undo of every change `sessions` made:
     /// those sessions were purged, and a kept file's content is the
     /// person's data. The files stay as they are now; an undo of such a
