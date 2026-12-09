@@ -351,6 +351,8 @@ here until that code follows.
    write is complete or absent at every await.
 5. **`FileSystem::write(at, text, append, expect, by)`** (harness-toolkit,
    9 December). For the engine's `FileSystem`: with `Some(text)`, write
-   only if the file holds exactly that text now, checked and written as
-   one step, else refuse with `files.changed` and change nothing (a file
-   that is gone is changed too). `files::contract` checks it.
+   only if `read` would return exactly that text for the file now (line
+   endings and a byte order mark included), checked and written as one
+   step; an append adds to that text. Else refuse with `files.changed`,
+   change nothing and keep nothing for undo (a file that is gone is
+   changed too). `files::contract` checks it.

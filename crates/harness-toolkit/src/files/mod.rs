@@ -122,9 +122,11 @@ pub trait FileSystem: Send + Sync {
 
     /// Create or replace a text file, or add to its end, all or nothing.
     /// Keeps what was there, for the undo of `by`. With `expect`, the text
-    /// the caller read, the write happens only if the file still holds
-    /// exactly that text, checked and written as one step; otherwise
-    /// nothing changes and the error is `files.changed`.
+    /// the caller read, the write happens only if [`read`](Self::read)
+    /// would return exactly that text for the file now (line endings and a
+    /// byte order mark included), checked and written as one step; an
+    /// append then adds to that text. Otherwise nothing changes, nothing
+    /// is kept for undo, and the error is `files.changed`.
     fn write<'a>(
         &'a self,
         at: &'a Place,

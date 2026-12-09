@@ -125,6 +125,8 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   the file no longer holds it, nothing is written and the result is
   `files.changed`, telling the model to read the file again. `write_file`
   gives none; it sets the whole text, or adds to the end, by itself.
+  (`files.changed` is about a file and the caller's read of it;
+  `files.changed_since` is about an undo and a later change.)
 - **Result meta** (for the person's view, never the model): `scope` (the
   folder's id), `backend` (`host`), `path`, `to` for a move, and
   `pre_image` (the call id) for a change that was made and can be undone.
