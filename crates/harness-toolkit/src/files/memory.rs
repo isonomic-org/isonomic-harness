@@ -400,7 +400,11 @@ impl MemoryFs {
                 continue;
             }
             let rest = p[root.len()..].trim_start_matches('/');
-            let shown = join(&at.path, rest).trim_start_matches('/').to_owned();
+            let shown = if rest.is_empty() {
+                at.path.trim_start_matches('/').to_owned()
+            } else {
+                join(&at.path, rest).trim_start_matches('/').to_owned()
+            };
             match (n, text) {
                 (Node::File(body), true) if !body.contains('\0') => {
                     for (number, piece) in matching_lines(body, &needle) {

@@ -73,10 +73,6 @@ fn normalise(s: &str) -> String {
 /// at a step when their keys are equal.
 type Key = for<'a> fn(&'a str) -> Cow<'a, str>;
 
-/// Every start index where `pattern` matches `lines`, key for key. Like
-/// R1's search, a pattern longer than the input matches nowhere. R1 tries
-/// each start in turn; this is one pass with a failure table, so the work
-/// grows with the file plus the pattern, not with their product.
 /// Counts the steps of the searches below in tests, so a test can bound
 /// the work done instead of the time taken.
 #[cfg(test)]
@@ -95,6 +91,10 @@ mod work {
     pub fn tick() {}
 }
 
+/// Every start index where `pattern` matches `lines`, key for key. Like
+/// R1's search, a pattern longer than the input matches nowhere. R1 tries
+/// each start in turn; this is one pass with a failure table, so the work
+/// grows with the file plus the pattern, not with their product.
 fn starts(lines: &[Cow<'_, str>], pattern: &[Cow<'_, str>]) -> Vec<usize> {
     if pattern.is_empty() || pattern.len() > lines.len() {
         return Vec::new();
@@ -433,7 +433,10 @@ mod tests {
         let steps = work::take();
         // One step per match and per line, a few times over: a pass per
         // match would be about 10^11.
-        assert!(steps < 8 * (960_000 + 120_000), "{steps}");
+        assert!(
+            (960_000..8 * (960_000 + 120_000)).contains(&steps),
+            "{steps}"
+        );
     }
 
     #[test]
@@ -447,7 +450,10 @@ mod tests {
         let steps = work::take();
         // Linear in the file plus the find at each step of the ladder;
         // each start in turn would be about 8 * 10^9.
-        assert!(steps < 20 * (400_000 + 20_000), "{steps}");
+        assert!(
+            (400_000..20 * (400_000 + 20_000)).contains(&steps),
+            "{steps}"
+        );
         // The same search still finds its places.
         let find = "x\n".repeat(399_999);
         assert_eq!(replace_one(&content, &find, "z"), Found::Many(vec![1, 2]));

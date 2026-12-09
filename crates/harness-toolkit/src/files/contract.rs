@@ -284,6 +284,10 @@ fn search_finds_names_and_text<B: Bench>(make: &impl Fn() -> B) {
     let up = at("chat", "f1", "Design", "up");
     let named = wait(b.search(&up, "notes.md", false)).expect("a name search");
     assert_eq!(named.first().map(|h| h.path.as_str()), Some("up/notes.md"));
+    // A folder searched for its own name is named as it was asked for.
+    let icons = at("chat", "f1", "Design", "icons");
+    let own = wait(b.search(&icons, "icons", false)).expect("a name search");
+    assert!(own.iter().all(|h| !h.path.ends_with('/')), "{own:?}");
 }
 
 /// Invariant 7: changes, then their undos in reverse order, leave the

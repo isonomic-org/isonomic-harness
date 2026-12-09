@@ -89,10 +89,15 @@ impl MemoryFs {
             } else if holds {
                 // A later change put something in the folder this one made:
                 // the folder goes with the last of them to be undone.
-                let heir = s.undo.iter_mut().find(|u| {
-                    !u.forgotten && u.folder == pre.folder && u.roots.iter().any(|r| under(r, dir))
+                // Only a change after this one can hold it: an earlier one
+                // was made before the folder was.
+                let heir = s.undo[i..].iter_mut().find(|u| {
+                    !u.forgotten
+                        && u.folder == pre.folder
+                        && !u.made.contains(dir)
+                        && u.roots.iter().any(|r| r != dir && under(r, dir))
                 });
-                if let Some(u) = heir.filter(|u| !u.made.contains(dir)) {
+                if let Some(u) = heir {
                     u.made.push(dir.clone());
                 }
             }
@@ -111,4 +116,47 @@ impl MemoryFs {
 /// Whether two touched paths share a place: one is at or under the other.
 fn overlap(a: &str, b: &str) -> bool {
     under(a, b) || under(b, a)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::contract::wait;
+    use super::super::super::{ChangeId, FileSystem, Place};
+    use super::MemoryFs;
+    use harness_core::{AppId, CallId, SessionId};
+
+    fn at(path: &str) -> Place {
+        Place {
+            app: AppId::from("chat"),
+            folder: "f1".into(),
+            label: "Design".into(),
+            read_only: false,
+            path: path.into(),
+        }
+    }
+
+    fn by(session: &str) -> ChangeId {
+        ChangeId {
+            session: SessionId::from(session),
+            call: CallId::from("c1"),
+        }
+    }
+
+    /// An empty folder trashed by an earlier change is not handed to a
+    /// later change that made it again: it comes back with the earlier
+    /// change's undo, whatever the order of the later undos.
+    #[test]
+    fn a_folder_that_was_there_before_comes_back() {
+        let fs = MemoryFs::new();
+        fs.link("chat", "f1", "Design", false);
+        fs.mkdir("f1", "old");
+        let before = fs.snapshot("f1");
+        wait(fs.trash(&at("old"), &by("s1"))).unwrap();
+        wait(fs.write(&at("old/a.md"), "a", false, &by("s2"))).unwrap();
+        wait(fs.write(&at("old/b.md"), "b", false, &by("s3"))).unwrap();
+        for s in ["s2", "s3", "s1"] {
+            wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
+        }
+        assert_eq!(fs.snapshot("f1"), before);
+    }
 }

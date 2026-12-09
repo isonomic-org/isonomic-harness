@@ -144,7 +144,8 @@ pub trait FileSystem: Send + Sync {
     /// Undo what `by` changed, if it changed anything. Refused with
     /// `files.changed_since`, changing nothing, while a later change that
     /// is not undone (a purged session's included) touched any of the
-    /// same places; a folder `by` made goes once nothing is left in it.
+    /// same places, whichever app made it; a folder `by` made goes once
+    /// nothing is left in it.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
     /// Whether changes in `folder` can be undone by the engine.
