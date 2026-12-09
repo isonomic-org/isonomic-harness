@@ -83,9 +83,16 @@ pub trait ScopeResolver: Send + Sync {
     ///   its turn cancelled, its session purged), even if the same ids are
     ///   pending again later.
     /// - **Single use.** The first `true` spends the token.
-    /// - **Opaque.** A token cannot be worked out from the ids.
+    /// - **Opaque.** A token cannot be worked out from the ids: an engine
+    ///   draws it from a secure random source.
     ///
-    /// A resolver may also expire a token sooner.
+    /// The host does not hold its own lock across this call, so the
+    /// resolver checks again, as it verifies, that the approval is still
+    /// pending (it learns that one ended from its `approval.decision`, or
+    /// from the host's pending list). A token that verifies just as the
+    /// approval ends is spent, and the loop refuses the late decision. A
+    /// resolver may expire a token sooner and cap how many it keeps per
+    /// approval and decider.
     fn verify_user_action(
         &self,
         caller: &Caller,
