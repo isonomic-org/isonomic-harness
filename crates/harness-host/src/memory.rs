@@ -167,11 +167,15 @@ impl Locale for FixedLocale {
     }
 }
 
+/// A scripted reply's events.
+type Reply = Vec<Result<ModelEvent, ErrorInfo>>;
+
 /// A scripted model: each request takes the next scripted reply; with
 /// nothing scripted it answers "OK."
 #[derive(Debug, Default)]
 pub struct ScriptedModel {
-    replies: Mutex<VecDeque<Vec<Result<ModelEvent, ErrorInfo>>>>,
+    /// Each reply, and whether its stream then hangs.
+    replies: Mutex<VecDeque<(Reply, bool)>>,
     /// The context size it reports; 0 stands for the default, 32,768.
     context: AtomicU64,
     /// Models that do not call tools, by name.
@@ -183,7 +187,13 @@ pub struct ScriptedModel {
 impl ScriptedModel {
     /// Queue a reply.
     pub fn push(&self, events: Vec<Result<ModelEvent, ErrorInfo>>) {
-        lock(&self.replies).push_back(events);
+        lock(&self.replies).push_back((events, false));
+    }
+
+    /// Queue a reply whose stream yields `events` and then never yields
+    /// again nor ends, whatever its cancel token says.
+    pub fn hang(&self, events: Vec<Result<ModelEvent, ErrorInfo>>) {
+        lock(&self.replies).push_back((events, true));
     }
 
     /// The context size, in tokens, it reports for every model from now on.
@@ -250,12 +260,35 @@ impl ModelClient for ScriptedModel {
         _cancel: CancelToken,
     ) -> BoxStream<'static, Result<ModelEvent, ErrorInfo>> {
         lock(&self.requests).push(req);
-        let reply = lock(&self.replies)
-            .pop_front()
-            .unwrap_or_else(|| vec![Ok(ModelEvent::Text("OK.".into())), Ok(done(ModelStop::End))]);
-        iter(reply)
+        let (reply, hangs) = lock(&self.replies).pop_front().unwrap_or_else(|| {
+            let ok = vec![Ok(ModelEvent::Text("OK.".into())), Ok(done(ModelStop::End))];
+            (ok, false)
+        });
+        match hangs {
+            false => iter(reply),
+            true => Box::pin(Hangs(reply.into())),
+        }
     }
 }
+
+/// A stream that yields its items, then stays pending for good.
+struct Hangs<T>(VecDeque<T>);
+
+impl<T> harness_core::future::Stream for Hangs<T> {
+    type Item = T;
+
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<T>> {
+        match self.get_mut().0.pop_front() {
+            Some(item) => std::task::Poll::Ready(Some(item)),
+            None => std::task::Poll::Pending,
+        }
+    }
+}
+
+impl<T> Unpin for Hangs<T> {}
 
 /// A host over in-memory everything. See `docs/host-api.md`.
 pub struct MemoryHost {

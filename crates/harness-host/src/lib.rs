@@ -26,6 +26,7 @@
 
 mod admin;
 mod api;
+mod cancel;
 mod early;
 mod events;
 pub mod exec;
@@ -39,6 +40,9 @@ mod purge;
 mod running;
 mod sessions;
 mod skills;
+mod stream;
+#[cfg(test)]
+mod stream_tests;
 mod titles;
 pub mod traits;
 mod types;
