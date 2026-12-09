@@ -294,10 +294,18 @@ impl Inner {
         let Some(effect) = grant_effect(Some(&scope.kind), &request.effects) else {
             return;
         };
-        g.remember(owner, session, &effect, scope, how);
         if *how != Remember::Session {
+            g.remember(owner, session, &effect, scope, how);
             return;
         }
+        // A session answer stands for a grant that asks first. One given
+        // while no such grant is there (revoked while the approval was
+        // open) is not kept, so issuing the grant again asks again.
+        let standing = g.check(owner, &SessionId::from(""), &effect, scope);
+        if standing != GrantAnswer::Ask {
+            return;
+        }
+        g.remember(owner, session, &effect, scope, how);
         let slot = lock(&self.state).sessions.get(session).cloned();
         let tool = slot.and_then(|s| {
             let call = request.call.as_ref()?;

@@ -217,6 +217,19 @@ fn a_session_answer_covers_the_same_tool_on_the_same_folder_only() {
     assert!(!asks(&m, &a, &s, "move_file", "design"));
     assert!(asks(&m, &a, &s, "write_file", "design"));
     deny_open(&m, &s);
+    // An answer given while the grant was revoked is not kept: once the
+    // grant is issued again, the tool asks again.
+    assert!(asks(&m, &a, &s, "write_file", "design"));
+    m.grants
+        .revoke(&AppId::from("chat"), &place(&ScopeKind::Folder, "design"));
+    allow_for_session(&m, &s);
+    issue(
+        &m,
+        Effect::ModifiesData,
+        place(&ScopeKind::Folder, "design"),
+    );
+    assert!(asks(&m, &a, &s, "write_file", "design"));
+    deny_open(&m, &s);
     // A purge takes the session's answers with it.
     let shell = m.caller(&m.shell_token());
     m.block_on(m.host.purge(&shell, &AppId::from("chat")))
