@@ -72,6 +72,7 @@ impl Inner {
         cfg: harness_loop::Config,
         opt_in: bool,
         preset: &Preset,
+        from: Option<&SessionId>,
     ) -> Arc<Slot> {
         let now = self.now();
         let kits: Vec<String> = cfg
@@ -81,8 +82,8 @@ impl Inner {
             .map(|t| t.name.clone())
             .collect();
         let result_cap = self.result_cap(&cfg);
-        let registry = self.registry_for(preset, &meta.app, &kits);
-        self.web.replay(&meta.id, lp.events());
+        let registry = self.registry_for(preset, (&meta.app, &meta.id), &kits);
+        self.opened(&meta.id, from, lp.events());
         Arc::new(Slot {
             id: meta.id.clone(),
             app: meta.app.clone(),
@@ -133,7 +134,7 @@ impl Inner {
         limits: Option<harness_policy::Limits>,
     ) -> harness_loop::Config {
         let kits = self.kit_tools(preset, app, session, profile.as_ref(), model);
-        let specs = self.registry_for(preset, app, &kits).specs();
+        let specs = self.registry_for(preset, (app, session), &kits).specs();
         let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs);
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
@@ -186,7 +187,7 @@ impl Inner {
                 let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
                 let failed = lp.failed();
-                let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset);
+                let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset, None);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
                 let slot = self.admit_loaded(slot, &used, (since, read_at))?;
@@ -303,7 +304,7 @@ impl Host {
                 updated_at: now,
                 model,
             };
-            let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p);
+            let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p, None);
             lock(&slot.outbox).extend(outs);
             let slot = me.admit(&id, slot, None)?;
             me.flush(&slot).await;
@@ -477,8 +478,8 @@ impl Host {
                 ..parent_meta
             };
             let preset = slot.cfg.preset.clone();
-            me.skills.iter().for_each(|k| k.fork(&id, &child));
-            let new = me.new_slot(meta, lp, slot.cfg.clone(), slot.location_opt_in, &preset);
+            let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
+            let new = me.new_slot(meta, lp, cfg, opt_in, &preset, Some(&id));
             lock(&new.outbox).extend(outs);
             let new = me.admit(&child, new, Some(read_at))?;
             me.flush(&new).await;

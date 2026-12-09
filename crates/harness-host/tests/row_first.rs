@@ -91,6 +91,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
     let clock = Arc::new(ManualClock::new(1_794_646_800_000));
     let spawner = Arc::new(MemorySpawner::new(clock.clone()));
     let model = Arc::new(ScriptedModel::default());
+    #[allow(deprecated)]
     let deps = Deps {
         store: store.clone(),
         model: model.clone(),
@@ -102,6 +103,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
         executor: Arc::new(InProcessExecutor::new(spawner.clone())),
         locale: Arc::new(FixedLocale),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),

@@ -92,7 +92,7 @@ forgets the purged sessions' approvals.
 
 ## The files kit
 
-Seven tools over the host's `FileSystem` (`Deps.files`; `MemoryFs` is the
+Seven tools over the host's `FileSystem` (`FilesKit` in `Deps.kits`; `MemoryFs` is the
 fake), specified in `harness_core::kits::FILES_SPECS`: `list_dir`,
 `read_file` and `search_files` (core, parallel, reads), then `write_file`,
 `edit_file`, `move_path` and `trash_path` (serial, `modifies_data`). Paths
@@ -153,7 +153,7 @@ session although the action cannot be undone.
 
 ## The shell kit
 
-Three tools over the host's `ExecBackend` (`Deps.exec`; `ScriptedExec` is
+Three tools over the host's `ExecBackend` (`ShellKit` in `Deps.kits`; `ScriptedExec` is
 the fake), specified in `harness_core::shell::SHELL_SPECS`. All are serial
 and act on the linked folder a command starts in.
 

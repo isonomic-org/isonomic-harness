@@ -13,7 +13,7 @@ holds the web grant, and only where the host has the service behind them.
 | The address parser and classifier | harness-toolkit `web::address` |
 | `Surface`, `ScriptedSurface`, `BrowserKit` | harness-toolkit `browser` |
 | The egress, search and surface suites | harness-toolkit `web::contract`, `browser::contract` |
-| `Deps.web` (`WebDeps`: `egress`, `search`, `surface`) | harness-host `web` |
+| `WebKit`, `BrowserKit` in `Deps.kits` (deprecated: `Deps.web`, `WebDeps`) | harness-toolkit, harness-host `web` |
 
 ## The web grant
 
@@ -138,7 +138,8 @@ placeholders until the kit is specified.
 
 ## In the host
 
-`Deps.web` holds three optional services. Without `egress` there is no
+`WebKit` and `BrowserKit` go in `Deps.kits`; the deprecated `Deps.web`
+holds the same three optional services. Without `egress` there is no
 web tool; without `search` no `web_search`; without `surface` no page
 tool. A purge closes the purged sessions' pages, destroys their profiles
 and forgets the addresses their person wrote.

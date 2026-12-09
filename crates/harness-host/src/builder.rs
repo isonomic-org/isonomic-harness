@@ -1,0 +1,211 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! [`MemoryHost::builder`]: a `MemoryHost` with its kits, model, profile,
+//! clock and configuration, and the older constructors made with it.
+
+use crate::exec::{InProcessExecutor, ManualClock, MemorySpawner};
+use crate::host::{Deps, Host};
+use crate::memory::{memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost};
+use crate::memory::{MemoryScopes, ScriptedModel};
+use crate::types::HostConfig;
+use harness_core::Profile;
+use harness_log::MemoryStore;
+use harness_toolkit::files::MemoryFs;
+use harness_toolkit::shell::ExecBackend;
+use harness_toolkit::{BrowserKit, FilesKit, MemoryGrants, ShellKit, WebKit};
+use harness_tools::Kit;
+use std::sync::Arc;
+
+/// The time a `MemoryHost` starts at: `2026-11-14T09:00Z`.
+const START_MS: u64 = 1_794_646_800_000;
+
+/// A `MemoryHost` to build. Everything not set is as
+/// [`MemoryHost::new`] has it: [`memory_config`], a scripted model, a
+/// manual clock at `2026-11-14T09:00Z`, no kits.
+pub struct MemoryHostBuilder {
+    cfg: HostConfig,
+    profile: Option<Option<Profile>>,
+    kits: Vec<Arc<dyn Kit>>,
+    model: Option<Arc<ScriptedModel>>,
+    clock: Option<Arc<ManualClock>>,
+    grants: Arc<MemoryGrants>,
+}
+
+impl MemoryHost {
+    /// A host to build: `.kit(k)`, `.model(m)`, `.profile(p)`,
+    /// `.clock(c)`, `.config(cfg)`, then `.build()`.
+    pub fn builder() -> MemoryHostBuilder {
+        MemoryHostBuilder {
+            cfg: memory_config(),
+            profile: None,
+            kits: Vec::new(),
+            model: None,
+            clock: None,
+            grants: Arc::new(MemoryGrants::default()),
+        }
+    }
+
+    /// A host at `2026-11-14T09:00Z`, with the toolkit and default limits.
+    pub fn new() -> Self {
+        Self::builder().build()
+    }
+
+    /// A host with a configuration.
+    pub fn with(cfg: HostConfig) -> Self {
+        Self::builder().config(cfg).build()
+    }
+
+    /// A host with a configuration and, when given, the files kit over a
+    /// memory store.
+    pub fn with_files(cfg: HostConfig, files: Option<Arc<MemoryFs>>) -> Self {
+        Self::with_services(cfg, files, None)
+    }
+
+    /// A host with a configuration and, when given, the files kit over a
+    /// memory store and skills from a skill store.
+    pub fn with_services(
+        cfg: HostConfig,
+        files: Option<Arc<MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+    ) -> Self {
+        Self::kits_of(cfg, files, skills, crate::WebDeps::default(), None)
+    }
+
+    /// A host with a configuration and, when given, the files kit, skills
+    /// and the web and browser kits' services.
+    pub fn with_web(
+        cfg: HostConfig,
+        files: Option<Arc<MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        web: crate::WebDeps,
+    ) -> Self {
+        Self::kits_of(cfg, files, skills, web, None)
+    }
+
+    /// A host with a configuration and, when given, the files kit over a
+    /// memory store, skills from a skill store and the shell kit over a
+    /// command backend.
+    pub fn with_backends(
+        cfg: HostConfig,
+        files: Option<Arc<MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        exec: Option<Arc<dyn ExecBackend>>,
+    ) -> Self {
+        Self::kits_of(cfg, files, skills, crate::WebDeps::default(), exec)
+    }
+
+    /// The kits the constructors above are given, in the order the host
+    /// always registered their tools: files, web, browser, shell, skills.
+    fn kits_of(
+        cfg: HostConfig,
+        files: Option<Arc<MemoryFs>>,
+        skills: Option<Arc<dyn harness_skills::SkillStore>>,
+        web: crate::WebDeps,
+        exec: Option<Arc<dyn ExecBackend>>,
+    ) -> Self {
+        let mut b = Self::builder().config(cfg);
+        if let Some(fs) = files {
+            b = b.kit(FilesKit::new(fs));
+        }
+        if let Some(egress) = web.egress {
+            b = b.kit(WebKit::new(egress, web.search));
+        }
+        if let Some(surface) = web.surface {
+            b = b.kit(Arc::new(BrowserKit::new(surface)));
+        }
+        if let Some(exec) = exec {
+            let grants = b.grants();
+            b = b.kit(ShellKit::new(exec, grants));
+        }
+        if let Some(store) = skills {
+            b = b.kit(harness_skills::SkillsKit::new(store));
+        }
+        b.build()
+    }
+}
+
+impl MemoryHostBuilder {
+    /// The host's configuration; [`memory_config`] unless set.
+    pub fn config(mut self, cfg: HostConfig) -> Self {
+        self.cfg = cfg;
+        self
+    }
+
+    /// A kit, after the ones given before it.
+    pub fn kit(mut self, kit: Arc<dyn Kit>) -> Self {
+        self.kits.push(kit);
+        self
+    }
+
+    /// The model.
+    pub fn model(mut self, model: Arc<ScriptedModel>) -> Self {
+        self.model = Some(model);
+        self
+    }
+
+    /// The profile; it replaces the configuration's.
+    pub fn profile(mut self, profile: Option<Profile>) -> Self {
+        self.profile = Some(profile);
+        self
+    }
+
+    /// The clock.
+    pub fn clock(mut self, clock: Arc<ManualClock>) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+
+    /// The grants the host will have: a kit that checks grants (the shell
+    /// kit) is given these.
+    pub fn grants(&self) -> Arc<MemoryGrants> {
+        self.grants.clone()
+    }
+
+    /// The host.
+    pub fn build(self) -> MemoryHost {
+        let mut cfg = self.cfg;
+        if let Some(p) = self.profile {
+            cfg.profile = p;
+        }
+        let clock = self
+            .clock
+            .unwrap_or_else(|| Arc::new(ManualClock::new(START_MS)));
+        let spawner = Arc::new(MemorySpawner::new(clock.clone()));
+        let store = Arc::new(MemoryStore::new());
+        let model = self.model.unwrap_or_default();
+        let clients = Arc::new(MemoryClients::default());
+        let scopes = Arc::new(MemoryScopes::default());
+        let blobs = Arc::new(MemoryBlobs::default());
+        let grants = self.grants;
+        #[allow(deprecated)]
+        let deps = Deps {
+            store: store.clone(),
+            model: model.clone(),
+            clients: clients.clone(),
+            scopes: scopes.clone(),
+            blobs: blobs.clone(),
+            spawner: spawner.clone(),
+            clock: clock.clone(),
+            executor: Arc::new(InProcessExecutor::new(spawner.clone())),
+            locale: Arc::new(FixedLocale),
+            grants: Some(grants.clone()),
+            kits: self.kits,
+            files: None,
+            skills: None,
+            web: Default::default(),
+            exec: None,
+        };
+        MemoryHost {
+            host: Host::new(deps, cfg),
+            store,
+            model,
+            clients,
+            scopes,
+            blobs,
+            spawner,
+            clock,
+            grants,
+        }
+    }
+}

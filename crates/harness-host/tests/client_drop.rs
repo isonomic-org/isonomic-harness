@@ -165,6 +165,7 @@ fn dropped(n: usize, when: When) {
     let time = clock.clone();
     let spawner = Arc::new(MemorySpawner::new(clock.clone()));
     let model = Arc::new(ScriptedModel::default());
+    #[allow(deprecated)]
     let deps = Deps {
         store: store.clone(),
         model: model.clone(),
@@ -176,6 +177,7 @@ fn dropped(n: usize, when: When) {
         executor: Arc::new(InProcessExecutor::new(spawner.clone())),
         locale: Arc::new(FixedLocale),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),

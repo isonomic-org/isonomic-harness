@@ -47,11 +47,44 @@ session event schema or the SDK wire.
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
-9. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
-   one `Kit` trait, a `MemoryHost` builder.
+9. **Coupling**: a specs crate out of harness-core [nm].
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — One kit trait; a MemoryHost builder
+
+No change to the event schema, the preset format or what any session
+does: every fixture replays as before.
+
+- **harness-tools**: `Kit`, a set of engine tools with a lifecycle:
+  `name`, `tools(app, session, class)`, `open`, `stop`, `stops_calls`,
+  `end`, `forget`, `drop_sessions`, `heard`, `as_any`.
+- **harness-toolkit**: `FilesKit`, `ShellKit`, and `Kit` for `WebKit` and
+  `BrowserKit`. **harness-skills**: `SkillsKit`.
+- **harness-host**: `Deps.kits`. The host's purge, archive, shutdown,
+  cancel and the person's messages each loop over the kits once, in
+  order: a purge still stops running tools, then ends the kits' work,
+  then has them forget, then deletes blobs and logs. Choosing among
+  `Access.also` scopes stays in the host. `MemoryHost::builder()`.
+- Tests: `tests/kits_parity.rs` (a host built from the deprecated fields
+  and one built from `kits` give equal logs, offers and purges over all
+  five kits; the builder), `web_tests` (`heard` gets the content of each
+  logged `user` event and nothing else, as the web kit does).
+
+### API changes other repositories must follow
+
+1. **`Deps` gains `kits: Vec<Arc<dyn harness_tools::Kit>>`**. Code that
+   builds `Deps` adds the field. `files`, `skills`, `web` and `exec`
+   still work for one release but are deprecated: put
+   `FilesKit::new(fs)`, `SkillsKit::new(store)`, `WebKit::new(egress,
+   search)`, `Arc::new(BrowserKit::new(surface))` and
+   `ShellKit::new(exec, grants)` in `kits` instead (that order keeps
+   the tools' order), and set the old fields to `None` and
+   `WebDeps::default()`.
+2. **`MemoryHost::builder()`** (`.kit`, `.model`, `.profile`, `.clock`,
+   `.config`, `.build`) is the way to build a `MemoryHost` with kits;
+   the `with_*` constructors stay.
 
 ## 2026-12-09 — No stale wait on the app (#163, #164)
 
@@ -139,8 +172,6 @@ whatever its preset says. Asked when a session is created or loaded,
 and at every call, so a session opened or forked while the app could
 save is refused without asking anyone. Tests:
 `tests/skill_save_per_app.rs`.
-`MemoryScopes::allow_skill_save(app, allowed)` (through `MemoryHost.scopes`)
-withholds or allows it per app in tests; every app may by default.
 
 ## 2026-12-09 — An attachment's owner without its bytes (#147)
 
@@ -207,9 +238,8 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date, and those listed after them, touch code
-outside this repository when it moves to this revision. Each stays
-open here until that code follows.
+Four changes of this date touch code outside this repository when it
+moves to this revision. Each stays open here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the
@@ -230,19 +260,3 @@ open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
-5. **`FileSystem::undo` refuses with `files.undo_conflict`** (9
-   December). For every `FileSystem` implementation, the engine's first:
-   note what each change left at its places (a content hash or the kept
-   content), and refuse an undo, changing nothing, while a place holds
-   anything else or a folder above one is no longer a folder.
-   `files::contract` checks it.
-6. **`FileSystem::undo_with(app, by, overwrite)`** (9 December;
-   provided, by default `undo`). For a `FileSystem` that refuses with
-   `files.undo_conflict`: with `overwrite`, put the places back all the
-   same, moving what is there now to the Trash (never a plain delete)
-   and making a removed folder above what comes back again, and note
-   that the undo overwrote, with what it moved; check every place first
-   (both ends of a move, every folder above) and change nothing if one
-   fails; keep `files.changed_since`, every permission check, and the
-   refusal for a folder above that is now a file. `files::contract`
-   checks it.

@@ -5,8 +5,8 @@
 //! with a runtime-free spawner and a manual clock. The SDK's testkit
 //! exposes it as its in-memory host.
 
-use crate::exec::{lock, InProcessExecutor, ManualClock, MemorySpawner};
-use crate::host::{Deps, Host, Inner};
+use crate::exec::{lock, ManualClock, MemorySpawner};
+use crate::host::{Host, Inner};
 use crate::traits::*;
 use crate::types::*;
 use harness_core::future::{iter, ready, BoxFuture, BoxStream};
@@ -364,103 +364,6 @@ pub fn memory_config() -> HostConfig {
 }
 
 impl MemoryHost {
-    /// A host at `2026-11-14T09:00Z`, with the toolkit and default limits.
-    pub fn new() -> Self {
-        Self::with(memory_config())
-    }
-
-    /// A host with a configuration.
-    pub fn with(cfg: HostConfig) -> Self {
-        Self::with_files(cfg, None)
-    }
-
-    /// A host with a configuration and, when given, the files kit over a
-    /// memory store.
-    pub fn with_files(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-    ) -> Self {
-        Self::with_services(cfg, files, None)
-    }
-
-    /// A host with a configuration and, when given, the files kit over a
-    /// memory store and skills from a skill store.
-    pub fn with_services(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-    ) -> Self {
-        Self::build(cfg, files, skills, crate::WebDeps::default(), None)
-    }
-
-    /// A host with a configuration and, when given, the files kit, skills
-    /// and the web and browser kits' services.
-    pub fn with_web(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-        web: crate::WebDeps,
-    ) -> Self {
-        Self::build(cfg, files, skills, web, None)
-    }
-
-    /// A host with a configuration and, when given, the files kit over a
-    /// memory store, skills from a skill store and the shell kit over a
-    /// command backend.
-    pub fn with_backends(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-        exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
-    ) -> Self {
-        Self::build(cfg, files, skills, crate::WebDeps::default(), exec)
-    }
-
-    /// The host every constructor above makes.
-    fn build(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-        web: crate::WebDeps,
-        exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
-    ) -> Self {
-        let clock = Arc::new(ManualClock::new(1_794_646_800_000));
-        let spawner = Arc::new(MemorySpawner::new(clock.clone()));
-        let store = Arc::new(MemoryStore::new());
-        let model = Arc::new(ScriptedModel::default());
-        let clients = Arc::new(MemoryClients::default());
-        let scopes = Arc::new(MemoryScopes::default());
-        let blobs = Arc::new(MemoryBlobs::default());
-        let grants = Arc::new(harness_toolkit::MemoryGrants::default());
-        let deps = Deps {
-            store: store.clone(),
-            model: model.clone(),
-            clients: clients.clone(),
-            scopes: scopes.clone(),
-            blobs: blobs.clone(),
-            spawner: spawner.clone(),
-            clock: clock.clone(),
-            executor: Arc::new(InProcessExecutor::new(spawner.clone())),
-            locale: Arc::new(FixedLocale),
-            grants: Some(grants.clone()),
-            files: files.map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>),
-            skills,
-            web,
-            exec,
-        };
-        Self {
-            host: Host::new(deps, cfg),
-            store,
-            model,
-            clients,
-            scopes,
-            blobs,
-            spawner,
-            clock,
-            grants,
-        }
-    }
-
     /// A capability token for an app (connected from the start).
     pub fn app_token(&self, app: &str, kind: AppKind) -> CapabilityToken {
         let t = CapabilityToken(format!("cap:{app}"));

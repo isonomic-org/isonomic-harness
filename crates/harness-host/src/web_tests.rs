@@ -4,11 +4,11 @@
 //! The addresses a session's person wrote, as the host keeps them while
 //! the session runs: always the ones in the messages of its log.
 
-use crate::web::WebKits;
 use crate::*;
 use harness_core::*;
 use harness_loop::{Input as LoopInput, Output};
-use harness_toolkit::web::FakeEgress;
+use harness_toolkit::web::{FakeEgress, WebKit};
+use harness_tools::Kit;
 use std::sync::Arc;
 
 const SITE: &str = "https://example.org";
@@ -39,13 +39,17 @@ fn says(text: &str) -> Input {
 
 /// What a host that loads the session from its log would keep.
 fn from_log(m: &MemoryHost, s: &SessionId, path: &str) -> bool {
-    let kits = WebKits::new(&deps());
-    kits.replay(s, &m.log(s));
-    kits.wrote(s, &format!("{SITE}/{path}"))
+    let kit = WebKit::new(Arc::new(FakeEgress::new()), None);
+    kit.open(s, None, &m.log(s));
+    kit.wrote(s, &format!("{SITE}/{path}"))
 }
 
 fn wrote(m: &MemoryHost, s: &SessionId, path: &str) -> bool {
-    m.host.0.web.wrote(s, &format!("{SITE}/{path}"))
+    let kits = &m.host.0.kits;
+    let web = kits
+        .iter()
+        .find_map(|k| k.as_any()?.downcast_ref::<WebKit>());
+    web.unwrap().wrote(s, &format!("{SITE}/{path}"))
 }
 
 #[test]
@@ -98,4 +102,107 @@ fn a_message_waiting_behind_a_turn_counts_once_it_is_in_the_log() {
     assert_eq!(users(&m), 2);
     assert!(wrote(&m, &s, "queued"));
     assert!(from_log(&m, &s, "queued"));
+}
+
+/// A kit that keeps what it hears.
+#[derive(Default)]
+struct Ears(std::sync::Mutex<Vec<(SessionId, Vec<Block>)>>);
+
+impl Kit for Ears {
+    fn name(&self) -> &'static str {
+        "ears"
+    }
+
+    fn tools(
+        &self,
+        _: &AppId,
+        _: &SessionId,
+        _: &SessionClass,
+    ) -> Vec<Arc<dyn harness_tools::Tool>> {
+        Vec::new()
+    }
+
+    fn forget<'a>(
+        &'a self,
+        _: &'a [SessionId],
+    ) -> harness_core::future::BoxFuture<'a, Result<(), String>> {
+        harness_core::future::ready(Ok(()))
+    }
+
+    fn heard(&self, session: &SessionId, content: &[Block]) {
+        let mut heard = self.0.lock().unwrap();
+        heard.push((session.clone(), content.to_vec()));
+    }
+}
+
+#[test]
+fn a_kit_hears_what_the_web_kit_hears_and_nothing_else() {
+    let web = WebKit::new(Arc::new(FakeEgress::new()), None);
+    let ears = Arc::new(Ears::default());
+    let m = MemoryHost::builder()
+        .kit(web.clone())
+        .kit(ears.clone())
+        .build();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let made = m
+        .host
+        .create_session(&a, &PresetId::from("test"), CreateOptions::default());
+    let s = m.block_on(made).unwrap();
+
+    // A message of two parts; a tool's result and the model's words, one
+    // with an address of its own.
+    m.model.calls(&[("now", "{}")]);
+    m.model.text(&format!("See {SITE}/model."));
+    let first = Input {
+        content: vec![
+            Block::text(format!("Read {SITE}/first.")),
+            Block::text("And this."),
+        ],
+        client_ref: None,
+    };
+    m.block_on(m.host.send(&a, &s, first)).unwrap();
+
+    // A message waiting behind a running turn is heard once it is logged.
+    let inner = m.host.0.clone();
+    let slot = inner.slot(&s).unwrap();
+    let user = |text: String| LoopInput::User {
+        content: vec![Block::text(text)],
+        context: None,
+    };
+    inner.feed(&slot, user("Hi".into()));
+    inner.feed(&slot, user(format!("Read {SITE}/queued.")));
+    let waiting = ears.0.lock().unwrap().len();
+    m.block_on(inner.apply(&slot, LoopInput::Tick));
+
+    // A message to a failed session is not heard.
+    m.inject_panic(&s);
+    let lost = m.host.send(&a, &s, says(&format!("Read {SITE}/lost.")));
+    let _ = m.block_on(lost);
+    let late = m.host.send(&a, &s, says(&format!("Read {SITE}/late.")));
+    assert_eq!(m.block_on(late), Err(HostError::SessionFailed));
+
+    let sent: Vec<(SessionId, Vec<Block>)> = m
+        .log(&s)
+        .into_iter()
+        .filter_map(|e| match e.event {
+            Event::User(u) => Some((s.clone(), u.content)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent.len(), 3);
+    assert_eq!(
+        waiting, 2,
+        "the queued message is not heard before its event"
+    );
+    assert_eq!(*ears.0.lock().unwrap(), sent);
+    // The web kit learned from exactly those messages.
+    for (path, heard) in [
+        ("first", true),
+        ("queued", true),
+        ("model", false),
+        ("lost", false),
+        ("late", false),
+    ] {
+        assert_eq!(web.wrote(&s, &format!("{SITE}/{path}")), heard, "{path}");
+    }
 }
