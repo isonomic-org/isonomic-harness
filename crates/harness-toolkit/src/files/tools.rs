@@ -67,6 +67,24 @@ fn number(input: &Value, key: &str) -> Option<usize> {
     }
 }
 
+/// How many results a search skips: `after`, a whole number, also when
+/// given as text; none when left out.
+fn skip(input: &Value) -> Result<usize, FsError> {
+    let n = match input.get("after") {
+        None | Some(Value::Null) => Some(0),
+        Some(Value::Number(Number::Unsigned(n))) => usize::try_from(*n).ok(),
+        Some(Value::String(t)) if t.trim().is_empty() => Some(0),
+        Some(Value::String(t)) => t.trim().parse().ok(),
+        Some(_) => None,
+    };
+    n.ok_or_else(|| {
+        FsError::new(
+            "tool.input",
+            "after is a whole number: the one the last search said to go on with.",
+        )
+    })
+}
+
 fn flag(input: &Value, key: &str) -> bool {
     input.get(key) == Some(&Value::Bool(true))
 }
@@ -142,8 +160,11 @@ impl FilesTool {
             }
             _ => vec![at(text(input, "path"))?],
         };
-        if self.name() == "search_files" && !["", "names", "text"].contains(&text(input, "in")) {
-            return Err(FsError::new("tool.input", "in is names or text."));
+        if self.name() == "search_files" {
+            if !["", "names", "text"].contains(&text(input, "in")) {
+                return Err(FsError::new("tool.input", "in is names or text."));
+            }
+            skip(input)?;
         }
         if self.changes() {
             for p in &places {
