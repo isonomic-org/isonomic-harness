@@ -38,7 +38,7 @@ type Key = (SessionId, CallId);
 pub struct FilesTool {
     spec: &'static KitSpec,
     fs: Arc<dyn FileSystem>,
-    places: Mutex<VecDeque<(Key, Vec<Place>)>>,
+    places: Mutex<VecDeque<(Key, Vec<Place>, bool)>>,
 }
 
 /// The files kit over `fs`, in the specs' order.
@@ -101,7 +101,7 @@ impl FilesTool {
         matches!(done.content.first(), Some(harness_core::Block::Text { text }) if text.starts_with("No change"))
     }
 
-    fn kept(&self) -> std::sync::MutexGuard<'_, VecDeque<(Key, Vec<Place>)>> {
+    fn kept(&self) -> std::sync::MutexGuard<'_, VecDeque<(Key, Vec<Place>, bool)>> {
         self.places.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -197,8 +197,8 @@ impl FilesTool {
     /// Facts for the person's view and the audit, never for the model:
     /// the scope, the backend, the path (and where a move went), and for a
     /// change that was made and can be undone, the call that holds its
-    /// pre-image.
-    fn meta(&self, cx: &ToolCtx, places: &[Place], changed: bool) -> Value {
+    /// pre-image (`undone`: it was made, and access found it undoable).
+    fn meta(&self, cx: &ToolCtx, places: &[Place], undone: bool) -> Value {
         let at = &places[0];
         let mut facts = vec![
             ("scope", Value::from(at.folder.as_str())),
@@ -208,7 +208,7 @@ impl FilesTool {
         if let Some(to) = places.get(1).filter(|_| self.name() == "move_path") {
             facts.push(("to", Value::from(to.logical())));
         }
-        if changed && self.changes() && self.undoable(places) {
+        if undone {
             facts.push(("pre_image", Value::from(cx.call.as_str())));
         }
         Value::object(facts)
@@ -276,6 +276,8 @@ impl Tool for FilesTool {
                 .places(input, cx)
                 .map_err(|e| fail(FsError::new(e.code, clip(&e.message, Self::cap(cx)))))?;
             let first = &places[0];
+            // Asked once, before the change: the result says the same.
+            let undoable = self.changes() && self.undoable(&places);
             let access = Access {
                 scope: Scope {
                     kind: ScopeKind::Folder,
@@ -283,7 +285,7 @@ impl Tool for FilesTool {
                     label: first.label.clone(),
                 },
                 preview: self.preview(input, &places),
-                reversible: !self.changes() || self.undoable(&places),
+                reversible: !self.changes() || undoable,
                 remember: Remember::Session,
                 confined: false,
                 effects: None,
@@ -294,17 +296,17 @@ impl Tool for FilesTool {
             };
             let key = (cx.session.clone(), cx.call.clone());
             let mut kept = self.kept();
-            kept.retain(|(k, _)| *k != key);
-            let mine = kept.iter().filter(|(k, _)| k.0 == key.0).count();
+            kept.retain(|(k, _, _)| *k != key);
+            let mine = kept.iter().filter(|(k, _, _)| k.0 == key.0).count();
             if mine >= KEPT {
-                if let Some(i) = kept.iter().position(|(k, _)| k.0 == key.0) {
+                if let Some(i) = kept.iter().position(|(k, _, _)| k.0 == key.0) {
                     kept.remove(i);
                 }
             }
             if kept.len() >= KEPT_IN_ALL {
                 kept.pop_front();
             }
-            kept.push_back((key, places));
+            kept.push_back((key, places, undoable));
             Ok(access)
         }))
     }
@@ -314,10 +316,10 @@ impl Tool for FilesTool {
             let key = (cx.session.clone(), cx.call.clone());
             let places = {
                 let mut kept = self.kept();
-                let i = kept.iter().position(|(k, _)| *k == key);
-                i.and_then(|i| kept.remove(i)).map(|(_, p)| p)
+                let i = kept.iter().position(|(k, _, _)| *k == key);
+                i.and_then(|i| kept.remove(i)).map(|(_, p, u)| (p, u))
             };
-            let Some(places) = places else {
+            let Some((places, undoable)) = places else {
                 return ToolOutput::Done(ToolDone::error(
                     "tool.unresolved",
                     "The call ran without its access check.",
@@ -332,7 +334,7 @@ impl Tool for FilesTool {
             let kept = places.clone();
             let mut done = self.run(input, cx, places).await;
             let changed = done.error.is_none() && !Self::unchanged(&done);
-            done.meta = Some(self.meta(cx, &kept, changed));
+            done.meta = Some(self.meta(cx, &kept, changed && undoable));
             ToolOutput::Done(done)
         })
     }

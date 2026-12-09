@@ -156,3 +156,113 @@ fn a_service_that_does_not_answer_keeps_the_folders_answer() {
             .reversible
     );
 }
+
+/// The memory store, keeping what a change replaced only for files of at
+/// most 10 bytes as they are when asked.
+struct BySize(MemoryFs);
+
+impl BySize {
+    fn size(&self, at: &Place) -> usize {
+        let files = self.0.snapshot(&at.folder);
+        let found = files.iter().find(|(p, _)| *p == at.path);
+        found.and_then(|(_, t)| t.as_ref()).map_or(0, String::len)
+    }
+}
+
+impl FileSystem for BySize {
+    fn linked(&self, app: &AppId) -> Vec<Linked> {
+        self.0.linked(app)
+    }
+    fn stat<'a>(&'a self, at: &'a Place) -> BoxFuture<'a, FsResult<Option<Entry>>> {
+        self.0.stat(at)
+    }
+    fn list<'a>(&'a self, at: &'a Place) -> BoxFuture<'a, FsResult<Vec<Entry>>> {
+        self.0.list(at)
+    }
+    fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>> {
+        self.0.read(at, max)
+    }
+    fn search<'a>(
+        &'a self,
+        at: &'a Place,
+        q: &'a str,
+        text: bool,
+    ) -> BoxFuture<'a, FsResult<Vec<Hit>>> {
+        self.0.search(at, q, text)
+    }
+    fn write<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        append: bool,
+        by: &'a ChangeId,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        self.0.write(at, text, append, by)
+    }
+    fn rename<'a>(
+        &'a self,
+        from: &'a Place,
+        to: &'a Place,
+        by: &'a ChangeId,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        self.0.rename(from, to, by)
+    }
+    fn trash<'a>(&'a self, at: &'a Place, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
+        self.0.trash(at, by)
+    }
+    fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
+        self.0.undo(app, by)
+    }
+    fn reversible(&self, folder: &str) -> bool {
+        self.0.reversible(folder)
+    }
+    fn reversible_at(&self, at: &Place) -> bool {
+        self.size(at) <= 10
+    }
+    fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>> {
+        self.0.forget(sessions)
+    }
+}
+
+/// `tool` at `input`: whether its access said undoable, and whether its
+/// result kept a pre-image.
+fn asked_and_kept(t: &Arc<dyn Tool>, input: &Value, call: &str) -> (bool, bool) {
+    let a = poll(t.access(input, &cx(call)).unwrap()).unwrap();
+    let ToolOutput::Done(done) = poll(t.call(input, &cx(call))) else {
+        panic!("done")
+    };
+    assert!(done.error.is_none(), "{:?}", done.error);
+    let kept = done.meta.expect("meta").get("pre_image").is_some();
+    (a.reversible, kept)
+}
+
+#[test]
+fn the_result_says_what_the_approval_said_whatever_the_change_did() {
+    let fs = memory();
+    fs.put("f1", "large.md", &"y".repeat(31));
+    fs.put("f1", "small.md", "s");
+    fs.put("f1", "gone.md", &"g".repeat(20));
+    let t = tools(Arc::new(BySize(fs)));
+    let write = find(&t, "write_file");
+    // A large file written small: not undoable, before or after.
+    let shrink = args([("path", "Design/large.md"), ("text", "x")]);
+    assert_eq!(asked_and_kept(write, &shrink, "c1"), (false, false));
+    // A small file written large: undoable as asked, its pre-image kept.
+    let grow = args([("path", "Design/small.md"), ("text", &"z".repeat(40))]);
+    assert_eq!(asked_and_kept(write, &grow, "c2"), (true, true));
+    // An edit and a trash ask about the place too.
+    let edit = args([
+        ("path", "Design/notes.md"),
+        ("find", "one"),
+        ("replace", "1"),
+    ]);
+    assert_eq!(
+        asked_and_kept(find(&t, "edit_file"), &edit, "c3"),
+        (true, true)
+    );
+    let trash = args([("path", "Design/gone.md")]);
+    assert_eq!(
+        asked_and_kept(find(&t, "trash_path"), &trash, "c4"),
+        (false, false)
+    );
+}

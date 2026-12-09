@@ -154,7 +154,10 @@ pub trait FileSystem: Send + Sync {
     /// Whether a change at `at` can be undone: a service that keeps what
     /// a change replaced only up to a size, say, answers `false` for a
     /// file over it, and the change asks as one that cannot be undone
-    /// instead of being refused. The default answers for the folder.
+    /// instead of being refused. Asked once per call, before the change,
+    /// about the place as it is then (`at.path` is the path inside the
+    /// linked folder); the result says the same. The default answers for
+    /// the folder.
     fn reversible_at(&self, at: &Place) -> bool {
         self.reversible(&at.folder)
     }

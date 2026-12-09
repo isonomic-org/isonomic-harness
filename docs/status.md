@@ -59,7 +59,8 @@ session event schema or the SDK wire.
 `reversible`). The files tools ask it for every place a change touches,
 so a change the service cannot undo there (a file over the size it
 keeps, say) asks as one that cannot be undone and keeps no pre-image,
-instead of being refused. Tests: `tests/files_reversible_at.rs`.
+instead of being refused. Asked once, before the change; the result
+says the same. Tests: `tests/files_reversible_at.rs`.
 
 ## 2026-12-09 — The files contract's reading rows on their own (#149)
 
