@@ -13,7 +13,9 @@
 //! - only `reply` steps contribute; reasoning never does;
 //! - attempts, and turns that ended `rejected` or `refused`, are left out;
 //! - a reply with `continues` extends the last assistant message;
-//! - tool results follow their assistant message in call order;
+//! - tool results follow their assistant message in call order; a result
+//!   without a step id goes with its call's step while that step is open,
+//!   and otherwise stands where it is in the log, before the next message;
 //! - `compacted` trims results to head and tail and replaces summarized
 //!   turns with one summary message.
 
@@ -35,12 +37,22 @@ pub const SUMMARY_ASK: &str = "Summarize the conversation above.";
 pub enum HistoryError {
     /// No `step.start` with this id.
     NoSuchStep(StepId),
+    /// A fork's point is not in its parent's log.
+    NoForkPoint {
+        /// The parent.
+        from: SessionId,
+        /// The parent's seq the fork was made at.
+        at: Seq,
+    },
 }
 
 impl core::fmt::Display for HistoryError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             HistoryError::NoSuchStep(s) => write!(f, "no step {s}"),
+            HistoryError::NoForkPoint { from, at } => {
+                write!(f, "the fork point, seq {at} of {from}, is not in its log")
+            }
         }
     }
 }
@@ -48,20 +60,24 @@ impl core::fmt::Display for HistoryError {
 impl std::error::Error for HistoryError {}
 
 /// A fork's full history: the parent's events through the fork point, then
-/// the child's own. `parent` must itself be resolved if it is a fork.
-pub fn resolve_fork(parent: &[SessionEvent], child: &[SessionEvent]) -> Vec<SessionEvent> {
+/// the child's own. `parent` must itself be resolved if it is a fork. A
+/// child that is not a fork is its own history. A fork point the parent's
+/// log does not hold is an error: the fork's history is not known.
+pub fn resolve_fork(
+    parent: &[SessionEvent],
+    child: &[SessionEvent],
+) -> Result<Vec<SessionEvent>, HistoryError> {
     let point = child.iter().find_map(|e| match &e.event {
         Event::Forked(f) => Some((f.from.clone(), f.at_seq)),
         _ => None,
     });
     let Some((from, at)) = point else {
-        return child.to_vec();
+        return Ok(child.to_vec());
     };
-    let end = parent
-        .iter()
-        .position(|e| e.session == from && e.seq == at)
-        .map_or(parent.len(), |i| i + 1);
-    parent[..end].iter().chain(child).cloned().collect()
+    let Some(end) = parent.iter().position(|e| e.session == from && e.seq == at) else {
+        return Err(HistoryError::NoForkPoint { from, at });
+    };
+    Ok(parent[..=end].iter().chain(child).cloned().collect())
 }
 
 /// What stands in for turns left out of a request to fit the model's
@@ -265,6 +281,11 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
     let mut turn_user: BTreeMap<TurnId, usize> = BTreeMap::new();
     let mut step_msg: BTreeMap<StepId, usize> = BTreeMap::new();
     let mut call_order: BTreeMap<CallId, usize> = BTreeMap::new();
+    // Each call's step, and the steps whose results are placed already.
+    let mut call_step: BTreeMap<CallId, StepId> = BTreeMap::new();
+    let mut ended: BTreeSet<StepId> = BTreeSet::new();
+    // Results with no open step to join: placed before the next message.
+    let loose = StepId::from("");
     let mut results: Vec<(StepId, Vec<(usize, Part)>)> = Vec::new();
     let mut summary_placed = false;
     let flush = |msgs: &mut Vec<Message>,
@@ -308,6 +329,16 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
         }
         if !in_reply(e, &purposes) {
             continue;
+        }
+        let pushes = match &e.event {
+            Event::System(s) => s.origin == SystemOrigin::Context,
+            ev => matches!(
+                ev,
+                Event::User(_) | Event::Assistant(_) | Event::ToolCall(_)
+            ),
+        };
+        if pushes {
+            flush(&mut msgs, &mut results, Some(&loose));
         }
         match &e.event {
             Event::User(u) => {
@@ -381,6 +412,9 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
                 });
                 let n = call_order.len();
                 call_order.insert(c.call.clone(), n);
+                if let Some(s) = &e.step {
+                    call_step.insert(c.call.clone(), s.clone());
+                }
             }
             Event::ToolResult(r) => {
                 let mut content = parts(&r.content);
@@ -395,13 +429,21 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
                     content,
                 };
                 let n = call_order.get(&r.call).copied().unwrap_or(usize::MAX);
-                let step = e.step.clone().unwrap_or_else(|| StepId::from(""));
+                // Without a step id, with its call's step while that is
+                // open; otherwise where it stands.
+                let step = e.step.clone().unwrap_or_else(|| {
+                    let open = call_step.get(&r.call).filter(|s| !ended.contains(*s));
+                    open.cloned().unwrap_or_else(|| loose.clone())
+                });
                 match results.iter_mut().find(|(s, _)| *s == step) {
                     Some((_, list)) => list.push((n, part)),
                     None => results.push((step, vec![(n, part)])),
                 }
             }
-            Event::StepEnd(_) => flush(&mut msgs, &mut results, e.step.as_ref()),
+            Event::StepEnd(_) => {
+                flush(&mut msgs, &mut results, e.step.as_ref());
+                ended.extend(e.step.clone());
+            }
             _ => {}
         }
     }

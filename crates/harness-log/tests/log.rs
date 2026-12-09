@@ -33,7 +33,7 @@ fn resolved(events: &[SessionEvent]) -> BTreeMap<SessionId, Vec<SessionEvent>> {
             _ => None,
         });
         let full = match parent {
-            Some(p) => resolve_fork(&own[&p], log),
+            Some(p) => resolve_fork(&own[&p], log).expect("the fork point is in the parent"),
             None => log.clone(),
         };
         out.insert(id.clone(), full);
