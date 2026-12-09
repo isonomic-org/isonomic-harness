@@ -53,6 +53,17 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Calls that end at once do not grow the stack
+
+Checked: the calls of a step already run from one loop (`drive` in
+`harness-loop` `tools.rs`): a call that ends as it is dispatched (no
+such tool, bad input, denied, refused past the step's limit) records its
+result and returns there, and the next batch starts from the loop, not
+from inside the one before. A test now holds it: 5,000 serial calls that
+all end at once, with the limit at `MAX_STEP_CALLS`, run on a 512 KiB
+stack (`tests/many_calls.rs`); with the next batch started from inside
+`finish` it overflows. No change to the code or the fixtures.
+
 ## 2026-12-09 — A title step's reply is cleaned
 
 The title is taken from the title step's reply only after its turn
