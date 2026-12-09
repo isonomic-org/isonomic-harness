@@ -70,6 +70,8 @@ whatever its preset says. Asked when a session is created or loaded,
 and at every call, so a session opened or forked while the app could
 save is refused without asking anyone. Tests:
 `tests/skill_save_per_app.rs`.
+`MemoryScopes::allow_skill_save(app, allowed)` (through `MemoryHost.scopes`)
+withholds or allows it per app in tests; every app may by default.
 
 ## 2026-12-09 — An attachment's owner without its bytes (#147)
 
