@@ -93,39 +93,14 @@ impl Inner {
                 }
                 continue;
             }
-            // A client call is open before its `tool.call` is in the log: an
-            // app that reads the log may answer it at once, before the
-            // call's own side effect runs below.
-            let mut opened: Vec<CallId> = Vec::new();
-            if !slot.failed.load(SeqCst) {
-                let mut st = lock(&self.state);
-                for o in &batch {
-                    if let Output::RunTool { call, spec } = o {
-                        if spec.kind == ToolKind::Client {
-                            st.client_calls.insert((slot.id.clone(), call.call.clone()));
-                            opened.push(call.call.clone());
-                        }
-                    }
-                }
-            }
             let mut events = Vec::new();
             for o in batch {
                 match o {
                     Output::Event(e) => events.push(e),
                     other => {
                         if let Err(e) = self.persist(slot, std::mem::take(&mut events)).await {
-                            // Calls whose event was never saved are not open.
-                            {
-                                let mut st = lock(&self.state);
-                                for call in opened.drain(..) {
-                                    st.client_calls.remove(&(slot.id.clone(), call));
-                                }
-                            }
                             self.faulted(slot, unsaved(), e.to_string()).await;
                             continue 'outbox;
-                        }
-                        if let Output::RunTool { call, .. } = &other {
-                            opened.retain(|c| c != &call.call);
                         }
                         self.side_effect(slot, other);
                     }
@@ -309,20 +284,6 @@ fn unsaved() -> ErrorInfo {
         "store.append",
         "The session could not be saved and was stopped.",
     )
-}
-
-/// Whether the loop already holds a result for `call`: looked for from the
-/// end of its events back to the call itself.
-pub(crate) fn answered(slot: &Slot, call: &CallId) -> bool {
-    let lp = lock(&slot.lp);
-    for e in lp.events().iter().rev() {
-        match &e.event {
-            Event::ToolResult(r) if &r.call == call => return true,
-            Event::ToolCall(c) if &c.call == call => return false,
-            _ => {}
-        }
-    }
-    false
 }
 
 #[cfg(test)]

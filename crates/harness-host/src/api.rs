@@ -270,9 +270,15 @@ impl Host {
             if display {
                 return Err(HostError::NotFound);
             }
+            // Before the state lock: the loop's lock is never taken under it.
+            let open = crate::early::logged_open(&slot, &call);
             {
                 let mut st = lock(&me.state);
-                if !st.client_calls.contains(&(session, call.clone())) {
+                if !st.client_calls.contains(&(session.clone(), call.clone())) {
+                    // Logged but not dispatched yet: held until it is.
+                    if open && crate::early::hold(&mut st, &session, &call, &outcome) {
+                        return Ok(());
+                    }
                     st.audit.push(AuditRecord {
                         session: slot.id.clone(),
                         app: slot.app.clone(),
@@ -285,32 +291,8 @@ impl Host {
                     return Ok(());
                 }
             }
-            let done = match outcome {
-                ClientOutcome::Ok(content) => harness_tools::ToolDone {
-                    meta: None,
-                    outcome: ToolOutcome::Ok,
-                    content,
-                    error: None,
-                    truncated: None,
-                    artifacts: Vec::new(),
-                },
-                ClientOutcome::Error(err, content) => harness_tools::ToolDone {
-                    meta: None,
-                    outcome: ToolOutcome::Error,
-                    content,
-                    error: Some(err),
-                    truncated: None,
-                    artifacts: Vec::new(),
-                },
-            };
-            me.apply(
-                &slot,
-                LoopInput::Tool {
-                    call,
-                    output: harness_tools::ToolOutput::Done(done),
-                },
-            )
-            .await;
+            let output = crate::early::done(outcome);
+            me.apply(&slot, LoopInput::Tool { call, output }).await;
             Ok(())
         })
     }

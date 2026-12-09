@@ -53,13 +53,16 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
-## 2026-12-09 — A client result that comes as its call is logged (#118)
+## 2026-12-09 — A client result that comes before its call is dispatched (#118)
 
-A client call is open in the host before its `tool.call` event is saved
-and published, so an app that answers as soon as it reads the event is
-no longer dropped as late (`tool.result.late`) with its turn left
-waiting. A call answered that way is not sent to the app again. Calls a
-failed save never logged are closed again. Tests: `tests/client_race.rs`.
+An app that answers a client call as soon as it reads `tool.call` from
+the log, before the host has dispatched the call (in the same flush, or
+after an approval, a scope check or the serial calls before it), is no
+longer dropped as late (`tool.result.late`) with its turn left waiting.
+The result is held, at most 64 a session (`early::HELD_MAX`), and given
+to the loop when the call is dispatched; the call is then not sent to
+the app. A result for a call the log does not show open is still late.
+Tests: `tests/client_race.rs`.
 
 ## 2026-12-09 — Files: undos out of order (#66)
 

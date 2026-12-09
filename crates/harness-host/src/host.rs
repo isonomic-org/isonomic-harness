@@ -86,6 +86,8 @@ pub(crate) struct State {
     pub(crate) decided: BTreeSet<(SessionId, ApprovalId)>,
     pub(crate) questions: BTreeSet<(SessionId, QuestionId)>,
     pub(crate) client_calls: BTreeSet<(SessionId, CallId)>,
+    /// Client results that came before their call was dispatched.
+    pub(crate) early: BTreeMap<(SessionId, CallId), ClientOutcome>,
     pub(crate) audit: Vec<AuditRecord>,
     pub(crate) handles: Vec<RunHandle>,
     pub(crate) app_meters: BTreeMap<AppId, Meter>,
@@ -195,6 +197,7 @@ impl Host {
                 decided: BTreeSet::new(),
                 questions: BTreeSet::new(),
                 client_calls: BTreeSet::new(),
+                early: BTreeMap::new(),
                 audit: Vec::new(),
                 handles: Vec::new(),
                 app_meters: BTreeMap::new(),
@@ -415,15 +418,14 @@ impl Inner {
     fn run_tool(self: &Arc<Self>, slot: &Arc<Slot>, call: ToolCall, spec: ToolSpec) {
         match spec.kind {
             ToolKind::Client => {
-                // The flush opened the call before its event went out. An
-                // app that read the event may have answered already: then
-                // the loop holds the result and the call is not sent.
-                if crate::flush::answered(slot, &call.call) {
+                // An app that read the call from the log may have answered
+                // already: its result goes to the loop and nothing is sent.
+                if self.open_client_call(slot, &call.call) {
                     return;
                 }
-                lock(&self.state)
-                    .client_calls
-                    .insert((slot.id.clone(), call.call.clone()));
+                // A result that comes from here on is taken as it comes; the
+                // app may still be asked once more, and a second answer is
+                // late.
                 if !self.deps.clients.is_connected(&slot.app) {
                     self.feed(slot, LoopInput::ClientGone);
                     return;

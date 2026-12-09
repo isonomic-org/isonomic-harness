@@ -3,24 +3,24 @@
 
 //! A client tool's result that comes as soon as its call is in the log.
 //!
-//! The store here answers a client call from inside the append that takes
-//! its `tool.call` event: the earliest an app reading the log can answer,
-//! before the host has dispatched the call. The result must be taken, the
-//! turn must end, and the call is not sent to the app again.
+//! The store here answers each client call from inside the append that
+//! takes its `tool.call` event: the earliest an app reading the log can
+//! answer, before the host has dispatched the call, whether the call is
+//! dispatched in the same flush or after the calls before it. Each result
+//! must be taken once, the turn must end, and no call is sent to the app.
 
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
 use harness_log::{MemoryStore, SessionMeta, SessionStore, StoreError};
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
-/// A memory store that answers the first `insert_block` call it takes.
+/// A memory store that answers every `insert_block` call it takes.
 #[derive(Default)]
 struct Answering {
     inner: MemoryStore,
     host: OnceLock<Host>,
-    answered: AtomicBool,
+    answered: Mutex<Vec<CallId>>,
 }
 
 impl SessionStore for Answering {
@@ -31,17 +31,22 @@ impl SessionStore for Answering {
     ) -> BoxFuture<'a, Result<(), StoreError>> {
         Box::pin(async move {
             self.inner.append(session, events).await?;
-            let call = events.iter().find_map(|e| match &e.event {
-                Event::ToolCall(c) if c.tool == "insert_block" => Some(c.call.clone()),
-                _ => None,
-            });
-            if let (Some(call), Some(host)) = (call, self.host.get()) {
-                if !self.answered.swap(true, SeqCst) {
-                    let app = Caller::app("chat", AppKind::FirstParty);
-                    let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
-                    let took = host.client_tool_result(&app, session, &call, done).await;
-                    took.expect("the result is taken");
-                }
+            let calls: Vec<CallId> = events
+                .iter()
+                .filter_map(|e| match &e.event {
+                    Event::ToolCall(c) if c.tool == "insert_block" => Some(c.call.clone()),
+                    _ => None,
+                })
+                .collect();
+            let Some(host) = self.host.get() else {
+                return Ok(());
+            };
+            for call in calls {
+                self.answered.lock().unwrap().push(call.clone());
+                let app = Caller::app("chat", AppKind::FirstParty);
+                let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
+                let took = host.client_tool_result(&app, session, &call, done).await;
+                took.expect("the result is taken");
             }
             Ok(())
         })
@@ -72,8 +77,9 @@ impl SessionStore for Answering {
     }
 }
 
-#[test]
-fn a_result_that_comes_as_its_call_is_logged_is_taken_once() {
+/// Run one turn whose model calls `insert_block` `n` times, each answered
+/// as its call is logged, and check every result was taken once.
+fn answered_as_logged(n: usize) {
     let store = Arc::new(Answering::default());
     let clock = Arc::new(ManualClock::new(1_794_646_800_000));
     let spawner = Arc::new(MemorySpawner::new(clock.clone()));
@@ -114,7 +120,7 @@ fn a_result_that_comes_as_its_call_is_logged_is_taken_once() {
         scope: None,
     };
     run(host.register_client_tools(&app, &s, vec![tool]));
-    model.calls(&[("insert_block", "{}")]);
+    model.calls(&vec![("insert_block", "{}"); n]);
     model.text("Added.");
     let input = Input {
         content: vec![Block::text("Add a heading.")],
@@ -123,7 +129,11 @@ fn a_result_that_comes_as_its_call_is_logged_is_taken_once() {
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();
 
-    assert!(store.answered.load(SeqCst), "the store answered the call");
+    assert_eq!(
+        store.answered.lock().unwrap().len(),
+        n,
+        "every call answered"
+    );
     let log = store.inner.events(&s);
     let results: Vec<_> = log
         .iter()
@@ -134,8 +144,8 @@ fn a_result_that_comes_as_its_call_is_logged_is_taken_once() {
         .collect();
     assert_eq!(
         results,
-        [ToolOutcome::Ok],
-        "taken once, not dropped as late"
+        vec![ToolOutcome::Ok; n],
+        "taken once, none dropped"
     );
     let ended = log
         .iter()
@@ -150,4 +160,15 @@ fn a_result_that_comes_as_its_call_is_logged_is_taken_once() {
     let snap = spawner.block_on(host.open_session(&app, &s)).unwrap();
     assert_eq!(snap.summary.status, Status::Active);
     assert!(snap.awaiting_client.is_empty());
+}
+
+#[test]
+fn a_result_that_comes_as_its_call_is_logged_is_taken_once() {
+    answered_as_logged(1);
+}
+
+#[test]
+fn a_later_serial_call_answered_before_it_is_dispatched_is_taken() {
+    answered_as_logged(2);
+    answered_as_logged(5);
 }

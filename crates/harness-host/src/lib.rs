@@ -26,6 +26,7 @@
 
 mod admin;
 mod api;
+mod early;
 mod events;
 pub mod exec;
 mod flush;
