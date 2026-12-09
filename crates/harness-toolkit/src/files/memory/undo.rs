@@ -157,7 +157,8 @@ impl MemoryFs {
         }
         // Told to overwrite, and it does: what is there now goes to the
         // Trash, never away, and the undo is noted with it.
-        let moved = match overwrite && Self::conflict(&s, i, false).is_some() {
+        let changed = matches!(Self::conflict(&s, i, false), Some((_, Why::Changed)));
+        let moved = match overwrite && changed {
             true => Some(Self::outside(&s, i)),
             false => None,
         };
@@ -393,6 +394,8 @@ mod tests {
         );
         wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
         assert_eq!(fs.snapshot("f1"), before);
+        // Only a folder came back: nothing was overwritten.
+        assert!(fs.overwritten().is_empty());
     }
 
     /// All or nothing: a file moved out of `e`, written to where it went,

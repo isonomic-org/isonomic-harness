@@ -59,12 +59,14 @@ session event schema or the SDK wire.
 `undo`) is for an undo the person confirmed after a
 `files.undo_conflict`: with `overwrite` the places are put back over
 what was changed outside the engine since. What is there now (an edited
-file, a file or folder added since) goes to the Trash, never away, and
-the service notes that the undo overwrote, with what it moved
-(`MemoryFs::overwritten`). Every other refusal
-stays: `files.changed_since`, the permission checks, and a folder above
-a place that is no longer a folder. Contract row in
-`contract/conflict.rs`; `MemoryFs` test in `memory/undo.rs`.
+file, a file or folder added since) goes to the Trash, never away; a
+removed folder above what comes back is made again; and the service
+notes that the undo overwrote, with what it moved
+(`MemoryFs::overwritten`). All or nothing: every place, both ends of a
+move and every folder above, is checked before anything changes. Every
+other refusal stays: `files.changed_since`, the permission checks, and
+a folder above a place that is now a file. Contract row in
+`contract/conflict.rs`; `MemoryFs` tests in `memory/undo.rs`.
 
 ## 2026-12-09 — An undo never replaces a change made another way (#159)
 
@@ -216,9 +218,10 @@ open here until that code follows.
 6. **`FileSystem::undo_with(app, by, overwrite)`** (9 December;
    provided, by default `undo`). For a `FileSystem` that refuses with
    `files.undo_conflict`: with `overwrite`, put the places back all the
-   same, moving what is there now to the Trash (never a plain delete),
-   and note that the undo overwrote, with what it moved; check every
-   place first (both ends of a move, every folder above) and change
-   nothing if one fails; keep `files.changed_since`,
-   every permission check, and the refusal for a folder above that is no
-   longer a folder. `files::contract` checks it.
+   same, moving what is there now to the Trash (never a plain delete)
+   and making a removed folder above what comes back again, and note
+   that the undo overwrote, with what it moved; check every place first
+   (both ends of a move, every folder above) and change nothing if one
+   fails; keep `files.changed_since`, every permission check, and the
+   refusal for a folder above that is now a file. `files::contract`
+   checks it.
