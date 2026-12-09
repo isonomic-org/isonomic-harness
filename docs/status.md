@@ -52,6 +52,12 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — An attachment's owner without its bytes (#147)
+
+`BlobStore::meta` (owner, session, type, size; additive, its default
+reads the blob) is what `send` asks to check an attachment's owner, so
+the bytes are not read for it. Tests: `tests/blob_meta.rs`.
+
 ## 2026-12-09 — Client tool specs and preset text are held to the input bound
 
 `register_client_tools` refuses a tool list of more than `MESSAGE_MAX`

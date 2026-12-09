@@ -47,10 +47,11 @@ impl Host {
             let slot = me.owned(&caller, &id).await?;
             for b in &input.content {
                 if let Block::Attachment(a) = b {
+                    // Its owner only: the bytes are not read here.
                     let blob = me
                         .deps
                         .blobs
-                        .get(&a.blob)
+                        .meta(&a.blob)
                         .await
                         .map_err(|_| HostError::NotFound)?;
                     if blob.owner != slot.app {

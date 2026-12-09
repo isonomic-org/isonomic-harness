@@ -90,6 +90,19 @@ pub struct Blob {
     pub bytes: Vec<u8>,
 }
 
+/// What a blob is, without its bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlobMeta {
+    /// The owner app.
+    pub owner: AppId,
+    /// The session.
+    pub session: SessionId,
+    /// Its type.
+    pub media_type: String,
+    /// Its length in bytes.
+    pub size: u64,
+}
+
 /// Attachments and artifact bodies.
 pub trait BlobStore: Send + Sync {
     /// Store a blob.
@@ -102,6 +115,21 @@ pub trait BlobStore: Send + Sync {
     ) -> BoxFuture<'static, Result<BlobId, StoreError>>;
     /// Read a blob.
     fn get(&self, id: &BlobId) -> BoxFuture<'static, Result<Blob, StoreError>>;
+    /// What a blob is, without reading its bytes: the host's owner check
+    /// on an attachment asks only this. The default reads the blob; a
+    /// store that keeps the facts apart answers without the bytes.
+    fn meta(&self, id: &BlobId) -> BoxFuture<'static, Result<BlobMeta, StoreError>> {
+        let blob = self.get(id);
+        Box::pin(async move {
+            let b = blob.await?;
+            Ok(BlobMeta {
+                size: b.bytes.len() as u64,
+                owner: b.owner,
+                session: b.session,
+                media_type: b.media_type,
+            })
+        })
+    }
     /// Delete every blob of these sessions; returns how many.
     fn delete_for(&self, sessions: &[SessionId]) -> BoxFuture<'static, Result<u64, StoreError>>;
 }
