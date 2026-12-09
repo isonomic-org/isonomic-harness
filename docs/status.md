@@ -48,9 +48,56 @@ session event schema or the SDK wire.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
 9. **Coupling**: a specs crate out of harness-core [nm].
-10. **Memory** (#15 to #20): out of version 1.
+10. **Memory** (#16 to #20): out of version 1. The store, the resolver
+    and the fake (#15) are in harness-memory.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Memory: the store, the resolver, the fake (#15)
+
+No change to the event schema, the preset format or what any session
+does. The `memory_ref` block and the `memory` event were already in
+schema v1.
+
+- **harness-memory**, a new crate with no I/O: `MemoryStore` (create
+  and revise with immutable revisions, the latest 10 kept; a matching
+  text in the same place, ignoring case and spacing, is a new revision;
+  get by reference; plain-text search within places; delete with every
+  revision; list per scope or container), `MemoryResolver`
+  (`Resolved::Text` with the hash checked, or `Resolved::Deleted`), the
+  limits (500 characters per memory, 2,000 memories per scope, readable
+  errors that never quote the text), `salted_hash` (SHA-256 over the
+  salt and the text, written here), `FakeMemoryStore` (ids `mem_0001`
+  on, salts derived from id and revision, so runs repeat: for tests
+  only; a real store draws each salt, at least 16 bytes, from a secure
+  random source and deletes it with its revision), `contract`,
+  and `MemoryKit` (name `memory`, no tools; a purge keeps memory).
+- **harness-host** re-exports `MemoryStore`, `MemoryResolver` and
+  `Resolved`; `MemoryHost.memory` is a `FakeMemoryStore` under the
+  memory kit (`MemoryHostBuilder::memory`).
+- **harness-toolkit**: the provisional `services::MemoryStore`
+  (`recall`, `remember`) and `FakeMemory` are removed.
+- **xtask deps**: harness-memory may depend directly on harness-core
+  and harness-tools only.
+- Tests: `harness-memory/tests/store.rs` (the fake passes the contract;
+  a store that still resolves a deleted memory's text fails it, and so
+  does one that hashes without a salt; the revision cap, a matching
+  text, a delete, the limits, the hash), the SHA-256 vectors (896 bits;
+  55, 56, 63 and 64 bytes) and
+  `harness-host/tests/memory_store.rs`.
+
+A scope's limit counts memories, not characters: "2,000 per scope" in
+#15 is read as the 2,000 memories #19 sizes its budget for. A write's
+`kind` (#16) is not in `Write` yet; the tools bring it.
+
+### API changes other repositories must follow
+
+1. **`harness_toolkit::services::MemoryStore` and `FakeMemory` are
+   gone**: use `harness_memory::MemoryStore` (also
+   `harness_host::MemoryStore`) and `FakeMemoryStore`. The engine's
+   store implements `MemoryStore` and `MemoryResolver` and runs
+   `harness_memory::contract::run`.
+2. **`MemoryHost` gains the field `memory`**.
 
 ## 2026-12-09 — One kit trait; a MemoryHost builder
 

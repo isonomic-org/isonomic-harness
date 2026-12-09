@@ -16,6 +16,7 @@ harness-preset.workspace = true
 harness-loop.workspace = true
 harness-toolkit.workspace = true
 harness-skills.workspace = true
+harness-memory.workspace = true
 
 [dev-dependencies]
 harness-testkit.workspace = true

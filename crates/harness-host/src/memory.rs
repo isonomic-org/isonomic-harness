@@ -337,6 +337,8 @@ pub struct MemoryHost {
     pub clock: Arc<ManualClock>,
     /// Grants for the tool kits: none issued until a test issues them.
     pub grants: Arc<harness_toolkit::MemoryGrants>,
+    /// The memory store, under the memory kit.
+    pub memory: Arc<harness_memory::FakeMemoryStore>,
 }
 
 /// The configuration MemoryHost uses unless told otherwise.

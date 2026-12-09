@@ -26,6 +26,7 @@ dependencies = [
  "harness-core",
  "harness-log",
  "harness-loop",
+ "harness-memory",
  "harness-policy",
  "harness-preset",
  "harness-skills",
@@ -57,6 +58,14 @@ dependencies = [
  "harness-testkit",
  "harness-tools",
  "serde_json",
+]
+
+[[package]]
+name = "harness-memory"
+version = "0.1.0"
+dependencies = [
+ "harness-core",
+ "harness-tools",
 ]
 
 [[package]]

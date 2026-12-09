@@ -229,14 +229,7 @@ fn service_fakes_keep_owners_apart() {
     assert_eq!(poll(store.get(&a, &v1.artifact)).unwrap(), b"two");
     assert!(poll(store.get(&SessionId::from("b"), &v1.artifact)).is_err());
 
-    let mem = FakeMemory::default();
     let chat = AppId::from("chat");
-    poll(mem.remember(&chat, "Prefers mornings")).unwrap();
-    assert_eq!(poll(mem.recall(&chat, "morning")).unwrap().len(), 1);
-    assert!(poll(mem.recall(&AppId::from("docs"), "morning"))
-        .unwrap()
-        .is_empty());
-
     let mut conns = FakeConnections::default();
     conns.by_owner.insert(
         chat.clone(),

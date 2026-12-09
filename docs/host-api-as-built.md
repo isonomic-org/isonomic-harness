@@ -102,3 +102,10 @@ from its first publication; every such change is also in `status.md`.
   ahead of `kits`. `MemoryHost::builder()` takes `.kit(k)`,
   `.model(m)`, `.profile(p)`, `.clock(c)` and `.config(cfg)`; the
   `with_*` constructors are made with it.
+- **Memory** (#15): `harness_host::MemoryStore`, `MemoryResolver` and
+  `Resolved` are harness-memory's. A revision is immutable; the latest
+  10 of a memory are kept; a delete takes every revision and its salt,
+  after which a reference resolves to `Resolved::Deleted`. Limits: 500
+  characters per memory, 2,000 memories per scope. `MemoryHost.memory`
+  is a `FakeMemoryStore` under `MemoryKit`, which offers no tool yet; a
+  purge keeps memory.

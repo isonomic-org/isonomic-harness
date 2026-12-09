@@ -11,6 +11,7 @@ use crate::memory::{MemoryScopes, ScriptedModel};
 use crate::types::HostConfig;
 use harness_core::Profile;
 use harness_log::MemoryStore;
+use harness_memory::{FakeMemoryStore, MemoryKit};
 use harness_toolkit::files::MemoryFs;
 use harness_toolkit::shell::ExecBackend;
 use harness_toolkit::{BrowserKit, FilesKit, MemoryGrants, ShellKit, WebKit};
@@ -22,7 +23,8 @@ const START_MS: u64 = 1_794_646_800_000;
 
 /// A `MemoryHost` to build. Everything not set is as
 /// [`MemoryHost::new`] has it: [`memory_config`], a scripted model, a
-/// manual clock at `2026-11-14T09:00Z`, no kits.
+/// manual clock at `2026-11-14T09:00Z`, no kits but the memory kit over a
+/// new [`FakeMemoryStore`].
 pub struct MemoryHostBuilder {
     cfg: HostConfig,
     profile: Option<Option<Profile>>,
@@ -30,6 +32,7 @@ pub struct MemoryHostBuilder {
     model: Option<Arc<ScriptedModel>>,
     clock: Option<Arc<ManualClock>>,
     grants: Arc<MemoryGrants>,
+    memory: Option<Arc<FakeMemoryStore>>,
 }
 
 impl MemoryHost {
@@ -43,6 +46,7 @@ impl MemoryHost {
             model: None,
             clock: None,
             grants: Arc::new(MemoryGrants::default()),
+            memory: None,
         }
     }
 
@@ -156,6 +160,13 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// The memory store; a new one unless set. The memory kit over it is
+    /// registered after every other kit.
+    pub fn memory(mut self, store: Arc<FakeMemoryStore>) -> Self {
+        self.memory = Some(store);
+        self
+    }
+
     /// The grants the host will have: a kit that checks grants (the shell
     /// kit) is given these.
     pub fn grants(&self) -> Arc<MemoryGrants> {
@@ -178,6 +189,9 @@ impl MemoryHostBuilder {
         let scopes = Arc::new(MemoryScopes::default());
         let blobs = Arc::new(MemoryBlobs::default());
         let grants = self.grants;
+        let memory = self.memory.unwrap_or_default();
+        let mut kits = self.kits;
+        kits.push(MemoryKit::new(memory.clone()));
         let deps = Deps {
             store: store.clone(),
             model: model.clone(),
@@ -189,7 +203,7 @@ impl MemoryHostBuilder {
             executor: Arc::new(InProcessExecutor::new(spawner.clone())),
             locale: Arc::new(FixedLocale),
             grants: Some(grants.clone()),
-            kits: self.kits,
+            kits,
             files: None,
             skills: None,
             web: Default::default(),
@@ -205,6 +219,7 @@ impl MemoryHostBuilder {
             spawner,
             clock,
             grants,
+            memory,
         }
     }
 }

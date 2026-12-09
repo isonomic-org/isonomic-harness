@@ -5,9 +5,9 @@
 //!
 //! Milestone 0 ships four engine tools: [`AskUser`], [`Todo`], [`PlanTool`]
 //! and [`Now`] (time and context). The service traits for later waves are
-//! defined now, each with a fake, in [`services`]: artifacts (wave 3), memory
-//! (after its spec is approved) and connections. The web kit ([`web`]) reads
-//! pages through [`web::Egress`] and searches through a
+//! defined now, each with a fake, in [`services`]: artifacts (wave 3) and
+//! connections; memory is its own crate, harness-memory. The web kit
+//! ([`web`]) reads pages through [`web::Egress`] and searches through a
 //! [`web::SearchProvider`]; the browser kit ([`browser`]) works a page
 //! through [`browser::Surface`]. The connected-app tools
 //! ship over [`services::Connections`]: [`connected`] gives `connections`,

@@ -6,7 +6,8 @@
 //! Two checks for every library crate (every workspace member but xtask):
 //!
 //! 1. Its resolved normal dependencies, transitively, are all on the
-//!    allow-list below. harness-core may depend directly on serde only.
+//!    allow-list below. harness-core may depend directly on serde only,
+//!    and harness-memory on harness-core and harness-tools only.
 //! 2. Its `src/` never names the standard library's file, network, process,
 //!    environment or OS modules, read as paths and not as text (`scan`).
 //!    All I/O goes through traits the engine implements.
@@ -38,7 +39,11 @@ const ALLOWED: &[&str] = &[
 ];
 
 /// Crates with a tighter rule: their only permitted direct dependencies.
-const DIRECT_ONLY: &[(&str, &[&str])] = &[("harness-core", &["serde"])];
+const DIRECT_ONLY: &[(&str, &[&str])] = &[
+    ("harness-core", &["serde"]),
+    // Memory: the store's traits, the hash and the fakes, nothing more.
+    ("harness-memory", &["harness-core", "harness-tools"]),
+];
 
 /// Paths library code may not name.
 const FORBIDDEN_PATHS: &[&str] = &[
