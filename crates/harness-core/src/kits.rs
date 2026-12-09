@@ -263,6 +263,8 @@ pub mod files_errors {
     /// An undo of a change whose places a later change touched, which is
     /// to be undone first.
     pub const CHANGED_SINCE: &str = "files.changed_since";
+    /// The file no longer holds what the caller read.
+    pub const CHANGED: &str = "files.changed";
 }
 
 #[cfg(test)]

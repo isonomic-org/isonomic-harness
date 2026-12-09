@@ -39,9 +39,10 @@ impl FileSystem for MemoryFs {
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.write_now(at, text, append, by))
+        ready(self.write_now(at, text, append, expect, by))
     }
 
     fn rename<'a>(

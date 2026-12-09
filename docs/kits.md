@@ -121,6 +121,10 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   spaces at both ends, then with typographic punctuation folded. Each step
   must find exactly one place. The result says which step matched and
   shows the changed lines. Line endings and a byte order mark are kept.
+  It writes with the text it read as `FileSystem::write`'s `expect`: when
+  the file no longer holds it, nothing is written and the result is
+  `files.changed`, telling the model to read the file again. `write_file`
+  gives none; it sets the whole text, or adds to the end, by itself.
 - **Result meta** (for the person's view, never the model): `scope` (the
   folder's id), `backend` (`host`), `path`, `to` for a move, and
   `pre_image` (the call id) for a change that was made and can be undone.
@@ -214,7 +218,8 @@ and act on the linked folder a command starts in.
 - A snapshot of every spec (harness-core `tests/specs.rs`).
 - The files contract, passed by the memory store (harness-toolkit
   `files::contract`); the tools over it (`tests/files.rs`); invariant 9
-  over generated inputs (`tests/files_caps.rs`); the parity vectors of R1
+  over generated inputs (`tests/files_caps.rs`); an edit racing another
+  write (`tests/files_race.rs`); the parity vectors of R1
   and R2 (`tests/parity/`); the two files fixtures replayed through the tools
   (`tests/files_fixture.rs`); and the kit through the host (harness-host
   `tests/files_kit.rs`).

@@ -16,7 +16,7 @@ fn write(fs: &MemoryFs, path: &str, text: &str) {
         session: SessionId::from("s1"),
         call: CallId::from("cal_0001"),
     };
-    wait(fs.write(&at, text, false, &by)).unwrap();
+    wait(fs.write(&at, text, false, None, &by)).unwrap();
 }
 
 fn linked() -> MemoryFs {

@@ -105,6 +105,7 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     moves_never_replace(&make);
     search_finds_names_and_text(&make);
     every_change_can_be_undone(&make);
+    a_write_that_expects_what_was_read(&make);
     changes_are_kept_per_session(&make);
     forgetting_a_session_drops_what_was_kept_for_its_undo(&make);
     an_undo_waits_for_a_later_change_on_its_places(&make);
@@ -117,7 +118,7 @@ fn links_are_per_app_and_checked_at_every_call<B: Bench>(make: &impl Fn() -> B) 
     let stolen = at("chat", "f3", "Secret", "key.txt");
     assert_eq!(err(wait(b.read(&stolen, 1 << 20))), code::NOT_LINKED);
     assert_eq!(
-        err(wait(b.write(&stolen, "x", false, &call(1)))),
+        err(wait(b.write(&stolen, "x", false, None, &call(1)))),
         code::NOT_LINKED
     );
     assert_eq!(
@@ -139,7 +140,7 @@ fn read_only_is_checked_when_the_call_runs<B: Bench>(make: &impl Fn() -> B) {
     // The place says writable; the link says read only. The link wins.
     let old = at("chat", "f2", "Archive", "old.md");
     assert_eq!(
-        err(wait(b.write(&old, "x", false, &call(1)))),
+        err(wait(b.write(&old, "x", false, None, &call(1)))),
         code::READ_ONLY
     );
     assert_eq!(err(wait(b.trash(&old, &call(2)))), code::READ_ONLY);
@@ -161,7 +162,7 @@ fn links_on_disk_never_lead_out<B: Bench>(make: &impl Fn() -> B) {
             "{p}"
         );
         assert_eq!(
-            err(wait(b.write(&place, "x", false, &call(1)))),
+            err(wait(b.write(&place, "x", false, None, &call(1)))),
             code::OUTSIDE_FOLDER,
             "{p}"
         );
@@ -186,7 +187,7 @@ fn protected_places_are_never_changed<B: Bench>(make: &impl Fn() -> B) {
     ] {
         let place = at("chat", "f1", "Design", p);
         assert_eq!(
-            err(wait(b.write(&place, "x", false, &call(1)))),
+            err(wait(b.write(&place, "x", false, None, &call(1)))),
             code::PROTECTED,
             "{p}"
         );
@@ -209,8 +210,8 @@ fn protected_places_are_never_changed<B: Bench>(make: &impl Fn() -> B) {
 fn writes_are_whole_and_reads_are_text<B: Bench>(make: &impl Fn() -> B) {
     let b = arranged(make);
     let new = at("chat", "f1", "Design", "deep/er/a.md");
-    wait(b.write(&new, "hi", false, &call(1))).expect("a new file in new folders");
-    wait(b.write(&new, "!", true, &call(2))).expect("an append");
+    wait(b.write(&new, "hi", false, None, &call(1))).expect("a new file in new folders");
+    wait(b.write(&new, "!", true, None, &call(2))).expect("an append");
     assert_eq!(wait(b.read(&new, 1 << 20)).as_deref(), Ok("hi!"));
     assert_eq!(err(wait(b.read(&new, 2))), code::TOO_LARGE);
     b.put("f1", "blob.bin", "a\0b");
@@ -229,7 +230,7 @@ fn writes_are_whole_and_reads_are_text<B: Bench>(make: &impl Fn() -> B) {
     assert_eq!(names, sorted);
     let icons = at("chat", "f1", "Design", "icons");
     assert_eq!(
-        err(wait(b.write(&icons, "x", false, &call(3)))),
+        err(wait(b.write(&icons, "x", false, None, &call(3)))),
         code::EXISTS
     );
 }
@@ -301,9 +302,9 @@ fn every_change_can_be_undone<B: Bench>(make: &impl Fn() -> B) {
     let new = at("chat", "f1", "Design", "made/new.md");
     let moved = at("chat", "f1", "Design", "made/moved.md");
     let icons = at("chat", "f1", "Design", "icons");
-    wait(b.write(&notes, "changed", false, &call(1))).expect("replace");
-    wait(b.write(&notes, " more", true, &call(2))).expect("append");
-    wait(b.write(&new, "new", false, &call(3))).expect("create");
+    wait(b.write(&notes, "changed", false, None, &call(1))).expect("replace");
+    wait(b.write(&notes, " more", true, None, &call(2))).expect("append");
+    wait(b.write(&new, "new", false, None, &call(3))).expect("create");
     wait(b.rename(&new, &moved, &call(4))).expect("move");
     wait(b.trash(&icons, &call(5))).expect("trash");
     assert_ne!(b.snapshot("f1"), before);
@@ -321,6 +322,39 @@ fn every_change_can_be_undone<B: Bench>(make: &impl Fn() -> B) {
     assert_eq!(b.snapshot("f1"), before);
 }
 
+/// A write that names the text it read happens only while the file still
+/// holds it, all or nothing, and stays undoable.
+fn a_write_that_expects_what_was_read<B: Bench>(make: &impl Fn() -> B) {
+    let b = arranged(make);
+    let app = AppId::from("chat");
+    let notes = at("chat", "f1", "Design", "notes.md");
+    let read = wait(b.read(&notes, 1 << 20)).expect("read");
+    // Another session changes the file between the read and the write.
+    wait(b.write(&notes, "theirs\n", false, None, &call_in("s2", 1))).expect("their write");
+    let before = b.snapshot("f1");
+    for (append, n) in [(false, 1), (true, 2)] {
+        let stale = wait(b.write(&notes, "mine\n", append, Some(&read), &call(n)));
+        assert_eq!(err(stale), code::CHANGED);
+    }
+    assert_eq!(b.snapshot("f1"), before, "a refused write changes nothing");
+    // Its undo has nothing to put back.
+    wait(b.undo(&app, &call(1))).expect("nothing to undo");
+    assert_eq!(b.snapshot("f1"), before);
+    // A file that is gone no longer holds what was read.
+    let gone = at("chat", "f1", "Design", "gone.md");
+    assert_eq!(
+        err(wait(b.write(&gone, "x", false, Some(""), &call(3)))),
+        code::CHANGED
+    );
+    assert_eq!(wait(b.stat(&gone)), Ok(None));
+    // The text it holds now: the write happens, and its undo works.
+    let now = wait(b.read(&notes, 1 << 20)).expect("read");
+    wait(b.write(&notes, "mine\n", false, Some(&now), &call(4))).expect("a matching write");
+    assert_eq!(wait(b.read(&notes, 99)).as_deref(), Ok("mine\n"));
+    wait(b.undo(&app, &call(4))).expect("undo");
+    assert_eq!(b.snapshot("f1"), before);
+}
+
 /// Call ids restart in every session: two sessions' changes with the same
 /// call id are two changes, and undoing one leaves the other.
 fn changes_are_kept_per_session<B: Bench>(make: &impl Fn() -> B) {
@@ -328,8 +362,8 @@ fn changes_are_kept_per_session<B: Bench>(make: &impl Fn() -> B) {
     let app = AppId::from("chat");
     let notes = at("chat", "f1", "Design", "notes.md");
     let home = at("chat", "f1", "Design", "icons/home.svg");
-    wait(b.write(&notes, "first", false, &call_in("s1", 1))).expect("one session");
-    wait(b.write(&home, "second", false, &call_in("s2", 1))).expect("another session");
+    wait(b.write(&notes, "first", false, None, &call_in("s1", 1))).expect("one session");
+    wait(b.write(&home, "second", false, None, &call_in("s2", 1))).expect("another session");
     wait(b.undo(&app, &call_in("s2", 1))).expect("undo");
     assert_eq!(wait(b.read(&notes, 99)).expect("read"), "first");
     assert_eq!(wait(b.read(&home, 99)).expect("read"), "<svg/>");
@@ -343,7 +377,7 @@ fn changes_are_kept_per_session<B: Bench>(make: &impl Fn() -> B) {
     let before = b.snapshot("f1");
     let made = at("chat", "f1", "Design", "new/a.md");
     let moved = at("chat", "f1", "Design", "moved.md");
-    wait(b.write(&made, "a", false, &call_in("s1", 1))).expect("write");
+    wait(b.write(&made, "a", false, None, &call_in("s1", 1))).expect("write");
     wait(b.rename(&notes, &moved, &call_in("s2", 1))).expect("move");
     wait(b.undo(&app, &call_in("s1", 1))).expect("undo");
     assert_eq!(err(wait(b.read(&made, 99))), code::NOT_FOUND);
@@ -397,8 +431,8 @@ fn forgetting_a_session_drops_what_was_kept_for_its_undo<B: Bench>(make: &impl F
     let app = AppId::from("chat");
     let notes = at("chat", "f1", "Design", "notes.md");
     let home = at("chat", "f1", "Design", "icons/home.svg");
-    wait(b.write(&notes, "first", false, &call_in("s1", 1))).expect("one session");
-    wait(b.write(&home, "second", false, &call_in("s2", 1))).expect("another session");
+    wait(b.write(&notes, "first", false, None, &call_in("s1", 1))).expect("one session");
+    wait(b.write(&home, "second", false, None, &call_in("s2", 1))).expect("another session");
     wait(b.forget(&[SessionId::from("s1")])).expect("forget");
     // The forgotten session's undo finds nothing and changes nothing.
     wait(b.undo(&app, &call_in("s1", 1))).expect("undo");

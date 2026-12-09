@@ -121,12 +121,16 @@ pub trait FileSystem: Send + Sync {
     ) -> BoxFuture<'a, FsResult<Vec<Hit>>>;
 
     /// Create or replace a text file, or add to its end, all or nothing.
-    /// Keeps what was there, for the undo of `by`.
+    /// Keeps what was there, for the undo of `by`. With `expect`, the text
+    /// the caller read, the write happens only if the file still holds
+    /// exactly that text, checked and written as one step; otherwise
+    /// nothing changes and the error is `files.changed`.
     fn write<'a>(
         &'a self,
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>>;
 
