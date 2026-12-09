@@ -29,13 +29,17 @@ Template:
      only narrow.
   3. Every tool call is decided by `id_check::check` (or the engine's
      `ChainCache`) before it runs. Deny is final. `Ask` surfaces as an
-     approval to the person; a user-action token becomes the request's
-     `approved` flag now and a one-use grant later.
+     approval to the person. The answer is a signed, one-use approval
+     (`id_grants::Approval`), checked with `id_check::verify_approval` and
+     recorded as used before the request's `approved` flag is set.
   4. Spending (tokens, money) is reported against the grant's budget, so
      `World::spent` sees it.
 - Why: one permission model for apps and agents. The person can see and
   revoke what each agent may do, and a subagent can never hold more than its
-  parent. Spec: isonomic-id `docs/spec.md` at `d39a507e2902b0b5d3de3cbe096f278ba77a5396`.
+  parent. Spec: isonomic-account (formerly isonomic-id) `docs/spec.md` at
+  `b16468e63743a1a854acf754332624d164b5c6b5` (updated 9 Dec 2026 from `d39a507`; version 1 is unchanged).
+  Moving an agent to a new owner can now be checked against both owners'
+  signed consents (`id_core::transfer::verify_ownership`).
 - Status: open
 
 ## MemoryHost and harness-core, shaped for the SDK's agents interface
