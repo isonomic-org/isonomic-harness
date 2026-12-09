@@ -5,13 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
   rust:
-    uses: ./.github/workflows/rust-ci.yml
-    secrets: inherit
+    # A full commit of isonomic-sdk main. Move it by hand, in its own pull
+    # request, after reading what changed in the shared workflow.
+    uses: isonomic-org/isonomic-sdk/.github/workflows/rust-ci-shared.yml@7ad4e89271e2970a9102a940b06709bdefb96603
+    # This repository checks out no sibling repository and keeps no keys.
     with:
       # --locked rides on the features input so clippy and test both use Cargo.lock.
       features: --all-features --locked
