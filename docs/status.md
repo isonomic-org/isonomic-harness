@@ -12,7 +12,7 @@ entry, kept here for its API list) and `status-2026-12-08.md`.
 "Design" is "Tool kits: architecture v0.3", which is not in this
 repository. "Review" is `docs/architecture.md` on the branch
 `docs/architecture-review` (not merged). [nm] marks a change to the
-session event schema or the SDK wire, which is signed off separately.
+session event schema or the SDK wire.
 
 1. **State that survives a restart**. Open choice: a preset snapshot in
    the log [nm], or a `PresetStore` trait so a session never falls back
@@ -24,7 +24,8 @@ session event schema or the SDK wire, which is signed off separately.
    need real processes; a preset that names `shell` in `[kits]` is the
    app's.
 3. **Web and browser kits, follow-ups** (#53 shipped the kits; see its
-   entry in `status-2026-12-06.md`): no built-in preset names `web` or `browser` yet.
+   entry in `status-2026-12-06.md`): no built-in preset names `web` or
+   `browser` yet.
    **Spec size, over the limit**: with `skill_save`, the six web and
    page tools and the three shell tools together the kit and skill
    specs are 6003 bytes for 19 tools, 1395 over the 4.5 KiB allowed.
