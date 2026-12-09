@@ -1,0 +1,250 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An app that drops its connection as soon as it reads a client call.
+//!
+//! The store here disconnects the app from inside the append that takes
+//! the call's `tool.call` event: the earliest an app reading the log can
+//! go, before the host has dispatched the call, whether the call is
+//! dispatched in the same flush or after the calls before it. The log, and
+//! so a subscriber that comes back and reads it, must show the session
+//! awaiting the app with the call named, and the session must not stay
+//! active with the call open and nobody told.
+
+use harness_core::future::{ready, BoxFuture};
+use harness_core::*;
+use harness_host::*;
+use harness_log::{MemoryStore, SessionMeta, SessionStore, StoreError};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// A client channel the test connects and disconnects.
+struct Channel {
+    connected: AtomicBool,
+    invoked: Mutex<Vec<CallId>>,
+}
+
+impl ClientToolChannel for Channel {
+    fn invoke(
+        &self,
+        _: &AppId,
+        _: &SessionId,
+        call: &ToolCall,
+    ) -> BoxFuture<'static, Result<(), ChannelError>> {
+        if !self.connected.load(SeqCst) {
+            return ready(Err(ChannelError("not connected".into())));
+        }
+        self.invoked.lock().unwrap().push(call.call.clone());
+        ready(Ok(()))
+    }
+
+    fn is_connected(&self, _: &AppId) -> bool {
+        self.connected.load(SeqCst)
+    }
+}
+
+/// A memory store whose app goes as the first `insert_block` call is
+/// logged.
+struct Dropping {
+    inner: MemoryStore,
+    host: OnceLock<Host>,
+    channel: Arc<Channel>,
+    first: Mutex<Option<CallId>>,
+    /// The host is told of the disconnect before the channel shows it.
+    told_first: bool,
+    gone: AtomicBool,
+}
+
+impl SessionStore for Dropping {
+    fn append<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> BoxFuture<'a, Result<(), StoreError>> {
+        Box::pin(async move {
+            self.inner.append(session, events).await?;
+            let call = events.iter().find_map(|e| match &e.event {
+                Event::ToolCall(c) if c.tool == "insert_block" => Some(c.call.clone()),
+                _ => None,
+            });
+            let (Some(call), Some(host)) = (call, self.host.get()) else {
+                return Ok(());
+            };
+            self.first.lock().unwrap().get_or_insert(call);
+            if !self.gone.swap(true, SeqCst) {
+                if !self.told_first {
+                    self.channel.connected.store(false, SeqCst);
+                }
+                host.client_disconnected(&AppId::from("chat")).await;
+                self.channel.connected.store(false, SeqCst);
+            }
+            Ok(())
+        })
+    }
+
+    fn read<'a>(
+        &'a self,
+        session: &'a SessionId,
+        after: Seq,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<SessionEvent>, StoreError>> {
+        self.inner.read(session, after, limit)
+    }
+
+    fn put_meta<'a>(&'a self, meta: &'a SessionMeta) -> BoxFuture<'a, Result<(), StoreError>> {
+        self.inner.put_meta(meta)
+    }
+
+    fn list_meta<'a>(
+        &'a self,
+        owner: Option<&'a AppId>,
+    ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
+        self.inner.list_meta(owner)
+    }
+
+    fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
+        self.inner.purge(sessions)
+    }
+}
+
+/// One turn whose model calls `insert_block` `n` times; the app goes as
+/// the first call is logged, the host told of it before or after the
+/// channel shows it.
+fn dropped_as_logged(n: usize, told_first: bool) {
+    let channel = Arc::new(Channel {
+        connected: AtomicBool::new(true),
+        invoked: Mutex::new(Vec::new()),
+    });
+    let store = Arc::new(Dropping {
+        inner: MemoryStore::new(),
+        host: OnceLock::new(),
+        channel: channel.clone(),
+        first: Mutex::new(None),
+        told_first,
+        gone: AtomicBool::new(false),
+    });
+    let clock = Arc::new(ManualClock::new(1_794_646_800_000));
+    let time = clock.clone();
+    let spawner = Arc::new(MemorySpawner::new(clock.clone()));
+    let model = Arc::new(ScriptedModel::default());
+    let deps = Deps {
+        store: store.clone(),
+        model: model.clone(),
+        clients: channel.clone(),
+        scopes: Arc::new(MemoryScopes::default()),
+        blobs: Arc::new(MemoryBlobs::default()),
+        spawner: spawner.clone(),
+        clock,
+        executor: Arc::new(InProcessExecutor::new(spawner.clone())),
+        locale: Arc::new(FixedLocale),
+        grants: None,
+        files: None,
+        skills: None,
+        web: Default::default(),
+        exec: None,
+    };
+    let host = Host::new(deps, memory_config());
+    let _ = store.host.set(host.clone());
+    let app = Caller::app("chat", AppKind::FirstParty);
+    let made = host.create_session(&app, &PresetId::from("test"), CreateOptions::default());
+    let s = spawner.block_on(made).unwrap();
+    let tool = ToolSpec {
+        name: "insert_block".into(),
+        description: "Insert a block.".into(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    };
+    spawner
+        .block_on(host.register_client_tools(&app, &s, vec![tool]))
+        .unwrap();
+    model.calls(&vec![("insert_block", "{}"); n]);
+    model.text("Added.");
+    let input = Input {
+        content: vec![Block::text("Add a heading.")],
+        client_ref: None,
+    };
+    spawner.block_on(host.send(&app, &s, input)).unwrap();
+    spawner.run();
+
+    let first = store
+        .first
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("a call was logged");
+    let log = store.inner.events(&s);
+    let awaiting = log.iter().any(|e| {
+        matches!(&e.event, Event::SessionStatus(st)
+            if st.status == Status::AwaitingClient && st.calls.contains(&first))
+    });
+    assert!(
+        awaiting,
+        "n = {n}, told first {told_first}: the log shows the call awaiting the app"
+    );
+    let snap = spawner.block_on(host.open_session(&app, &s)).unwrap();
+    assert_eq!(
+        snap.summary.status,
+        Status::AwaitingClient,
+        "n = {n}, told first {told_first}"
+    );
+    assert_eq!(
+        snap.awaiting_client,
+        [first.clone()],
+        "n = {n}, told first {told_first}"
+    );
+    assert!(
+        channel.invoked.lock().unwrap().is_empty(),
+        "n = {n}, told first {told_first}"
+    );
+
+    // The first call times out; each later one is dispatched with the app
+    // still gone, and is named as awaiting it in its turn.
+    let calls: Vec<CallId> = log
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ToolCall(c) => Some(c.call.clone()),
+            _ => None,
+        })
+        .collect();
+    for later in calls.iter().skip(1) {
+        time.advance(6_000);
+        spawner.wake_timers();
+        spawner.run();
+        let log = store.inner.events(&s);
+        let named = log.iter().any(|e| {
+            matches!(&e.event, Event::SessionStatus(st)
+                if st.status == Status::AwaitingClient && st.calls.contains(later))
+        });
+        assert!(
+            named,
+            "n = {n}, told first {told_first}: {later} awaits the app"
+        );
+    }
+
+    // The app comes back: the session is active again, and the call
+    // waits for its answer.
+    channel.connected.store(true, SeqCst);
+    spawner.block_on(host.client_connected(&AppId::from("chat")));
+    spawner.run();
+    let snap = spawner.block_on(host.open_session(&app, &s)).unwrap();
+    assert_eq!(
+        snap.summary.status,
+        Status::Active,
+        "n = {n}, told first {told_first}"
+    );
+}
+
+#[test]
+fn an_app_that_goes_as_its_call_is_logged_sees_the_session_await_it() {
+    dropped_as_logged(1, false);
+    dropped_as_logged(1, true);
+}
+
+#[test]
+fn an_app_that_goes_before_a_later_serial_call_sees_the_session_await_it() {
+    dropped_as_logged(2, false);
+    dropped_as_logged(2, true);
+}
