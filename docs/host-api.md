@@ -42,7 +42,7 @@ every such change is also in `status.md`.
 | `sessions.subscribe(id, from_seq)` | `subscribe(caller, id, from_seq)` → `Subscription` | owner app, shell | Durable events with `seq > from_seq`, then live ones, with no gaps or duplicates; plus a lossy stream of `LiveDelta`. `Subscription::next_update()` awaits either. See "Events". |
 | `approvals.list(scope)` | `list_approvals(caller)` → `Vec<PendingApproval>` | app (own sessions), shell (all) | Pending `approval.request`s. |
 | `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. A worded answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
-| `questions.answer(session, id, answer)` | `answer_question(caller, session, id, answer)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`, so a question in a session a third-party app owns can be answered only by the shell. An answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
+| `questions.answer(session, id, answer, user_action_token)` | `answer_question(caller, session, id, answer, token)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. Needs a user-action token, as a decision does (`MissingUserAction`). `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`, so a question in a session a third-party app owns can be answered only by the shell. An answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
 | `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. Each call's input is checked against `input_schema` as written (see "Client tool schemas"). A tool list over `MESSAGE_MAX` as JSON, as kept, is `InvalidTools`. |
 | `tools.result(session, call_id, outcome)` | `client_tool_result(caller, session, call, outcome)` | the app that registered the tool | Writes the call's `tool.result`; its content is cut to the result cap, and an error over `MESSAGE_MAX` as JSON is `InvalidInput`. A late result after a timeout is dropped and audited against that session. `NotFound` when the session is not the caller's. |
 | `presets.list()` | `list_presets(caller)` → `Vec<PresetSummary>` | app (own and built-in), shell | Invalid presets stay listed with their diagnostics. |
@@ -230,6 +230,7 @@ pub trait ScopeResolver: Send + Sync {
     fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError>;
     fn verify_user_action(&self, caller: &Caller, token: &UserActionToken, session: &SessionId, approval: &ApprovalId) -> bool;
     fn may_save_skills(&self, app: &AppId) -> bool { true }   // false: no skill_save for its sessions
+    fn verify_answer_action(&self, caller: &Caller, token: &UserActionToken, session: &SessionId, question: &QuestionId) -> bool;
 }
 pub trait BlobStore: Send + Sync {
     fn put(&self, owner: &AppId, s: &SessionId, media_type: &str, bytes: Vec<u8>) -> BoxFuture<'_, Result<BlobId, StoreError>>;
@@ -263,7 +264,8 @@ a runtime-free `MemorySpawner`, `ManualClock`, and a `ModelClient` you supply
 the SDK's testkit exposes it through the SDK client API.
 
 Test helpers on `MemoryHost`: `app_token(app, kind)`, `shell_token()`,
-`user_action(caller, session, approval)`, `disconnect(app)`, `reconnect(app)`,
+`user_action(caller, session, approval)`, `answer_action(caller, session,
+question)`, `disconnect(app)`, `reconnect(app)`,
 `advance(ms)`, `inject_panic(session)`, `inject_hang(session)`, and
 `log(session)` to read a session's events directly.
 

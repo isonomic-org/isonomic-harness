@@ -38,8 +38,7 @@ session event schema or the SDK wire.
 5. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-6. **Faults and untrusted content, still open**: a user-action token
-   for a question's answer [nm]. A personal skill's name, in the catalog
+6. **Faults and untrusted content, still open**: a personal skill's name, in the catalog
    section or in a refusal that lists the offered skills, does not set
    the untrusted flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
@@ -51,6 +50,17 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — An answer needs a user-action token
+
+`answer_question` takes `token: Option<UserActionToken>`, by the rules
+approvals follow: minted only for an open question the caller may
+answer (`MemoryHost::answer_action`), spent by one answer, void once the
+question is answered or closed. Missing or bad: `MissingUserAction`,
+checked last. New required `ScopeResolver::verify_answer_action`;
+`user_actions::contract` covers questions. The SDK's `questions.answer`
+must carry the token. No event change. Tests: harness-host
+`tests/answer_tokens.rs`, `src/user_actions.rs`.
 
 ## 2026-12-09 — A user-action token decides one pending approval, once
 
@@ -245,3 +255,8 @@ moves to this revision. Each stays open here until that code follows.
    decider may decide, bind the token to session, approval and decider,
    spend it on the first `true`, void every token of an approval once it
    is no longer pending, and run `user_actions::contract`.
+6. **An answer needs a user-action token** (2026-12-09). For the
+   engine: implement `ScopeResolver::verify_answer_action` by the same
+   rules for open questions, and pass the token to `answer_question`.
+   For isonomic-sdk: `questions.answer` must carry a `user_action` token
+   minted when the person answers, as `approvals.decide` does.
