@@ -325,6 +325,8 @@ impl Session {
             self.out.push(Output::Refused(Refusal::NotOpen));
             return;
         }
+        // Answered while shown awaiting the app: say so before going on.
+        self.settle_awaiting();
         match output {
             ToolOutput::Done(done) => self.finish(&id, done, true),
             ToolOutput::Ask(q) => {
@@ -394,86 +396,6 @@ impl Session {
         self.decide(id, d);
     }
 
-    fn awaiting(&mut self) {
-        let timeout = self.cfg.preset.policy.client_timeout_ms;
-        let calls = self.client.gone(&self.app.clone(), self.now, timeout);
-        let mut open = self.client.open();
-        open.sort();
-        if calls.is_empty() && open.is_empty() {
-            return;
-        }
-        let deadline = self.client.next_deadline();
-        self.emit(
-            None,
-            Event::SessionStatus(SessionStatus {
-                status: Status::AwaitingClient,
-                reason: Some("The app that runs these tools is not connected.".into()),
-                calls: open,
-                deadline,
-            }),
-        );
-    }
-
-    pub(crate) fn client_gone(&mut self) {
-        if self.client_gone {
-            return;
-        }
-        self.client_gone = true;
-        self.awaiting();
-    }
-
-    /// Whether the session's own latest status (not a fork's parent's)
-    /// is awaiting the app.
-    fn shows_awaiting(&self) -> bool {
-        let mut mine = self.events.iter().rev().filter(|e| e.session == self.id);
-        let last = mine.find_map(|e| match &e.event {
-            Event::SessionStatus(s) => Some(&s.status),
-            _ => None,
-        });
-        last == Some(&Status::AwaitingClient)
-    }
-
-    /// A session shown awaiting the app with no client call open any more
-    /// (they timed out, or were sealed when it was loaded) is active again.
-    pub(crate) fn settle_awaiting(&mut self) {
-        if !self.shows_awaiting() || !self.client.open().is_empty() {
-            return;
-        }
-        self.emit(
-            None,
-            Event::SessionStatus(SessionStatus {
-                status: Status::Active,
-                reason: None,
-                calls: Vec::new(),
-                deadline: None,
-            }),
-        );
-    }
-
-    /// The app is back. Only a session whose latest status is awaiting it
-    /// is told it is active again: one that had no call open for the app,
-    /// and so wrote nothing when it went, writes nothing now.
-    pub(crate) fn client_back(&mut self) {
-        if !self.client_gone {
-            return;
-        }
-        self.client_gone = false;
-        self.client.back(&self.app.clone());
-        // This session's own, not a fork's parent's.
-        if !self.shows_awaiting() {
-            return;
-        }
-        self.emit(
-            None,
-            Event::SessionStatus(SessionStatus {
-                status: Status::Active,
-                reason: None,
-                calls: Vec::new(),
-                deadline: None,
-            }),
-        );
-    }
-
     /// Seal every outstanding call on cancel or a budget stop.
     pub(crate) fn cancel_calls(&mut self, mut calls: Calls, outcome: StepOutcome) {
         let step = calls.step.clone();
@@ -527,6 +449,8 @@ impl Session {
                 }),
             );
         }
+        // No call of a sealed step is open for the app any more.
+        self.settle_awaiting();
         let usage = calls.usage;
         if let Some(t) = self.turn.as_mut() {
             t.phase = Phase::Tools(calls);

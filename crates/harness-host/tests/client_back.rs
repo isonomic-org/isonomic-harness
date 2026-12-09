@@ -5,7 +5,7 @@
 //! streams, writes a status only into a session that has a call open for
 //! it. Its other sessions get no event and keep their place in the list.
 //! A session shown awaiting the app is active again as soon as no call is
-//! open for it: its calls timed out, or it was loaded after a restart.
+//! open for it: answered, timed out, cancelled, or loaded after a restart.
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
@@ -243,6 +243,51 @@ fn a_session_loaded_after_a_restart_shows_no_stale_wait() {
     assert_eq!(statuses(&store, &s).last(), Some(&Status::AwaitingClient));
     // The engine restarts; the app is connected again.
     let r = start(store.clone(), true);
+    r.spawner.block_on(r.host.recover()).unwrap();
+    r.spawner.run();
+    let after = statuses(&store, &s);
+    assert_eq!(after.last(), Some(&Status::Active), "{after:?}");
+}
+
+/// The open call of an awaiting session.
+fn open_call(store: &MemoryStore, s: &SessionId) -> CallId {
+    let calls = store.events(s).into_iter().find_map(|e| match e.event {
+        Event::ToolCall(c) => Some(c.call),
+        _ => None,
+    });
+    calls.expect("a client call")
+}
+
+#[test]
+fn a_session_answered_or_cancelled_while_the_app_is_gone_is_active_again() {
+    let app = Caller::app("chat", AppKind::FirstParty);
+    // Answered from the log while the app is reported gone.
+    let store = Arc::new(MemoryStore::new());
+    let r = start(store.clone(), true);
+    let s = awaiting(&r);
+    let call = open_call(&store, &s);
+    let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
+    r.spawner
+        .block_on(r.host.client_tool_result(&app, &s, &call, done))
+        .unwrap();
+    r.spawner.run();
+    let after = statuses(&store, &s);
+    assert_eq!(after.last(), Some(&Status::Active), "{after:?}");
+    // Cancelled while the app is gone.
+    let store = Arc::new(MemoryStore::new());
+    let r = start(store.clone(), true);
+    let s = awaiting(&r);
+    r.spawner.block_on(r.host.cancel(&app, &s)).unwrap();
+    r.spawner.run();
+    let after = statuses(&store, &s);
+    assert_eq!(after.last(), Some(&Status::Active), "{after:?}");
+}
+
+#[test]
+fn a_session_loaded_while_the_app_is_away_shows_no_stale_wait() {
+    let store = Arc::new(MemoryStore::new());
+    let s = awaiting(&start(store.clone(), true));
+    let r = start(store.clone(), false);
     r.spawner.block_on(r.host.recover()).unwrap();
     r.spawner.run();
     let after = statuses(&store, &s);
