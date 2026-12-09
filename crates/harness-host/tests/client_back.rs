@@ -67,6 +67,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
         grants: None,
         files: None,
         skills: None,
+        kits: Vec::new(),
         web: Default::default(),
         exec: None,
     };
