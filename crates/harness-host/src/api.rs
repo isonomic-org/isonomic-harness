@@ -19,7 +19,7 @@ use crate::sessions::refused;
 
 /// Refuse input of more than [`MESSAGE_MAX`] bytes as JSON: the
 /// event that carries it could not be written to the log.
-fn too_long(what: &str, bytes: usize) -> Result<(), HostError> {
+pub(crate) fn too_long(what: &str, bytes: usize) -> Result<(), HostError> {
     if bytes <= MESSAGE_MAX {
         return Ok(());
     }
@@ -229,6 +229,8 @@ impl Host {
     ) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            // The specs go into every step's `step.start`.
+            too_long("tool list", harness_log::json_len(&specs))?;
             let slot = me.owned(&caller, &id).await?;
             if let Some(name) = crate::web::kept_name(&specs) {
                 let kept = format!("{name} is kept for computer control.");

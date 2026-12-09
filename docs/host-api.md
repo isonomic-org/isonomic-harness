@@ -43,11 +43,11 @@ every such change is also in `status.md`.
 | `approvals.list(scope)` | `list_approvals(caller)` → `Vec<PendingApproval>` | app (own sessions), shell (all) | Pending `approval.request`s. |
 | `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. A worded answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
 | `questions.answer(session, id, answer)` | `answer_question(caller, session, id, answer)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`, so a question in a session a third-party app owns can be answered only by the shell. An answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
-| `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. Each call's input is checked against `input_schema` as written (see "Client tool schemas"). |
+| `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. Each call's input is checked against `input_schema` as written (see "Client tool schemas"). Specs over `MESSAGE_MAX` as JSON are `InvalidInput`. |
 | `tools.result(session, call_id, outcome)` | `client_tool_result(caller, session, call, outcome)` | the app that registered the tool | Writes the call's `tool.result`; its content is cut to the result cap, and an error over `MESSAGE_MAX` as JSON is `InvalidInput`. A late result after a timeout is dropped and audited against that session. `NotFound` when the session is not the caller's. |
 | `presets.list()` | `list_presets(caller)` → `Vec<PresetSummary>` | app (own and built-in), shell | Invalid presets stay listed with their diagnostics. |
 | `presets.get(id)` | `get_preset(caller, id)` → `Preset` | app (own and built-in), shell | TOML text, parsed form, diagnostics. |
-| `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. |
+| `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. A preset text over `MESSAGE_MAX` is `InvalidInput`. |
 | `artifacts.get(id, version)` | `get_artifact(caller, id, version)` → `ArtifactVersion` | owner app, shell | Metadata from the log, body from `BlobStore`. |
 | `artifacts.list(session)` | `list_artifacts(caller, session)` → `Vec<ArtifactMeta>` | owner app, shell | |
 | `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK session decides whether it rides on `agents`. |
@@ -197,9 +197,9 @@ drops what was not saved and rebuilds the loop from the log, sealed as
 failed (`store.append`, `host.panic`). An event whose line would be
 longer than the log reads back (`harness_log::LINE_MAX`, 16 MiB; a model
 reply that long, say) is not written and faults the session the same way,
-so the log stays readable; a message, an answer or a client error that
-would make one is refused before, by `MESSAGE_MAX`. A model reply, client
-tool specs or a preset's text can still reach the check. `recover()` skips a session it
+so the log stays readable; a message, an answer, a client error, client
+tool specs or a preset's text that would make one is refused before, by
+`MESSAGE_MAX`. A model reply can still reach the check. `recover()` skips a session it
 cannot load and counts the rest. Audit: `session.fault`,
 `session.recover_failed`.
 

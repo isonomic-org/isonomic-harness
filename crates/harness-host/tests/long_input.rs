@@ -128,3 +128,32 @@ fn an_approval_answer_or_a_client_error_over_the_bound_is_refused() {
     let why = refused(m.block_on(m.host.client_tool_result(&a, &s, &call, outcome)));
     assert!(why.starts_with("The error takes"), "{why}");
 }
+
+#[test]
+fn client_tool_specs_or_a_preset_over_the_bound_are_refused() {
+    let (m, a, s) = setup();
+    let spec = |description: String| ToolSpec {
+        name: "insert_block".into(),
+        description,
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    };
+    let long = "z".repeat(MESSAGE_MAX);
+    let why = refused(
+        m.block_on(
+            m.host
+                .register_client_tools(&a, &s, vec![spec(long.clone())]),
+        ),
+    );
+    assert!(why.starts_with("The tool list takes"), "{why}");
+    // Specs that fit are taken as before.
+    let short = spec("Insert a block.".into());
+    m.block_on(m.host.register_client_tools(&a, &s, vec![short]))
+        .unwrap();
+    let toml = format!("id = \"big\"\n# {long}\n");
+    let why = refused(m.block_on(m.host.put_preset(&a, toml)));
+    assert!(why.starts_with("The preset takes"), "{why}");
+}

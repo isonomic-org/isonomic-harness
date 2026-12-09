@@ -63,6 +63,8 @@ impl Host {
             let Scope::App { app, .. } = &caller.scope else {
                 return Err(HostError::Unauthorized);
             };
+            // Its text reaches the log with every session that uses it.
+            crate::api::too_long("preset", harness_log::json_len(&toml))?;
             let parsed = parse(&toml);
             let mut diagnostics = parsed.diagnostics.clone();
             let mut preset = parsed.preset.clone();
