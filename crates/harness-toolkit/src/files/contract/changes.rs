@@ -82,7 +82,14 @@ pub(super) fn a_write_that_expects_what_was_read<B: Bench>(make: &impl Fn() -> B
     let crlf = at("chat", "f1", "Design", "crlf.txt");
     b.put("f1", "crlf.txt", "\u{feff}one\r\ntwo\r\n");
     let held = wait(b.read(&crlf, 99)).expect("read");
+    for near in ["one\ntwo\n", "one\r\ntwo\r\n", "\u{feff}one\ntwo\n"] {
+        let refused = wait(b.write(&crlf, "x", false, Some(near), &call(7)));
+        assert_eq!(err(refused), code::CHANGED, "{near:?}");
+    }
+    assert_eq!(wait(b.read(&crlf, 99)).as_deref(), Ok(held.as_str()));
     wait(b.write(&crlf, "\u{feff}one\r\n2\r\n", false, Some(&held), &call(6))).expect("write");
+    let written = wait(b.read(&crlf, 99));
+    assert_eq!(written.as_deref(), Ok("\u{feff}one\r\n2\r\n"));
     wait(b.undo(&app, &call(5))).expect("undo");
     wait(b.undo(&app, &call_in("s2", 1))).expect("their first write undoes too");
     assert_eq!(wait(b.read(&notes, 1 << 20)), Ok(read));
