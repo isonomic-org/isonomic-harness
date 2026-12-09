@@ -21,6 +21,7 @@
 //!   never reach history.
 
 mod ask;
+mod client_status;
 mod context;
 mod decide;
 mod display;

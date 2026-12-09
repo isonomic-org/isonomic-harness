@@ -192,6 +192,8 @@ impl Session {
         let mut s = Self::resume_state(cfg, id, app, events);
         s.now = now;
         s.seal_interrupted(None);
+        // Its client calls were sealed with the turn: no longer awaited.
+        s.settle_awaiting();
         let out = std::mem::take(&mut s.out);
         (s, out)
     }

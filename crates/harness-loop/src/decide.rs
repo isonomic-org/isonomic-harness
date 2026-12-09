@@ -126,7 +126,11 @@ impl Session {
             };
             self.decide(id, d);
         }
-        for (id, done) in self.client.expired(now) {
+        let expired = self.client.expired(now);
+        if !expired.is_empty() {
+            self.settle_awaiting();
+        }
+        for (id, done) in expired {
             self.out.push(Output::CancelTool(id.clone()));
             self.finish(&id, done, false);
         }
