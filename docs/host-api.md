@@ -119,8 +119,11 @@ input guard reads (`type` as a name or a list of names, `properties`,
   levels.
 - A decision needs a **user-action token**, minted by the engine's UI broker
   when a person acts and checked through `ScopeResolver`. No token:
-  `MissingUserAction`, and nothing is written. The token is for one approval
-  of one session: `verify_user_action` takes both.
+  `MissingUserAction`, and nothing is written. The token is for one pending
+  approval of one session and one decider, and is spent by the first
+  decision it verifies; every token for an approval is void once it is no
+  longer pending. The host checks it only for a pending approval the caller
+  may decide (`verify_user_action`'s contract, `user_actions::contract`).
 - The shell's approvals sheet may decide any approval. A first-party app may
   decide only for its own sessions. Views and third-party code may request
   approvals and never decide them (`NotAllowedToDecide`).

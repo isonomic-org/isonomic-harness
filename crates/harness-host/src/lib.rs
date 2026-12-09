@@ -50,6 +50,7 @@ mod stream_tests;
 mod titles;
 pub mod traits;
 mod types;
+pub mod user_actions;
 mod watch;
 mod web;
 #[cfg(test)]

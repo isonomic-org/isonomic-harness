@@ -67,7 +67,25 @@ pub trait ScopeResolver: Send + Sync {
     /// The caller a token stands for.
     fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError>;
     /// Whether `token` was minted by a person acting on `approval` of
-    /// `session`. Approval ids repeat across sessions.
+    /// `session`, for `caller` to decide it. Approval ids repeat across
+    /// sessions. The host asks only for an approval that is pending and
+    /// that `caller` may decide, right before it takes the decision.
+    ///
+    /// The contract an engine's resolver meets
+    /// ([`crate::user_actions::contract`] checks it):
+    /// - **Bound.** A token is minted for one approval of one session and
+    ///   one decider (the app named, or the shell), and is good for that
+    ///   decision only: any other caller, session or approval gets `false`.
+    /// - **Only while pending.** Nothing is minted for an approval that is
+    ///   not pending or that the decider may not decide; such a token
+    ///   never verifies. Every token for an approval is void once it is no
+    ///   longer pending, whatever ended it (decided by anyone, timed out,
+    ///   its turn cancelled, its session purged), even if the same ids are
+    ///   pending again later.
+    /// - **Single use.** The first `true` spends the token.
+    /// - **Opaque.** A token cannot be worked out from the ids.
+    ///
+    /// A resolver may also expire a token sooner.
     fn verify_user_action(
         &self,
         caller: &Caller,

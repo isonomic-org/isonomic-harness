@@ -6,7 +6,7 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 (27 to 29 November), `status-2026-12-06.md` (6 December, but its purge
 entry, kept here for its API list), `status-2026-12-08.md` and
-`status-2026-12-09.md` (the earlier entries of 9 December).
+`status-2026-12-09.md`.
 
 ## What is left, in priority order
 
@@ -39,8 +39,7 @@ session event schema or the SDK wire.
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
-   bound to the input and used once [nm]; a user-action token for a
-   question's answer [nm]. A personal skill's name, in the catalog
+   for a question's answer [nm]. A personal skill's name, in the catalog
    section or in a refusal that lists the offered skills, does not set
    the untrusted flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
@@ -52,6 +51,20 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — A user-action token decides one pending approval, once
+
+Matches the SDK's change in isonomic-sdk#128. A token is for one
+pending approval of one session and one decider, good only for that
+decision and spent by it; every token for an approval is void once the
+approval is no longer pending (decided, timed out, cancelled turn,
+purge). `MemoryHost::user_action` mints only for an approval pending in
+that session that the caller may decide, else a token that decides
+nothing; tokens are opaque, so one built from the ids decides nothing.
+`decide_approval` checks the caller before the token, so a refused call
+spends none. `ScopeResolver::verify_user_action` states the contract;
+`harness_host::user_actions::contract` checks it. No event or wire
+change. Tests: harness-host `tests/user_actions.rs`, `src/user_actions.rs`.
 
 ## 2026-12-09 — No stale wait on the app (#163, #164)
 
@@ -139,8 +152,6 @@ whatever its preset says. Asked when a session is created or loaded,
 and at every call, so a session opened or forked while the app could
 save is refused without asking anyone. Tests:
 `tests/skill_save_per_app.rs`.
-`MemoryScopes::allow_skill_save(app, allowed)` (through `MemoryHost.scopes`)
-withholds or allows it per app in tests; every app may by default.
 
 ## 2026-12-09 — An attachment's owner without its bytes (#147)
 
@@ -207,9 +218,8 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date, and those listed after them, touch code
-outside this repository when it moves to this revision. Each stays
-open here until that code follows.
+Four changes of this date touch code outside this repository when it
+moves to this revision. Each stays open here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the
@@ -230,19 +240,8 @@ open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
-5. **`FileSystem::undo` refuses with `files.undo_conflict`** (9
-   December). For every `FileSystem` implementation, the engine's first:
-   note what each change left at its places (a content hash or the kept
-   content), and refuse an undo, changing nothing, while a place holds
-   anything else or a folder above one is no longer a folder.
-   `files::contract` checks it.
-6. **`FileSystem::undo_with(app, by, overwrite)`** (9 December;
-   provided, by default `undo`). For a `FileSystem` that refuses with
-   `files.undo_conflict`: with `overwrite`, put the places back all the
-   same, moving what is there now to the Trash (never a plain delete)
-   and making a removed folder above what comes back again, and note
-   that the undo overwrote, with what it moved; check every place first
-   (both ends of a move, every folder above) and change nothing if one
-   fails; keep `files.changed_since`, every permission check, and the
-   refusal for a folder above that is now a file. `files::contract`
-   checks it.
+5. **User-action tokens are single use** (2026-12-09). For the
+   engine's `ScopeResolver`: mint only for a pending approval the
+   decider may decide, bind the token to session, approval and decider,
+   spend it on the first `true`, void every token of an approval once it
+   is no longer pending, and run `user_actions::contract`.
