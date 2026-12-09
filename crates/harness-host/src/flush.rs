@@ -148,9 +148,12 @@ impl Inner {
             }
             return Ok(());
         }
+        // What the events change (the title, the status, the meters) is
+        // in the session's row before a live subscriber reads them, so a
+        // list read as soon as an event arrives already shows it. A slow
+        // row write delays the events with it.
         let mut hits = Vec::new();
         for e in &own {
-            slot.hub.event(e);
             if let Some(hit) = self.observe(slot, e) {
                 hits.push(hit);
             }
@@ -158,6 +161,12 @@ impl Inner {
         // The row is not written back for a session purged meanwhile.
         let meta = lock(&slot.meta).clone();
         let _ = self.put_row(slot, &meta).await;
+        if slot.purged.load(SeqCst) {
+            return Ok(());
+        }
+        for e in &own {
+            slot.hub.event(e);
+        }
         if let Some(hit) = hits.into_iter().next() {
             self.feed(slot, LoopInput::BudgetStop(hit));
         }
