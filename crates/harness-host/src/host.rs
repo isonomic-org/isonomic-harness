@@ -297,7 +297,12 @@ impl Inner {
                 return Ok(own);
             };
             let parent_events = self.history(&pm).await?;
-            Ok(harness_log::resolve_fork(&parent_events, &own))
+            // A fork point missing from the parent's log is damage: the
+            // fork is not loaded rather than given the whole parent.
+            harness_log::resolve_fork(&parent_events, &own).map_err(|e| {
+                let why = format!("The history of {} cannot be rebuilt: {e}.", meta.id);
+                HostError::Store(harness_log::StoreError::Backend(why))
+            })
         })
     }
 

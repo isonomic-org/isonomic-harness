@@ -140,7 +140,13 @@ A heuristic title is a lone `title` event after `turn.end`.
 - `compacted` applies from its position on: trimmed results keep their first
   `head_bytes` and last `tail_bytes`; summarized turns are replaced by the
   summary text.
-- A fork's history is the parent's through `at_seq`, then its own.
+- A fork's history is the parent's through `at_seq`, then its own. A fork
+  whose `at_seq` is not in the parent's log has no history: it is not
+  loaded, rather than given the whole parent.
+- Tool results follow their assistant message in call order. A
+  `tool.result` without a step id goes with its call's step while that
+  step is open, and otherwise where it stands in the log, before the next
+  message.
 - The request's model, parameters and tools come from `step.start` (tools
   from the last `step.start` that carried them).
 - A `memory_ref` block reaches the request as a reference. A request that

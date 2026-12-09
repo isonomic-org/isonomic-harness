@@ -38,21 +38,12 @@ session event schema or the SDK wire.
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
-   bound to the input and used once [nm]; a session approval narrower
-   than the folder; whether Views
-   may answer questions; the turn inbox closes turns by recursion as
-   calls did; an engine tool that never returns (its task stays);
-   fork and decode hygiene. A personal skill's
-
-   calls did; hung tasks; fork hygiene. A personal skill's
-
-   than the folder; the input guard below the top level; a user-action
-   token for a question's answer [nm]; the turn inbox closes turns by recursion as
-   calls did; hung tasks; fork and decode hygiene. A personal skill's
-
-   name, in
-   the catalog section or in a refusal that lists the offered skills,
-   does not set the untrusted flag; loading it does.
+   bound to the input and used once [nm]; a user-action token for a
+   question's answer [nm]; the turn inbox closes turns by recursion as
+   calls did; an engine tool that never returns (its task stays). A
+   personal skill's name, in the catalog section or in a refusal that
+   lists the offered skills, does not set the untrusted flag; loading it
+   does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -62,6 +53,26 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — A missing fork point is an error; results without a step stay in order
+
+A fork whose `at_seq` is not in its parent's log used to take the whole
+parent as its history. Now `resolve_fork` (harness-log) returns
+`HistoryError::NoForkPoint`, and the host does not load such a fork:
+recovery records `session.recover_failed` for it and loads the rest,
+and a call that loads it (a send, a fork) gets
+`HostError::Store(Backend)` with the reason, which names the session
+and the seq; here it means the stored history is damaged, so trying
+again does not help. API change for other code: `resolve_fork`
+returns a `Result`, and `HistoryError` has a second variant.
+
+A `tool.result` without a step id used to be placed after the whole
+history. It now goes with its call's step while that step is open (one
+message, in call order), and otherwise where it stands in the log, before
+the next message. No fixture has such a result: every request digest of
+`cargo xtask replay` is unchanged, and the event schema is unchanged.
+Tests: `tests/fork_and_results.rs` in harness-log and
+`tests/fork_point.rs` in harness-host.
 
 ## 2026-12-09 — Pre-approved outward tools and the host ceiling, through the host
 

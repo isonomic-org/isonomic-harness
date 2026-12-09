@@ -10,8 +10,9 @@ use harness_log::{decode, ModelRequest};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-/// Every session of a log, each resolved (a fork carries its parent's prefix).
-pub fn sessions(events: &[SessionEvent]) -> BTreeMap<SessionId, Vec<SessionEvent>> {
+/// Every session of a log, each resolved (a fork carries its parent's
+/// prefix), or why it could not be.
+pub fn sessions(events: &[SessionEvent]) -> BTreeMap<SessionId, Result<Vec<SessionEvent>, String>> {
     let mut own: BTreeMap<SessionId, Vec<SessionEvent>> = BTreeMap::new();
     for e in events {
         own.entry(e.session.clone()).or_default().push(e.clone());
@@ -26,14 +27,14 @@ pub fn sessions(events: &[SessionEvent]) -> BTreeMap<SessionId, Vec<SessionEvent
 fn resolve(
     own: &BTreeMap<SessionId, Vec<SessionEvent>>,
     evs: &[SessionEvent],
-) -> Vec<SessionEvent> {
+) -> Result<Vec<SessionEvent>, String> {
     let parent = evs.iter().find_map(|e| match &e.event {
         Event::Forked(f) => Some(f.from.clone()),
         _ => None,
     });
     match parent.and_then(|p| own.get(&p)) {
-        Some(p) => resolve_fork(&resolve(own, p), evs),
-        None => evs.to_vec(),
+        Some(p) => resolve_fork(&resolve(own, p)?, evs).map_err(|e| e.to_string()),
+        None => Ok(evs.to_vec()),
     }
 }
 
@@ -66,7 +67,7 @@ pub fn run(only: Option<&str>) -> Result<(), String> {
         let generation = decode(&f.jsonl()).map_err(|e| format!("{}: {e:?}", f.name))?;
         let mut digests = Vec::new();
         for (id, resolved) in sessions(&generation.events) {
-            match requests(&id, &resolved) {
+            match resolved.and_then(|r| requests(&id, &r)) {
                 Ok(rs) => digests.extend(rs.into_iter().map(|(_, r)| r.digest())),
                 Err(e) => {
                     eprintln!("{}: {id}: {e}", f.name);
