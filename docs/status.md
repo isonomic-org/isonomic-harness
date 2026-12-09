@@ -53,6 +53,14 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — A client result that comes as its call is logged (#118)
+
+A client call is open in the host before its `tool.call` event is saved
+and published, so an app that answers as soon as it reads the event is
+no longer dropped as late (`tool.result.late`) with its turn left
+waiting. A call answered that way is not sent to the app again. Calls a
+failed save never logged are closed again. Tests: `tests/client_race.rs`.
+
 ## 2026-12-09 — Files: undos out of order (#66)
 
 `FileSystem::undo` refuses, changing nothing, an undo whose places a later

@@ -415,6 +415,12 @@ impl Inner {
     fn run_tool(self: &Arc<Self>, slot: &Arc<Slot>, call: ToolCall, spec: ToolSpec) {
         match spec.kind {
             ToolKind::Client => {
+                // The flush opened the call before its event went out. An
+                // app that read the event may have answered already: then
+                // the loop holds the result and the call is not sent.
+                if crate::flush::answered(slot, &call.call) {
+                    return;
+                }
                 lock(&self.state)
                     .client_calls
                     .insert((slot.id.clone(), call.call.clone()));
