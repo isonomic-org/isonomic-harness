@@ -29,6 +29,7 @@ mod resolve;
 mod steps;
 mod stop;
 mod subagent;
+mod title;
 mod tools;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};

@@ -53,6 +53,15 @@ which is not in this repository: a worker needs its text for those rows.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — A title step's reply is cleaned
+
+The title is taken from the title step's reply only after its turn
+header, special tokens, thinking blocks, a `Title:` label, heading and
+list marks and quotes are left out, and only its first line is kept
+(`harness-loop` `title::from_reply`). A reply with nothing left, or a
+thinking block that never closes, gives the heuristic title. Tests:
+`title` in harness-loop.
+
 ## 2026-12-09 — An app that goes as soon as it reads a client call (#122)
 
 Tests only: `tests/client_drop.rs` disconnects the app from inside the

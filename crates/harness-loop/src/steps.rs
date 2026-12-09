@@ -320,18 +320,12 @@ impl Session {
         match step.purpose {
             Purpose::Title => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                let title = text_of(&step.blocks);
-                let title = Title::tidy(title.trim().trim_matches('"'));
-                if title.is_empty() {
-                    self.heuristic_title();
-                } else {
-                    self.emit(
-                        None,
-                        Event::Title(Title {
-                            title,
-                            source: TitleSource::Model,
-                        }),
-                    );
+                match crate::title::from_reply(&text_of(&step.blocks)) {
+                    None => self.heuristic_title(),
+                    Some(title) => {
+                        let source = TitleSource::Model;
+                        self.emit(None, Event::Title(Title { title, source }));
+                    }
                 }
                 self.turn = None;
                 self.claim();

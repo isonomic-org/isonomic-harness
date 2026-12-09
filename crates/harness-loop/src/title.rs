@@ -1,0 +1,160 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The title a title step's reply gives, cleaned. A small model may answer
+//! with its turn header, its thinking, a label, quotes or several lines;
+//! none of that is a title. What is left is one line, or nothing, and
+//! nothing falls back to the heuristic title.
+
+use harness_core::Title;
+
+/// The tags a thinking block opens and closes with.
+const THINKING: &[(&str, &str)] = &[
+    ("<think>", "</think>"),
+    ("<thinking>", "</thinking>"),
+    ("<reasoning>", "</reasoning>"),
+];
+
+/// Words a reply may start with that only name who is speaking.
+const HEADERS: &[&str] = &["assistant", "model", "title"];
+
+/// The title in `reply`, or `None` when there is none to use: an empty
+/// reply, a thinking block that never closes, or only headers and marks.
+pub(crate) fn from_reply(reply: &str) -> Option<String> {
+    let mut text = reply.to_owned();
+    for (open, close) in THINKING {
+        loop {
+            let lower = text.to_lowercase();
+            let Some(start) = lower.find(open) else {
+                break;
+            };
+            // A block that never closes is all thinking: nothing to use.
+            let end = lower[start..].find(close)? + start + close.len();
+            text.replace_range(start..end, "\n");
+        }
+        if text.to_lowercase().contains(close) {
+            // A closing tag with no opening one: what came before it was
+            // thinking, the rest is the answer.
+            let lower = text.to_lowercase();
+            let at = lower.rfind(close).unwrap_or(0) + close.len();
+            text = text[at..].to_owned();
+        }
+    }
+    let line = text
+        .lines()
+        .map(strip_marks)
+        .map(|l| strip_header(&l))
+        .find(|l| !l.is_empty())?;
+    let title = Title::tidy(&line);
+    (!title.is_empty()).then_some(title)
+}
+
+/// A line without special tokens (`<|im_start|>`), list and heading marks,
+/// emphasis and quotes around it.
+fn strip_marks(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(start) = rest.find("<|") {
+        out.push_str(&rest[..start]);
+        match rest[start..].find("|>") {
+            Some(end) => rest = &rest[start + end + 2..],
+            None => {
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    let trimmed = out
+        .trim()
+        .trim_start_matches(['#', '-', '*', '>', ' '])
+        .trim();
+    trimmed
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | '*' | '_' | '“' | '”' | '‘' | '’'))
+        .trim()
+        .to_owned()
+}
+
+/// A line without a leading speaker or label word (`assistant`,
+/// `Title:`); a line that is only such a word is empty.
+fn strip_header(line: &str) -> String {
+    let lower = line.to_lowercase();
+    for h in HEADERS {
+        if let Some(after) = lower.strip_prefix(h) {
+            let after = after.trim_start();
+            if after.is_empty() {
+                return String::new();
+            }
+            if let Some(rest) = after.strip_prefix(':') {
+                let cut = line.len() - rest.len();
+                return strip_marks(&line[cut..]);
+            }
+        }
+    }
+    line.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::from_reply;
+
+    #[test]
+    fn a_plain_reply_is_its_title() {
+        assert_eq!(
+            from_reply("Trip to Lisbon").as_deref(),
+            Some("Trip to Lisbon")
+        );
+        assert_eq!(
+            from_reply("  \"Trip to Lisbon\"\n").as_deref(),
+            Some("Trip to Lisbon")
+        );
+    }
+
+    #[test]
+    fn headers_thinking_labels_and_marks_are_left_out() {
+        let rows = [
+            (
+                "assistant\n<think>\nThinking Process:\n1. Analyze\n</think>\nLisbon in three days",
+                "Lisbon in three days",
+            ),
+            (
+                "<|im_start|>assistant\nThree days in Lisbon<|im_end|>",
+                "Three days in Lisbon",
+            ),
+            ("Title: Three days in Lisbon", "Three days in Lisbon"),
+            (
+                "**Title:** \"Three days in Lisbon\"",
+                "Three days in Lisbon",
+            ),
+            (
+                "# Three days in Lisbon\nA plan for a short trip.",
+                "Three days in Lisbon",
+            ),
+            ("<THINK>hmm</THINK>Lisbon plan", "Lisbon plan"),
+            (
+                "I should keep it short.</think>\nLisbon plan",
+                "Lisbon plan",
+            ),
+            ("Assistant: Lisbon plan", "Lisbon plan"),
+            ("Modelling a bridge", "Modelling a bridge"),
+        ];
+        for (reply, want) in rows {
+            assert_eq!(from_reply(reply).as_deref(), Some(want), "{reply:?}");
+        }
+    }
+
+    #[test]
+    fn a_reply_with_no_title_in_it_gives_none() {
+        let rows = [
+            "",
+            "   \n\n",
+            "assistant\n",
+            "assistant\n<think>\nThinking Process:\n\n1.  **Analyze the Request:**\n    *   Task: Write a short title",
+            "<think>only thinking</think>",
+            "<|im_start|><|im_end|>",
+            "\"\"",
+        ];
+        for reply in rows {
+            assert_eq!(from_reply(reply), None, "{reply:?}");
+        }
+    }
+}
