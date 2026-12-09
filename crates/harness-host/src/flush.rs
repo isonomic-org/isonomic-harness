@@ -6,8 +6,9 @@
 //! One flush runs per session at a time. A flush that panics or is dropped
 //! gives the session back, so the next one can run. When the store refuses
 //! an append, an event is too long for the log to read back
-//! (`harness_log::check_event`), or the flush itself panics, the session's work is stopped,
-//! what was not saved is given up, and the loop is rebuilt from the log
+//! (`harness_log::check_event`), or the flush itself panics, the session's
+//! work is stopped, what was not saved is given up, and the loop is rebuilt
+//! from the log
 //! with its turn sealed as failed: the log stays the truth, and subscribers
 //! get `session.status` failed once the store takes it.
 

@@ -226,8 +226,9 @@ pub struct Accepted {
     pub queued: bool,
 }
 
-/// The most a message's content (`send`) or an answer (`answer_question`)
-/// may take as JSON, in bytes: 8 MiB, half the longest line the session
+/// The most a message's content (`send`), an answer (`answer_question`, a
+/// worded `decide_approval`) or a client error (`client_tool_result`) may
+/// take as JSON, in bytes: 8 MiB, half the longest line the session
 /// log reads back (`harness_log::LINE_MAX`), so the event that carries it
 /// always fits. More is `InvalidInput`.
 pub const MESSAGE_MAX: usize = harness_log::LINE_MAX / 2;

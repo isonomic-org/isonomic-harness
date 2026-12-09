@@ -195,8 +195,9 @@ drops what was not saved and rebuilds the loop from the log, sealed as
 failed (`store.append`, `host.panic`). An event whose line would be
 longer than the log reads back (`harness_log::LINE_MAX`, 16 MiB; a model
 reply that long, say) is not written and faults the session the same way,
-so the log stays readable; input that would make one is refused before,
-by `MESSAGE_MAX`. `recover()` skips a session it
+so the log stays readable; a message, an answer or a client error that
+would make one is refused before, by `MESSAGE_MAX`. A model reply, client
+tool specs or a preset's text can still reach the check. `recover()` skips a session it
 cannot load and counts the rest. Audit: `session.fault`,
 `session.recover_failed`.
 
