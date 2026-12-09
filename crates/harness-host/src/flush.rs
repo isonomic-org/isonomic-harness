@@ -5,7 +5,8 @@
 //!
 //! One flush runs per session at a time. A flush that panics or is dropped
 //! gives the session back, so the next one can run. When the store refuses
-//! an append, or the flush itself panics, the session's work is stopped,
+//! an append, an event is too long for the log to read back
+//! (`harness_log::check_event`), or the flush itself panics, the session's work is stopped,
 //! what was not saved is given up, and the loop is rebuilt from the log
 //! with its turn sealed as failed: the log stays the truth, and subscribers
 //! get `session.status` failed once the store takes it.
@@ -126,6 +127,13 @@ impl Inner {
             .collect();
         if slot.purged.load(SeqCst) {
             return Ok(());
+        }
+        // An event whose line the log could not read back is not written:
+        // it would make the whole session unreadable. The session faults
+        // as for a refused append; input that would be too long is
+        // refused before it gets here (`MESSAGE_MAX`).
+        if let Some(e) = own.iter().find_map(|e| harness_log::check_event(e).err()) {
+            return Err(StoreError::Backend(e.to_string()));
         }
         let mut tries = 1;
         while let Err(e) = self.deps.store.append(&slot.id, &own).await {
