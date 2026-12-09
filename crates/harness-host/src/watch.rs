@@ -99,6 +99,7 @@ impl Inner {
             }
             Event::ToolResult(r) => {
                 st.client_calls.remove(&(slot.id.clone(), r.call.clone()));
+                st.early.remove(&(slot.id.clone(), r.call.clone()));
                 let detail = format!("{:?}", r.outcome).to_lowercase();
                 st.audit
                     .push(audit("tool.result", Some(r.call.clone()), detail));

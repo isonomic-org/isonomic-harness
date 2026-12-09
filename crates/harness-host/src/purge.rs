@@ -102,6 +102,7 @@ impl Drop for Stopped<'_> {
         st.decided.retain(|(s, _)| !ids.contains(s));
         st.questions.retain(|(s, _)| !ids.contains(s));
         st.client_calls.retain(|(s, _)| !ids.contains(s));
+        st.early.retain(|(s, _), _| !ids.contains(s));
     }
 }
 
