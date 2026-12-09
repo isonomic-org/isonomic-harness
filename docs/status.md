@@ -53,6 +53,19 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — An undo never replaces a change made another way
+
+An undo used to put back what a change replaced whatever its places held
+by then, so an edit made since by another app, or outside the engine,
+was lost. Now it puts it back only while each place it touched holds
+exactly what the change left there; otherwise it is refused with the new
+code `files.undo_conflict` and changes nothing. A place edited back to
+what the change left undoes again. The code is a constant, not a new
+type. `MemoryFs` notes what each change left and compares at the undo; a
+service of the engine does the same (a content hash or the kept
+post-image). Contract row: `contract/conflict.rs` (a write edited
+outside, a trashed path made again, a file added where a folder moved).
+
 ## 2026-12-09 — Each change is told its own call's answer (#156)
 
 `FileSystem::write_with`, `rename_with` and `trash_with` (additive; by

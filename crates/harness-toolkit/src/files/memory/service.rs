@@ -75,6 +75,7 @@ impl FileSystem for MemoryFs {
             .filter(|u| sessions.contains(&u.by.session))
         {
             u.nodes.clear();
+            u.after.clear();
             u.made.clear();
             u.trash = None;
             u.forgotten = true;

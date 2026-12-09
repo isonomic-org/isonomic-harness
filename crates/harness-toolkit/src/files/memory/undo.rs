@@ -5,10 +5,12 @@
 //! touches as they were, and its undo puts back those places only. An
 //! undo waits for every later change on the same places to be undone
 //! first, since putting back what it kept would replace that change and
-//! leave the later undo restoring a state that no longer exists.
+//! leave the later undo restoring a state that no longer exists. A change
+//! also notes what it left; an undo whose places hold anything else now,
+//! changed some other way since, is refused rather than replace it.
 
 use super::super::{ChangeId, FsError, FsResult, Place};
-use super::{parent, under, MemoryFs, Node, PreImage, State};
+use super::{parent, under, MemoryFs, Node, Nodes, PreImage, State};
 use harness_core::kits::files_errors as code;
 use harness_core::AppId;
 
@@ -41,11 +43,28 @@ impl MemoryFs {
             folder: at.folder.clone(),
             roots: roots.iter().map(|r| (*r).to_owned()).collect(),
             nodes,
+            after: Nodes::new(),
             made,
             trash,
             forgotten: false,
         });
         s.clock += 1;
+    }
+
+    /// What is at and under `roots` in `folder` now.
+    fn at_roots(s: &State, folder: &str, roots: &[String]) -> Nodes {
+        let at = |(f, p): &(String, String)| f == folder && roots.iter().any(|r| under(p, r));
+        let nodes = s.nodes.iter().filter(|(k, _)| at(k));
+        nodes.map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// Note what the latest change left, once it is made.
+    pub(super) fn left(s: &mut State) {
+        let Some(u) = s.undo.last() else { return };
+        let after = Self::at_roots(s, &u.folder, &u.roots);
+        if let Some(u) = s.undo.last_mut() {
+            u.after = after;
+        }
     }
 
     pub(super) fn undo_now(&self, app: &AppId, by: &ChangeId) -> FsResult<()> {
@@ -70,6 +89,19 @@ impl MemoryFs {
             return Err(FsError::new(
                 code::CHANGED_SINCE,
                 format!("A later change touched {path}. Undo that change first."),
+            ));
+        }
+        // Changed some other way since: putting back what was kept would
+        // replace that change, so the undo is refused.
+        let u = &s.undo[i];
+        let now = Self::at_roots(&s, &u.folder, &u.roots);
+        if now != u.after {
+            let differs = |k: &(String, String)| now.get(k) != u.after.get(k);
+            let key = now.keys().chain(u.after.keys()).find(|k| differs(k));
+            let path = key.map_or(String::new(), |(_, p)| p.clone());
+            return Err(FsError::new(
+                code::UNDO_CONFLICT,
+                format!("{path} was changed since, so this change is not undone over it."),
             ));
         }
         // Put back the places this change touched; the rest of the folder,
