@@ -59,6 +59,16 @@ impl BlobStore for MemoryBlobs {
         )
     }
 
+    fn meta(&self, id: &BlobId) -> BoxFuture<'static, Result<BlobMeta, StoreError>> {
+        let meta = lock(&self.blobs).get(id).map(|b| BlobMeta {
+            owner: b.owner.clone(),
+            session: b.session.clone(),
+            media_type: b.media_type.clone(),
+            size: b.bytes.len() as u64,
+        });
+        ready(meta.ok_or(StoreError::NotFound))
+    }
+
     fn delete_for(&self, sessions: &[SessionId]) -> BoxFuture<'static, Result<u64, StoreError>> {
         let mut b = lock(&self.blobs);
         let before = b.len();

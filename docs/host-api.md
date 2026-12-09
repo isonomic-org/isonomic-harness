@@ -230,6 +230,7 @@ pub trait ScopeResolver: Send + Sync {
 pub trait BlobStore: Send + Sync {
     fn put(&self, owner: &AppId, s: &SessionId, media_type: &str, bytes: Vec<u8>) -> BoxFuture<'_, Result<BlobId, StoreError>>;
     fn get(&self, id: &BlobId) -> BoxFuture<'_, Result<Blob, StoreError>>;   // carries owner app and session
+    fn meta(&self, id: &BlobId) -> BoxFuture<'_, Result<BlobMeta, StoreError>>; // no bytes; default reads the blob
     fn delete_for(&self, sessions: &[SessionId]) -> BoxFuture<'_, Result<u64, StoreError>>;
 }
 pub trait Spawner: Send + Sync {
