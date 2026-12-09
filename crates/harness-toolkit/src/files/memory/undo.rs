@@ -394,4 +394,30 @@ mod tests {
         wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
         assert_eq!(fs.snapshot("f1"), before);
     }
+
+    /// All or nothing: a file moved out of `e`, written to where it went,
+    /// and a file put at `e`. The undo cannot go back inside a file, so it
+    /// is refused even told to overwrite, and the other end is untouched.
+    #[test]
+    fn an_undo_told_to_overwrite_checks_both_ends_first() {
+        let fs = MemoryFs::new();
+        let app = AppId::from("chat");
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", "e/x.md", "x");
+        wait(fs.rename(&at("e/x.md"), &at("y.md"), &by("s1"))).unwrap();
+        fs.put("f1", "y.md", "written since");
+        fs.put("f1", "e", "a file now");
+        let before = fs.snapshot("f1");
+        let refused = wait(fs.undo_with(&app, &by("s1"), true)).unwrap_err();
+        assert_eq!(refused.code, code::UNDO_CONFLICT);
+        assert!(
+            refused.message.contains("Design/e is no longer a folder"),
+            "{}",
+            refused.message
+        );
+        assert_eq!(fs.snapshot("f1"), before);
+        assert_eq!(fs.get("f1", "y.md").as_deref(), Some("written since"));
+        assert!(fs.trashed().is_empty());
+        assert!(fs.overwritten().is_empty());
+    }
 }

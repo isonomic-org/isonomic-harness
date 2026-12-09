@@ -161,7 +161,10 @@ pub trait FileSystem: Send + Sync {
     /// this undo overwrote, with what it moved to the Trash; every other refusal stays, `files.changed_since`
     /// and every permission check included, and so does
     /// `files.undo_conflict` for a folder above a place that is no longer a
-    /// folder. Without `overwrite` it is `undo`. The default is `undo`
+    /// folder. All or nothing: every place it touches, both ends of a move,
+    /// and every folder above them is checked before anything is written
+    /// or moved; if one fails it is refused and nothing changes. Without
+    /// `overwrite` it is `undo`. The default is `undo`
     /// either way, which does not pass `files::contract` for a service that
     /// refuses with `files.undo_conflict`; a service that wraps another
     /// passes this on, or the overwrite is lost.

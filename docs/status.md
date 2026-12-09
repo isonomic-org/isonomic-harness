@@ -217,6 +217,8 @@ open here until that code follows.
    provided, by default `undo`). For a `FileSystem` that refuses with
    `files.undo_conflict`: with `overwrite`, put the places back all the
    same, moving what is there now to the Trash (never a plain delete),
-   and note that the undo overwrote, with what it moved; keep `files.changed_since`,
+   and note that the undo overwrote, with what it moved; check every
+   place first (both ends of a move, every folder above) and change
+   nothing if one fails; keep `files.changed_since`,
    every permission check, and the refusal for a folder above that is no
    longer a folder. `files::contract` checks it.
