@@ -131,8 +131,16 @@ impl Inner {
                         let allow = SessionAllow::new(&slot.id, &spec.name, &e, scope);
                         match held {
                             GrantAnswer::Allow if self.allowed_for_session(&allow) => held,
-                            GrantAnswer::Deny(r) => GrantAnswer::Deny(r),
-                            _ => GrantAnswer::Ask,
+                            GrantAnswer::Allow => GrantAnswer::Ask,
+                            // The grants hold no answer for the session: any
+                            // the host kept is from before a revoke.
+                            other => {
+                                self.forget_for_session(&allow);
+                                match other {
+                                    GrantAnswer::Deny(r) => GrantAnswer::Deny(r),
+                                    _ => GrantAnswer::Ask,
+                                }
+                            }
                         }
                     }
                     answer => answer,

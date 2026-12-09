@@ -6,7 +6,9 @@
 use harness_core::*;
 use harness_log::StoreError;
 use harness_policy::Limits;
-use harness_preset::Diagnostic;
+use harness_preset::{Ceiling, Diagnostic};
+use harness_tools::Tool;
+use std::sync::Arc;
 
 pub use harness_policy::{
     AppKind, Caller as Scope, DecisionInput, PendingApproval, UserActionToken,
@@ -309,4 +311,23 @@ pub struct AuditRecord {
     pub call: Option<CallId>,
     /// The tool, outcome or decision, in words.
     pub detail: String,
+}
+
+/// Host settings.
+#[derive(Clone)]
+pub struct HostConfig {
+    /// The most an app's preset may allow.
+    pub ceiling: Ceiling,
+    /// Limits per session, across its turns.
+    pub session_limits: Limits,
+    /// Limits per app, across its sessions.
+    pub app_limits: Limits,
+    /// Engine tools; a preset offers those it names.
+    pub tools: Vec<Arc<dyn Tool>>,
+    /// Each subscriber's live queue.
+    pub subscriber_queue: usize,
+    /// How often the watchdog looks, in milliseconds.
+    pub watchdog_ms: u64,
+    /// The hardware profile sessions run under.
+    pub profile: Option<Profile>,
 }

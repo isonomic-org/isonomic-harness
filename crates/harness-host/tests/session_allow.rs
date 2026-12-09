@@ -183,13 +183,7 @@ fn a_session_answer_covers_the_same_tool_on_the_same_folder_only() {
                 .create_session(&a, &PresetId::from("test"), CreateOptions::default()),
         )
         .unwrap();
-    let asked = asks(&m, &a, &s, "write_file", "design");
-    let shell = m.caller(&m.shell_token());
-    eprintln!(
-        "pending: {:?}",
-        m.block_on(m.host.list_approvals(&shell)).unwrap().len()
-    );
-    assert!(asked);
+    assert!(asks(&m, &a, &s, "write_file", "design"));
     allow_for_session(&m, &s);
     // The same tool on the same folder runs without asking.
     assert!(!asks(&m, &a, &s, "write_file", "design"));
@@ -215,6 +209,25 @@ fn a_session_answer_covers_the_same_tool_on_the_same_folder_only() {
         place(&ScopeKind::Folder, "design"),
     );
     assert!(asks(&m, &a, &s, "write_file", "design"));
+    // An answer from before the revoke is gone for good: allowing another
+    // tool there now does not bring it back for this one.
+    deny_open(&m, &s);
+    assert!(asks(&m, &a, &s, "move_file", "design"));
+    allow_for_session(&m, &s);
+    assert!(!asks(&m, &a, &s, "move_file", "design"));
+    assert!(asks(&m, &a, &s, "write_file", "design"));
+    deny_open(&m, &s);
+    // A purge takes the session's answers with it.
+    let shell = m.caller(&m.shell_token());
+    m.block_on(m.host.purge(&shell, &AppId::from("chat")))
+        .unwrap();
+    let s2 = m
+        .block_on(
+            m.host
+                .create_session(&a, &PresetId::from("test"), CreateOptions::default()),
+        )
+        .unwrap();
+    assert!(asks(&m, &a, &s2, "move_file", "design"));
 }
 
 #[test]

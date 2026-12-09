@@ -6,8 +6,9 @@
 //! exposes it as its in-memory host.
 
 use crate::exec::{lock, InProcessExecutor, ManualClock, MemorySpawner};
-use crate::host::{Deps, Host, HostConfig, Inner};
+use crate::host::{Deps, Host, Inner};
 use crate::traits::*;
+use crate::types::HostConfig;
 use crate::types::*;
 use harness_core::future::{iter, ready, BoxFuture, BoxStream};
 use harness_core::*;

@@ -13,9 +13,8 @@ use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_log::SessionMeta;
 use harness_loop::{Input as LoopInput, Output, Session};
-use harness_policy::{Approvals, Limits, Meter};
-use harness_preset::Ceiling;
-use harness_tools::{Handler, Registry, Tool};
+use harness_policy::{Approvals, Meter};
+use harness_tools::{Handler, Registry};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -56,25 +55,6 @@ pub struct Deps {
     /// Where commands run, for the shell kit (`docs/kits.md`); `None`
     /// registers no shell tool. The kit also needs `grants`.
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
-}
-
-/// Host settings.
-#[derive(Clone)]
-pub struct HostConfig {
-    /// The most an app's preset may allow.
-    pub ceiling: Ceiling,
-    /// Limits per session, across its turns.
-    pub session_limits: Limits,
-    /// Limits per app, across its sessions.
-    pub app_limits: Limits,
-    /// Engine tools; a preset offers those it names.
-    pub tools: Vec<Arc<dyn Tool>>,
-    /// Each subscriber's live queue.
-    pub subscriber_queue: usize,
-    /// How often the watchdog looks, in milliseconds.
-    pub watchdog_ms: u64,
-    /// The hardware profile sessions run under.
-    pub profile: Option<Profile>,
 }
 
 pub(crate) struct State {

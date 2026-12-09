@@ -44,6 +44,17 @@ impl Inner {
         lock(&self.state).session_allows.contains(allow)
     }
 
+    /// Drop the session's answers for this act on this place, whatever the
+    /// tool: the grants no longer hold them.
+    pub(crate) fn forget_for_session(&self, allow: &SessionAllow) {
+        lock(&self.state).session_allows.retain(|a| {
+            !(a.session == allow.session
+                && a.effect == allow.effect
+                && a.kind == allow.kind
+                && a.place == allow.place)
+        });
+    }
+
     /// Keep a session answer.
     pub(crate) fn allow_for_session(&self, allow: SessionAllow) {
         let mut st = lock(&self.state);
