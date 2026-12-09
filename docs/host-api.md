@@ -30,6 +30,7 @@ every such change is also in `status.md`.
 | SDK call | Host method | Who may call | Effect |
 | --- | --- | --- | --- |
 | `sessions.create(preset, scope)` | `create_session(caller, preset, opts)` → `SessionId` | app (own presets and built-ins), shell | Class comes from the preset. Writes `session.start` and `system(preset)`. Milestone 0 refuses autonomous and delegated classes with `ClassNotSupported`. |
+| — | `create_session_at(caller, checked, opts)` → `SessionId` | as above | As `create_session`, on the `StoredPreset` the caller read with `get_preset` and checked. `InvalidInput` names the current one when the caller would now get another (a newer version, or an app's own preset over a built-in), so a checked preset is the one that runs. |
 | `sessions.list(filter)` | `list_sessions(caller, filter)` → `Page<SessionSummary>` | app (own), shell (all) | Registry read. |
 | `sessions.open(id)` | `open_session(caller, id)` → `SessionSnapshot` | owner app, shell | Summary plus what is pending; events come from `subscribe`. |
 | `sessions.fork(id, at)` | `fork_session(caller, id, at, reason)` → `SessionId` | owner app | `at` must be a turn boundary, else `NotAtTurnBoundary`. The child starts with `session.start` and `forked`; it shares the parent's prefix and is independent from then on. |

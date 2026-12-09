@@ -252,14 +252,28 @@ impl Host {
         preset: &PresetId,
         opts: CreateOptions,
     ) -> Fut<'_, SessionId> {
+        self.create_with(caller, preset, None, opts)
+    }
+
+    /// `create_session` on `pinned`, else the latest.
+    pub(crate) fn create_with(
+        &self,
+        caller: &Caller,
+        preset: &PresetId,
+        pinned: Option<StoredPreset>,
+        opts: CreateOptions,
+    ) -> Fut<'_, SessionId> {
         let (me, caller, preset) = (self.0.clone(), caller.clone(), preset.clone());
         Box::pin(async move {
             let mut opts = opts;
             opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
-            let stored = me
-                .preset(&owner, &preset, None)
-                .ok_or(HostError::NotFound)?;
+            let stored = match pinned {
+                Some(p) => p,
+                None => me
+                    .preset(&owner, &preset, None)
+                    .ok_or(HostError::NotFound)?,
+            };
             let p = stored
                 .preset
                 .ok_or(HostError::InvalidPreset(stored.diagnostics))?;
