@@ -178,6 +178,9 @@ impl FilesTool {
                 None if h.dir => format!("{path}/\n"),
                 None => format!("{path}\n"),
             };
+            // A row is at most a clipped path and one 512-byte display
+            // line, so the first row of a page always fits the smallest
+            // cap with the closing line: every page moves on.
             let last = n + 1 == hits.len();
             if !out.add(&row, if last { 0 } else { room }) {
                 out.add(&more(hits.len() - n, n), 0);

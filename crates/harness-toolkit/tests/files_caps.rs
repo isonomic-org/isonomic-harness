@@ -291,7 +291,8 @@ fn search_pages_cover_every_hit_once_in_order() {
         let tools = files_kit(fs);
         let cap = g.cap();
         let text = g.below(2) == 0;
-        let query = if text { "Z-" } else { "n1" };
+        // Every generated name starts with `n`, so a name search pages.
+        let query = if text { "Z-" } else { "n" };
         let input = |after: usize| {
             Value::object([
                 ("path", s("Design")),

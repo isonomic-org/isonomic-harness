@@ -159,9 +159,9 @@ the memory store.
     that fit, then "N more. Call again with after = M to go on.", where M
     is how many results were shown so far; the next call skips that many.
     Hits come in one fixed order (names best first then by path, text by
-    path then line), so a count names one place, is short, and never has
-    to be clipped like a long path; a name hit's rank is not shown, so a
-    path alone could not say where the next page starts. `after` is a
+    path then line), so a count names one place. It is short where a
+    path is not: a path in the closing line takes room, and one clipped
+    to 160 bytes could not name a hit for sure. `after` is a
     whole number, also accepted as text; anything else, or a value at or
     past the number of results, is `tool.input`. Files that change
     between pages can make one hit show twice or not at all.
