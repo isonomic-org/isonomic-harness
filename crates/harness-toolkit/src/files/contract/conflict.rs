@@ -84,4 +84,15 @@ fn an_undo_told_to_overwrite_puts_back_over_a_change_made_another_way<B: Bench>(
     let refused = wait(b.undo_with(&app, &call_in("s1", 2), true));
     assert_eq!(err(refused), code::CHANGED_SINCE);
     assert_eq!(wait(b.read(&notes, 99)).as_deref(), Ok("outside"));
+    // So do the permission checks: a folder unlinked, then read only.
+    let home = at("chat", "f1", "Design", "icons/home.svg");
+    wait(b.write(&home, "mine", false, &call_in("s1", 3))).expect("write");
+    b.put("f1", "icons/home.svg", "theirs");
+    b.unlink("chat", "f1");
+    let refused = wait(b.undo_with(&app, &call_in("s1", 3), true));
+    assert_eq!(err(refused), code::NOT_LINKED);
+    b.link("chat", "f1", "Design", true);
+    let refused = wait(b.undo_with(&app, &call_in("s1", 3), true));
+    assert_eq!(err(refused), code::READ_ONLY);
+    assert_eq!(wait(b.read(&home, 99)).as_deref(), Ok("theirs"));
 }

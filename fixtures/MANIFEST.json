@@ -82,20 +82,20 @@
       "sessions": 8
     },
     {
-      "bytes": 16686,
+      "bytes": 17109,
       "committed": true,
       "events": 51,
       "file": "kits-files-read.jsonl",
-      "fnv1a64": "5312a3eb4030cfb5",
+      "fnv1a64": "60f369e06582d0f3",
       "name": "kits-files-read",
       "sessions": 1
     },
     {
-      "bytes": 22665,
+      "bytes": 23088,
       "committed": true,
       "events": 73,
       "file": "kits-files-write.jsonl",
-      "fnv1a64": "99bce5dac8c768bc",
+      "fnv1a64": "dc98473d6cac9694",
       "name": "kits-files-write",
       "sessions": 1
     },
