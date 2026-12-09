@@ -252,13 +252,25 @@ impl Host {
         preset: &PresetId,
         opts: CreateOptions,
     ) -> Fut<'_, SessionId> {
+        self.create_with(caller, preset, None, opts)
+    }
+
+    /// [`create_session`](Self::create_session), on `version` of the
+    /// preset when one is given (`create_session_at`).
+    pub(crate) fn create_with(
+        &self,
+        caller: &Caller,
+        preset: &PresetId,
+        version: Option<u32>,
+        opts: CreateOptions,
+    ) -> Fut<'_, SessionId> {
         let (me, caller, preset) = (self.0.clone(), caller.clone(), preset.clone());
         Box::pin(async move {
             let mut opts = opts;
             opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
             let stored = me
-                .preset(&owner, &preset, None)
+                .preset(&owner, &preset, version)
                 .ok_or(HostError::NotFound)?;
             let p = stored
                 .preset

@@ -148,6 +148,14 @@ withholds or allows it per app in tests; every app may by default.
 reads the blob) is what `send` asks to check an attachment's owner, so
 the bytes are not read for it. Tests: `tests/blob_meta.rs`.
 
+## 2026-12-09 — A session on the preset version that was checked
+
+`Host::create_session_at(caller, preset_ref, opts)`, additive: a session
+on exactly that version of the preset, refused with `InvalidInput`
+(naming the current version) when the preset has moved on, so a version
+stored after the caller checked one never runs unchecked. Tests:
+`tests/create_at.rs`.
+
 ## 2026-12-09 — Client tool specs and preset text are held to the input bound
 
 `register_client_tools` refuses a tool list of more than `MESSAGE_MAX`
