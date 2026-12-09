@@ -148,6 +148,50 @@ pub trait FileSystem: Send + Sync {
     /// nothing is left in it.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
+    /// [`write`](Self::write), told what this call's approval said:
+    /// `keep` is the call's own answer from
+    /// [`reversible_at`](Self::reversible_at), asked once at access. With
+    /// `keep` false the person was told the change cannot be undone, and
+    /// nothing need be kept. With `keep` true they were told it can: keep
+    /// what it replaces, or refuse it (the place may have changed since the
+    /// answer). The default writes as `write` does.
+    fn write_with<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        append: bool,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        let _ = keep;
+        self.write(at, text, append, by)
+    }
+
+    /// [`rename`](Self::rename), told this call's answer, as
+    /// [`write_with`](Self::write_with).
+    fn rename_with<'a>(
+        &'a self,
+        from: &'a Place,
+        to: &'a Place,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        let _ = keep;
+        self.rename(from, to, by)
+    }
+
+    /// [`trash`](Self::trash), told this call's answer, as
+    /// [`write_with`](Self::write_with).
+    fn trash_with<'a>(
+        &'a self,
+        at: &'a Place,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        let _ = keep;
+        self.trash(at, by)
+    }
+
     /// Whether changes in `folder` can be undone by the engine.
     fn reversible(&self, folder: &str) -> bool;
 
@@ -156,8 +200,9 @@ pub trait FileSystem: Send + Sync {
     /// file over it, and the change asks as one that cannot be undone
     /// instead of being refused. Asked once per call, before the change,
     /// about the place as it is then (`at.path` is the path inside the
-    /// linked folder); the result says the same. The default answers for
-    /// the folder.
+    /// linked folder); the result says the same, and the change itself is
+    /// told the answer (`write_with`, `rename_with`, `trash_with`). The
+    /// default answers for the folder.
     fn reversible_at(&self, at: &Place) -> bool {
         self.reversible(&at.folder)
     }

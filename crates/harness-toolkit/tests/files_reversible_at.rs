@@ -266,3 +266,124 @@ fn the_result_says_what_the_approval_said_whatever_the_change_did() {
         (false, false)
     );
 }
+
+/// Keeps what a change replaced only for files of at most 10 bytes, and
+/// learns each call's own answer at the change itself: a change told it
+/// can be undone, at a place it can no longer keep, is refused.
+struct Told {
+    fs: BySize,
+    seen: std::sync::Mutex<Vec<(String, bool)>>,
+}
+
+impl FileSystem for Told {
+    fn linked(&self, app: &AppId) -> Vec<Linked> {
+        self.fs.linked(app)
+    }
+    fn stat<'a>(&'a self, at: &'a Place) -> BoxFuture<'a, FsResult<Option<Entry>>> {
+        self.fs.stat(at)
+    }
+    fn list<'a>(&'a self, at: &'a Place) -> BoxFuture<'a, FsResult<Vec<Entry>>> {
+        self.fs.list(at)
+    }
+    fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>> {
+        self.fs.read(at, max)
+    }
+    fn search<'a>(
+        &'a self,
+        at: &'a Place,
+        q: &'a str,
+        text: bool,
+    ) -> BoxFuture<'a, FsResult<Vec<Hit>>> {
+        self.fs.search(at, q, text)
+    }
+    fn write<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        append: bool,
+        by: &'a ChangeId,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        self.fs.write(at, text, append, by)
+    }
+    fn write_with<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        append: bool,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        self.seen.lock().unwrap().push((by.call.to_string(), keep));
+        if keep && !self.fs.reversible_at(at) {
+            return Box::pin(async {
+                Err(harness_toolkit::files::FsError::new(
+                    "files.changed",
+                    "The file grew past what can be kept; read it again.",
+                ))
+            });
+        }
+        self.fs.write(at, text, append, by)
+    }
+    fn rename<'a>(
+        &'a self,
+        from: &'a Place,
+        to: &'a Place,
+        by: &'a ChangeId,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        self.fs.rename(from, to, by)
+    }
+    fn trash<'a>(&'a self, at: &'a Place, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
+        self.fs.trash(at, by)
+    }
+    fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
+        self.fs.undo(app, by)
+    }
+    fn reversible(&self, folder: &str) -> bool {
+        self.fs.reversible(folder)
+    }
+    fn reversible_at(&self, at: &Place) -> bool {
+        self.fs.reversible_at(at)
+    }
+    fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>> {
+        self.fs.forget(sessions)
+    }
+}
+
+#[test]
+fn each_change_is_told_its_own_calls_answer() {
+    let fs = memory();
+    fs.put("f1", "shared.md", "small");
+    let told = Arc::new(Told {
+        fs: BySize(fs),
+        seen: std::sync::Mutex::new(Vec::new()),
+    });
+    let t = tools(told.clone());
+    let write = find(&t, "write_file");
+    let input = args([("path", "Design/shared.md"), ("text", "new")]);
+    // B asks while the file is small: it can be undone.
+    let b = poll(write.access(&input, &cx("cB")).unwrap()).unwrap();
+    assert!(b.reversible);
+    // Another session's change makes it large.
+    told.fs.0.put("f1", "shared.md", &"L".repeat(40));
+    // A asks now: it cannot.
+    let a = poll(write.access(&input, &cx("cA")).unwrap()).unwrap();
+    assert!(!a.reversible);
+    // B runs first, told its own "can be undone": the service cannot keep
+    // a file this size any more, so it refuses B instead of running an
+    // unkept change B's approval promised could be undone.
+    let ToolOutput::Done(done_b) = poll(write.call(&input, &cx("cB"))) else {
+        panic!("done")
+    };
+    assert_eq!(
+        done_b.error.map(|e| e.code).as_deref(),
+        Some("files.changed")
+    );
+    // A runs, told its own "cannot be undone": written, no pre-image.
+    let ToolOutput::Done(done_a) = poll(write.call(&input, &cx("cA"))) else {
+        panic!("done")
+    };
+    assert!(done_a.error.is_none());
+    assert!(done_a.meta.expect("meta").get("pre_image").is_none());
+    let seen = told.seen.lock().unwrap().clone();
+    assert_eq!(seen, [("cB".to_string(), true), ("cA".to_string(), false)]);
+}

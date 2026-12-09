@@ -53,6 +53,17 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Each change is told its own call's answer (#156)
+
+`FileSystem::write_with`, `rename_with` and `trash_with` (additive; by
+default `write`, `rename` and `trash`) take `keep`: the answer
+`reversible_at` gave that very call at access. A service then knows, at
+the change, what the person was told for it, though another call asked
+about the same place in between: keep what it replaces, or refuse, when
+told it can be undone; keep nothing when told it cannot. The files tools
+use them. Tests: `tests/files_reversible_at.rs` (two calls at one place,
+the file growing between their asks).
+
 ## 2026-12-09 — Whether a change can be undone, place by place (#153)
 
 `FileSystem::reversible_at(place)` (additive, default: the folder's
