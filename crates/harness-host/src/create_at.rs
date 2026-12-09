@@ -16,32 +16,37 @@ use harness_core::*;
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
 impl crate::host::Host {
-    /// Create a session on `preset` at `at.version`, as
+    /// Create a session on `checked`, the preset the caller read with
+    /// [`get_preset`](Self::get_preset) and checked, as
     /// [`create_session`](Self::create_session) does on the latest. When
-    /// the preset's latest version for the caller is another one, or there
-    /// is no such version, nothing is created: `InvalidInput` names the
-    /// version that is current, and `NotFound` means there is none.
+    /// the preset the caller would get now is another one (a newer
+    /// version, or an app's own preset of that id over a built-in),
+    /// nothing is created: `InvalidInput` says which is current. The
+    /// session runs on the host's own copy of the one that was checked.
     pub fn create_session_at(
         &self,
         caller: &Caller,
-        at: &PresetRef,
+        checked: &StoredPreset,
         opts: CreateOptions,
     ) -> Fut<'_, SessionId> {
-        let (caller, at) = (caller.clone(), at.clone());
+        let (caller, checked) = (caller.clone(), checked.clone());
         Box::pin(async move {
+            let id = &checked.reference.id;
             let latest = self
                 .0
-                .preset(&caller.owner(), &at.id, None)
+                .preset(&caller.owner(), id, None)
                 .ok_or(HostError::NotFound)?;
-            let current = latest.reference.version;
-            if current != at.version {
+            if latest.reference != checked.reference || latest.owner != checked.owner {
+                let whose = match &latest.owner {
+                    Some(app) => format!("{app}'s"),
+                    None => "the built-in".into(),
+                };
                 return Err(HostError::InvalidInput(format!(
-                    "The preset {} is at version {current}, not {}.",
-                    at.id, at.version
+                    "The preset {id} is now {whose} version {}, not the one checked.",
+                    latest.reference.version
                 )));
             }
-            self.create_with(&caller, &at.id, Some(at.version), opts)
-                .await
+            self.create_with(&caller, id, Some(latest), opts).await
         })
     }
 }

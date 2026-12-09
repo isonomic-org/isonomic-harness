@@ -150,11 +150,12 @@ the bytes are not read for it. Tests: `tests/blob_meta.rs`.
 
 ## 2026-12-09 — A session on the preset version that was checked
 
-`Host::create_session_at(caller, preset_ref, opts)`, additive: a session
-on exactly that version of the preset, refused with `InvalidInput`
-(naming the current version) when the preset has moved on, so a version
-stored after the caller checked one never runs unchecked. Tests:
-`tests/create_at.rs`.
+`Host::create_session_at(caller, checked, opts)`, additive: a session on
+the `StoredPreset` the caller read with `get_preset` and checked, from the
+host's own copy. Refused with `InvalidInput` (naming the current one)
+when the caller would now get another: a newer version, or an app's own
+preset of that id over a built-in. So a preset stored after the check
+never runs unchecked. Tests: `tests/create_at.rs`.
 
 ## 2026-12-09 — Client tool specs and preset text are held to the input bound
 

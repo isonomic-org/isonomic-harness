@@ -17,6 +17,11 @@ fn preset(version: u32, title_model: &str) -> String {
     )
 }
 
+fn get(m: &MemoryHost, a: &Caller, id: &str) -> StoredPreset {
+    m.block_on(m.host.get_preset(a, &PresetId::from(id)))
+        .unwrap()
+}
+
 fn started(m: &MemoryHost, s: &SessionId) -> PresetRef {
     m.log(s)
         .into_iter()
@@ -34,8 +39,12 @@ fn a_session_runs_on_the_checked_version_and_is_refused_once_it_moved() {
     let v1 = m
         .block_on(m.host.put_preset(&a, preset(1, "test:small")))
         .unwrap();
+    let checked = get(&m, &a, "notes");
     let s = m
-        .block_on(m.host.create_session_at(&a, &v1, CreateOptions::default()))
+        .block_on(
+            m.host
+                .create_session_at(&a, &checked, CreateOptions::default()),
+        )
         .unwrap();
     assert_eq!(started(&m, &s), v1);
 
@@ -43,54 +52,59 @@ fn a_session_runs_on_the_checked_version_and_is_refused_once_it_moved() {
     let v2 = m
         .block_on(m.host.put_preset(&a, preset(2, "test:other")))
         .unwrap();
-    assert_eq!(v2.version, 2);
-    let moved = m.block_on(m.host.create_session_at(&a, &v1, CreateOptions::default()));
+    let moved = m.block_on(
+        m.host
+            .create_session_at(&a, &checked, CreateOptions::default()),
+    );
     match moved {
         Err(HostError::InvalidInput(why)) => {
-            assert_eq!(why, "The preset notes is at version 2, not 1.")
+            assert_eq!(
+                why,
+                "The preset notes is now chat's version 2, not the one checked."
+            )
         }
         other => panic!("{other:?}"),
     }
     // Checked again, the new version opens.
+    let again = get(&m, &a, "notes");
     let s2 = m
-        .block_on(m.host.create_session_at(&a, &v2, CreateOptions::default()))
+        .block_on(
+            m.host
+                .create_session_at(&a, &again, CreateOptions::default()),
+        )
         .unwrap();
     assert_eq!(started(&m, &s2), v2);
-
-    // No such preset, or no such version.
-    let none = PresetRef {
-        id: PresetId::from("missing"),
-        version: 1,
-    };
-    let r = m.block_on(
-        m.host
-            .create_session_at(&a, &none, CreateOptions::default()),
-    );
-    assert_eq!(r, Err(HostError::NotFound));
-    let later = PresetRef {
-        version: 9,
-        ..v2.clone()
-    };
-    let r = m.block_on(
-        m.host
-            .create_session_at(&a, &later, CreateOptions::default()),
-    );
-    assert!(matches!(r, Err(HostError::InvalidInput(_))), "{r:?}");
 }
 
 #[test]
-fn a_built_in_preset_opens_at_its_version() {
+fn an_app_preset_over_a_built_in_is_not_the_checked_built_in() {
     let m = MemoryHost::new();
     let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
-    let plain = m
+    let built_in = get(&m, &a, "test");
+    assert_eq!(built_in.owner, None);
+    // The app stores its own `test` at the same version number.
+    let own = preset(built_in.reference.version, "test:other").replace("\"notes\"", "\"test\"");
+    m.block_on(m.host.put_preset(&a, own)).unwrap();
+    let r = m.block_on(
+        m.host
+            .create_session_at(&a, &built_in, CreateOptions::default()),
+    );
+    match r {
+        Err(HostError::InvalidInput(why)) => assert!(why.contains("chat's version"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_built_in_preset_opens_as_checked() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let checked = get(&m, &a, "test");
+    let s = m
         .block_on(
             m.host
-                .create_session(&a, &PresetId::from("test"), CreateOptions::default()),
+                .create_session_at(&a, &checked, CreateOptions::default()),
         )
         .unwrap();
-    let at = started(&m, &plain);
-    let s = m
-        .block_on(m.host.create_session_at(&a, &at, CreateOptions::default()))
-        .unwrap();
-    assert_eq!(started(&m, &s), at);
+    assert_eq!(started(&m, &s), checked.reference);
 }
