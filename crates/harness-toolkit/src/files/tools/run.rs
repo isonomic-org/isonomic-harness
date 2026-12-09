@@ -181,11 +181,12 @@ impl FilesTool {
         input: &Value,
         at: &Place,
         by: &ChangeId,
+        keep: bool,
     ) -> Result<String, FsError> {
         let append = flag(input, "append");
         let body = text(input, "text");
         let before = self.fs.stat(at).await?.map(|e| e.size);
-        self.fs.write(at, body, append, by).await?;
+        self.fs.write_with(at, body, append, by, keep).await?;
         let path = clip(&at.logical(), SHOWN_PATH);
         let len = body.len();
         Ok(match (before, append) {
@@ -204,6 +205,7 @@ impl FilesTool {
         at: &Place,
         by: &ChangeId,
         cap: usize,
+        keep: bool,
     ) -> Result<String, FsError> {
         let (find, replace) = (text(input, "find"), text(input, "replace"));
         let path = clip(&at.logical(), SHOWN_PATH);
@@ -213,7 +215,7 @@ impl FilesTool {
         let content = self.fs.read(at, READ_MAX).await?;
         match replace_one(&content, find, replace) {
             Found::One { text, step, line } => {
-                self.fs.write(at, &text, false, by).await?;
+                self.fs.write_with(at, &text, false, by, keep).await?;
                 let how = match step {
                     Step::Exact => "the exact text",
                     Step::TrimEnd => "whole lines, ignoring trailing spaces",

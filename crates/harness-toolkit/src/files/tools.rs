@@ -219,7 +219,7 @@ impl FilesTool {
         places.iter().all(|p| self.fs.reversible_at(p))
     }
 
-    async fn run(&self, input: &Value, cx: &ToolCtx, places: Vec<Place>) -> ToolDone {
+    async fn run(&self, input: &Value, cx: &ToolCtx, places: Vec<Place>, keep: bool) -> ToolDone {
         let cap = Self::cap(cx);
         let at = &places[0];
         let by = ChangeId {
@@ -230,18 +230,18 @@ impl FilesTool {
             "list_dir" => self.list(input, cx, at, cap).await,
             "read_file" => self.read(input, at, cap).await,
             "search_files" => self.search(input, at, cap).await,
-            "write_file" => self.write(input, at, &by).await,
-            "edit_file" => self.edit(input, at, &by, cap).await,
+            "write_file" => self.write(input, at, &by, keep).await,
+            "edit_file" => self.edit(input, at, &by, cap, keep).await,
             "move_path" => {
                 let to = &places[1];
                 self.fs
-                    .rename(at, to, &by)
+                    .rename_with(at, to, &by, keep)
                     .await
                     .map(|()| format!("Moved to {}.", clip(&to.logical(), SHOWN_PATH)))
             }
             "trash_path" => self
                 .fs
-                .trash(at, &by)
+                .trash_with(at, &by, keep)
                 .await
                 .map(|()| format!("Moved {} to the Trash.", clip(&at.logical(), SHOWN_PATH))),
             other => Ok(format!("{other} is not a files tool.")),
@@ -332,7 +332,8 @@ impl Tool for FilesTool {
                 ));
             }
             let kept = places.clone();
-            let mut done = self.run(input, cx, places).await;
+            // The call's own answer goes with its change.
+            let mut done = self.run(input, cx, places, undoable).await;
             let changed = done.error.is_none() && !Self::unchanged(&done);
             done.meta = Some(self.meta(cx, &kept, changed && undoable));
             ToolOutput::Done(done)

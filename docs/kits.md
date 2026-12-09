@@ -110,7 +110,9 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   leads out, and a protected place. Changes are tied to their call and can
   be undone (`FileSystem::undo`), where the service says so for each
   place the change touches (`reversible_at`, the folder's answer by
-  default); an undo waits, with
+  default), asked once at access and handed to the change itself
+  (`write_with`, `rename_with`, `trash_with`: kept or not, as that
+  call's approval said); an undo waits, with
   `files.changed_since`, for a later change on the same places to be
   undone first. A purge drops what was kept for the
   undo of the purged sessions' changes (`FileSystem::forget`): a kept
