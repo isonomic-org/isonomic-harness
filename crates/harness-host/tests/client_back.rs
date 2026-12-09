@@ -293,3 +293,73 @@ fn a_session_loaded_while_the_app_is_away_shows_no_stale_wait() {
     let after = statuses(&store, &s);
     assert_eq!(after.last(), Some(&Status::Active), "{after:?}");
 }
+
+/// Two client calls open while the app is gone; one is answered. The
+/// status names only the other, once, before that call's result.
+#[test]
+fn a_session_with_a_call_still_open_names_only_that_one() {
+    let app = Caller::app("chat", AppKind::FirstParty);
+    let store = Arc::new(MemoryStore::new());
+    let r = start(store.clone(), true);
+    let made = r
+        .host
+        .create_session(&app, &PresetId::from("test"), CreateOptions::default());
+    let s = r.spawner.block_on(made).unwrap();
+    let tool = ToolSpec {
+        name: "insert_block".into(),
+        description: "Insert a block.".into(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![],
+        concurrency: Concurrency::Parallel,
+        scope: None,
+    };
+    let tools = r.host.register_client_tools(&app, &s, vec![tool]);
+    r.spawner.block_on(tools).unwrap();
+    r.model
+        .calls(&[("insert_block", "{}"), ("insert_block", "{}")]);
+    r.model.text("Done.");
+    let add = Input {
+        content: vec![Block::text("Add two headings.")],
+        client_ref: None,
+    };
+    r.spawner.block_on(r.host.send(&app, &s, add)).unwrap();
+    r.spawner.run();
+    r.channel.connected.store(false, SeqCst);
+    r.spawner
+        .block_on(r.host.client_disconnected(&AppId::from("chat")));
+    r.spawner.run();
+    let calls: Vec<CallId> = store
+        .events(&s)
+        .into_iter()
+        .filter_map(|e| match e.event {
+            Event::ToolCall(c) => Some(c.call),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(calls.len(), 2);
+    let from = store.events(&s).len();
+    let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
+    r.spawner
+        .block_on(r.host.client_tool_result(&app, &s, &calls[0], done))
+        .unwrap();
+    r.spawner.run();
+    let tail: Vec<Event> = store.events(&s)[from..]
+        .iter()
+        .map(|e| e.event.clone())
+        .collect();
+    let named: Vec<&SessionStatus> = tail
+        .iter()
+        .filter_map(|e| match e {
+            Event::SessionStatus(st) => Some(st),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named.len(), 1, "{tail:?}");
+    assert_eq!(named[0].status, Status::AwaitingClient);
+    assert_eq!(named[0].calls, [calls[1].clone()]);
+    let at = |f: &dyn Fn(&Event) -> bool| tail.iter().position(|e| f(e)).unwrap();
+    let status = at(&|e| matches!(e, Event::SessionStatus(_)));
+    let result = at(&|e| matches!(e, Event::ToolResult(t) if t.call == calls[0]));
+    assert!(status < result, "{tail:?}");
+}
