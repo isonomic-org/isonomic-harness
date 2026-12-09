@@ -24,7 +24,7 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
     let mut text = reply.to_owned();
     for (open, close) in THINKING {
         loop {
-            let lower = text.to_lowercase();
+            let lower = text.to_ascii_lowercase();
             let Some(start) = lower.find(open) else {
                 break;
             };
@@ -32,10 +32,10 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
             let end = lower[start..].find(close)? + start + close.len();
             text.replace_range(start..end, "\n");
         }
-        if text.to_lowercase().contains(close) {
+        if text.to_ascii_lowercase().contains(close) {
             // A closing tag with no opening one: what came before it was
             // thinking, the rest is the answer.
-            let lower = text.to_lowercase();
+            let lower = text.to_ascii_lowercase();
             let at = lower.rfind(close).unwrap_or(0) + close.len();
             text = text[at..].to_owned();
         }
@@ -77,7 +77,7 @@ fn strip_marks(line: &str) -> String {
 /// A line without a leading speaker or label word (`assistant`,
 /// `Title:`); a line that is only such a word is empty.
 fn strip_header(line: &str) -> String {
-    let lower = line.to_lowercase();
+    let lower = line.to_ascii_lowercase();
     for h in HEADERS {
         if let Some(after) = lower.strip_prefix(h) {
             let after = after.trim_start();
@@ -136,6 +136,8 @@ mod tests {
             ),
             ("Assistant: Lisbon plan", "Lisbon plan"),
             ("Modelling a bridge", "Modelling a bridge"),
+            ("İstanbul <think>x</think>in spring", "İstanbul"),
+            ("ǅemal's notes", "ǅemal's notes"),
         ];
         for (reply, want) in rows {
             assert_eq!(from_reply(reply).as_deref(), Some(want), "{reply:?}");
