@@ -23,7 +23,7 @@ mod registry;
 
 pub use batch::plan_batches;
 pub use client::ClientCalls;
-pub use guard::{guard, GuardFailure};
+pub use guard::{guard, GuardFailure, DEPTH_MAX, NODES_MAX};
 pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{Entry, Handler, Registry, RegistryError};
 
