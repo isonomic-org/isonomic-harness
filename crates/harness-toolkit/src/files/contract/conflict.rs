@@ -39,9 +39,13 @@ pub(super) fn an_undo_never_replaces_a_change_made_another_way<B: Bench>(make: &
         code::UNDO_CONFLICT
     );
     assert_eq!(wait(b.read(&home, 99)).as_deref(), Ok("<new/>"));
+    // Told to overwrite, what was trashed comes back over it.
+    wait(b.undo_with(&app, &call_in("s1", 2), true)).expect("overwrite");
+    assert_eq!(wait(b.read(&home, 99)).as_deref(), Ok("<svg/>"));
     // A move, then a file added in the folder where it went.
     let icons = at("chat", "f1", "Design", "icons");
     let art = at("chat", "f1", "Design", "art");
+    let start = b.snapshot("f1");
     wait(b.rename(&icons, &art, &call_in("s1", 3))).expect("move");
     b.put("f1", "art/extra.svg", "<extra/>");
     let before = b.snapshot("f1");
@@ -50,6 +54,10 @@ pub(super) fn an_undo_never_replaces_a_change_made_another_way<B: Bench>(make: &
         code::UNDO_CONFLICT
     );
     assert_eq!(b.snapshot("f1"), before);
+    // Told to overwrite, the move is undone and the file added where it
+    // went is gone with it.
+    wait(b.undo_with(&app, &call_in("s1", 3), true)).expect("overwrite");
+    assert_eq!(b.snapshot("f1"), start);
     an_undo_told_to_overwrite_puts_back_over_a_change_made_another_way(make);
 }
 

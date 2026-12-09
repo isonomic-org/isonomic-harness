@@ -155,11 +155,15 @@ pub trait FileSystem: Send + Sync {
     /// [`undo`](Self::undo), told whether the person confirmed that it
     /// may overwrite what was changed outside the engine since. With
     /// `overwrite`, a place holding something other than what `by` left is
-    /// put back all the same, and the service notes that this undo
-    /// overwrote; every other refusal stays, `files.changed_since` and
-    /// every permission check included, and so does `files.undo_conflict`
-    /// for a folder above a place that is no longer a folder. Without it,
-    /// or by default, it is `undo`.
+    /// put back all the same (what was added under it goes, and a folder
+    /// above that was removed is made again), and the service notes that
+    /// this undo overwrote; every other refusal stays, `files.changed_since`
+    /// and every permission check included, and so does
+    /// `files.undo_conflict` for a folder above a place that is no longer a
+    /// folder. Without `overwrite` it is `undo`. The default is `undo`
+    /// either way, which does not pass `files::contract` for a service that
+    /// refuses with `files.undo_conflict`; a service that wraps another
+    /// passes this on, or the overwrite is lost.
     fn undo_with<'a>(
         &'a self,
         app: &'a AppId,

@@ -67,16 +67,18 @@ impl MemoryFs {
         }
     }
 
-    /// The first place of change `i` that no longer holds what it left
-    /// (unless told to overwrite), or a folder above one that is no longer
-    /// a folder (or is gone, but for those the change made).
-    fn conflict(s: &State, i: usize, overwrite: bool) -> Option<(String, bool)> {
+    /// The first place of change `i` that no longer holds what it left,
+    /// or a folder above one that is gone (but for those the change made)
+    /// or no longer a folder. Told to overwrite, only the last counts: a
+    /// place is put back over what is there, and a folder made again, but
+    /// nothing goes inside a file.
+    fn conflict(s: &State, i: usize, overwrite: bool) -> Option<(String, Why)> {
         let u = &s.undo[i];
         let now = Self::at_roots(s, &u.folder, &u.roots);
         let differs = |k: &&(String, String)| now.get(*k) != u.after.get(*k);
         if let Some((_, p)) = now.keys().chain(u.after.keys()).find(differs) {
             if !overwrite {
-                return Some((p.clone(), true));
+                return Some((p.clone(), Why::Changed));
             }
         }
         for root in &u.roots {
@@ -84,8 +86,9 @@ impl MemoryFs {
             while !p.is_empty() {
                 match s.nodes.get(&(u.folder.clone(), p.to_owned())) {
                     Some(Node::Dir) => {}
-                    None if u.made.iter().any(|m| m == p) => {}
-                    _ => return Some((p.to_owned(), false)),
+                    None if overwrite || u.made.iter().any(|m| m == p) => {}
+                    None => return Some((p.to_owned(), Why::Gone)),
+                    Some(_) => return Some((p.to_owned(), Why::NotAFolder)),
                 }
                 p = parent(p);
             }
@@ -126,10 +129,11 @@ impl MemoryFs {
                 .and_then(|l| l.iter().find(|f| f.id == s.undo[i].folder))
                 .map_or(String::new(), |f| format!("{}/", f.label));
             let why = match content {
-                true => {
+                Why::Changed => {
                     "was changed since this change was made, so undoing it would overwrite that"
                 }
-                false => "is no longer a folder, so nothing can be put back inside it",
+                Why::Gone => "was removed since this change was made",
+                Why::NotAFolder => "is no longer a folder, so nothing can be put back inside it",
             };
             return Err(FsError::new(
                 code::UNDO_CONFLICT,
@@ -145,6 +149,12 @@ impl MemoryFs {
         let pre = s.undo.remove(i);
         s.nodes
             .retain(|(f, p), _| !(*f == pre.folder && pre.roots.iter().any(|r| under(p, r))));
+        if overwrite {
+            // A folder above that was removed outside comes back.
+            for (f, p) in pre.nodes.keys() {
+                Self::make_parents(&mut s.nodes, f, p);
+            }
+        }
         s.nodes.extend(pre.nodes);
         for dir in &pre.made {
             let key = (pre.folder.clone(), dir.clone());
@@ -180,6 +190,17 @@ impl MemoryFs {
         s.clock += 1;
         Ok(())
     }
+}
+
+/// Why an undo would not put its places back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Why {
+    /// A place holds something other than what the change left.
+    Changed,
+    /// A folder above a place is gone.
+    Gone,
+    /// A folder above a place is something else now.
+    NotAFolder,
 }
 
 /// Whether two touched paths share a place: one is at or under the other.
@@ -293,5 +314,29 @@ mod tests {
         assert_eq!(refused.unwrap_err().code, code::UNDO_CONFLICT);
         assert_eq!(fs.get("f1", "d").as_deref(), Some("file now"));
         assert_eq!(fs.overwritten(), [by("s1")]);
+    }
+
+    /// A folder above a trashed file removed outside: a plain undo is
+    /// refused, and one told to overwrite makes the folder again.
+    #[test]
+    fn an_undo_told_to_overwrite_makes_a_removed_folder_again() {
+        let fs = MemoryFs::new();
+        let app = AppId::from("chat");
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", "d/e/a.md", "a");
+        let before = fs.snapshot("f1");
+        wait(fs.trash(&at("d/e/a.md"), &by("s1"))).unwrap();
+        fs.state()
+            .nodes
+            .retain(|(_, p), _| p != "d" && !p.starts_with("d/"));
+        let refused = wait(fs.undo(&app, &by("s1"))).unwrap_err();
+        assert_eq!(refused.code, code::UNDO_CONFLICT);
+        assert!(
+            refused.message.contains("Design/d/e was removed"),
+            "{}",
+            refused.message
+        );
+        wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
+        assert_eq!(fs.snapshot("f1"), before);
     }
 }
