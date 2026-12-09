@@ -52,6 +52,15 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — `skill_save` only for an app that may save skills
+
+`ScopeResolver::may_save_skills(app)` (additive, default `true`): when it
+answers `false`, a session of that app is not offered `skill_save`,
+whatever its preset says. Asked when a session is created or loaded,
+and at every call, so a session opened or forked while the app could
+save is refused without asking anyone. Tests:
+`tests/skill_save_per_app.rs`.
+
 ## 2026-12-09 — An attachment's owner without its bytes (#147)
 
 `BlobStore::meta` (owner, session, type, size; additive, its default

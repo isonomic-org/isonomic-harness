@@ -106,7 +106,7 @@ other change:
 
 | Tool | Input | Result | Effects | Offered |
 | --- | --- | --- | --- | --- |
-| `skill_save` | `name`, `description`, `text` | "Proposed": the skill is stored as a personal skill that is off | `modifies_data`, scope `skills` | When the preset has `[skills] save = true` |
+| `skill_save` | `name`, `description`, `text` | "Proposed": the skill is stored as a personal skill that is off | `modifies_data`, scope `skills` | When the preset has `[skills] save = true` and the app may save skills |
 
 - **It always asks.** No grant covers the scope `skills` (id `personal`,
   label "Your skills"): the host answers "ask" for it without consulting
@@ -155,8 +155,10 @@ flag. Once approved and loaded, the skill is personal text like any other.
 
 The tool is offered with or without a catalog, to interactive sessions
 whose profile and model get a skill budget, by a host that has a skill
-store. It cannot be named in `tools.allow`. A fork may save where its
-parent may.
+store, to an app that may save skills (`ScopeResolver::may_save_skills`,
+asked again at every call, which is refused without asking anyone once
+the app may not). It cannot be named in `tools.allow`. A fork may save
+where its parent may.
 
 ## The store and the host
 
@@ -168,7 +170,7 @@ is the suite both the fake and the engine's store run.
 `Deps.skills` is the host's optional skill store. A host given one
 registers the three tools; a new interactive session whose preset has
 `[skills] use` gets the catalog and its tools, and one whose preset has
-`save = true` gets `skill_save`. A fork is offered what its
+`save = true` gets `skill_save` if its app may save. A fork is offered what its
 parent is; a purge forgets.
 
 ```toml

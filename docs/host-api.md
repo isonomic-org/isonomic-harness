@@ -226,6 +226,7 @@ pub trait ClientToolChannel: Send + Sync {
 pub trait ScopeResolver: Send + Sync {
     fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError>;
     fn verify_user_action(&self, caller: &Caller, token: &UserActionToken, session: &SessionId, approval: &ApprovalId) -> bool;
+    fn may_save_skills(&self, app: &AppId) -> bool { true }   // false: no skill_save for its sessions
 }
 pub trait BlobStore: Send + Sync {
     fn put(&self, owner: &AppId, s: &SessionId, media_type: &str, bytes: Vec<u8>) -> BoxFuture<'_, Result<BlobId, StoreError>>;

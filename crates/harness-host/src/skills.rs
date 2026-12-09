@@ -36,7 +36,8 @@ impl Inner {
     /// skill budget. A preset that offers skills brings the catalog as the
     /// system prompt's last section, `skill_view`, and `skill_search` when
     /// the catalog leaves skills out. A preset that allows saving brings
-    /// `skill_save`, with or without a catalog. Otherwise `cfg` as it is:
+    /// `skill_save`, with or without a catalog, when the app may save
+    /// (`ScopeResolver::may_save_skills`). Otherwise `cfg` as it is:
     /// no section and no skill tool. Interactive sessions only.
     pub(crate) async fn with_skills(
         &self,
@@ -49,7 +50,8 @@ impl Inner {
         };
         let sources = sources(&cfg.preset).to_vec();
         let budget = offer(cfg.profile.as_ref(), &cfg.preset.model.id, cfg.calls_tools);
-        let save = saves(&cfg.preset) && budget.skill_entries > 0;
+        let save =
+            saves(&cfg.preset) && budget.skill_entries > 0 && self.deps.scopes.may_save_skills(app);
         if sources.is_empty() && !save {
             return cfg;
         }
