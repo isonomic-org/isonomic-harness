@@ -97,11 +97,11 @@ fn arranged<B: Bench>(make: &impl Fn() -> B) -> B {
 
 /// The whole suite. `make` gives an empty bench each time.
 pub fn run<B: Bench>(make: impl Fn() -> B) {
-    links_are_per_app_and_checked_at_every_call(&make);
+    links_are_per_app_and_checked_at_every_call(&make, Rows::All);
     read_only_is_checked_when_the_call_runs(&make);
-    links_on_disk_never_lead_out(&make);
+    links_on_disk_never_lead_out(&make, Rows::All);
     protected_places_are_never_changed(&make);
-    writes_are_whole_and_reads_are_text(&make);
+    writes_are_whole_and_reads_are_text(&make, Rows::All);
     moves_never_replace(&make);
     search_finds_names_and_text(&make);
     every_change_can_be_undone(&make);
@@ -111,15 +111,41 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
     version_control_is_closed_through_a_link(&make);
 }
 
-fn links_are_per_app_and_checked_at_every_call<B: Bench>(make: &impl Fn() -> B) {
+/// The rows a service that only reads must pass: links, links on disk,
+/// reads, listing, search and version control, without any change. A
+/// service that also changes files runs [`run`]. `make` gives an empty
+/// bench each time: a read-only service still offers the whole [`Bench`]
+/// to arrange and inspect folders, and a read from a folder linked for
+/// reading only is checked too.
+pub fn run_reads<B: Bench>(make: impl Fn() -> B) {
+    links_are_per_app_and_checked_at_every_call(&make, Rows::Reads);
+    let b = arranged(&make);
+    let old = at("chat", "f2", "Archive", "old.md");
+    assert_eq!(wait(b.read(&old, 1 << 20)).as_deref(), Ok("old\n"));
+    links_on_disk_never_lead_out(&make, Rows::Reads);
+    writes_are_whole_and_reads_are_text(&make, Rows::Reads);
+    search_finds_names_and_text(&make);
+    version_control_is_closed_through_a_link(&make);
+}
+
+/// Which checks of a row run: all, or only those that read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    All,
+    Reads,
+}
+
+fn links_are_per_app_and_checked_at_every_call<B: Bench>(make: &impl Fn() -> B, rows: Rows) {
     let b = arranged(make);
     // A place naming another app's folder gains nothing.
     let stolen = at("chat", "f3", "Secret", "key.txt");
     assert_eq!(err(wait(b.read(&stolen, 1 << 20))), code::NOT_LINKED);
-    assert_eq!(
-        err(wait(b.write(&stolen, "x", false, &call(1)))),
-        code::NOT_LINKED
-    );
+    if rows == Rows::All {
+        assert_eq!(
+            err(wait(b.write(&stolen, "x", false, &call(1)))),
+            code::NOT_LINKED
+        );
+    }
     assert_eq!(
         err(wait(b.list(&at("chat", "f3", "Secret", "")))),
         code::NOT_LINKED
@@ -131,7 +157,9 @@ fn links_are_per_app_and_checked_at_every_call<B: Bench>(make: &impl Fn() -> B) 
     assert_eq!(wait(b.read(&notes, 1 << 20)).as_deref(), Ok("one\ntwo\n"));
     b.unlink("chat", "f1");
     assert_eq!(err(wait(b.read(&notes, 1 << 20))), code::NOT_LINKED);
-    assert_eq!(err(wait(b.trash(&notes, &call(2)))), code::NOT_LINKED);
+    if rows == Rows::All {
+        assert_eq!(err(wait(b.trash(&notes, &call(2)))), code::NOT_LINKED);
+    }
 }
 
 fn read_only_is_checked_when_the_call_runs<B: Bench>(make: &impl Fn() -> B) {
@@ -148,7 +176,7 @@ fn read_only_is_checked_when_the_call_runs<B: Bench>(make: &impl Fn() -> B) {
     assert_eq!(wait(b.read(&old, 1 << 20)).as_deref(), Ok("old\n"));
 }
 
-fn links_on_disk_never_lead_out<B: Bench>(make: &impl Fn() -> B) {
+fn links_on_disk_never_lead_out<B: Bench>(make: &impl Fn() -> B, rows: Rows) {
     let b = arranged(make);
     b.symlink("f1", "out", None);
     b.symlink("f1", "peer", Some(("f3", "")));
@@ -160,11 +188,13 @@ fn links_on_disk_never_lead_out<B: Bench>(make: &impl Fn() -> B) {
             code::OUTSIDE_FOLDER,
             "{p}"
         );
-        assert_eq!(
-            err(wait(b.write(&place, "x", false, &call(1)))),
-            code::OUTSIDE_FOLDER,
-            "{p}"
-        );
+        if rows == Rows::All {
+            assert_eq!(
+                err(wait(b.write(&place, "x", false, &call(1)))),
+                code::OUTSIDE_FOLDER,
+                "{p}"
+            );
+        }
     }
     // A link that stays inside is followed.
     let inside = at("chat", "f1", "Design", "in/home.svg");
@@ -206,11 +236,15 @@ fn protected_places_are_never_changed<B: Bench>(make: &impl Fn() -> B) {
     );
 }
 
-fn writes_are_whole_and_reads_are_text<B: Bench>(make: &impl Fn() -> B) {
+fn writes_are_whole_and_reads_are_text<B: Bench>(make: &impl Fn() -> B, rows: Rows) {
     let b = arranged(make);
     let new = at("chat", "f1", "Design", "deep/er/a.md");
-    wait(b.write(&new, "hi", false, &call(1))).expect("a new file in new folders");
-    wait(b.write(&new, "!", true, &call(2))).expect("an append");
+    if rows == Rows::All {
+        wait(b.write(&new, "hi", false, &call(1))).expect("a new file in new folders");
+        wait(b.write(&new, "!", true, &call(2))).expect("an append");
+    } else {
+        b.put("f1", "deep/er/a.md", "hi!");
+    }
     assert_eq!(wait(b.read(&new, 1 << 20)).as_deref(), Ok("hi!"));
     assert_eq!(err(wait(b.read(&new, 2))), code::TOO_LARGE);
     b.put("f1", "blob.bin", "a\0b");
@@ -227,11 +261,13 @@ fn writes_are_whole_and_reads_are_text<B: Bench>(make: &impl Fn() -> B) {
     let mut sorted = names.clone();
     sorted.sort();
     assert_eq!(names, sorted);
-    let icons = at("chat", "f1", "Design", "icons");
-    assert_eq!(
-        err(wait(b.write(&icons, "x", false, &call(3)))),
-        code::EXISTS
-    );
+    if rows == Rows::All {
+        let icons = at("chat", "f1", "Design", "icons");
+        assert_eq!(
+            err(wait(b.write(&icons, "x", false, &call(3)))),
+            code::EXISTS
+        );
+    }
 }
 
 fn moves_never_replace<B: Bench>(make: &impl Fn() -> B) {

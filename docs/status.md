@@ -53,6 +53,15 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — The files contract's reading rows on their own (#149)
+
+`files::contract::run_reads` runs the rows a service that only reads must
+pass (links, links on disk, reads, listing, search, version control),
+without any change; the rows that mix both skip their changes there. A
+service that changes files runs `run`. Tests:
+`tests/files_contract_reads.rs` (a service that refuses every change
+passes it, and fails `run`).
+
 ## 2026-12-09 — `skill_save` only for an app that may save skills
 
 `ScopeResolver::may_save_skills(app)` (additive, default `true`): when it
