@@ -29,6 +29,9 @@ pub struct Session {
     pub(crate) counters: BTreeMap<&'static str, u32>,
     pub(crate) turn: Option<Turn>,
     pub(crate) inbox: VecDeque<(Vec<Block>, Option<RequestContext>)>,
+    /// A claim is running, and one asked for meanwhile is to follow it.
+    pub(crate) claiming: bool,
+    pub(crate) claim_again: bool,
     pub(crate) titled: bool,
     pub(crate) failed: bool,
     pub(crate) client: ClientCalls,
@@ -84,6 +87,8 @@ impl Session {
             counters: BTreeMap::new(),
             turn: None,
             inbox: VecDeque::new(),
+            claiming: false,
+            claim_again: false,
             titled: false,
             failed: false,
             client: ClientCalls::new(),
@@ -352,7 +357,27 @@ impl Session {
 
     // ----- turns -----
 
+    /// Claim the next queued message. A turn that ends as it starts (its
+    /// first step refused) claims the next one again from `end_turn`; that
+    /// claim is taken here, in a loop, not from inside the one before, so
+    /// the stack does not grow with the messages waiting.
     pub(crate) fn claim(&mut self) {
+        if self.claiming {
+            self.claim_again = true;
+            return;
+        }
+        self.claiming = true;
+        loop {
+            self.claim_again = false;
+            self.claim_one();
+            if !self.claim_again {
+                break;
+            }
+        }
+        self.claiming = false;
+    }
+
+    fn claim_one(&mut self) {
         let Some((content, context)) = self.inbox.pop_front() else {
             self.out.push(Output::Idle);
             return;

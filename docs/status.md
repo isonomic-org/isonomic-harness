@@ -39,10 +39,9 @@ session event schema or the SDK wire.
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a user-action token for a
-   question's answer [nm]; the turn inbox closes turns by recursion as
-   calls did. A personal skill's name, in the catalog section or in a
-   refusal that lists the offered skills, does not set the untrusted
-   flag; loading it does.
+   question's answer [nm]. A personal skill's name, in the catalog
+   section or in a refusal that lists the offered skills, does not set
+   the untrusted flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -52,6 +51,14 @@ session event schema or the SDK wire.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Queued turns that end at once do not grow the stack
+
+The next queued message is claimed in a loop: a turn refused before its
+first step used to claim the next one from inside its own end, one
+stack frame per message waiting. No event changes order. Tests:
+`tests/many_turns.rs` in harness-loop (5,000 queued messages on a small
+stack).
 
 ## 2026-12-09 — An engine tool that never returns is given up
 
