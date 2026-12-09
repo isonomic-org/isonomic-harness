@@ -17,9 +17,10 @@ pub mod history;
 pub mod jsonl;
 pub mod migrate;
 pub mod model;
+mod probe;
 pub mod store;
 
 pub use history::{heuristic_title, request_for, resolve_fork, HistoryError};
-pub use jsonl::{decode, encode, Generation, LogError};
+pub use jsonl::{decode, encode, Generation, LogError, LINE_MAX};
 pub use model::{Message, ModelEvent, ModelRequest, ModelStop, Part, Role};
 pub use store::{MemoryStore, SessionMeta, SessionStore, StoreError};
