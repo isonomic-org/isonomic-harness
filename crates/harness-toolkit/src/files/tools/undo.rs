@@ -69,10 +69,10 @@ fn upper(s: &str) -> String {
 fn nothing(changes: &[Change], linked: &[Linked], within: Option<&Place>, cap: usize) -> FsError {
     let head = match within {
         Some(p) => format!(
-            "This chat made no change at {} that is not undone.",
+            "This chat made no recent change at {} that is not undone.",
             clip(&p.logical(), SHOWN_PATH)
         ),
-        None => "This chat has made no change that is not undone.".to_owned(),
+        None => "This chat has made no recent change that is not undone.".to_owned(),
     };
     let mut names: Vec<String> = Vec::new();
     for c in changes.iter().filter(|c| c.state == ChangeState::Undoable) {
@@ -117,7 +117,13 @@ impl FilesTool {
         let changes = self.fs.changes(&cx.app, &cx.session, ASKED).await;
         let found = changes.iter().find(|c| match &within {
             None => true,
-            Some(p) => c.folder == p.folder && c.paths.iter().any(|q| under(q, &p.path)),
+            // At or under the path, or a folder the path was in.
+            Some(p) => {
+                c.folder == p.folder
+                    && c.paths
+                        .iter()
+                        .any(|q| under(q, &p.path) || under(&p.path, q))
+            }
         });
         let Some(change) = found else {
             return Err(nothing(&changes, &linked, within.as_ref(), Self::cap(cx)));
@@ -155,7 +161,7 @@ impl FilesTool {
                 return Err(FsError::new(
                     code::CHANGED_SINCE,
                     format!(
-                        "The {what} is not undone: a later change touched {}. Undo that one first, if this chat made it.",
+                        "The {what} is not undone: a later change touched {}. Undo that one first, if this chat made it and it can be undone.",
                         clip(&at.logical(), SHOWN_PATH)
                     ),
                 ));
@@ -203,16 +209,36 @@ impl FilesTool {
         change: &Change,
     ) -> ToolDone {
         let cap = Self::cap(cx);
-        let mut done = match self.fs.undo(&cx.app, &change.by).await {
-            Ok(()) => {
-                let rest = match change.what {
-                    ChangeKind::Move => "both paths are as they were before",
-                    _ => "it is as it was before",
-                };
-                let what = named(change, places, SHOWN_PATH);
-                ToolDone::ok(clip(&format!("Undid the {what}; {rest}."), cap))
-            }
-            Err(e) => fail(FsError::new(e.code, clip(&e.message, cap))),
+        let what = named(change, places, SHOWN_PATH);
+        // Looked up again: another undo may have taken it since access.
+        let now = self.fs.changes(&cx.app, &cx.session, usize::MAX).await;
+        let now = now.into_iter().find(|c| c.by == change.by);
+        let mut done = match now.map(|c| c.state) {
+            None => fail(FsError::new(
+                code::NOTHING_TO_UNDO,
+                clip(&format!("The {what} is already undone."), cap),
+            )),
+            Some(ChangeState::Blocked(_)) => fail(FsError::new(
+                code::CHANGED_SINCE,
+                clip(
+                    &format!("The {what} is not undone: a later change touched it since."),
+                    cap,
+                ),
+            )),
+            Some(ChangeState::NotKept) => fail(FsError::new(
+                code::NOT_UNDOABLE,
+                clip(&format!("The {what} cannot be undone."), cap),
+            )),
+            Some(ChangeState::Undoable) => match self.fs.undo(&cx.app, &change.by).await {
+                Ok(()) => {
+                    let rest = match change.what {
+                        ChangeKind::Move => "both paths are as they were before",
+                        _ => "it is as it was before",
+                    };
+                    ToolDone::ok(clip(&format!("Undid the {what}; {rest}."), cap))
+                }
+                Err(e) => fail(FsError::new(e.code, clip(&e.message, cap))),
+            },
         };
         let mut facts = vec![
             ("scope", Value::from(places[0].folder.as_str())),

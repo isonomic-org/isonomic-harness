@@ -283,3 +283,45 @@ fn every_result_fits_the_smallest_cap_with_long_paths() {
     assert!(fits(&done).starts_with("Undid the move of"));
     assert_eq!(undid(&done).as_deref(), Some("m1"));
 }
+
+/// Two undos picked before either runs: the second finds its change
+/// already undone and says so, rather than reporting an undo it did not do.
+#[test]
+fn a_second_undo_of_the_same_change_says_it_is_already_undone() {
+    let k = kit();
+    write(&k, "s1", "c1", "Design/notes.md", "a\n");
+    write(&k, "s1", "c2", "Design/notes.md", "b\n");
+    let t = k
+        .tools
+        .iter()
+        .find(|t| t.spec().name == "undo_change")
+        .unwrap();
+    let input = args([("path", "")]);
+    let (c3, c4) = (cx("s1", "chat", "c3", None), cx("s1", "chat", "c4", None));
+    poll(t.access(&input, &c3).unwrap()).unwrap();
+    poll(t.access(&input, &c4).unwrap()).unwrap();
+    let ToolOutput::Done(first) = poll(t.call(&input, &c3)) else {
+        panic!()
+    };
+    assert!(first.error.is_none(), "{first:?}");
+    let ToolOutput::Done(second) = poll(t.call(&input, &c4)) else {
+        panic!()
+    };
+    assert_eq!(second.error.as_ref().unwrap().code, code::NOTHING_TO_UNDO);
+    assert_eq!(undid(&second), None);
+    assert_eq!(k.fs.get("f1", "notes.md").as_deref(), Some("a\n"));
+}
+
+/// A file named inside a folder that was moved finds the move.
+#[test]
+fn a_path_inside_a_moved_folder_finds_the_move() {
+    let k = kit();
+    let before = k.fs.snapshot("f1");
+    let c = cx("s1", "chat", "c1", None);
+    let mv = args([("from", "Design/icons"), ("to", "Design/art")]);
+    let (_, done) = run(&k, "move_path", mv, &c).unwrap();
+    assert!(done.error.is_none(), "{done:?}");
+    let (_, done) = undo(&k, "s1", "c2", "Design/art/a.svg").unwrap();
+    assert!(done.error.is_none(), "{done:?}");
+    assert_eq!(k.fs.snapshot("f1"), before);
+}
