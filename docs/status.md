@@ -63,6 +63,17 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Pre-approved outward tools and the host ceiling, through the host
+
+An app's `policy.allow_outward` was already held to the host's ceiling
+in `Preset::check_ceiling` (refused, as a looser limit or autonomy is:
+not clamped), which passes it only under a ceiling of `trusted`. Now
+tested through `put_preset` too: below `trusted` the preset is refused
+with a `policy.allow_outward` diagnostic, listed with it, and opens no
+session; under `trusted` it opens one. The built-in presets validate and
+pre-approve nothing. No code change. Tests:
+harness-host `tests/preset_ceiling.rs`.
+
 ## 2026-12-09 — "Allow for this session" covers the same tool only
 
 A person's answer for the session covers the same tool acting the same
