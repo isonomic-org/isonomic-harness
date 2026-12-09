@@ -167,7 +167,8 @@ where its parent may.
 app's skills do not exist. `MemorySkills` is the fake; `store::contract`
 is the suite both the fake and the engine's store run.
 
-`Deps.skills` is the host's optional skill store. A host given one
+`SkillsKit` (in `Deps.kits`; the deprecated `Deps.skills` stands for
+one) is the host's skill store. A host given one
 registers the three tools; a new interactive session whose preset has
 `[skills] use` gets the catalog and its tools, and one whose preset has
 `save = true` gets `skill_save` if its app may save. A fork is offered what its

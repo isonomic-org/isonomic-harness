@@ -24,7 +24,8 @@ use std::sync::Arc;
 /// An engine tool call still running.
 pub(crate) struct Open {
     token: CancelToken,
-    /// The shell kit's: it ends when asked to stop, and is not dropped.
+    /// The call is of a kit that ends it when asked to stop (the shell
+    /// kit): it is not dropped.
     stops_itself: bool,
 }
 
@@ -50,8 +51,7 @@ impl Inner {
             return;
         }
         let token = CancelToken::new();
-        let stops_itself = !self.shell.is_empty()
-            && harness_core::kits::kit_spec(&spec.name).is_some_and(|k| k.kit == "shell");
+        let stops_itself = self.stops_itself(tool.as_ref());
         let open = Open {
             token: token.clone(),
             stops_itself,
@@ -109,11 +109,7 @@ impl Inner {
             Some(open) => self.give_up(slot, call, open),
             // Not running here (over, or never an engine call): a command
             // the call started is still asked to stop.
-            None => {
-                if let Some(t) = self.shell.first() {
-                    t.cancel(&slot.id, call);
-                }
-            }
+            None => self.stop_in_kits(&slot.id, call),
         }
     }
 
@@ -141,13 +137,14 @@ impl Inner {
         true
     }
 
-    /// A shell call is asked to stop and ends by itself; any other call's
-    /// task stops where it waits. A shell backend that does not stop keeps
-    /// the call's task, though the loop has its result already.
+    /// The kits are asked to stop the call. A shell call ends by itself;
+    /// any other call's task stops where it waits. A shell backend that
+    /// does not stop keeps the call's task, though the loop has its result
+    /// already.
     fn give_up(&self, slot: &Slot, call: &CallId, open: Open) {
-        match (open.stops_itself, self.shell.first()) {
-            (true, Some(t)) => t.cancel(&slot.id, call),
-            _ => open.token.cancel(),
+        self.stop_in_kits(&slot.id, call);
+        if !open.stops_itself {
+            open.token.cancel();
         }
     }
 }

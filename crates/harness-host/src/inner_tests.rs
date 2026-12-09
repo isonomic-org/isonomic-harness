@@ -196,7 +196,7 @@ fn a_session_a_purge_refuses_leaves_no_skills_state() {
         .create_session(&a, &PresetId::from("helper"), CreateOptions::default());
     let s = m.block_on(made).unwrap();
     let inner = m.host.0.clone();
-    let kit = inner.skills.clone().unwrap();
+    let kit = inner.skills().cloned().unwrap();
     assert!(kit.offered(&s).is_some());
     m.model.text("Hello.");
     let input = Input {

@@ -96,6 +96,7 @@ fn answered_as_logged(n: usize) {
         executor: Arc::new(InProcessExecutor::new(spawner.clone())),
         locale: Arc::new(FixedLocale),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),

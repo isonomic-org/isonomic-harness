@@ -16,22 +16,29 @@
 //! Two kits ship over their own service traits: [`files`] over
 //! [`files::FileSystem`] and [`shell`] over [`shell::ExecBackend`].
 //!
+//! Each kit registers with the host as a [`harness_tools::Kit`]:
+//! [`FilesKit`], [`ShellKit`], [`WebKit`] and [`BrowserKit`].
+//!
 //! Tools never panic: bad input is a readable error result.
 
 pub mod browser;
 mod connected;
 pub mod files;
 pub mod grants;
+mod kits;
 mod now;
 pub mod services;
 pub mod shell;
 mod state;
 pub mod web;
 
+pub use browser::BrowserKit;
 pub use connected::{connected, CallConnection, ListConnections, RESULT_CAP};
 pub use grants::{Grants, MemoryGrants, Standing};
+pub use kits::{FilesKit, ShellKit};
 pub use now::{FixedZone, LocalZone, Now};
 pub use state::{PlanTool, Todo};
+pub use web::WebKit;
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;

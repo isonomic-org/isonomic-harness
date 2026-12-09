@@ -1,0 +1,165 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The kits the host was given (`Deps.kits`, after the kits the deprecated
+//! fields make), and the host's calls on all of them: each loops over the
+//! kits once, in their order.
+
+use crate::host::{Deps, Inner};
+use harness_core::future::BoxFuture;
+use harness_core::*;
+use harness_loop::Output;
+use harness_skills::{SkillKit, SkillsKit};
+use harness_toolkit::shell::ExecBackend;
+use harness_tools::{Kit, Tool};
+use std::sync::Arc;
+
+/// The kits of a host built with `deps`: those the deprecated fields
+/// stand for (files, web, browser, shell, skills, in the order the host
+/// always registered their tools), then `deps.kits`.
+pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
+    use harness_toolkit::{BrowserKit, FilesKit, ShellKit, WebKit};
+    let mut kits: Vec<Arc<dyn Kit>> = Vec::new();
+    if let Some(fs) = &deps.files {
+        kits.push(FilesKit::new(fs.clone()));
+    }
+    if let Some(egress) = &deps.web.egress {
+        kits.push(WebKit::new(egress.clone(), deps.web.search.clone()));
+    }
+    if let Some(surface) = &deps.web.surface {
+        kits.push(Arc::new(BrowserKit::new(surface.clone())));
+    }
+    match (&deps.exec, &deps.grants) {
+        (Some(x), Some(g)) => kits.push(ShellKit::new(x.clone(), g.clone())),
+        // No shell tool without grants, but the backend's commands still
+        // end with their sessions.
+        (Some(x), None) => kits.push(Arc::new(Ends(x.clone()))),
+        _ => {}
+    }
+    if let Some(store) = &deps.skills {
+        kits.push(SkillsKit::new(store.clone()));
+    }
+    kits.extend(deps.kits.iter().cloned());
+    kits
+}
+
+/// A command backend with no shell tools: only its `end`.
+struct Ends(Arc<dyn ExecBackend>);
+
+impl Kit for Ends {
+    fn name(&self) -> &'static str {
+        "shell"
+    }
+
+    fn tools(&self, _: &AppId, _: &SessionId, _: &SessionClass) -> Vec<Arc<dyn Tool>> {
+        Vec::new()
+    }
+
+    fn end<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
+        self.0.end(sessions)
+    }
+
+    fn forget<'a>(&'a self, _: &'a [SessionId]) -> BoxFuture<'a, Result<(), String>> {
+        harness_core::future::ready(Ok(()))
+    }
+}
+
+impl Inner {
+    /// The engine tools a session of `app` could have: the configuration's,
+    /// then each kit's.
+    pub(crate) fn engine_tools(
+        &self,
+        app: &AppId,
+        session: &SessionId,
+        class: &SessionClass,
+    ) -> Vec<Arc<dyn Tool>> {
+        let mut tools = self.cfg.tools.clone();
+        for k in &self.kits {
+            tools.extend(k.tools(app, session, class));
+        }
+        tools
+    }
+
+    /// The skills kit's tools and what each session may load, when the
+    /// host has a skills kit.
+    pub(crate) fn skills(&self) -> Option<&Arc<SkillKit>> {
+        self.kits.iter().find_map(|k| {
+            let any = k.as_any()?;
+            any.downcast_ref::<SkillsKit>().map(SkillsKit::skills)
+        })
+    }
+
+    /// Whether a cancelled call of `tool` ends by itself once its kit is
+    /// asked to stop it.
+    pub(crate) fn stops_itself(&self, tool: &dyn Tool) -> bool {
+        let Some(member) = tool.kit() else {
+            return false;
+        };
+        let of = |k: &&Arc<dyn Kit>| k.name() == member.kit;
+        self.kits.iter().filter(of).any(|k| k.stops_calls())
+    }
+
+    /// A session was created or loaded, or forked from `from`.
+    pub(crate) fn opened(
+        &self,
+        session: &SessionId,
+        from: Option<&SessionId>,
+        log: &[SessionEvent],
+    ) {
+        for k in &self.kits {
+            k.open(session, from, log);
+        }
+    }
+
+    /// What a session's loop gave for one input. A message counts as sent
+    /// when its `user` event goes to the log, and only then: one that was
+    /// refused, or is still waiting behind a running turn, has no event,
+    /// so what the kits heard while a session runs is always what its log
+    /// holds.
+    pub(crate) fn heard(&self, session: &SessionId, outs: &[Output]) {
+        for o in outs {
+            if let Output::Event(SessionEvent {
+                event: Event::User(user),
+                ..
+            }) = o
+            {
+                for k in &self.kits {
+                    k.heard(session, &user.content);
+                }
+            }
+        }
+    }
+
+    /// A call of the session was cancelled.
+    pub(crate) fn stop_in_kits(&self, session: &SessionId, call: &CallId) {
+        for k in &self.kits {
+            k.stop(session, call);
+        }
+    }
+
+    /// End what the sessions have running in the kits: their processes and
+    /// the commands their calls wait on. A session that is purged or
+    /// archived, and every session when the engine stops, leaves nothing
+    /// running.
+    pub(crate) async fn end_processes(&self, ids: &[SessionId]) {
+        for k in &self.kits {
+            k.end(ids).await;
+        }
+    }
+
+    /// Delete what the kits keep for the sessions; the first failure ends
+    /// it.
+    pub(crate) async fn forget_in_kits(&self, ids: &[SessionId]) -> Result<(), String> {
+        for k in &self.kits {
+            k.forget(ids).await?;
+        }
+        Ok(())
+    }
+
+    /// What the kits hold in memory for the sessions goes.
+    pub(crate) fn drop_in_kits(&self, ids: &[SessionId]) {
+        for k in &self.kits {
+            k.drop_sessions(ids);
+        }
+    }
+}

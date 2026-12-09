@@ -88,9 +88,17 @@ from its first publication; every such change is also in `status.md`.
   stops where it waits, even on a tool that never returns; a shell kit
   call is asked to stop and ends by itself. A **panic** inside a loop
   rebuilds that session from its log with the turn sealed as failed.
-- **`Deps.exec`**, optional: where commands run (`ExecBackend`, in
-  harness-toolkit `shell`). With it and `Deps.grants` the host registers
-  the shell kit (`docs/kits.md`); `None` registers no shell tool. A
-  cancelled call's stop is passed to the kit, and a purge calls
-  `ExecBackend::end` for the purged sessions before it deletes.
-  `MemoryHost::with_backends(cfg, files, skills, exec)`.
+- **`Deps.kits`**: the kits (`harness_tools::Kit`): `FilesKit`,
+  `ShellKit` (which takes the grants), `WebKit` and `BrowserKit` from
+  harness-toolkit, `SkillsKit` from harness-skills, or the engine's own.
+  Their tools are offered after the configuration's, in the kits'
+  order, through the same filters. Each kit is told when a session
+  opens or forks (`open`), when a call is cancelled (`stop`; the shell
+  kit's calls end by themselves, `stops_calls`), when sessions are
+  archived or the engine stops (`end`), when they are purged (`end`,
+  then `forget` before blobs and logs go, then `drop_sessions`), and
+  when a person's message is logged (`heard`). The fields `files`,
+  `skills`, `web` and `exec` are deprecated: each becomes its kit,
+  ahead of `kits`. `MemoryHost::builder()` takes `.kit(k)`,
+  `.model(m)`, `.profile(p)`, `.clock(c)` and `.config(cfg)`; the
+  `with_*` constructors are made with it.
