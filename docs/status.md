@@ -53,6 +53,16 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — An app coming back writes only where it was awaited (#161)
+
+An app that went and came back (a chat app switching streams, a view
+reloading) wrote `session.status { active }` into every loaded session
+of the app, also those that had no call open for it and so had written
+no `awaiting_client`. Each moved the session's `updated_at` and so its
+place in the person's list. Now a session is told the app is back only
+when its latest status is `awaiting_client`; the others get no event.
+Test: harness-host `tests/client_back.rs`.
+
 ## 2026-12-09 — An undo the person confirmed may overwrite
 
 `FileSystem::undo_with(app, by, overwrite)` (additive; by default
