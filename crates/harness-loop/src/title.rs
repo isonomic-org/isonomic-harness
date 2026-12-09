@@ -84,7 +84,9 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
     let line = match lower.find("title:") {
         Some(at)
             if at > 0
-                && (lower[..at].contains("here")
+                && (lower[..at]
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .any(|w| w == "here" || w == "here's")
                     || !lower[..at].chars().any(|c| c.is_ascii_alphanumeric())) =>
         {
             strip_marks(&line[at + "title:".len()..])
@@ -231,6 +233,10 @@ mod tests {
                 "Setting the page title: a guide",
             ),
             ("HTML title: best practices", "HTML title: best practices"),
+            (
+                "Where to find the page title: tips",
+                "Where to find the page title: tips",
+            ),
             ("\"Dune\" vs \"Foundation\"", "\"Dune\" vs \"Foundation\""),
             ("*foo* and *bar*", "*foo* and *bar*"),
             ("__init__", "__init__"),
