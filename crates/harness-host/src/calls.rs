@@ -73,8 +73,8 @@ impl Inner {
             // it writes no more, and has no result.
             let run = CatchUnwind(Box::pin(tool.call(&call.input, &ctx)));
             let out = unless_cancelled(&token, s.tools.work(run)).await;
-            settle(&s, &call.call, &token);
             let Some(Some(out)) = out else {
+                settle(&s, &call.call, &token);
                 return;
             };
             let output = match out {
@@ -91,6 +91,11 @@ impl Inner {
                 output,
             };
             me.apply(&s, input).await;
+            // Settled once the loop has the result: until then the call
+            // still counts as running, so the watchdog never takes the
+            // session for hung in between. A timeout that comes first is
+            // refused by the loop, the call being answered.
+            settle(&s, &call.call, &token);
         };
         let h = self.deps.executor.run(slot.id.clone(), Box::pin(task));
         self.hold(h);
@@ -99,11 +104,16 @@ impl Inner {
     /// The loop gave up a running call: a command it waits on is asked to
     /// stop, and the call's task stops.
     pub(crate) fn cancel_call(&self, slot: &Slot, call: &CallId) {
-        if let Some(t) = self.shell.first() {
-            t.cancel(&slot.id, call);
-        }
-        if let Some(open) = lock(&slot.calls).remove(call) {
-            self.give_up(slot, call, open);
+        let open = lock(&slot.calls).remove(call);
+        match open {
+            Some(open) => self.give_up(slot, call, open),
+            // Not running here (over, or never an engine call): a command
+            // the call started is still asked to stop.
+            None => {
+                if let Some(t) = self.shell.first() {
+                    t.cancel(&slot.id, call);
+                }
+            }
         }
     }
 
@@ -132,7 +142,8 @@ impl Inner {
     }
 
     /// A shell call is asked to stop and ends by itself; any other call's
-    /// task stops where it waits.
+    /// task stops where it waits. A shell backend that does not stop keeps
+    /// the call's task, though the loop has its result already.
     fn give_up(&self, slot: &Slot, call: &CallId, open: Open) {
         match (open.stops_itself, self.shell.first()) {
             (true, Some(t)) => t.cancel(&slot.id, call),
