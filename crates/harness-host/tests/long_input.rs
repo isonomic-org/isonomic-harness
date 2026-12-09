@@ -71,12 +71,14 @@ fn an_answer_over_the_bound_is_refused_and_a_shorter_one_is_taken() {
         skipped: false,
     };
     let long = answer("x".repeat(MESSAGE_MAX));
-    let why = refused(m.block_on(m.host.answer_question(&a, &s, &id, long)));
+    let t = m.answer_action(&a, &s, &id);
+    let got = m.host.answer_question(&a, &s, &id, long, Some(t.clone()));
+    let why = refused(m.block_on(got));
     assert!(why.starts_with("The answer takes"), "{why}");
     m.model.text("Wednesday it is.");
     m.block_on(
         m.host
-            .answer_question(&a, &s, &id, answer("Wednesday".into())),
+            .answer_question(&a, &s, &id, answer("Wednesday".into()), Some(t)),
     )
     .unwrap();
 }

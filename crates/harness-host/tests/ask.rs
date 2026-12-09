@@ -177,7 +177,8 @@ fn turning_ask_off_removes_the_ask_tools_and_ask_user_still_works() {
     };
     m.model.text("Wednesday it is.");
     m.model.text("Meeting day");
-    m.block_on(m.host.answer_question(&a, &s, &open[0], answer))
+    let t = m.answer_action(&a, &s, &open[0]);
+    m.block_on(m.host.answer_question(&a, &s, &open[0], answer, Some(t)))
         .unwrap();
     let r = results(&m, &s).pop().unwrap();
     assert_eq!(
@@ -216,22 +217,28 @@ fn only_a_caller_that_may_decide_answers_a_question() {
     // approvals, and nothing is written.
     for kind in [AppKind::View, AppKind::ThirdParty] {
         let other = Caller::app("chat", kind);
+        let t = Some(m.answer_action(&other, &s, &id));
         assert_eq!(
-            m.block_on(m.host.answer_question(&other, &s, &id, answer.clone())),
+            m.block_on(m.host.answer_question(&other, &s, &id, answer.clone(), t)),
             Err(HostError::NotAllowedToDecide)
         );
     }
     assert_eq!(answers(&m), 0);
     // Another app learns nothing.
     let stranger = m.caller(&m.app_token("docs", AppKind::FirstParty));
+    let t = Some(m.answer_action(&stranger, &s, &id));
     assert_eq!(
-        m.block_on(m.host.answer_question(&stranger, &s, &id, answer.clone())),
+        m.block_on(
+            m.host
+                .answer_question(&stranger, &s, &id, answer.clone(), t)
+        ),
         Err(HostError::NotFound)
     );
     // The owning first-party app answers.
     m.model.text("Friday it is.");
     m.model.text("Meeting day");
-    m.block_on(m.host.answer_question(&a, &s, &id, answer.clone()))
+    let t = Some(m.answer_action(&a, &s, &id));
+    m.block_on(m.host.answer_question(&a, &s, &id, answer.clone(), t))
         .unwrap();
     assert_eq!(answers(&m), 1);
 
@@ -243,7 +250,8 @@ fn only_a_caller_that_may_decide_answers_a_question() {
     let id = m.block_on(m.host.open_session(&a, &s)).unwrap().questions[0].clone();
     let shell = m.caller(&m.shell_token());
     m.model.text("Noted.");
-    m.block_on(m.host.answer_question(&shell, &s, &id, answer))
+    let t = Some(m.answer_action(&shell, &s, &id));
+    m.block_on(m.host.answer_question(&shell, &s, &id, answer, t))
         .unwrap();
     assert_eq!(answers(&m), 2);
 }

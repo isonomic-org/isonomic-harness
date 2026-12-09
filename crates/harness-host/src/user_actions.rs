@@ -2,24 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! User-action tokens in memory, and [`contract`], the suite every
-//! [`ScopeResolver`]'s user-action check passes.
+//! [`ScopeResolver`]'s user-action checks pass.
 //!
-//! A token is for one pending approval of one session and one decider. It
-//! is good only for that decision, spent by the first decision it
-//! verifies, and void once its approval is no longer pending, whatever
-//! ended it. Tokens are opaque: one built from the ids decides nothing.
+//! A token is for one pending approval (or one open question) of one
+//! session and one decider. It is good only for that decision or answer,
+//! spent by the first one it verifies, and void once its approval is no
+//! longer pending (its question no longer open), whatever ended it.
+//! Tokens are opaque: one built from the ids decides nothing.
 
 use crate::exec::lock;
 use crate::traits::ScopeResolver;
 use crate::types::*;
 use harness_core::*;
 use harness_policy::may_answer;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
-/// A pending approval as the token store sees it.
+/// What a person acts on in a session.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Target {
+    /// Deciding a pending approval.
+    Approval(ApprovalId),
+    /// Answering an open question.
+    Question(QuestionId),
+}
+
+/// A pending approval or open question as the token store sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Open {
     /// The session's owner app.
@@ -28,15 +38,15 @@ pub struct Open {
     pub requested_at: Millis,
 }
 
-/// Looks up a pending approval.
-pub type PendingLookup = dyn Fn(&SessionId, &ApprovalId) -> Option<Open> + Send + Sync;
+/// Looks up a pending approval or an open question.
+pub type PendingLookup = dyn Fn(&SessionId, &Target) -> Option<Open> + Send + Sync;
 
 /// What a live token is good for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Bound {
     decider: String,
     session: SessionId,
-    approval: ApprovalId,
+    target: Target,
     requested_at: Millis,
 }
 
@@ -67,15 +77,16 @@ impl UserActions {
         *lock(&self.pending) = Some(pending);
     }
 
-    fn lookup(&self, session: &SessionId, approval: &ApprovalId) -> Option<Open> {
+    fn lookup(&self, session: &SessionId, target: &Target) -> Option<Open> {
         let f = lock(&self.pending).clone()?;
-        f(session, approval)
+        f(session, target)
     }
 
-    /// Keep only the tokens whose approval is still the pending one.
+    /// Keep only the tokens whose approval or question is still the
+    /// pending one.
     fn prune(&self, live: &mut BTreeMap<UserActionToken, Bound>) {
         live.retain(|_, b| {
-            self.lookup(&b.session, &b.approval)
+            self.lookup(&b.session, &b.target)
                 .is_some_and(|o| o.requested_at == b.requested_at)
         });
     }
@@ -84,13 +95,13 @@ impl UserActions {
         &self,
         caller: &Caller,
         session: &SessionId,
-        approval: &ApprovalId,
+        target: Target,
     ) -> UserActionToken {
         let n = self.minted.fetch_add(1, SeqCst) + 1;
-        let h = self.seed.hash_one((n, decider(caller), session, approval));
+        let h = self.seed.hash_one((n, decider(caller), session, &target));
         let token = UserActionToken(format!("ua-{n}-{h:016x}"));
         let open = self
-            .lookup(session, approval)
+            .lookup(session, &target)
             .filter(|o| may_answer(&caller.scope, &o.owner).is_ok());
         let mut live = lock(&self.live);
         self.prune(&mut live);
@@ -98,7 +109,7 @@ impl UserActions {
             let b = Bound {
                 decider: decider(caller),
                 session: session.clone(),
-                approval: approval.clone(),
+                target,
                 requested_at: o.requested_at,
             };
             live.insert(token.clone(), b);
@@ -111,12 +122,12 @@ impl UserActions {
         caller: &Caller,
         token: &UserActionToken,
         session: &SessionId,
-        approval: &ApprovalId,
+        target: &Target,
     ) -> bool {
         let mut live = lock(&self.live);
         self.prune(&mut live);
         let good = live.get(token).is_some_and(|b| {
-            b.decider == decider(caller) && &b.session == session && &b.approval == approval
+            b.decider == decider(caller) && &b.session == session && &b.target == target
         });
         if good {
             live.remove(token);
@@ -125,53 +136,165 @@ impl UserActions {
     }
 }
 
+/// In-memory scopes: tokens map to callers. User-action tokens follow
+/// this module's rules: minted for one pending approval or open question
+/// and one decider, spent by one use, void once it is not pending.
+#[derive(Debug, Default)]
+pub struct MemoryScopes {
+    pub(crate) tokens: Mutex<BTreeMap<CapabilityToken, Caller>>,
+    actions: UserActions,
+    /// Apps that may not save skills; every other app may.
+    no_skill_save: Mutex<BTreeSet<AppId>>,
+}
+
+impl MemoryScopes {
+    /// Map a token the caller issued (an SDK testkit's `apps.grant`, say)
+    /// to a caller.
+    pub fn insert(&self, token: CapabilityToken, caller: Caller) {
+        lock(&self.tokens).insert(token, caller);
+    }
+
+    /// Let `app` save skills or not (`ScopeResolver::may_save_skills`);
+    /// every app may until told otherwise.
+    pub fn allow_skill_save(&self, app: &AppId, allowed: bool) {
+        let mut no = lock(&self.no_skill_save);
+        if allowed {
+            no.remove(app);
+        } else {
+            no.insert(app.clone());
+        }
+    }
+
+    /// Where to look up pending approvals and open questions; with none,
+    /// nothing is pending. `MemoryHost` points it at its own.
+    pub fn watch_pending(
+        &self,
+        pending: impl Fn(&SessionId, &Target) -> Option<Open> + Send + Sync + 'static,
+    ) {
+        self.actions.watch(Arc::new(pending));
+    }
+
+    /// Mint a user-action token, as the window does when a person acts:
+    /// good only if `approval` of `session` is pending and `caller` may
+    /// decide it; otherwise a token that decides nothing.
+    pub fn mint(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> UserActionToken {
+        let x = Target::Approval(approval.clone());
+        self.actions.mint(caller, session, x)
+    }
+
+    /// Mint a user-action token for answering: good only if `question` of
+    /// `session` is open and `caller` may answer it; otherwise a token
+    /// that answers nothing.
+    pub fn mint_answer(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionToken {
+        let x = Target::Question(question.clone());
+        self.actions.mint(caller, session, x)
+    }
+}
+
+impl ScopeResolver for MemoryScopes {
+    fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError> {
+        lock(&self.tokens)
+            .get(capability)
+            .cloned()
+            .ok_or(HostError::Unauthorized)
+    }
+
+    fn verify_user_action(
+        &self,
+        caller: &Caller,
+        token: &UserActionToken,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> bool {
+        let x = Target::Approval(approval.clone());
+        self.actions.verify(caller, token, session, &x)
+    }
+
+    fn verify_answer_action(
+        &self,
+        caller: &Caller,
+        token: &UserActionToken,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> bool {
+        let x = Target::Question(question.clone());
+        self.actions.verify(caller, token, session, &x)
+    }
+
+    fn may_save_skills(&self, app: &AppId) -> bool {
+        !lock(&self.no_skill_save).contains(app)
+    }
+}
+
 /// The user-action contract: what every [`ScopeResolver`] must do with
-/// user-action tokens. [`crate::MemoryScopes`] passes it here; an engine's
-/// resolver runs the same suite through a [`Bench`].
+/// user-action tokens, for approvals and for questions alike.
+/// [`crate::MemoryScopes`] passes it here; an engine's resolver runs the
+/// same suite through a [`Bench`].
 pub mod contract {
     use super::*;
 
     /// What the suite needs beside the resolver: a way to make approvals
-    /// pending and end them, and to mint the token the window would.
+    /// pending and questions open and end them, and to mint the token the
+    /// window would.
     pub trait Bench: ScopeResolver {
-        /// `approval` of `session`, a session `owner` owns, is now pending
+        /// `target` of `session`, a session `owner` owns, is now pending
         /// (a new request each time).
-        fn open(&self, session: &SessionId, approval: &ApprovalId, owner: &AppId);
-        /// `approval` of `session` is no longer pending without a decision
-        /// through a token: decided by someone else, timed out, its turn
+        fn open(&self, session: &SessionId, target: &Target, owner: &AppId);
+        /// `target` of `session` is no longer pending without a use of a
+        /// token: decided or answered by someone else, timed out, its turn
         /// cancelled or its session purged.
-        fn close(&self, session: &SessionId, approval: &ApprovalId);
-        /// The token the window mints when `caller` acts on `approval`.
-        fn mint(
-            &self,
-            caller: &Caller,
-            session: &SessionId,
-            approval: &ApprovalId,
-        ) -> UserActionToken;
+        fn close(&self, session: &SessionId, target: &Target);
+        /// The token the window mints when `caller` acts on `target`.
+        fn mint(&self, caller: &Caller, session: &SessionId, target: &Target) -> UserActionToken;
     }
 
-    fn ids(n: &str) -> (SessionId, ApprovalId) {
-        (SessionId::from(n), ApprovalId::from("a-1"))
+    /// The check the host makes for `target`.
+    fn verify<B: Bench>(b: &B, c: &Caller, t: &UserActionToken, s: &SessionId, x: &Target) -> bool {
+        match x {
+            Target::Approval(a) => b.verify_user_action(c, t, s, a),
+            Target::Question(q) => b.verify_answer_action(c, t, s, q),
+        }
+    }
+
+    fn approval(n: &str) -> Target {
+        Target::Approval(ApprovalId::from(n))
+    }
+
+    fn question(n: &str) -> Target {
+        Target::Question(QuestionId::from(n))
     }
 
     /// Run every check against fresh benches from `make`.
     pub fn run<B: Bench>(make: impl Fn() -> B) {
-        nothing_for_what_is_not_pending(&make());
-        only_its_decider_session_and_approval(&make());
-        spent_by_one_decision(&make());
-        void_once_no_longer_pending(&make());
-        built_from_the_ids_decides_nothing(&make());
+        for kind in [approval, question] {
+            nothing_for_what_is_not_pending(&make(), kind);
+            only_its_decider_session_and_target(&make(), kind);
+            spent_by_one_use(&make(), kind);
+            void_once_no_longer_pending(&make(), kind);
+            built_from_the_ids_decides_nothing(&make(), kind);
+        }
+        approvals_and_questions_do_not_mix(&make());
     }
 
-    fn nothing_for_what_is_not_pending<B: Bench>(b: &B) {
+    fn nothing_for_what_is_not_pending<B: Bench>(b: &B, kind: fn(&str) -> Target) {
         let shell = Caller::shell();
         let chat = Caller::app("chat", AppKind::FirstParty);
-        let (s, a) = ids("s-1");
-        let early = b.mint(&shell, &s, &a);
-        b.open(&s, &a, &AppId::from("chat"));
+        let (s, x) = (SessionId::from("s-1"), kind("x-1"));
+        let early = b.mint(&shell, &s, &x);
+        b.open(&s, &x, &AppId::from("chat"));
         assert!(
-            !b.verify_user_action(&shell, &early, &s, &a),
-            "a token minted before its approval was pending decides nothing"
+            !verify(b, &shell, &early, &s, &x),
+            "a token minted before {x:?} was pending decides nothing"
         );
         // Another app's session, a View and third-party code get nothing.
         for c in [
@@ -179,83 +302,87 @@ pub mod contract {
             Caller::app("chat", AppKind::View),
             Caller::app("chat", AppKind::ThirdParty),
         ] {
-            let t = b.mint(&c, &s, &a);
-            assert!(
-                !b.verify_user_action(&c, &t, &s, &a),
-                "{c:?} may not decide"
-            );
+            let t = b.mint(&c, &s, &x);
+            assert!(!verify(b, &c, &t, &s, &x), "{c:?} may not decide");
         }
         // A session a third-party app owns is the shell's to decide.
-        let (s2, a2) = ids("s-2");
-        b.open(&s2, &a2, &AppId::from("widget"));
+        let (s2, x2) = (SessionId::from("s-2"), kind("x-2"));
+        b.open(&s2, &x2, &AppId::from("widget"));
         let w = Caller::app("widget", AppKind::ThirdParty);
-        let t = b.mint(&w, &s2, &a2);
-        assert!(!b.verify_user_action(&w, &t, &s2, &a2));
-        let t = b.mint(&shell, &s2, &a2);
-        assert!(b.verify_user_action(&shell, &t, &s2, &a2));
-        let t = b.mint(&chat, &s, &a);
-        assert!(b.verify_user_action(&chat, &t, &s, &a));
+        let t = b.mint(&w, &s2, &x2);
+        assert!(!verify(b, &w, &t, &s2, &x2));
+        let t = b.mint(&shell, &s2, &x2);
+        assert!(verify(b, &shell, &t, &s2, &x2));
+        let t = b.mint(&chat, &s, &x);
+        assert!(verify(b, &chat, &t, &s, &x));
     }
 
-    fn only_its_decider_session_and_approval<B: Bench>(b: &B) {
+    fn only_its_decider_session_and_target<B: Bench>(b: &B, kind: fn(&str) -> Target) {
         let shell = Caller::shell();
         let chat = Caller::app("chat", AppKind::FirstParty);
         let owner = AppId::from("chat");
-        let (s, a) = ids("s-1");
-        let (s2, _) = ids("s-2");
-        let a2 = ApprovalId::from("a-2");
-        b.open(&s, &a, &owner);
-        b.open(&s2, &a, &owner);
-        b.open(&s, &a2, &owner);
-        let t = b.mint(&shell, &s, &a);
-        assert!(!b.verify_user_action(&chat, &t, &s, &a), "another decider");
-        assert!(
-            !b.verify_user_action(&shell, &t, &s2, &a),
-            "another session"
-        );
-        assert!(
-            !b.verify_user_action(&shell, &t, &s, &a2),
-            "another approval"
-        );
-        assert!(b.verify_user_action(&shell, &t, &s, &a), "its own decision");
+        let (s, s2) = (SessionId::from("s-1"), SessionId::from("s-2"));
+        let (x, x2) = (kind("x-1"), kind("x-2"));
+        b.open(&s, &x, &owner);
+        b.open(&s2, &x, &owner);
+        b.open(&s, &x2, &owner);
+        let t = b.mint(&shell, &s, &x);
+        assert!(!verify(b, &chat, &t, &s, &x), "another decider");
+        assert!(!verify(b, &shell, &t, &s2, &x), "another session");
+        assert!(!verify(b, &shell, &t, &s, &x2), "another id");
+        assert!(verify(b, &shell, &t, &s, &x), "its own");
     }
 
-    fn spent_by_one_decision<B: Bench>(b: &B) {
+    fn spent_by_one_use<B: Bench>(b: &B, kind: fn(&str) -> Target) {
         let shell = Caller::shell();
-        let (s, a) = ids("s-1");
-        b.open(&s, &a, &AppId::from("chat"));
-        let t = b.mint(&shell, &s, &a);
-        assert!(b.verify_user_action(&shell, &t, &s, &a));
-        assert!(!b.verify_user_action(&shell, &t, &s, &a), "spent");
+        let (s, x) = (SessionId::from("s-1"), kind("x-1"));
+        b.open(&s, &x, &AppId::from("chat"));
+        let t = b.mint(&shell, &s, &x);
+        assert!(verify(b, &shell, &t, &s, &x));
+        assert!(!verify(b, &shell, &t, &s, &x), "spent");
     }
 
-    fn void_once_no_longer_pending<B: Bench>(b: &B) {
+    fn void_once_no_longer_pending<B: Bench>(b: &B, kind: fn(&str) -> Target) {
         let shell = Caller::shell();
-        let (s, a) = ids("s-1");
-        b.open(&s, &a, &AppId::from("chat"));
-        let first = b.mint(&shell, &s, &a);
-        let second = b.mint(&shell, &s, &a);
-        b.close(&s, &a);
-        assert!(!b.verify_user_action(&shell, &first, &s, &a));
+        let (s, x) = (SessionId::from("s-1"), kind("x-1"));
+        b.open(&s, &x, &AppId::from("chat"));
+        let first = b.mint(&shell, &s, &x);
+        let second = b.mint(&shell, &s, &x);
+        b.close(&s, &x);
+        assert!(!verify(b, &shell, &first, &s, &x));
         // Not even when the same ids are pending again.
-        b.open(&s, &a, &AppId::from("chat"));
-        assert!(!b.verify_user_action(&shell, &second, &s, &a));
+        b.open(&s, &x, &AppId::from("chat"));
+        assert!(!verify(b, &shell, &second, &s, &x));
     }
 
-    fn built_from_the_ids_decides_nothing<B: Bench>(b: &B) {
+    fn built_from_the_ids_decides_nothing<B: Bench>(b: &B, kind: fn(&str) -> Target) {
         let shell = Caller::shell();
-        let (s, a) = ids("s-1");
-        b.open(&s, &a, &AppId::from("chat"));
-        let _ = b.mint(&shell, &s, &a);
+        let (s, x) = (SessionId::from("s-1"), kind("x-1"));
+        b.open(&s, &x, &AppId::from("chat"));
+        let _ = b.mint(&shell, &s, &x);
         for guess in [
-            format!("ua:{:?}:{s}:{a}", shell.scope),
-            format!("ua:shell:{s}:{a}"),
-            format!("ua-1-{s}-{a}"),
+            format!("ua:{:?}:{s}:x-1", shell.scope),
+            format!("ua:shell:{s}:x-1"),
+            format!("ua-1-{s}-x-1"),
             "ua-1".to_owned(),
         ] {
             let t = UserActionToken(guess);
-            assert!(!b.verify_user_action(&shell, &t, &s, &a), "{t:?}");
+            assert!(!verify(b, &shell, &t, &s, &x), "{t:?}");
         }
+    }
+
+    fn approvals_and_questions_do_not_mix<B: Bench>(b: &B) {
+        let shell = Caller::shell();
+        let s = SessionId::from("s-1");
+        let (a, q) = (approval("x-1"), question("x-1"));
+        b.open(&s, &a, &AppId::from("chat"));
+        b.open(&s, &q, &AppId::from("chat"));
+        let for_a = b.mint(&shell, &s, &a);
+        let for_q = b.mint(&shell, &s, &q);
+        assert!(!verify(b, &shell, &for_a, &s, &q), "an approval's token");
+        assert!(!verify(b, &shell, &for_q, &s, &a), "a question's token");
+        assert!(verify(b, &shell, &for_a, &s, &a));
+        assert!(verify(b, &shell, &for_q, &s, &q));
     }
 }
 
@@ -265,7 +392,7 @@ mod tests {
     use super::*;
     use crate::MemoryScopes;
 
-    type Map = BTreeMap<(SessionId, ApprovalId), Open>;
+    type Map = BTreeMap<(SessionId, Target), Open>;
 
     struct Scopes(MemoryScopes, Arc<Mutex<Map>>, AtomicU64);
 
@@ -274,7 +401,7 @@ mod tests {
             let open: Arc<Mutex<Map>> = Arc::default();
             let m = MemoryScopes::default();
             let o = open.clone();
-            m.watch_pending(move |s, a| lock(&o).get(&(s.clone(), a.clone())).cloned());
+            m.watch_pending(move |s, x| lock(&o).get(&(s.clone(), x.clone())).cloned());
             Scopes(m, open, AtomicU64::new(0))
         }
     }
@@ -292,22 +419,34 @@ mod tests {
         ) -> bool {
             self.0.verify_user_action(c, t, s, a)
         }
+        fn verify_answer_action(
+            &self,
+            c: &Caller,
+            t: &UserActionToken,
+            s: &SessionId,
+            q: &QuestionId,
+        ) -> bool {
+            self.0.verify_answer_action(c, t, s, q)
+        }
     }
 
     impl Bench for Scopes {
-        fn open(&self, s: &SessionId, a: &ApprovalId, owner: &AppId) {
+        fn open(&self, s: &SessionId, x: &Target, owner: &AppId) {
             let at = self.2.fetch_add(1, SeqCst);
             let o = Open {
                 owner: owner.clone(),
                 requested_at: at,
             };
-            lock(&self.1).insert((s.clone(), a.clone()), o);
+            lock(&self.1).insert((s.clone(), x.clone()), o);
         }
-        fn close(&self, s: &SessionId, a: &ApprovalId) {
-            lock(&self.1).remove(&(s.clone(), a.clone()));
+        fn close(&self, s: &SessionId, x: &Target) {
+            lock(&self.1).remove(&(s.clone(), x.clone()));
         }
-        fn mint(&self, c: &Caller, s: &SessionId, a: &ApprovalId) -> UserActionToken {
-            self.0.mint(c, s, a)
+        fn mint(&self, c: &Caller, s: &SessionId, x: &Target) -> UserActionToken {
+            match x {
+                Target::Approval(a) => self.0.mint(c, s, a),
+                Target::Question(q) => self.0.mint_answer(c, s, q),
+            }
         }
     }
 
@@ -322,5 +461,8 @@ mod tests {
         let (s, a) = (SessionId::from("s-1"), ApprovalId::from("a-1"));
         let t = m.mint(&Caller::shell(), &s, &a);
         assert!(!m.verify_user_action(&Caller::shell(), &t, &s, &a));
+        let q = QuestionId::from("q-1");
+        let t = m.mint_answer(&Caller::shell(), &s, &q);
+        assert!(!m.verify_answer_action(&Caller::shell(), &t, &s, &q));
     }
 }

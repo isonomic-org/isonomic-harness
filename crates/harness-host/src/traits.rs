@@ -110,6 +110,25 @@ pub trait ScopeResolver: Send + Sync {
     fn may_save_skills(&self, _app: &AppId) -> bool {
         true
     }
+    /// Whether `token` was minted by a person answering `question` of
+    /// `session`, for `caller` to answer it. Question ids repeat across
+    /// sessions. The host asks only for a question that is open and that
+    /// `caller` may answer, right before it takes the answer.
+    ///
+    /// The same contract as [`Self::verify_user_action`], for a question:
+    /// bound to one open question of one session and one caller; nothing
+    /// minted for a question that is not open or that the caller may not
+    /// answer; every token for a question void once it is answered or
+    /// closed (its turn cancelled, its session purged); spent by the first
+    /// `true`; opaque. A token for an approval never answers a question,
+    /// nor the other way round.
+    fn verify_answer_action(
+        &self,
+        caller: &Caller,
+        token: &UserActionToken,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> bool;
 }
 
 /// A stored blob and who owns it.

@@ -191,24 +191,34 @@ impl Host {
     /// app may answer; Views and third-party code never do
     /// (`NotAllowedToDecide`), as for approvals: a question in a session a
     /// third-party app owns is answered by the shell only. An answer over
-    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`.
+    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`. Needs a verified
+    /// user-action token for this question (`MissingUserAction` without
+    /// one), checked last, so a refused call spends none.
     pub fn answer_question(
         &self,
         caller: &Caller,
         session: &SessionId,
         id: &QuestionId,
         answer: AnswerInput,
+        token: Option<UserActionToken>,
     ) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         let session = session.clone();
         Box::pin(async move {
             let slot = me.load(&caller, &session).await?;
-            if !lock(&me.state).questions.contains(&(session, id.clone())) {
+            let key = (session.clone(), id.clone());
+            if !lock(&me.state).questions.contains(&key) {
                 return Err(HostError::NotFound);
             }
             may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
             let bytes = harness_log::json_len(&(&answer.selected, &answer.text));
             too_long("answer", bytes)?;
+            let verified = token
+                .as_ref()
+                .is_some_and(|t| (me.deps.scopes).verify_answer_action(&caller, t, &session, &id));
+            if !verified {
+                return Err(HostError::MissingUserAction);
+            }
             let a = Answer {
                 question: id,
                 selected: answer.selected,
