@@ -168,6 +168,25 @@ fn enums_compare_numbers_by_value_and_type_lists_allow_any() {
     );
 }
 
+#[test]
+fn schemas_are_read_as_written_so_nullable_is_not_understood() {
+    let mut s = spec();
+    let nullable = obj([("type", "string".into()), ("nullable", true.into())]);
+    let inner = obj([
+        ("type", "object".into()),
+        ("properties", obj([("t", ty("string"))])),
+    ]);
+    s.input_schema = obj([("properties", obj([("s", nullable), ("o", inner)]))]);
+    // `nullable` is ignored: `null` is not a string, at the top level or
+    // nested, though neither field is required.
+    let bad = guard(&s, &obj([("s", Value::Null)]), None).unwrap_err();
+    assert_eq!(bad.message, "The field `s` of tune must be of type string.");
+    let nested = obj([("o", obj([("t", Value::Null)]))]);
+    assert!(guard(&s, &nested, None).is_err());
+    // Leaving an optional field out passes.
+    assert_eq!(guard(&s, &obj([("o", obj([]))]), None), Ok(()));
+}
+
 /// A schema `{type: object, properties: {a: ...}}` nested `levels` deep,
 /// with `type: string` at the bottom.
 fn chain(levels: usize) -> Value {
