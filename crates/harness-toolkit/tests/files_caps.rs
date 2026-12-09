@@ -258,7 +258,7 @@ fn the_smallest_cases_are_kept_by_hand() {
         assert_eq!(list_covers("one past", names(full + 1), cap), 2, "{cap}");
     }
     // The root listing of linked folders, linked against their labels'
-    // order: the smallest form of the fault the generator once missed.
+    // order: a listing that paged in link order, not by label, fails here.
     for cap in [MIN_CAP, 1500] {
         let labels: Vec<String> = (0..400).rev().map(|i| format!("L{i:03}")).collect();
         let linked = |n: usize| {
@@ -272,7 +272,7 @@ fn the_smallest_cases_are_kept_by_hand() {
             .last()
             .unwrap();
         assert_eq!(roots_cover("one past", &linked(full + 1), cap), 2, "{cap}");
-        roots_cover("three pages", &linked((3 * full).min(400)), cap);
+        roots_cover("several pages", &linked((3 * full).min(400)), cap);
     }
 }
 
