@@ -4,7 +4,7 @@ Newest first. Every deviation from the Milestone 0 brief is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
-(27 to 29 November) and `status-2026-12-06.md` (the oldest of 6 December).
+(27 to 29 November) and `status-2026-12-06.md` (6 December).
 
 ## What is left, in priority order
 
@@ -22,8 +22,8 @@ which is not in this repository: a worker needs its text for those rows.
    engine's backend runs `shell::contract` and brings the tests that
    need real processes; a preset that names `shell` in `[kits]` is the
    app's.
-3. **Web and browser kits, follow-ups** (#53 shipped the kits; see the
-   entry below): no built-in preset names `web` or `browser` yet.
+3. **Web and browser kits, follow-ups** (#53 shipped the kits; see its
+   entry in `status-2026-12-06.md`): no built-in preset names `web` or `browser` yet.
    **Spec size, over the limit**: with `skill_save`, the six web and
    page tools and the three shell tools together the kit and skill
    specs are 6003 bytes for 19 tools, 1395 over the 4.5 KiB allowed.
@@ -37,20 +37,11 @@ which is not in this repository: a worker needs its text for those rows.
    (C1), a stable prefix (C2).
 6. **Faults and untrusted content, still open**: a user-action token
    bound to the input and used once [nm]; a session approval narrower
-   than the folder; whether Views
-   may answer questions; the turn inbox closes turns by recursion as
-   calls did; an engine tool that never returns (its task stays);
-   fork and decode hygiene. A personal skill's
-
-   calls did; hung tasks; fork hygiene. A personal skill's
-
-   than the folder; the input guard below the top level; a user-action
-   token for a question's answer [nm]; the turn inbox closes turns by recursion as
-   calls did; hung tasks; fork and decode hygiene. A personal skill's
-
-   name, in
-   the catalog section or in a refusal that lists the offered skills,
-   does not set the untrusted flag; loading it does.
+   than the folder; the turn inbox closes turns by recursion as calls
+   did; an engine tool that never returns (its task stays); fork and
+   decode hygiene. A personal skill's name, in the catalog section or in
+   a refusal that lists the offered skills, does not set the untrusted
+   flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -60,6 +51,33 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Input too long for the log; probes for every event type; doc notes
+
+- **harness-log**: `check_event` refuses an event whose JSON line would
+  be longer than `LINE_MAX` (16 MiB), the longest `decode` reads back
+  (`LogError::EventTooLong`, naming the seq and type); `json_len`.
+  `encode` still writes what it is given. API change other repositories
+  must follow: `LogError` has a new variant.
+- **harness-host**: every event is checked before it is appended. One
+  that fails is not written and the session faults as for a refused
+  append (`store.append`, the reason in the `session.fault` record),
+  so its log stays readable. Earlier, `send` refuses content and
+  `answer_question` an answer of more than `MESSAGE_MAX` (8 MiB, half
+  of `LINE_MAX`) as JSON with `InvalidInput`, and the session goes on.
+  Choice: refuse, not cut: a cut message is not what the person sent.
+  What can still reach the backstop: a model reply, or client tool specs
+  (a request that large ends the turn as `context.too_large` first).
+- **harness-log** `probe`: the per-type list is one function, tested
+  against `EVENT_TYPES` and against every fixture event.
+- **Docs**: `docs/host-api.md` and the guard: client tool schemas are
+  checked as written (`nullable` is not understood; `null` for an
+  optional field is refused unless the schema allows it); a question in
+  a session a third-party app owns is answered by the shell only.
+  Older 6 December entries moved to `status-2026-12-06.md`.
+- No schema or wire change; fixtures untouched. Tests: harness-log
+  `tests/decode.rs`, `src/probe.rs`; harness-host
+  `tests/long_input.rs`; harness-tools `tests/guard.rs`.
 
 ## 2026-12-09 — "Allow for this session" covers the same tool only
 
@@ -249,108 +267,3 @@ bytes).
 **`HostError::InvalidInput(reason)` is a new variant.** A match on
 `HostError` with no catch-all arm needs one more arm; the SDK's agents
 map should give it its own error code, with the reason as the message.
-
-## 2026-12-06 — Web and browser kits, the search provider (#53)
-
-No change to the event schema or the preset format. The host API gains
-`Deps.web` [nm]. Everything is in `docs/kits-web.md`.
-
-- **harness-core**, new module `kits::web`: specs for `read_url`,
-  `web_search`, `page_open`, `page_read`, `page_act`, `page_close`; the
-  kept names `screen_read` and `screen_act` (specs of kind `cell`, never
-  registered); the `web.*` and `browser.*` codes.
-- **harness-toolkit**, new modules `web` and `browser`: `Egress` (check
-  and pin an address, then read from what was checked), `SearchProvider`
-  and `Surface`, each with a fake and a contract suite; the two web tools
-  and the four page tools; a pure address parser and classifier. A fake
-  fetcher that looks a name up again fails the egress suite. `read_url`
-  looks a name up only when the call runs, never before it is allowed.
-- **harness-host**, new module `web`: registers the tools the services
-  allow (`web_search` only with a provider), tells the web kit which
-  addresses the person wrote (as each message is logged, and from the
-  log on load and fork),
-  closes a purged session's pages, and refuses a client tool under a
-  kept name.
-- **harness-policy**: an approval for an action on a site may be
-  remembered for the session, never longer, although the action cannot
-  be undone. Every other verdict and offer is as before.
-- **Fixtures**: kits-web and kits-browser, replayed through the tools.
-  The thirteen existing fixtures are unchanged.
-- Tests: harness-core `kits::web`; harness-toolkit `tests/web.rs`,
-  `tests/web_address.rs`, `tests/browser.rs`, `tests/browser_caps.rs`,
-  `tests/web_fixture.rs`; harness-host `tests/web_kits.rs` and
-  `web_tests`; harness-policy `verdict_tests`.
-
-For other repositories: `services::Egress`, `FakeEgress` and `Page` are
-gone, replaced by `web::Egress` with `check` and `read`; `Deps` has the
-required field `web` (`WebDeps::default()` offers none of the tools);
-the engine implements `Egress`, `SearchProvider` and `Surface` and runs
-`web::contract` and `browser::contract` over them.
-
-Left for later: calls of one model reply are judged together, so an
-outward call beside the session's first private read in one reply runs
-(as before this change, for every tool). The addresses a person wrote
-are held in memory, the newest 256 a session.
-
-## 2026-12-06 — Purge: running tools, a purged session's faults; API changes for other repositories
-
-No change to the event schema or the preset format.
-
-- **harness-host**, new module `running`: a purge stops the engine
-  tools its sessions have running (a run, and a kit call's resolve) and
-  waits until they have stopped before it deletes anything. Before, a
-  files-kit write that ended after the purge left a pre-image or a blob
-  for a session no later purge lists. Stopped work is dropped where it
-  waits and its result reaches nobody; a tool that blocks its thread
-  holds the purge until it returns.
-- **harness-host**: a purged session is never treated as failed. When
-  the store cannot delete an append that landed after the purge, the
-  session gets no `session.fault` record and no loop rebuilt from the
-  deleted log; the host remembers the log that is left (it has no row)
-  and the app's next purge deletes it. Remembered in memory only: a
-  restart before that purge leaves the log, which no row names.
-- **harness-host**: a fork made as a purge of its app ends is not kept
-  (`NotFound`), as a load is not. A session a purge refuses, fork or
-  load, leaves no skills state: already so, now under test.
-- **harness-host**: a purge that is dropped before it ends (its caller
-  gave up while it waited for a tool or a store) leaves no session
-  held. Before, the sessions it had marked as purged stayed in the
-  host, dead, until the next purge. Now they are let go of as after a
-  failed store: subscribers end, the tools stay stopped, what the
-  stores kept loads again and the next purge finds it.
-- **harness-host**: a second purge of an app while one runs waits for
-  it to end and then purges what is left; its answer is its own.
-  Before it answered zeros at once, also when the first then failed.
-- **harness-tools**: a result over the output limit keeps the order the
-  tool gave it: text stands where it stood between the blocks that
-  stay. Before, all text moved in front of the kept blocks.
-- **Docs**: `host-api.md` was 13 bytes under the file size limit; its
-  "As built" list is now `host-api-as-built.md`.
-- Tests: harness-host `src/running.rs`, `tests/purge_tools.rs`,
-  `tests/purge_races.rs`, `src/inner_tests.rs`; harness-tools
-  `tests/tools.rs`.
-
-### API changes other repositories must follow
-
-Four changes of this date touch code outside this repository when it
-moves to this revision. Each stays open here until that code follows.
-
-1. **`FileSystem::forget(sessions)` is a required method**
-   (harness-toolkit). For every `FileSystem` implementation, the
-   engine's first: drop what was kept to undo the named sessions'
-   changes, and leave the files as they are. `files::contract` checks
-   it.
-2. **`harness_loop::Input::Model { step, event }` and
-   `Input::ModelError { step, error }`** name the step whose request
-   they answer. For code that feeds a loop without harness-host: pass
-   the `step` of the `Output::Request` being answered; an input for
-   another step is dropped.
-3. **`purge(caller, app)` is shell only**; an app gets `Unauthorized`,
-   also for its own name. For isonomic-sdk: `sessions.purge` with `{}`
-   from an app no longer purges the app's own sessions, so the `agents`
-   interface text, `proto::auth`, the testkit's host mapping and the
-   conformance cases for an app's own purge need the new answer. This
-   changes what the SDK's `agents` interface promises its callers.
-4. **Engine tools must be safe to drop at any await**, since a purge
-   drops a running one. For the engine's tools and `FileSystem`: a
-   write is complete or absent at every await.
