@@ -54,6 +54,32 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-09 — Input too long for the log; probes for every event type; doc notes
+
+- **harness-log**: `check_event` refuses an event whose JSON line would
+  be longer than `LINE_MAX` (16 MiB), the longest `decode` reads back
+  (`LogError::EventTooLong`, naming the seq and type); `json_len`.
+  `encode` still writes what it is given. API change other repositories
+  must follow: `LogError` has a new variant.
+- **harness-host**: every event is checked before it is appended. One
+  that fails is not written and the session faults as for a refused
+  append (`store.append`, the reason in the `session.fault` record),
+  so its log stays readable. Before that, `send` refuses content and
+  `answer_question` an answer of more than `MESSAGE_MAX` (8 MiB, half
+  of `LINE_MAX`) as JSON with `InvalidInput`, and the session goes on.
+  Choice: refuse, not cut: a cut message is not what the person sent.
+  What can still reach the backstop: a model reply, or client tool specs
+  (a request that large ends the turn as `context.too_large` first).
+- **harness-log** `probe`: the per-type list is one function, tested
+  against `EVENT_TYPES` and against every fixture event.
+- **Docs**: `docs/host-api.md` and the guard: client tool schemas are
+  checked as written (`nullable` is not understood; `null` for an
+  optional field is refused unless the schema allows it); a question in
+  a session a third-party app owns is answered by the shell only.
+- No schema or wire change; fixtures untouched. Tests: harness-log
+  `tests/decode.rs`, `src/probe.rs`; harness-host
+  `tests/long_input.rs`; harness-tools `tests/guard.rs`.
+
 ## 2026-12-09 — A missing fork point is an error; results without a step stay in order
 
 A fork whose `at_seq` is not in its parent's log used to take the whole
