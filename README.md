@@ -43,6 +43,6 @@ cargo xtask report    # overhead per step and replay time against the budgets
 model server (`ISONOMIC_SMOKE_URL`, default `http://127.0.0.1:8080`; bearer
 secret in `ISONOMIC_SMOKE_KEY`) and prints a block to paste back.
 
-CI calls `.github/workflows/rust-ci.yml`, the shared checks every public Isonomic repository keeps a copy of, with `--locked`.
+CI (`.github/workflows/ci.yml`) calls the shared Rust checks every Isonomic repository uses, `rust-ci-shared.yml` in isonomic-sdk at a fixed commit, with `--locked`.
 Every source and doc file stays under 20 KB. Requests for this repository go
 in `docs/requests.md`.
