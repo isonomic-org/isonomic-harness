@@ -287,6 +287,7 @@ fn search_finds_names_and_text<B: Bench>(make: &impl Fn() -> B) {
     // A folder searched for its own name is named as it was asked for.
     let icons = at("chat", "f1", "Design", "icons");
     let own = wait(b.search(&icons, "icons", false)).expect("a name search");
+    assert!(own.iter().any(|h| h.path == "icons"), "{own:?}");
     assert!(own.iter().all(|h| !h.path.ends_with('/')), "{own:?}");
 }
 
