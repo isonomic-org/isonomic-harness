@@ -9,6 +9,7 @@ use crate::exec::{lock, InProcessExecutor, ManualClock, MemorySpawner};
 use crate::host::{Deps, Host, Inner};
 use crate::traits::*;
 use crate::types::*;
+use crate::user_actions::{Open, UserActions};
 use harness_core::future::{iter, ready, BoxFuture, BoxStream};
 use harness_core::*;
 use harness_log::{MemoryStore, ModelEvent, ModelRequest, ModelStop, StoreError};
@@ -105,12 +106,13 @@ impl ClientToolChannel for MemoryClients {
     }
 }
 
-/// In-memory scopes: tokens map to callers; user-action tokens are minted
-/// per (caller, session, approval).
+/// In-memory scopes: tokens map to callers. User-action tokens follow
+/// [`crate::user_actions`]: minted for one pending approval and one
+/// decider, spent by one decision, void once the approval is not pending.
 #[derive(Debug, Default)]
 pub struct MemoryScopes {
     tokens: Mutex<BTreeMap<CapabilityToken, Caller>>,
-    actions: Mutex<BTreeSet<(String, SessionId, ApprovalId, UserActionToken)>>,
+    actions: UserActions,
     /// Apps that may not save skills; every other app may.
     no_skill_save: Mutex<BTreeSet<AppId>>,
 }
@@ -132,10 +134,27 @@ impl MemoryScopes {
             no.insert(app.clone());
         }
     }
-}
 
-fn caller_key(c: &Caller) -> String {
-    format!("{:?}", c.scope)
+    /// Where to look up pending approvals; with none, nothing is pending.
+    /// `MemoryHost` points it at its own.
+    pub fn watch_pending(
+        &self,
+        pending: impl Fn(&SessionId, &ApprovalId) -> Option<Open> + Send + Sync + 'static,
+    ) {
+        self.actions.watch(Arc::new(pending));
+    }
+
+    /// Mint a user-action token, as the window does when a person acts:
+    /// good only if `approval` of `session` is pending and `caller` may
+    /// decide it; otherwise a token that decides nothing.
+    pub fn mint(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> UserActionToken {
+        self.actions.mint(caller, session, approval)
+    }
 }
 
 impl ScopeResolver for MemoryScopes {
@@ -153,12 +172,7 @@ impl ScopeResolver for MemoryScopes {
         session: &SessionId,
         approval: &ApprovalId,
     ) -> bool {
-        lock(&self.actions).contains(&(
-            caller_key(caller),
-            session.clone(),
-            approval.clone(),
-            token.clone(),
-        ))
+        self.actions.verify(caller, token, session, approval)
     }
 
     fn may_save_skills(&self, app: &AppId) -> bool {
@@ -448,8 +462,19 @@ impl MemoryHost {
             web,
             exec,
         };
+        let host = Host::new(deps, cfg);
+        let inner = Arc::downgrade(&host.0);
+        scopes.watch_pending(move |s, a| {
+            let inner = inner.upgrade()?;
+            let st = lock(&inner.state);
+            let p = st.approvals.get(s, a)?;
+            Some(Open {
+                owner: p.owner.clone(),
+                requested_at: p.requested_at,
+            })
+        });
         Self {
-            host: Host::new(deps, cfg),
+            host,
             store,
             model,
             clients,
@@ -492,21 +517,17 @@ impl MemoryHost {
             .expect("a token this host minted")
     }
 
-    /// Mint a user-action token, as the UI broker does when a person acts.
+    /// Mint a user-action token, as the window does when a person acts.
+    /// It is good for one decision of `approval` of `session` by `caller`,
+    /// only while the approval is pending and only if `caller` may decide
+    /// it; otherwise the token decides nothing.
     pub fn user_action(
         &self,
         caller: &Caller,
         session: &SessionId,
         approval: &ApprovalId,
     ) -> UserActionToken {
-        let t = UserActionToken(format!("ua:{}:{session}:{approval}", caller_key(caller)));
-        lock(&self.scopes.actions).insert((
-            caller_key(caller),
-            session.clone(),
-            approval.clone(),
-            t.clone(),
-        ));
-        t
+        self.scopes.mint(caller, session, approval)
     }
 
     /// An app disconnects.

@@ -152,6 +152,9 @@ impl Host {
                     }
                 }
             };
+            // The token is checked only for a pending approval the caller
+            // may decide, so a refused call never spends one.
+            may_answer(&caller.scope, &pending.owner).map_err(decide_error)?;
             let verified = token
                 .as_ref()
                 .is_some_and(|t| me.deps.scopes.verify_user_action(&caller, t, &session, &id));
