@@ -192,7 +192,7 @@ fn dropped_as_logged(n: usize, told_first: bool) {
     );
     assert_eq!(
         snap.awaiting_client,
-        [first.clone()],
+        std::slice::from_ref(&first),
         "n = {n}, told first {told_first}"
     );
     assert!(
