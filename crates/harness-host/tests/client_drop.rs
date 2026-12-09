@@ -57,7 +57,7 @@ impl ClientToolChannel for Channel {
 }
 
 /// A memory store whose app goes as the first `insert_block` call is
-/// logged.
+/// logged, unless `gone` is set from the start (the app goes later).
 struct Dropping {
     inner: MemoryStore,
     host: OnceLock<Host>,
