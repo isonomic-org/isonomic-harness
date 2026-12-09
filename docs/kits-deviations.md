@@ -169,11 +169,16 @@ the memory store.
     and the run uses them; a call that runs
     without its access check, or with another app's places, is refused
     (`tool.unresolved`). The service still checks every place itself.
-13. **`edit_file` reads, then writes.** A change another session makes to
-    the same file between the two is lost. Open, for the owner, before the
-    engine implements the trait: an expected-content argument on `write`,
-    or an `edit` method on the service (the design's module matrix puts
-    the matcher in the engine's file service, which suggests the second).
+13. **`edit_file` writes only over what it read** (closed). It passes
+    the text it read as `expect` to `FileSystem::write`; the service
+    checks and writes as one step, all or nothing, and refuses a file
+    that no longer holds that text (or is gone) with `files.changed`, so
+    a change another session made between the read and the write is
+    kept. The matcher stays in the toolkit; the trait gains an argument,
+    not an `edit` method. `write_file` passes none: it reads nothing in
+    its call, its text is the whole new file or an addition to its end,
+    and a check against an earlier read would need that read's text,
+    which the tool does not have.
 14. **Invariant 9 is tested over generated inputs from a seeded generator,
     not a property-testing crate** (`tests/files_caps.rs`), for the reason
     in the frame's entry 6: no new dependency. The design names D4 for

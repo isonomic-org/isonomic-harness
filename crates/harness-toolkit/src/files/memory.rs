@@ -436,17 +436,37 @@ impl MemoryFs {
         Ok(ranked.into_iter().map(|(_, h)| h).collect())
     }
 
-    fn write_now(&self, at: &Place, text: &str, append: bool, by: &ChangeId) -> FsResult<()> {
+    fn write_now(
+        &self,
+        at: &Place,
+        text: &str,
+        append: bool,
+        expect: Option<&str>,
+        by: &ChangeId,
+    ) -> FsResult<()> {
         let mut s = self.state();
         let path = Self::writable(&s, at)?;
         let key = (at.folder.clone(), path.clone());
-        let new = match (s.nodes.get(&key), append) {
-            (Some(Node::Dir), _) => {
+        let now = s.nodes.get(&key);
+        if matches!(now, Some(Node::Dir)) {
+            return Err(FsError::new(
+                code::EXISTS,
+                format!("{} is a folder.", at.logical()),
+            ));
+        }
+        // Checked under the same lock as the write, so nothing comes between.
+        if let Some(read) = expect {
+            if !matches!(now, Some(Node::File(t)) if t == read) {
                 return Err(FsError::new(
-                    code::EXISTS,
-                    format!("{} is a folder.", at.logical()),
-                ))
+                    code::CHANGED,
+                    format!(
+                        "{} changed since it was read. Read it again, then make the change.",
+                        at.logical()
+                    ),
+                ));
             }
+        }
+        let new = match (now, append) {
             (Some(Node::File(old)), true) => format!("{old}{text}"),
             _ => text.to_owned(),
         };

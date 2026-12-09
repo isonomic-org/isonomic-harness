@@ -43,8 +43,7 @@ which is not in this repository: a worker needs its text for those rows.
    name, in
    the catalog section or in a refusal that lists the offered skills,
    does not set the untrusted flag; loading it does.
-7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
-   racing a write, undo out of order.
+7. **Files kit follow-ups** (#63): the rest of a search.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
 9. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
@@ -52,6 +51,16 @@ which is not in this repository: a worker needs its text for those rows.
 10. **Memory** (#15 to #20): out of version 1.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — `edit_file` never loses a change made since its read (#64)
+
+`FileSystem::write` takes `expect`, the text the caller read. The service
+writes only if the file still holds exactly that text, checked and
+written as one step; otherwise nothing changes and the error is the new
+`files.changed`, which tells the model to read the file again.
+`edit_file` passes what it read; `write_file` passes none. A host API
+change (below). Tests: `files::contract` (a stale expectation, a file
+that is gone, a matching one and its undo), `tests/files_race.rs`.
 
 ## 2026-12-09 — A client result that comes before its call is dispatched (#118)
 
@@ -73,6 +82,7 @@ the last change in it. A name search under a link to the folder's root
 names hits through the link. The matcher's speed tests count steps.
 API change other repositories must follow: the engine's file service
 keeps the new undo rule (`files::contract`).
+
 ## 2026-12-09 — Files: the smallest cases by hand (#65)
 
 The files invariants keep their seeded generator, with no new dependency
@@ -88,6 +98,7 @@ one past it, clipped names, and linked folders listed out of order.
 scope the revoked grant covered, so issuing the grant again asks again.
 New suite `grants::revoking` for an implementation that can issue and
 revoke.
+
 ## 2026-12-08 — A saved skill never shadows another app's skill
 
 `SkillStore::taken` and `propose` count every kept skill of the name:
@@ -96,6 +107,7 @@ A personal skill wins over the others in every app, so `skill_save`
 refuses such a name with `skills.exists` before the person is asked. A
 store outside this repository follows the changed contract
 (`store::contract`). Tests: `store::contract`, `tests/save.rs`.
+
 ## 2026-12-08 — A command is shown as it runs
 
 `run_command` refuses, before any approval, a command or path holding a character
@@ -314,8 +326,9 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date touch code outside this repository when it
-moves to this revision. Each stays open here until that code follows.
+Four changes of this date, and one of 9 December (5), touch code
+outside this repository when it moves to this revision. Each stays open
+here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the
@@ -336,3 +349,10 @@ moves to this revision. Each stays open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
+5. **`FileSystem::write(at, text, append, expect, by)`** (harness-toolkit,
+   9 December). For the engine's `FileSystem`: with `Some(text)`, write
+   only if `read` would return exactly that text for the file now (line
+   endings and a byte order mark included), checked and written as one
+   step; an append adds to that text. Else refuse with `files.changed`,
+   change nothing and keep nothing for undo (a file that is gone is
+   changed too). `files::contract` checks it.

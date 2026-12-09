@@ -152,8 +152,8 @@ mod tests {
         fs.mkdir("f1", "old");
         let before = fs.snapshot("f1");
         wait(fs.trash(&at("old"), &by("s1"))).unwrap();
-        wait(fs.write(&at("old/a.md"), "a", false, &by("s2"))).unwrap();
-        wait(fs.write(&at("old/b.md"), "b", false, &by("s3"))).unwrap();
+        wait(fs.write(&at("old/a.md"), "a", false, None, &by("s2"))).unwrap();
+        wait(fs.write(&at("old/b.md"), "b", false, None, &by("s3"))).unwrap();
         for s in ["s2", "s3", "s1"] {
             wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
         }
