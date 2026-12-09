@@ -15,8 +15,22 @@ const THINKING: &[(&str, &str)] = &[
     ("<reasoning>", "</reasoning>"),
 ];
 
-/// Words a reply may start with that only name who is speaking.
-const HEADERS: &[&str] = &["assistant", "model", "title"];
+/// Words a reply may start with that only name who is speaking, or label
+/// what follows.
+const HEADERS: &[&str] = &["assistant", "title"];
+
+/// Marks that wrap a whole title: quotes and emphasis, as pairs.
+const WRAPS: &[(&str, &str)] = &[
+    ("**", "**"),
+    ("__", "__"),
+    ("\"", "\""),
+    ("'", "'"),
+    ("`", "`"),
+    ("*", "*"),
+    ("_", "_"),
+    ("\u{201c}", "\u{201d}"),
+    ("\u{2018}", "\u{2019}"),
+];
 
 /// The title in `reply`, or `None` when there is none to use: an empty
 /// reply, a thinking block that never closes, or only headers and marks.
@@ -30,7 +44,7 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
             };
             // A block that never closes is all thinking: nothing to use.
             let end = lower[start..].find(close)? + start + close.len();
-            text.replace_range(start..end, "\n");
+            text.replace_range(start..end, " ");
         }
         if text.to_ascii_lowercase().contains(close) {
             // A closing tag with no opening one: what came before it was
@@ -40,11 +54,25 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
             text = text[at..].to_owned();
         }
     }
-    let line = text
+    let lines: Vec<String> = text
         .lines()
         .map(strip_marks)
         .map(|l| strip_header(&l))
-        .find(|l| !l.is_empty())?;
+        .filter(|l| !l.is_empty())
+        .collect();
+    // A first line that only leads into the next one ("Here is a title:")
+    // is not the title.
+    let line = match lines.as_slice() {
+        [first, next, ..] if first.ends_with(':') => next.clone(),
+        [first, ..] => first.clone(),
+        [] => return None,
+    };
+    // "Sure! Here's a short title: Trip to Lisbon".
+    let line = match line.to_ascii_lowercase().find("title:") {
+        Some(at) if at > 0 => strip_marks(&line[at + "title:".len()..]),
+        _ => line,
+    };
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
     let title = Title::tidy(&line);
     (!title.is_empty()).then_some(title)
 }
@@ -64,14 +92,37 @@ fn strip_marks(line: &str) -> String {
         }
     }
     out.push_str(rest);
-    let trimmed = out
-        .trim()
-        .trim_start_matches(['#', '-', '*', '>', ' '])
-        .trim();
-    trimmed
-        .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | '*' | '_' | '“' | '”' | '‘' | '’'))
-        .trim()
-        .to_owned()
+    let mut line = out.trim();
+    // Heading, list and quote marks, each with the space after it.
+    loop {
+        let before = line;
+        for mark in ["#", "-", "*", ">"] {
+            if let Some(after) = line.strip_prefix(mark) {
+                let after = after.trim_start_matches(mark);
+                if after.starts_with(' ') {
+                    line = after.trim_start();
+                }
+            }
+        }
+        if line == before {
+            break;
+        }
+    }
+    // Quotes and emphasis only when they wrap the whole line.
+    loop {
+        let before = line;
+        for (open, close) in WRAPS {
+            if line.len() >= open.len() + close.len() {
+                if let Some(inner) = line.strip_prefix(open).and_then(|l| l.strip_suffix(close)) {
+                    line = inner.trim();
+                }
+            }
+        }
+        if line == before {
+            break;
+        }
+    }
+    line.to_owned()
 }
 
 /// A line without a leading speaker or label word (`assistant`,
@@ -136,7 +187,24 @@ mod tests {
             ),
             ("Assistant: Lisbon plan", "Lisbon plan"),
             ("Modelling a bridge", "Modelling a bridge"),
-            ("İstanbul <think>x</think>in spring", "İstanbul"),
+            ("İstanbul <think>x</think>in spring", "İstanbul in spring"),
+            ("#1 priorities", "#1 priorities"),
+            ("-5 degree nights", "-5 degree nights"),
+            (">= vs > in Rust", ">= vs > in Rust"),
+            ("*args and **kwargs", "*args and **kwargs"),
+            ("__init__ explained", "__init__ explained"),
+            ("`cargo` flags", "`cargo` flags"),
+            ("C# tips", "C# tips"),
+            ("Model trains for kids", "Model trains for kids"),
+            ("Title insurance basics", "Title insurance basics"),
+            ("Here is a title:\nTrip to Lisbon", "Trip to Lisbon"),
+            (
+                "Sure! Here's a short title: \"Trip to Lisbon\"",
+                "Trip to Lisbon",
+            ),
+            ("- **Trip to Lisbon**", "Trip to Lisbon"),
+            ("“Trip to Lisbon”", "Trip to Lisbon"),
+            ("<think type=\"brief\">x</think>Lisbon", "Lisbon"),
             ("ǅemal's notes", "ǅemal's notes"),
         ];
         for (reply, want) in rows {
