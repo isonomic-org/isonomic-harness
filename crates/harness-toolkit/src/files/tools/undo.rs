@@ -3,8 +3,9 @@
 
 //! `undo_change`: undo a change this session made. `access` picks the
 //! change once, from the service's list ([`FileSystem::changes`]): the
-//! session's latest at or under `path`, or its latest of all when `path`
-//! is empty. The call undoes exactly that change; it never looks again.
+//! session's latest at, under or above `path`, or its latest of all when
+//! `path` is empty. The call undoes exactly that change, once it finds it
+//! still undoable: another undo may have taken it since access.
 //! A change that cannot be undone now is refused at access, without
 //! asking. An undo cannot itself be undone, so it always asks, once.
 //!

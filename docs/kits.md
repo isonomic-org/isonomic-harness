@@ -133,7 +133,8 @@ the `files.*` codes in `harness_core::kits::files_errors`.
   `FileSystem::changes` (this session's changes that are not undone,
   newest first; the tool asks for 32): the latest at or under `path`, or
   the latest of all. The call undoes exactly that change
-  (`FileSystem::undo`) and never looks again. Only this session's
+  (`FileSystem::undo`), after checking it is still undoable (another undo
+  may have taken it since; then it says so, and undoes nothing). Only this session's
   changes are found, never another session's or app's, so a fork does
   not find its parent's. The approval names the change's folder, shows
   "Undo" (like "Edit of Design/notes.md", "Move of A to B", "Move of A
