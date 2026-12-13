@@ -99,8 +99,8 @@ impl Session {
     pub(crate) fn begin_calls(&mut self, step: Step) {
         let mut planned = Vec::new();
         let mut list = Vec::new();
-        for (tool, raw) in &step.calls {
-            let id = CallId::new(self.next_id("cal"));
+        for (n, (tool, raw)) in step.calls.iter().enumerate() {
+            let id = self.call_id(&step.early, n, tool);
             let spec = self.cfg.tools.iter().find(|t| &t.name == tool).cloned();
             let (input, input_raw) = match serde_json::from_str::<Value>(raw) {
                 Ok(v) => (v, None),

@@ -151,6 +151,7 @@ impl Session {
                 retry: 0,
                 usage: Usage::default(),
                 summary,
+                early: Vec::new(),
             });
         }
     }
@@ -233,6 +234,8 @@ impl Session {
                     block: i as u32,
                     kind: DeltaKind::Text,
                     text,
+                    call: None,
+                    tool: None,
                 };
                 self.out.push(Output::Delta(d));
             }
@@ -247,10 +250,15 @@ impl Session {
                     block: i as u32,
                     kind: DeltaKind::Reasoning,
                     text,
+                    call: None,
+                    tool: None,
                 };
                 self.out.push(Output::Delta(d));
             }
             ModelEvent::ToolCall { tool, input } => step.calls.push((tool, input)),
+            ModelEvent::ToolInput { index, tool, text } => {
+                self.tool_fragment(index, tool, text);
+            }
             ModelEvent::Refusal(text) => step.refusal = Some(text),
             ModelEvent::Done { stop, usage } => {
                 step.usage = step.usage.plus(usage);
@@ -392,6 +400,7 @@ impl Session {
             step.retry += 1;
             step.stream.clear();
             step.calls.clear();
+            step.early.clear();
             step.refusal = None;
         }
         self.emit(Some(id.clone()), Event::Attempt(attempt));
@@ -422,6 +431,7 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         retry: step.retry,
         usage: step.usage,
         summary: None,
+        early: Vec::new(),
     }
 }
 

@@ -30,9 +30,11 @@ mod machine;
 mod resolve;
 mod steps;
 mod stop;
+mod stream;
 mod subagent;
 mod title;
 mod tools;
+mod widgets;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
@@ -327,6 +329,14 @@ pub enum Input {
     Rename(String),
     /// Check deadlines: approvals and client calls.
     Tick,
+    /// Output of a running call so far, for the live channel only
+    /// (`tool_output` deltas); refused once the call is not running.
+    ToolProgress {
+        /// The call.
+        call: CallId,
+        /// The appended output.
+        text: String,
+    },
 }
 
 /// One output of the loop.

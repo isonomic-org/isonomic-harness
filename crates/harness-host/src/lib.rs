@@ -44,6 +44,7 @@ mod kits;
 mod kitset;
 mod memory;
 mod presets;
+mod progress;
 mod purge;
 mod running;
 mod sessions;
