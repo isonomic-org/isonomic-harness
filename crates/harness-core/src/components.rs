@@ -35,6 +35,11 @@ pub const ASK_LIMIT: &str = "ask.limit";
 pub const SHOWN_AS_TEXT_LIMIT: &str =
     "This turn already shows 3 components, so this one is shown as its text. \
      Say the rest in words.";
+/// What the model is told for a display call over the turn's limit that
+/// has no `fallback_text` to show in its place.
+pub const NOT_SHOWN_LIMIT: &str =
+    "This turn already shows 3 components, and this call has no fallback_text, \
+     so nothing of it is shown. Say it in words.";
 /// What the model is told when an ask cannot be put to the person.
 pub const ASK_IN_WORDS: &str = "Ask in words instead.";
 
@@ -152,7 +157,8 @@ pub struct TurnUse {
     /// Display calls drawn, as the component or as its text. A call sent
     /// back for a retry is not one.
     pub shows: usize,
-    /// Ask calls that reached the app, answered or not.
+    /// Ask calls that reached the app, answered or not: every ask call
+    /// but those the loop refused or denied before sending it.
     pub asks: usize,
 }
 
@@ -162,13 +168,24 @@ pub enum Pick {
     /// The call goes on: validated, then shown or put to the person.
     Go,
     /// Over the turn's limit: the call ends with this error code and
-    /// message. A display call is still shown, as its fallback text.
+    /// message. A display call is still shown, as its fallback text, when
+    /// it has one ([`has_fallback_text`]); without one it ends with
+    /// [`NOT_SHOWN_LIMIT`] instead and nothing is drawn.
     Limit {
         /// [`DISPLAY_LIMIT`] or [`ASK_LIMIT`].
         code: &'static str,
         /// What the model is told.
         message: &'static str,
     },
+}
+
+/// Whether a display call's input has a `fallback_text` the kit can show
+/// in the component's place: a string that is not blank.
+pub fn has_fallback_text(input: &crate::value::Value) -> bool {
+    input
+        .get("fallback_text")
+        .and_then(crate::value::Value::as_str)
+        .is_some_and(|t| !t.trim().is_empty())
 }
 
 /// The turn rule: a display call goes on while the turn has shown fewer

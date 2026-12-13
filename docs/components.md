@@ -68,10 +68,13 @@ goes on; the loop checks it before it validates the input.
 
 | Call | Counted as used | Over the limit |
 | --- | --- | --- |
-| Display | A result with `display` `shown` or `fallback`; a `retry` is not | `error` `display.limit`, "This turn already shows 3 components, so this one is shown as its text. Say the rest in words.", `display` `fallback`: the kit shows the call's `fallback_text` |
-| Ask widget | A result from the app (it has a duration), answered, skipped, moved on or unreadable; the loop's own refusals are not | `error` `ask.limit`, "Ask in words instead.", at once; the call never reaches the app |
+| Display | A result with `display` `shown` or `fallback`; a `retry` is not | `error` `display.limit`, "This turn already shows 3 components, so this one is shown as its text. Say the rest in words.", `display` `fallback`: the kit shows the call's `fallback_text`. A call with no `fallback_text` that is a string and not blank (or not JSON) gets "This turn already shows 3 components, and this call has no fallback_text, so nothing of it is shown. Say it in words." and no `display`: nothing is drawn |
+| Ask widget | Every ask call that reached the app, however it ended: answered, skipped, moved on, unreadable, an error from the app, timed out while the app was gone, cancelled. The loop's own refusals and denials before it is sent (`tool.too_many`, `tool.unknown`, `tool.input`, `ask.invalid`, `ask.limit`, a denial; no duration) are not | `error` `ask.limit`, "Ask in words instead.", at once; the call never reaches the app |
 
-`ask_user` is never limited. The count starts again with every turn. The
+Asks run one at a time, also when the model calls several in one step:
+each opens once the one before it has its result, so the limit is checked
+with every earlier ask counted. `ask_user` is never limited. The count
+starts again with every turn. The
 turn goes on in every case, and a refused ask leaves the model to ask in
 words.
 
@@ -86,6 +89,9 @@ tools (`docs/presets.md`); the ask cap was 4.
   turn rule.
 - `harness-loop` `tests/selection.rs`: the selection test set, one case
   per rule, driven through the loop.
+- `harness-loop` `tests/turn_limits.rs`: the limits' edges: an ask that
+  timed out or failed at the app still uses its slot, three asks in one
+  step open one at a time, and a display call over the limit with no text.
 - `harness-host` `tests/components.rs`: creation, refusals, the catalog
   in the system text, restart and fork.
 - `harness-testkit` `tests/components.rs`: the fixture against the turn

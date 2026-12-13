@@ -64,8 +64,9 @@ revision 1; every existing log and fixture is unchanged byte for byte),
 and kept after a restart and for forks. Of the preset's display and ask
 tools only those in the set are offered; the catalog is a section of
 `system(preset)` while one is. The turn rule: a fourth display call in a
-turn gets `display.limit` and shows its fallback text, a third ask call
-gets `ask.limit` and "Ask in words instead.". An interactive preset may
+turn gets `display.limit` and shows its fallback text (nothing, if it
+has none), a third ask call gets `ask.limit` and "Ask in words
+instead."; an ask that reached the app uses its slot however it ends. An interactive preset may
 list 5 ask tools (was 4). The chat preset (version 9) adds the rules on
 asking to its tools section. See `docs/components.md`.
 

@@ -92,12 +92,14 @@ client, and an app's result for one is refused as `NotFound`. Its `tool.result` 
 | valid | `ok`, content `shown` | `shown` |
 | invalid, first time for this widget in the turn | `error` `display.invalid`, the reason | `retry` |
 | invalid again in the same turn | `ok`, content `shown as text` | `fallback` |
-| any, once the turn has drawn 3 (`shown` or `fallback`) | `error` `display.limit` | `fallback` |
+| any with a `fallback_text`, once the turn has drawn 3 (`shown` or `fallback`) | `error` `display.limit` | `fallback` |
+| any without one (or not JSON), once the turn has drawn 3 | `error` `display.limit`, "nothing of it is shown" | none |
 
 Input that is not JSON counts as invalid. The retry is per widget per turn:
 a bad table and a bad chart in one turn each get their own retry. The
 limit (`docs/components.md`) is checked first: a call over it is not
-validated. The turn continues in every case. On `fallback` the kit shows
+validated, only read for a `fallback_text` that is a string and not blank.
+Without one, nothing is drawn, and the model is told to say it in words. The turn continues in every case. On `fallback` the kit shows
 `fallback_text` if the call has one, and a generic block if not.
 
 ## Versioning

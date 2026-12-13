@@ -54,7 +54,7 @@ Ids are opaque strings. Compare them; never parse them.
 | Type | Payload | Notes |
 | --- | --- | --- |
 | `session.start` | `class`, `app`, `principal {kind, id?}`, `preset {id, version}`, `parent? {session, call}`, `profile?`, `model?`, `limits? {tokens?, steps?, wall_ms?, cost_micros?}`, `components? {show?, ask?, catalog?}` | Always seq 1. `model` is the model the person picked for the session, replacing the preset's; absent, the preset's model. `limits` are the limits the session was created with: each tightens the preset's for every turn; absent, the preset's alone. `components` are the UI components the app offered (`docs/components.md`); absent, the preset's. |
-| `session.status` | `status` (`active`, `awaiting_client`, `failed`), `reason?`, `calls?`, `deadline?` | Not in the brief's list; see below. |
+| `session.status` | `status` (`active`, `awaiting_client`, `failed`), `reason?`, `calls?`, `deadline?` | Beyond the first eighteen; see below. |
 | `forked` | `from`, `at_seq`, `after_turn?`, `reason` (`edit`, `regenerate`, `branch`) | Seq 2 of a fork. History = parent events 1..`at_seq`, then this log. |
 | `system` | `origin` (`preset`, `context`, `notice`), `text`, `context? {date, time_zone, language, location?, folders?}`, `memory? [memory_ref]`, `memory_policy?` (`used`, `withheld`, `off`) | `text` is exactly what the model sees. On the context record, `memory` lists the revisions placed in context and `memory_policy` says whether memory was used. |
 | `turn.start` | `cause` (`user`, `continue`, `wake`, `delegate`), `wake? {source, id}` | |
@@ -156,9 +156,9 @@ A heuristic title is a lone `title` event after `turn.end`.
   model gateway routes on it. Resolving references to text, and the
   `[memory deleted]` redaction for replay, come with the memory resolver.
 
-## Decisions beyond the brief's list
+## Events beyond the first eighteen
 
-The brief lists eighteen durable events. Two more are needed (and the memory
+The design began with eighteen durable events. Two more are needed (and the memory
 spec adds a third, below):
 
 - **`session.start`** makes every log self-describing (class, owner app,

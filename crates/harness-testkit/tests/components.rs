@@ -87,8 +87,12 @@ fn every_call_follows_the_turn_rule() {
                             message,
                         } => {
                             assert_eq!(code, Some(want), "{}", c.call);
+                            let (message, display) = match components::has_fallback_text(&c.input) {
+                                true => (message, Some(DisplayOutcome::Fallback)),
+                                false => (components::NOT_SHOWN_LIMIT, None),
+                            };
                             assert_eq!(r.error.as_ref().unwrap().message, message);
-                            assert_eq!(r.display, Some(DisplayOutcome::Fallback));
+                            assert_eq!(r.display, display);
                             assert_eq!(r.duration_ms, None);
                             limited_shows += 1;
                         }

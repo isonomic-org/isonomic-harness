@@ -33,6 +33,27 @@ pub(crate) fn is_ask_call(call: &ToolCall) -> bool {
     call.kind == ToolKind::Client && ask::ask_spec(&call.tool).is_some()
 }
 
+/// The error codes of the loop's refusals of a call before it runs: the
+/// step's call cap, an unknown tool, the guard, an ask's input and the
+/// turn's ask limit.
+const REFUSALS: [&str; 5] = [
+    "tool.too_many",
+    "tool.unknown",
+    "tool.input",
+    ASK_INVALID,
+    components::ASK_LIMIT,
+];
+
+/// Whether the loop ended a call before it reached its tool: refused or
+/// denied, with no duration. Such an ask uses none of the turn's asks.
+pub(crate) fn refused_first(r: &ToolResult) -> bool {
+    let refused = r.outcome == ToolOutcome::Denied
+        || r.error
+            .as_ref()
+            .is_some_and(|e| REFUSALS.contains(&e.code.as_str()));
+    r.duration_ms.is_none() && refused
+}
+
 /// The tool the loop offers and runs for an ask tool the app registered:
 /// the spec harness-core defines for that name, whatever the app sent, so
 /// the model sees the schema that is enforced and asks stay serial.

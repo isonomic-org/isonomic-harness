@@ -134,3 +134,15 @@ fn a_turn_shows_at_most_three_and_asks_at_most_twice() {
     assert_eq!(pick(Kind::Ask, used(0, 2)), over_ask);
     assert!(SHOWN_AS_TEXT_LIMIT.contains(&SHOWS_PER_TURN.to_string()));
 }
+
+#[test]
+fn a_fallback_text_is_a_string_that_is_not_blank() {
+    let has = |s: &str| has_fallback_text(&serde_json::from_str(s).unwrap());
+    assert!(has(r#"{"fallback_text": "Kite 13: 999"}"#));
+    assert!(!has(r#"{"fallback_text": "  \n"}"#), "blank");
+    assert!(!has(r#"{"fallback_text": ""}"#));
+    assert!(!has(r#"{"fallback_text": 3}"#), "not a string");
+    assert!(!has(r#"{"rows": []}"#), "none");
+    assert!(!has("null"));
+    assert!(NOT_SHOWN_LIMIT.contains(&SHOWS_PER_TURN.to_string()));
+}

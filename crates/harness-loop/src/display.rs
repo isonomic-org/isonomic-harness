@@ -23,8 +23,14 @@ impl Session {
     /// Record the result of a display call to `rec.tool`.
     pub(crate) fn display_call(&mut self, id: &CallId, rec: &ToolCall) {
         if let Pick::Limit { code, message } = components::pick(Kind::Show, self.turn_use()) {
-            let done = ToolDone::error(code, message);
-            return self.finish_as(id, done, false, Some(DisplayOutcome::Fallback));
+            // Shown as its text only when it has one: otherwise nothing is
+            // drawn, and the model is told so.
+            let text = rec.input_raw.is_none() && components::has_fallback_text(&rec.input);
+            let (message, outcome) = match text {
+                true => (message, Some(DisplayOutcome::Fallback)),
+                false => (components::NOT_SHOWN_LIMIT, None),
+            };
+            return self.finish_as(id, ToolDone::error(code, message), false, outcome);
         }
         let checked = match rec.input_raw {
             Some(_) => Err(format!("{}: the input is not JSON.", rec.tool)),
@@ -42,7 +48,11 @@ impl Session {
     }
 
     /// What this turn has used so far: display calls drawn (shown, or as
-    /// their text), and ask calls that reached the app.
+    /// their text), and ask calls that reached the app. An ask call
+    /// reached it unless the loop refused or denied it first; whatever
+    /// ended it after that (an answer, a cancel, an error), it used its
+    /// slot. Asks run one at a time, so every earlier ask of the step has
+    /// its result when the next is checked.
     pub(crate) fn turn_use(&self) -> TurnUse {
         let mut used = TurnUse::default();
         let mut reached = Vec::new();
@@ -52,8 +62,7 @@ impl Session {
                 Event::ToolResult(r) => match r.display {
                     Some(DisplayOutcome::Shown | DisplayOutcome::Fallback) => used.shows += 1,
                     Some(_) => {}
-                    // Only a result from the app has a duration.
-                    None if r.duration_ms.is_some() => reached.push(r.call.clone()),
+                    None if !crate::ask::refused_first(r) => reached.push(r.call.clone()),
                     None => {}
                 },
                 Event::ToolCall(c) if reached.contains(&c.call) && crate::ask::is_ask_call(c) => {
