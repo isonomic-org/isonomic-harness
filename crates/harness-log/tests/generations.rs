@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Generations as committed: revision 1 logs decode and rebuild every
-//! request, and a cut line is an error that names it.
+//! request well formed, and a cut line is an error that names it.
 
 use harness_core::*;
 use harness_log::*;
@@ -64,6 +64,10 @@ fn revision_one_fixtures_still_decode() {
         assert_eq!(g.events.len(), *count, "{name}");
         let requests = requests(&g.events);
         assert!(!requests.is_empty(), "{name}");
+        for (step, request) in &requests {
+            let violations = check_request(request, false);
+            assert!(violations.is_empty(), "{name} {step}: {violations:?}");
+        }
     }
 }
 

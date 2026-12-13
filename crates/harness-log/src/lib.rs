@@ -13,8 +13,11 @@
 //! - [`ModelRequest`] and [`request_for`], which rebuild every model request
 //!   from the log alone, byte for byte, and [`recall`], which resolves
 //!   the memory references in a request.
+//! - [`check_request`], which says whether a request is well formed, for
+//!   tests to run on every request a model receives.
 //! - [`faults::FaultyStore`], a store that follows a fault plan, for tests.
 
+pub mod check;
 pub mod faults;
 pub mod history;
 pub mod jsonl;
@@ -24,6 +27,7 @@ mod probe;
 pub mod recall;
 pub mod store;
 
+pub use check::check_request;
 pub use history::{heuristic_title, request_for, resolve_fork, HistoryError};
 pub use jsonl::{check_event, decode, encode, json_len, Generation, LogError, LINE_MAX};
 pub use model::{Message, ModelEvent, ModelRequest, ModelStop, Part, Role};
