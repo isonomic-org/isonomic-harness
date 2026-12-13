@@ -241,7 +241,11 @@ impl Session {
         if let Some(rule) = allowed {
             return self.go_ahead(id, &rec, &spec, rule);
         }
-        let verdict = policy.policy.evaluate(&spec, &flags);
+        let verdict = match self.memory_verdict(&spec, &rec) {
+            Some(Err(refused)) => return self.finish(&id, refused, false),
+            Some(Ok(verdict)) => verdict,
+            None => policy.policy.evaluate(&spec, &flags),
+        };
         self.judged(id, &rec, &spec, verdict);
     }
 
@@ -314,7 +318,8 @@ impl Session {
                 }
             }
         }
-        let done = limit_output(done, max);
+        let mut done = limit_output(done, max);
+        let memory = (done.outcome == ToolOutcome::Ok).then(|| std::mem::take(&mut done.memory));
         for mut a in done.artifacts.clone() {
             a.call = Some(id.clone());
             self.emit(Some(step.clone()), Event::Artifact(a));
@@ -326,7 +331,7 @@ impl Session {
             self.flags.untrusted |= skills::personal_text(&rec.tool, done.meta.as_ref());
         }
         self.emit(
-            Some(step),
+            Some(step.clone()),
             Event::ToolResult(ToolResult {
                 call: id.clone(),
                 outcome: done.outcome,
@@ -338,6 +343,7 @@ impl Session {
                 meta: done.meta,
             }),
         );
+        self.emit_memory(&step, memory.unwrap_or_default());
         self.drive();
     }
 

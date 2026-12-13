@@ -21,6 +21,7 @@
 //! | kits-web | The web kit: a search and a page read run, private addresses refused, both ask once under the three-flag rule |
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
+//! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
 
 mod approval;
 mod asks;
@@ -38,6 +39,7 @@ mod kits_offer;
 pub mod kits_shell;
 pub mod kits_web;
 mod long_thread;
+pub mod memory;
 pub mod skills_basic;
 mod tool_heavy;
 
@@ -88,6 +90,7 @@ pub fn all() -> Vec<Fixture> {
         kits_shell(),
         kits_web(),
         kits_browser(),
+        memory(),
     ]
 }
 
@@ -201,6 +204,15 @@ pub fn display() -> Fixture {
         name: "display",
         committed: true,
         events: display::record(),
+    }
+}
+
+/// memory.
+pub fn memory() -> Fixture {
+    Fixture {
+        name: "memory",
+        committed: true,
+        events: memory::record(),
     }
 }
 

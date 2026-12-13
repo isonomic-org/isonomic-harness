@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 fn user(text: &str) -> LoopInput {
     LoopInput::User {
+        memory: None,
         content: vec![Block::text(text)],
         context: None,
     }

@@ -11,13 +11,15 @@
 //! - The JSONL interchange format: versioned generations, one-step
 //!   migrations, refusal of future versions ([`jsonl`], [`migrate`]).
 //! - [`ModelRequest`] and [`request_for`], which rebuild every model request
-//!   from the log alone, byte for byte.
+//!   from the log alone, byte for byte, and [`recall`], which resolves
+//!   the memory references in a request.
 
 pub mod history;
 pub mod jsonl;
 pub mod migrate;
 pub mod model;
 mod probe;
+pub mod recall;
 pub mod store;
 
 pub use history::{heuristic_title, request_for, resolve_fork, HistoryError};

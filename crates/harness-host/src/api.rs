@@ -84,10 +84,12 @@ impl Host {
                 folders: me.folders(&slot),
                 ..context
             };
+            let memory = me.place_memory(&slot).await;
             let outs = me
                 .apply(
                     &slot,
                     LoopInput::User {
+                        memory,
                         content: input.content,
                         context: Some(context),
                     },

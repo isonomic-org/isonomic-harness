@@ -145,7 +145,8 @@ preset names them yet.
   as a new call otherwise. Denied, timed out or cancelled, every call of
   the batch ends as the first does, with one `approval.decision`. Kit
   calls are never batched: each resolves what it touches as the files
-  are when it runs.
+  are when it runs. Nor are memory changes: each is checked against the
+  memory written before it.
 
 ## Answers and component actions need a person
 

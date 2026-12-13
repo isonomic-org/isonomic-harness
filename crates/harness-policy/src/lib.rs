@@ -13,9 +13,14 @@
 //!   answer is a denial).
 //! - [`Limits`] and [`Meter`]: budgets that stop a turn cleanly.
 //! - [`Approvals`]: the pending approvals of a host.
+//! - [`memory`]: the memory rules, in the order the host checks them.
+//! - [`never_store`]: what memory never keeps, and the sensitive categories.
 
 mod approvals;
 mod budget;
+pub mod memory;
+pub mod never_store;
+mod never_store_words;
 
 pub use approvals::{Approvals, PendingApproval};
 pub use budget::{Limits, Meter};

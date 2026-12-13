@@ -10,11 +10,13 @@
 //!
 //! Only tools with no scope are batched: a kit call resolves what it
 //! touches against the files as they are when it runs, so its approval is
-//! never made ahead of the calls before it.
+//! never made ahead of the calls before it. Nor are memory changes: each
+//! is checked against the memory written before it (`memory_verdict`).
 
 use crate::machine::Session;
 use crate::tools::State;
 use crate::*;
+use harness_policy::memory::changes;
 use harness_policy::Verdict;
 use harness_tools::guard;
 
@@ -30,15 +32,16 @@ impl Session {
     /// The calls a batch approval for `id` covers besides it: those right
     /// after it in the step, to the same tool, still waiting, within the
     /// step's limit, whose input passes the guard and that policy asks
-    /// about under `rule`. Empty when the app does not draw batches or
-    /// the tool has a scope.
+    /// about under `rule`. Empty when the app does not draw batches, the
+    /// tool has a scope or it changes memory.
     pub(crate) fn batch_followers(
         &mut self,
         id: &CallId,
         spec: &ToolSpec,
         rule: &ApprovalRule,
     ) -> Vec<CallId> {
-        if !self.batches_drawn() || spec.scope.is_some() {
+        let memory = spec.kind == ToolKind::Engine && changes(&spec.name);
+        if !self.batches_drawn() || spec.scope.is_some() || memory {
             return Vec::new();
         }
         let policy = self.cfg.preset.policy.policy.clone();

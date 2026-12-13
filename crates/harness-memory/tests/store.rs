@@ -55,6 +55,12 @@ impl MemoryStore for Canary {
     fn delete<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Result<MemoryRef, MemoryError>> {
         self.store.delete(id)
     }
+    fn pin<'a>(&'a self, id: &'a MemoryId, on: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        self.store.pin(id, on)
+    }
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        self.store.used(ids)
+    }
 }
 
 impl MemoryResolver for Canary {
@@ -66,7 +72,12 @@ impl MemoryResolver for Canary {
             .get(&(r.id.clone(), r.revision))
             .cloned();
         match wait(self.store.resolve(r)) {
-            Ok(Resolved::Deleted) => ready(Ok(kept.map_or(Resolved::Deleted, Resolved::Text))),
+            Ok(Resolved::Deleted) => {
+                ready(Ok(kept.map_or(Resolved::Deleted, |text| Resolved::Text {
+                    text,
+                    at: 0,
+                })))
+            }
             other => ready(other),
         }
     }
@@ -116,6 +127,12 @@ impl MemoryStore for Unsalted {
     fn delete<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Result<MemoryRef, MemoryError>> {
         self.0.delete(id)
     }
+    fn pin<'a>(&'a self, id: &'a MemoryId, on: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        self.0.pin(id, on)
+    }
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        self.0.used(ids)
+    }
 }
 
 impl MemoryResolver for Unsalted {
@@ -134,12 +151,7 @@ fn the_contract_fails_a_store_that_hashes_without_a_salt() {
 }
 
 fn write(place: &Place, text: &str) -> Write {
-    Write {
-        place: place.clone(),
-        text: text.into(),
-        replaces: None,
-        at: 0,
-    }
+    Write::new(place.clone(), text, 0)
 }
 
 fn revise(id: &MemoryId, text: &str) -> Write {
@@ -182,10 +194,8 @@ fn a_delete_takes_every_revision_and_resolves_as_deleted() {
         .memory;
     let id = first.reference.id.clone();
     let second = wait(s.save(revise(&id, "Is vegan."))).unwrap().memory;
-    assert_eq!(
-        wait(s.resolve(&second.reference)),
-        Ok(Resolved::Text("Is vegan.".into()))
-    );
+    let got = wait(s.resolve(&second.reference)).unwrap();
+    assert_eq!(got.text(), Some("Is vegan."));
     assert_eq!(wait(s.delete(&id)), Ok(second.reference.clone()));
     for r in [&first.reference, &second.reference] {
         assert_eq!(wait(s.resolve(r)), Ok(Resolved::Deleted));

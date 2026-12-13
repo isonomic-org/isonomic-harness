@@ -143,6 +143,15 @@
       "fnv1a64": "e14113da013585db",
       "name": "kits-browser",
       "sessions": 1
+    },
+    {
+      "bytes": 10442,
+      "committed": true,
+      "events": 35,
+      "file": "memory.jsonl",
+      "fnv1a64": "45c6d0d3b5d86c69",
+      "name": "memory",
+      "sessions": 2
     }
   ],
   "format": "isonomic.session-log",

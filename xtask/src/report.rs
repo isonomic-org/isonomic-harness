@@ -8,6 +8,8 @@
 //!   dispatch), with an instant scripted model, so the time is the runtime's.
 //! - Replaying 10,000 events (long-thread: decode the JSONL generation and
 //!   rebuild its last request): under 100 ms.
+//! - The memory block over 2,000 memories (rank them and place what fits
+//!   the Intel profile's budget): under 20 ms.
 //!
 //! Each figure is the median of five runs.
 
@@ -16,6 +18,7 @@ use harness_host::{AppKind, CreateOptions, Input as HostInput, MemoryHost};
 use harness_log::history::request_for;
 use harness_log::{decode, ModelEvent, ModelStop};
 use harness_loop::{Config, Input, Output, Session};
+use harness_memory::{block, Memory, MemoryKind, Origin, Place};
 use harness_tools::{ToolDone, ToolOutput};
 use std::time::{Duration, Instant};
 
@@ -98,6 +101,7 @@ fn loop_run() -> (f64, usize, usize) {
         feed(
             &mut s,
             Input::User {
+                memory: None,
                 content: vec![Block::text(format!("Question {i}: what time is it?"))],
                 context: Some(ctx),
             },
@@ -222,6 +226,43 @@ fn replay_run(jsonl: &str) -> (f64, usize) {
     (t0.elapsed().as_secs_f64() * 1000.0, g.events.len())
 }
 
+/// 2,000 memories of every kind: some pinned, used and written at
+/// different times, in the user's memory and an app's.
+fn memories() -> Vec<Memory> {
+    (0..2_000u32)
+        .map(|i| Memory {
+            reference: MemoryRef {
+                id: MemoryId::new(format!("mem_{i:04}")),
+                revision: 1 + i % 3,
+                hash: format!("{:064x}", u128::from(i) * 2_654_435_761),
+            },
+            place: if i % 4 == 0 {
+                Place::app("chat", None)
+            } else {
+                Place::user()
+            },
+            text: format!("Memory {i}: the person likes item {} best.", i * 7 % 101),
+            kind: MemoryKind::ALL[i as usize % MemoryKind::ALL.len()],
+            sensitive: false,
+            origin: Origin::Person,
+            source: None,
+            at: 1_794_646_800_000 + u64::from(i * 7_919 % 2_000) * 60_000,
+            pinned: i % 97 == 0,
+            uses: u64::from(i * 31 % 17),
+        })
+        .collect()
+}
+
+/// Rank 2,000 memories and place what fits the Intel budget: (ms, placed).
+fn block_run(all: &[Memory]) -> (f64, usize) {
+    let tokens = block::budget(Some(&Profile::Intel)).tokens;
+    let all = all.to_vec();
+    let t0 = Instant::now();
+    let placed = block::place(all, tokens);
+    let refs = std::hint::black_box(block::refs(&placed));
+    (t0.elapsed().as_secs_f64() * 1000.0, refs.len())
+}
+
 pub fn run() -> Result<(), String> {
     // The budgets are for optimized builds: a debug xtask re-runs itself in
     // release (set ISONOMIC_REPORT_DEBUG=1 to measure the debug build).
@@ -256,6 +297,9 @@ pub fn run() -> Result<(), String> {
     let mut lp = Vec::new();
     let mut hp = Vec::new();
     let mut rp = Vec::new();
+    let mut bp = Vec::new();
+    let mut placed = 0;
+    let all = memories();
     let (mut le, mut ls, mut he, mut hs, mut re) = (0, 0, 0, 0, 0);
     let long = harness_testkit::fixtures::by_name("long-thread")
         .ok_or("no long-thread")?
@@ -270,6 +314,9 @@ pub fn run() -> Result<(), String> {
         let (ms, e) = replay_run(&long);
         rp.push(ms);
         re = e;
+        let (ms, n) = block_run(&all);
+        bp.push(ms);
+        placed = n;
     }
     let rows = [
         (
@@ -286,6 +333,11 @@ pub fn run() -> Result<(), String> {
             format!("replay {re} events (decode + rebuild)"),
             median(rp),
             100.0,
+        ),
+        (
+            format!("memory block over {} memories ({placed} placed)", all.len()),
+            median(bp),
+            20.0,
         ),
     ];
     let mut ok = true;

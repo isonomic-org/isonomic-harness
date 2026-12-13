@@ -150,6 +150,17 @@ pub struct SkillSettings {
     pub save: bool,
 }
 
+/// Memory across sessions: off by default.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MemorySettings {
+    /// `[memory] enabled`: whether the preset's sessions use memory, where
+    /// the app holds the grant and the person has memory on.
+    pub enabled: bool,
+    /// `[memory] tools`: the memory tools offered, in order; every one of
+    /// them by default. Empty when memory is off.
+    pub tools: Vec<String>,
+}
+
 /// The policy profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicySettings {
@@ -287,6 +298,8 @@ pub struct Preset {
     pub kits: Vec<String>,
     /// Skills (`docs/skills.md`).
     pub skills: SkillSettings,
+    /// Memory (`docs/presets.md`).
+    pub memory: MemorySettings,
     /// Budget limits.
     pub limits: Limits,
     /// The policy profile.

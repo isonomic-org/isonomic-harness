@@ -79,7 +79,7 @@ impl Session {
                 }
                 let s = StepStart {
                     purpose: Purpose::Summary,
-                    memory_policy: None,
+                    memory_policy: self.summary_memory_policy(),
                     model: start.model.clone(),
                     params: Params {
                         max_output_tokens: harness_compact::SUMMARY_TOKENS,
@@ -111,7 +111,7 @@ impl Session {
         };
         StepStart {
             purpose: Purpose::Reply,
-            memory_policy: None,
+            memory_policy: self.memory_policy(),
             model: self.cfg.preset.model.id.clone(),
             params: self.cfg.preset.model.params(),
             tools,

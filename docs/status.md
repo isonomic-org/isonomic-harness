@@ -4,9 +4,9 @@ Newest first. Every deviation from the Milestone 0 plan is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
-(27 to 29 November), `status-2026-12-06.md`, `status-2026-12-08.md`,
-`status-2026-12-09.md` (the earlier entries of 9 December) and
-`status-2026-12-09-late.md` (the later ones, and 7 December).
+(27 to 29 November), `status-2026-12-06.md`, `status-2026-12-07.md`,
+`status-2026-12-08.md`, `status-2026-12-09.md` (the earlier entries of
+9 December) and `status-2026-12-09-late.md` (the later ones).
 
 ## What is left, in priority order
 
@@ -50,9 +50,16 @@ session event schema or the SDK wire.
    from isonomic-id): open, not started.
 9. **Coupling**: a specs crate out of harness-core [nm]; the `Deps`
    fields `files`, `skills`, `web` and `exec` go once nothing names them.
-10. **Memory** (#16 to #20): out of version 1. The store, the resolver
-    and the fake (#15) are in harness-memory; the memory kit has no
-    tools yet.
+10. **Memory, what is left**: the report row "memory block over 2,000
+    memories", not yet timed on macOS; containers named from the
+    session (the tools take `container`, the session sets none); child
+    sessions of a delegation, which have no memory of their own until
+    they exist; memory off for one chat, which must outlast a restart
+    (a `session.start` field [nm]); `remove_app` leaves the app's and
+    its agents' memory (the shell's `memory_reset` deletes it); replies
+    naming the memories they used [nm]; drafting memories from finished
+    sessions and a scheduled tidy, which wait for autonomous sessions;
+    searching past sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
@@ -87,8 +94,9 @@ names). The live delta gains `call`, `tool` and the `tool_output` kind.
   kinds by default), `Target::Result` and `Target::Action`, and the
   contract over four kinds.
 
-Deviations: kit calls are never batched (each resolves against the files
-as they are when it runs). No built-in preset names a widget of the tier,
+Deviations: kit calls and memory changes are never batched (each kit
+call resolves against the files as they are when it runs; each memory
+change is checked against the memory written before it). No built-in preset names a widget of the tier,
 and the chat preset is unchanged. Live output comes through
 `Host::tool_output`; the shell kit does not call it yet. An id named
 only on the live channel, for an attempt that failed, may be given again
@@ -103,6 +111,64 @@ runs the contract. The conversation kit draws the typed confirm dialog,
 the confirmation card for a batch, partial input from deltas,
 `show_cards`, `show_recommendation` and `ask_review`, and sends the
 tokens.
+## 2026-12-13 — Agent memory (#15 to #20)
+
+What is stored, recalled and forgotten, scoped per app and agent, and
+the host calls the SDK's memory interface uses (`docs/memory.md`). No
+change to the session event schema: the `memory_ref` block, the
+`memory` event, `contains_memory` and `memory_policy` were already in
+v1, and harness-core is unchanged.
+
+- **harness-memory**: `MemoryKind`, `Origin`, `Source`, `pinned` and
+  `uses` on a memory; `MemoryStore::pin` and `used`; the context block,
+  its ranking and the profile budgets (`block`); the sensitive
+  classifier (`sensitive`); `SqlMemoryStore` over the engine's
+  `SqlDatabase` and `Salts`; `MemoryKit::over` and `with`.
+- **harness-policy** `memory` and `never_store`: the tools' rules in
+  order, the evidence rule (a span of the person's words that shares a
+  word with the memory), the never-store detectors, the read-shared
+  rule and what each session class may write.
+- **harness-preset**: `[memory] enabled, tools`.
+- **harness-log** `recall`: references resolved to framed notes, the
+  `[memory deleted]` and `[memory withheld]` markers, `RefTexts` and
+  `ModelRequest.redacted`.
+- **harness-loop**: the context record and each step record the memory
+  policy; a change is checked (rules 1 to 4) before it asks, and its
+  `memory` event follows its result.
+- **harness-host**: the three memory tools, the block in each turn's
+  context, references resolved before each model call, the memory
+  calls (`memory_list`, `memory_get`, `memory_put`, `memory_pin`,
+  `memory_forget`, `memory_reset`), and audit records without text.
+- **xtask**: the memory fixture; `replay` counts redacted requests and
+  traces each to a deletion; a report row for the block over 2,000
+  memories (20 ms budget).
+- **Agents**: a session's agent is its preset within its app
+  (`Place::agent_of`). With app memory it reads and writes its agent's
+  notes in every session class; the host calls name the agent
+  (`MemoryQuery.agent`, `MemoryPut.agent`, `memory_reset(.., agent)`).
+- **One block per request**: only the newest turn's memory block goes
+  to the model; earlier context records keep their text. A block cut to
+  the budget says how many more are saved. A memory a day old or more
+  carries its age, counted from the request's step
+  (`ModelRequest.as_of`, not encoded), so replay gives the same bytes.
+- **After a restart** a session's log shows what memory it read: one
+  that read memory it may not change still writes none.
+- **Audit**: pin and unpin are recorded, and every memory record names
+  who made the change (the person in the shell, or the app).
+
+What other repositories must follow:
+
+1. **Engine**: implement `SqlDatabase` and `Salts` (or bring a store
+   that passes `harness_memory::contract`), and put
+   `MemoryKit::over(store)` in `Deps.kits`.
+2. **Engine**: answer `ScopeResolver::memory_grant(app)` (by default
+   `None`: memory off).
+3. **isonomic-sdk**: map `HostError::Memory { code, message }`, and
+   carry the memory interface onto the six host calls.
+4. **Code that builds these values** names the new fields:
+   `Input::User.memory`, `ToolDone.memory`, `Config.memory`,
+   `ModelRequest.redacted` and `as_of`, `Placed.more`; a
+   `MemoryResolver` answers `Resolved::Text { text, at }`.
 
 ## 2026-12-13 — Components a session is offered; at most 3 shows and 2 asks a turn [nm]
 

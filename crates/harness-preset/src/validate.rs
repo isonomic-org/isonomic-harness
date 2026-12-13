@@ -217,6 +217,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     let ask = ask_settings(c, &f.ask, &class);
     let kits = kit_settings(c, &f.kits.kits);
     let skills = skill_settings(c, &f.skills);
+    let memory = memory_settings(c, &f.memory);
 
     let limits = Limits {
         tokens: c.limit("limits.tokens", f.limits.tokens),
@@ -372,6 +373,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         ask,
         kits,
         skills,
+        memory,
         limits,
         policy,
         context,
@@ -419,6 +421,34 @@ fn skill_settings(c: &mut Check, f: &crate::file::SkillsFile) -> crate::SkillSet
     crate::SkillSettings {
         sources,
         save: f.save,
+    }
+}
+
+/// Memory (`docs/presets.md`): off unless enabled; every memory tool
+/// unless `tools` names some; a name that is not one is an error.
+fn memory_settings(c: &mut Check, f: &crate::file::MemoryFile) -> crate::MemorySettings {
+    use harness_policy::memory::TOOLS;
+    let named = f.tools.clone();
+    let mut tools: Vec<String> = Vec::new();
+    for (i, t) in named.iter().flatten().enumerate() {
+        let path = format!("memory.tools[{i}]");
+        if !TOOLS.contains(&t.as_str()) {
+            c.error(&path, format!("\"{t}\" is not a memory tool"));
+        } else if tools.contains(t) {
+            c.warn(&path, format!("\"{t}\" is listed twice"));
+        } else {
+            tools.push(t.clone());
+        }
+    }
+    if named.is_none() {
+        tools = TOOLS.iter().map(|t| t.to_string()).collect();
+    }
+    if !f.enabled {
+        tools.clear();
+    }
+    crate::MemorySettings {
+        enabled: f.enabled,
+        tools,
     }
 }
 

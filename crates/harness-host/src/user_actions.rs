@@ -150,6 +150,8 @@ pub struct MemoryScopes {
     actions: UserActions,
     /// Apps that may not save skills; every other app may.
     no_skill_save: Mutex<BTreeSet<AppId>>,
+    /// The apps' memory grants; none until set.
+    memory: Mutex<BTreeMap<AppId, crate::MemoryGrant>>,
 }
 
 impl MemoryScopes {
@@ -157,6 +159,16 @@ impl MemoryScopes {
     /// to a caller.
     pub fn insert(&self, token: CapabilityToken, caller: Caller) {
         lock(&self.tokens).insert(token, caller);
+    }
+
+    /// Give `app` a memory grant, or take it away with `None`
+    /// (`ScopeResolver::memory_grant`). No app has one until told.
+    pub fn set_memory(&self, app: &AppId, grant: Option<crate::MemoryGrant>) {
+        let mut all = lock(&self.memory);
+        match grant {
+            Some(g) => all.insert(app.clone(), g),
+            None => all.remove(app),
+        };
     }
 
     /// Let `app` save skills or not (`ScopeResolver::may_save_skills`);
@@ -259,6 +271,10 @@ impl ScopeResolver for MemoryScopes {
 
     fn may_save_skills(&self, app: &AppId) -> bool {
         !lock(&self.no_skill_save).contains(app)
+    }
+
+    fn memory_grant(&self, app: &AppId) -> Option<crate::MemoryGrant> {
+        lock(&self.memory).get(app).copied()
     }
 }
 
@@ -454,137 +470,5 @@ pub mod contract {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::contract::{run, Bench};
-    use super::*;
-    use crate::MemoryScopes;
-
-    type Map = BTreeMap<(SessionId, Target), Open>;
-
-    struct Scopes(MemoryScopes, Arc<Mutex<Map>>, AtomicU64);
-
-    impl Scopes {
-        fn new() -> Self {
-            let open: Arc<Mutex<Map>> = Arc::default();
-            let m = MemoryScopes::default();
-            let o = open.clone();
-            m.watch_pending(move |s, x| lock(&o).get(&(s.clone(), x.clone())).cloned());
-            Scopes(m, open, AtomicU64::new(0))
-        }
-    }
-
-    impl ScopeResolver for Scopes {
-        fn resolve(&self, c: &CapabilityToken) -> Result<Caller, HostError> {
-            self.0.resolve(c)
-        }
-        fn verify_user_action(
-            &self,
-            c: &Caller,
-            t: &UserActionToken,
-            s: &SessionId,
-            a: &ApprovalId,
-        ) -> bool {
-            self.0.verify_user_action(c, t, s, a)
-        }
-        fn verify_answer_action(
-            &self,
-            c: &Caller,
-            t: &UserActionToken,
-            s: &SessionId,
-            q: &QuestionId,
-        ) -> bool {
-            self.0.verify_answer_action(c, t, s, q)
-        }
-        fn verify_action(
-            &self,
-            c: &Caller,
-            t: &UserActionToken,
-            s: &SessionId,
-            x: &Target,
-        ) -> bool {
-            self.0.verify_action(c, t, s, x)
-        }
-    }
-
-    /// A resolver that leaves `verify_action` to its default.
-    struct Older(Scopes);
-
-    impl ScopeResolver for Older {
-        fn resolve(&self, c: &CapabilityToken) -> Result<Caller, HostError> {
-            self.0.resolve(c)
-        }
-        fn verify_user_action(
-            &self,
-            c: &Caller,
-            t: &UserActionToken,
-            s: &SessionId,
-            a: &ApprovalId,
-        ) -> bool {
-            self.0.verify_user_action(c, t, s, a)
-        }
-        fn verify_answer_action(
-            &self,
-            c: &Caller,
-            t: &UserActionToken,
-            s: &SessionId,
-            q: &QuestionId,
-        ) -> bool {
-            self.0.verify_answer_action(c, t, s, q)
-        }
-    }
-
-    #[test]
-    fn a_resolver_left_at_the_default_lets_no_answer_or_action_through() {
-        let b = Older(Scopes::new());
-        let (shell, s) = (Caller::shell(), SessionId::from("s-1"));
-        for x in [Target::Result("c-1".into()), Target::Action("c-1".into())] {
-            b.0.open(&s, &x, &AppId::from("chat"));
-            let t = b.0.mint(&shell, &s, &x);
-            assert!(!b.verify_action(&shell, &t, &s, &x), "{x:?}");
-        }
-        let a = Target::Approval("a-1".into());
-        b.0.open(&s, &a, &AppId::from("chat"));
-        let t = b.0.mint(&shell, &s, &a);
-        assert!(
-            b.verify_action(&shell, &t, &s, &a),
-            "the default asks the old method"
-        );
-    }
-
-    impl Bench for Scopes {
-        fn open(&self, s: &SessionId, x: &Target, owner: &AppId) {
-            let at = self.2.fetch_add(1, SeqCst);
-            let o = Open {
-                owner: owner.clone(),
-                requested_at: at,
-            };
-            lock(&self.1).insert((s.clone(), x.clone()), o);
-        }
-        fn close(&self, s: &SessionId, x: &Target) {
-            lock(&self.1).remove(&(s.clone(), x.clone()));
-        }
-        fn mint(&self, c: &Caller, s: &SessionId, x: &Target) -> UserActionToken {
-            match x {
-                Target::Approval(a) => self.0.mint(c, s, a),
-                Target::Question(q) => self.0.mint_answer(c, s, q),
-                other => self.0.mint_for(c, s, other.clone()),
-            }
-        }
-    }
-
-    #[test]
-    fn memory_scopes_pass_the_contract() {
-        run(Scopes::new);
-    }
-
-    #[test]
-    fn scopes_with_nothing_pending_mint_nothing() {
-        let m = MemoryScopes::default();
-        let (s, a) = (SessionId::from("s-1"), ApprovalId::from("a-1"));
-        let t = m.mint(&Caller::shell(), &s, &a);
-        assert!(!m.verify_user_action(&Caller::shell(), &t, &s, &a));
-        let q = QuestionId::from("q-1");
-        let t = m.mint_answer(&Caller::shell(), &s, &q);
-        assert!(!m.verify_answer_action(&Caller::shell(), &t, &s, &q));
-    }
-}
+#[path = "user_actions_tests.rs"]
+mod tests;

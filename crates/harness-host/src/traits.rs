@@ -112,6 +112,15 @@ pub trait ScopeResolver: Send + Sync {
     fn may_save_skills(&self, _app: &AppId) -> bool {
         true
     }
+    /// What sessions of `app`, and `app` itself through the host's memory
+    /// calls, may do with memory; `None` when the person has memory off,
+    /// or the app holds no memory grant. Asked when a session starts or
+    /// loads, at each turn, and at every memory call, so turning memory
+    /// off stops every read and write. The default is `None`: an engine
+    /// that keeps memory grants overrides it.
+    fn memory_grant(&self, _app: &AppId) -> Option<MemoryGrant> {
+        None
+    }
     /// Whether `token` was minted by a person answering `question` of
     /// `session`, for `caller` to answer it. Question ids repeat across
     /// sessions. The host asks only for a question that is open and that

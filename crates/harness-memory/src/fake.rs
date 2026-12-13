@@ -21,11 +21,27 @@ struct Entry {
     place: Place,
     /// The kept revisions, oldest first; never empty.
     kept: Vec<Revision>,
+    pinned: bool,
+    uses: u64,
 }
 
 impl Entry {
     fn latest(&self) -> &Revision {
         &self.kept[self.kept.len() - 1]
+    }
+
+    /// A kept revision as the store gives it: with the memory's pin and
+    /// uses.
+    fn give(&self, r: &Revision) -> Memory {
+        Memory {
+            pinned: self.pinned,
+            uses: self.uses,
+            ..r.memory.clone()
+        }
+    }
+
+    fn current(&self) -> Memory {
+        self.give(self.latest())
     }
 }
 
@@ -97,7 +113,13 @@ fn revision(id: &MemoryId, number: u32, write: &Write) -> Revision {
         reference,
         place: write.place.clone(),
         text: write.text.clone(),
+        kind: write.kind,
+        sensitive: write.sensitive,
+        origin: write.origin,
+        source: write.source.clone(),
         at: write.at,
+        pinned: false,
+        uses: 0,
     };
     Revision { memory, salt }
 }
@@ -129,7 +151,7 @@ impl State {
             entry.kept.push(revision(&entry.id, number, &write));
             let over = entry.kept.len().saturating_sub(REVISIONS_KEPT);
             entry.kept.drain(..over);
-            let memory = entry.latest().memory.clone();
+            let memory = entry.current();
             return Ok(Saved {
                 op: MemoryOp::Revised,
                 memory,
@@ -151,6 +173,8 @@ impl State {
             id,
             place: write.place,
             kept: vec![first],
+            pinned: false,
+            uses: 0,
         });
         Ok(Saved {
             op: MemoryOp::Created,
@@ -158,13 +182,14 @@ impl State {
         })
     }
 
-    fn kept(&self, reference: &MemoryRef) -> Option<&Revision> {
+    fn kept(&self, reference: &MemoryRef) -> Option<(&Entry, &Revision)> {
         let entry = self.entries.iter().find(|e| e.id == reference.id)?;
         let number = reference.revision;
-        entry
+        let r = entry
             .kept
             .iter()
-            .find(|r| r.memory.reference.revision == number)
+            .find(|r| r.memory.reference.revision == number)?;
+        Some((entry, r))
     }
 }
 
@@ -175,14 +200,14 @@ impl MemoryStore for FakeMemoryStore {
 
     fn get<'a>(&'a self, reference: &'a MemoryRef) -> BoxFuture<'a, Option<Memory>> {
         let st = self.lock();
-        let found = st.kept(reference).map(|r| &r.memory);
-        ready(found.filter(|m| m.reference == *reference).cloned())
+        let found = st.kept(reference).map(|(e, r)| e.give(r));
+        ready(found.filter(|m| m.reference == *reference))
     }
 
     fn revisions<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Vec<Memory>> {
         let st = self.lock();
         let entry = st.entries.iter().find(|e| &e.id == id);
-        let all = entry.map(|e| e.kept.iter().map(|r| r.memory.clone()).collect());
+        let all = entry.map(|e| e.kept.iter().map(|r| e.give(r)).collect());
         ready(all.unwrap_or_default())
     }
 
@@ -197,12 +222,12 @@ impl MemoryStore for FakeMemoryStore {
             return ready(Vec::new());
         }
         let st = self.lock();
-        let mut found: Vec<(usize, &Memory)> = st
+        let mut found: Vec<(usize, Memory)> = st
             .entries
             .iter()
             .enumerate()
             .filter(|(_, e)| places.iter().any(|p| p.holds(&e.place)))
-            .map(|(i, e)| (i, &e.latest().memory))
+            .map(|(i, e)| (i, e.current()))
             .filter(|(_, m)| {
                 let text = m.text.to_lowercase();
                 words.iter().all(|w| text.contains(w.as_str()))
@@ -210,19 +235,13 @@ impl MemoryStore for FakeMemoryStore {
             .collect();
         // The most recent revision first; of two at once, the newer memory.
         found.sort_by(|(i, a), (j, b)| b.at.cmp(&a.at).then(j.cmp(i)));
-        ready(
-            found
-                .into_iter()
-                .take(limit)
-                .map(|(_, m)| m.clone())
-                .collect(),
-        )
+        ready(found.into_iter().take(limit).map(|(_, m)| m).collect())
     }
 
     fn list<'a>(&'a self, place: &'a Place) -> BoxFuture<'a, Vec<Memory>> {
         let st = self.lock();
         let held = st.entries.iter().filter(|e| place.holds(&e.place));
-        ready(held.map(|e| e.latest().memory.clone()).collect())
+        ready(held.map(Entry::current).collect())
     }
 
     fn delete<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Result<MemoryRef, MemoryError>> {
@@ -234,6 +253,25 @@ impl MemoryStore for FakeMemoryStore {
         let entry = st.entries.remove(at);
         ready(Ok(entry.latest().memory.reference.clone()))
     }
+
+    fn pin<'a>(&'a self, id: &'a MemoryId, pinned: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        let mut st = self.lock();
+        ready(match st.entries.iter_mut().find(|e| &e.id == id) {
+            Some(e) => {
+                e.pinned = pinned;
+                Ok(())
+            }
+            None => Err(not_found(id)),
+        })
+    }
+
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        let mut st = self.lock();
+        for e in st.entries.iter_mut().filter(|e| ids.contains(&e.id)) {
+            e.uses += 1;
+        }
+        ready(())
+    }
 }
 
 impl MemoryResolver for FakeMemoryStore {
@@ -243,7 +281,7 @@ impl MemoryResolver for FakeMemoryStore {
     ) -> BoxFuture<'a, Result<Resolved, MemoryError>> {
         let st = self.lock();
         ready(match st.kept(reference) {
-            Some(r) => checked(reference, &r.salt, &r.memory.text),
+            Some((_, r)) => checked(reference, &r.salt, &r.memory.text, r.memory.at),
             None => Ok(Resolved::Deleted),
         })
     }
