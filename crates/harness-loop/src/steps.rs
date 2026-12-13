@@ -103,7 +103,7 @@ impl Session {
             Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
             _ => None,
         });
-        let offered = &self.cfg.tools;
+        let offered = &self.offered_tools();
         let tools = match last {
             Some(prev) if &prev == offered => None,
             None if offered.is_empty() => None,

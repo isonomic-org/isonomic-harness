@@ -38,7 +38,7 @@ fn calls(m: &MemoryHost, s: &SessionId) -> Vec<ToolCall> {
         .collect()
 }
 
-const TABLE: &str = r#"{"columns":[{"key":"a","label":"A"}],"rows":[{"a":"1"},{"a":"2"},{"a":"3"}],"fallback_text":"1, 2, 3"}"#;
+const TABLE: &str = r#"{"columns": [{"title": "City"}, {"title": "Rain", "numeric": true}], "rows": [["Lisbon", "774"], ["Porto", "1,254"]], "fallback_text": "Lisbon 774, Porto 1,254."}"#;
 
 fn usage() -> Usage {
     Usage {

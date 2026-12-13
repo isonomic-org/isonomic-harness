@@ -78,8 +78,11 @@ impl Session {
     /// The result that ends an ask call whose input is refused; `None`
     /// for valid input, which goes to the app.
     pub(crate) fn ask_refusal(&self, rec: &ToolCall) -> Option<ToolDone> {
-        if let Pick::Limit { code, message } = components::pick(Kind::Ask, self.turn_use()) {
-            return Some(ToolDone::error(code, message));
+        let limits = self.cfg.turn_limits();
+        if let Pick::Limit { code, message } =
+            components::pick_within(Kind::Ask, self.turn_use(), limits)
+        {
+            return Some(ToolDone::error(code, &message));
         }
         let checked = match rec.input_raw {
             Some(_) => Err(format!("{}: the input is not JSON.", rec.tool)),

@@ -99,9 +99,10 @@ impl Session {
     pub(crate) fn begin_calls(&mut self, step: Step) {
         let mut planned = Vec::new();
         let mut list = Vec::new();
+        let offered = self.offered_tools();
         for (n, (tool, raw)) in step.calls.iter().enumerate() {
             let id = self.call_id(&step.early, n, tool);
-            let spec = self.cfg.tools.iter().find(|t| &t.name == tool).cloned();
+            let spec = offered.iter().find(|t| &t.name == tool).cloned();
             let (input, input_raw) = match serde_json::from_str::<Value>(raw) {
                 Ok(v) => (v, None),
                 Err(_) => (Value::Null, Some(raw.clone())),
@@ -136,7 +137,7 @@ impl Session {
         let most = self.step_calls();
         for (n, rec) in list.into_iter().enumerate() {
             self.emit(Some(step.id.clone()), Event::ToolCall(rec.clone()));
-            let spec = self.cfg.tools.iter().find(|t| t.name == rec.tool).cloned();
+            let spec = offered.iter().find(|t| t.name == rec.tool).cloned();
             calls.insert(
                 rec.call.clone(),
                 Call {
@@ -222,6 +223,9 @@ impl Session {
         };
         if spec.kind == ToolKind::Display {
             return self.display_call(&id, &rec);
+        }
+        if spec.name == crate::widgets::FIND_WIDGET && spec.kind == ToolKind::Engine {
+            return self.find_widget_call(&id, &rec);
         }
         if crate::ask::is_ask(&spec) {
             if let Some(refused) = self.ask_refusal(&rec) {

@@ -7,6 +7,9 @@ use crate::file::PresetFile;
 use crate::*;
 use std::collections::BTreeSet;
 
+#[path = "tier.rs"]
+mod tier;
+
 struct Check {
     out: Vec<Diagnostic>,
 }
@@ -448,7 +451,10 @@ fn display_settings(
             tools.push(t.clone());
         }
     }
+    tier::core_only(c, "display", &f.tools);
     crate::DisplaySettings {
+        found: tier::found(c, "display", &f.found),
+        max_per_turn: tier::per_turn(c, "display", f.max_per_turn),
         tools,
         enabled: f.enabled,
     }
@@ -479,7 +485,10 @@ fn ask_settings(
             format!("an interactive preset offers at most {MAX_ASK_TOOLS} ask tools"),
         );
     }
+    tier::core_only(c, "ask", &f.tools);
     crate::AskSettings {
+        found: tier::found(c, "ask", &f.found),
+        max_per_turn: tier::per_turn(c, "ask", f.max_per_turn),
         tools,
         enabled: f.enabled,
     }

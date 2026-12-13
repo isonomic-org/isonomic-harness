@@ -174,7 +174,7 @@ pub struct TurnUse {
 }
 
 /// Whether a call may go on, or what it gets instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
     /// The call goes on: validated, then shown or put to the person.
     Go,
@@ -186,7 +186,7 @@ pub enum Pick {
         /// [`DISPLAY_LIMIT`] or [`ASK_LIMIT`].
         code: &'static str,
         /// What the model is told.
-        message: &'static str,
+        message: String,
     },
 }
 
@@ -203,17 +203,80 @@ pub fn has_fallback_text(input: &crate::value::Value) -> bool {
 /// than [`SHOWS_PER_TURN`], an ask call while it has asked fewer than
 /// [`ASKS_PER_TURN`] times.
 pub fn pick(kind: Kind, used: TurnUse) -> Pick {
+    pick_within(kind, used, TurnLimits::default())
+}
+
+/// How many shows and asks one turn may have: at most [`SHOWS_PER_TURN`]
+/// and [`ASKS_PER_TURN`], fewer when a preset tightens them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurnLimits {
+    /// Display calls drawn.
+    pub shows: usize,
+    /// Ask calls that reached the app.
+    pub asks: usize,
+}
+
+impl Default for TurnLimits {
+    fn default() -> Self {
+        Self {
+            shows: SHOWS_PER_TURN,
+            asks: ASKS_PER_TURN,
+        }
+    }
+}
+
+impl TurnLimits {
+    /// The harness's limits, tightened by a preset's: a limit given is
+    /// kept only where it is lower, and is at least 1.
+    pub fn tightened(shows: Option<usize>, asks: Option<usize>) -> Self {
+        let d = Self::default();
+        let keep = |own: Option<usize>, most: usize| own.map_or(most, |n| n.clamp(1, most));
+        Self {
+            shows: keep(shows, d.shows),
+            asks: keep(asks, d.asks),
+        }
+    }
+}
+
+/// [`pick`], within `limits`.
+pub fn pick_within(kind: Kind, used: TurnUse, limits: TurnLimits) -> Pick {
     match kind {
-        Kind::Show if used.shows >= SHOWS_PER_TURN => Pick::Limit {
+        Kind::Show if used.shows >= limits.shows => Pick::Limit {
             code: DISPLAY_LIMIT,
-            message: SHOWN_AS_TEXT_LIMIT,
+            message: shown_as_text(limits.shows),
         },
-        Kind::Ask if used.asks >= ASKS_PER_TURN => Pick::Limit {
+        Kind::Ask if used.asks >= limits.asks => Pick::Limit {
             code: ASK_LIMIT,
-            message: ASK_IN_WORDS,
+            message: ASK_IN_WORDS.into(),
         },
         _ => Pick::Go,
     }
+}
+
+fn components(n: usize) -> String {
+    match n {
+        1 => "1 component".into(),
+        n => format!("{n} components"),
+    }
+}
+
+/// What the model is told for a display call over a limit of `n`:
+/// [`SHOWN_AS_TEXT_LIMIT`] for 3.
+pub fn shown_as_text(n: usize) -> String {
+    format!(
+        "This turn already shows {}, so this one is shown as its text. Say the rest in words.",
+        components(n)
+    )
+}
+
+/// What the model is told for a display call over a limit of `n` that has
+/// no `fallback_text`: [`NOT_SHOWN_LIMIT`] for 3.
+pub fn not_shown(n: usize) -> String {
+    format!(
+        "This turn already shows {}, and this call has no fallback_text, so nothing of it \
+         is shown. Say it in words.",
+        components(n)
+    )
 }
 
 #[cfg(test)]

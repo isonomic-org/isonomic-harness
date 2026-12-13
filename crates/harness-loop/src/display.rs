@@ -22,15 +22,17 @@ pub const SHOWN_AS_TEXT: &str = "shown as text";
 impl Session {
     /// Record the result of a display call to `rec.tool`.
     pub(crate) fn display_call(&mut self, id: &CallId, rec: &ToolCall) {
-        if let Pick::Limit { code, message } = components::pick(Kind::Show, self.turn_use()) {
+        let limits = self.cfg.turn_limits();
+        let pick = components::pick_within(Kind::Show, self.turn_use(), limits);
+        if let Pick::Limit { code, message } = pick {
             // Shown as its text only when it has one: otherwise nothing is
             // drawn, and the model is told so.
             let text = rec.input_raw.is_none() && components::has_fallback_text(&rec.input);
             let (message, outcome) = match text {
                 true => (message, Some(DisplayOutcome::Fallback)),
-                false => (components::NOT_SHOWN_LIMIT, None),
+                false => (components::not_shown(limits.shows), None),
             };
-            return self.finish_as(id, ToolDone::error(code, message), false, outcome);
+            return self.finish_as(id, ToolDone::error(code, &message), false, outcome);
         }
         let checked = match rec.input_raw {
             Some(_) => Err(format!("{}: the input is not JSON.", rec.tool)),

@@ -108,6 +108,11 @@ pub struct DisplaySettings {
     pub tools: Vec<String>,
     /// A switch for the whole set: `false` offers none.
     pub enabled: bool,
+    /// `[display] found`: widgets of the widget tier, offered one at a
+    /// time once the model asks for one with `find_widget`, in order.
+    pub found: Vec<String>,
+    /// `[display] max_per_turn`: fewer shows a turn than the harness's 3.
+    pub max_per_turn: Option<usize>,
 }
 
 /// Which ask widgets the preset allows (`docs/ask.md`).
@@ -119,6 +124,11 @@ pub struct AskSettings {
     /// A switch for the whole set: `false` offers none, whatever the app
     /// registers.
     pub enabled: bool,
+    /// `[ask] found`: asks of the widget tier the session may register,
+    /// offered one at a time once the model asks for one, in order.
+    pub found: Vec<String>,
+    /// `[ask] max_per_turn`: fewer asks a turn than the harness's 2.
+    pub max_per_turn: Option<usize>,
 }
 
 /// Which tools the preset offers.
