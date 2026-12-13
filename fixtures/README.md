@@ -35,4 +35,10 @@ recorder in exactly the order the loop will produce. When it lands,
 any difference is reviewed in that pull request, and the shapes stay
 within schema v1.
 
+`CHANGES.json` is the change ledger, append-only: one entry
+`{fixture, digest, release, reason}` per change to a committed fixture's
+bytes, the last entry naming a fixture carrying the digest `MANIFEST.json`
+has for it (`harness_testkit::ledger`). A change that rewrites a fixture
+appends one entry per fixture it changed, saying why.
+
 From Rust, use `harness_testkit::fixtures::{all, by_name, long_thread}`.
