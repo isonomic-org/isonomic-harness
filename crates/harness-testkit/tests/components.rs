@@ -144,8 +144,15 @@ fn the_schema_holds_the_set_to_its_bounds() {
     ));
     // Names the build does not know are the reader's to keep.
     assert!(ok(r#"{"show":["show_cards"]}"#));
-    let six = r#"{"ask":["a","b","c","d","e","f"]}"#;
-    assert!(!ok(six));
+    // Up to 16 names a list: the core names and the widgets of the tier.
+    let names = |n: usize| {
+        (0..n)
+            .map(|i| format!("\"a{i}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    assert!(ok(&format!(r#"{{"ask":[{}]}}"#, names(16))));
+    assert!(!ok(&format!(r#"{{"ask":[{}]}}"#, names(17))));
     assert!(!ok(r#"{"catalog":""}"#));
     let long = format!(r#"{{"catalog":"{}"}}"#, "a".repeat(4097));
     assert!(!ok(&long));
