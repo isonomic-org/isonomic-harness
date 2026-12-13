@@ -13,7 +13,9 @@
 //! - [`ModelRequest`] and [`request_for`], which rebuild every model request
 //!   from the log alone, byte for byte, and [`recall`], which resolves
 //!   the memory references in a request.
+//! - [`faults::FaultyStore`], a store that follows a fault plan, for tests.
 
+pub mod faults;
 pub mod history;
 pub mod jsonl;
 pub mod migrate;
