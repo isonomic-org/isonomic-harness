@@ -186,6 +186,10 @@ fn what_the_app_returns_is_the_result_and_never_uses_the_retry() {
     let r = &results(&d)[1];
     assert_eq!(r.outcome, ToolOutcome::Error);
     assert_eq!(r.error.as_ref().unwrap().code, "ask.unreadable");
+    // A turn asks at most twice, so the rest is in a new turn.
+    d.reply("I will ask in words.");
+    d.reply("Table booking");
+    d.user("Ask me again.");
     // Even an app that answers with the loop's own code leaves the retry.
     d.call_tools(&[("ask_form", FORM)]);
     d.send(Input::Tool {

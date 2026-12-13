@@ -133,6 +133,12 @@ pub struct CreateOptions {
     /// blank name, runs the preset's model. The host only carries the name;
     /// whether the caller may use that model is the engine's check.
     pub model: Option<String>,
+    /// The UI components the app can draw, and the text telling the model
+    /// when to use each (`docs/components.md`): of the preset's display
+    /// and ask tools, the session offers only these. Recorded in
+    /// `session.start`. `None`: the preset's, as listed. A catalog is
+    /// taken from a first-party app only.
+    pub components: Option<harness_core::components::Components>,
 }
 
 /// `list_sessions` filter.

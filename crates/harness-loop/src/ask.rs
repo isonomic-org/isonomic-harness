@@ -6,22 +6,52 @@
 //! The first failure for a tool in a turn returns the reason, so the model
 //! may call again; a second returns "Ask in words instead.". A valid call
 //! goes on as any client call does: it stays open until the app answers,
-//! with the same awaiting-client deadline and resume.
+//! with the same awaiting-client deadline and resume. A turn puts at most
+//! [`ASKS_PER_TURN`](harness_core::components::ASKS_PER_TURN) asks to the
+//! person; a further call gets `ask.limit` and "Ask in words instead."
+//! before its input is read (`docs/components.md`).
 
 use crate::machine::Session;
 use crate::*;
 use harness_core::ask;
+use harness_core::components::{self, Kind, Pick};
 use harness_tools::ToolDone;
 
 /// The error code of an ask call whose input was refused.
 pub const ASK_INVALID: &str = "ask.invalid";
 /// What the model is told when an ask tool's input fails a second time in
-/// one turn.
-pub const ASK_IN_WORDS: &str = "Ask in words instead.";
+/// one turn, or the turn has asked as often as it may.
+pub const ASK_IN_WORDS: &str = components::ASK_IN_WORDS;
 
 /// Whether `spec` is an ask tool: a client tool named by a known ask spec.
 pub(crate) fn is_ask(spec: &ToolSpec) -> bool {
     spec.kind == ToolKind::Client && ask::ask_spec(&spec.name).is_some()
+}
+
+/// Whether a recorded call is to an ask tool.
+pub(crate) fn is_ask_call(call: &ToolCall) -> bool {
+    call.kind == ToolKind::Client && ask::ask_spec(&call.tool).is_some()
+}
+
+/// The error codes of the loop's refusals of a call before it runs: the
+/// step's call cap, an unknown tool, the guard, an ask's input and the
+/// turn's ask limit.
+const REFUSALS: [&str; 5] = [
+    "tool.too_many",
+    "tool.unknown",
+    "tool.input",
+    ASK_INVALID,
+    components::ASK_LIMIT,
+];
+
+/// Whether the loop ended a call before it reached its tool: refused or
+/// denied, with no duration. Such an ask uses none of the turn's asks.
+pub(crate) fn refused_first(r: &ToolResult) -> bool {
+    let refused = r.outcome == ToolOutcome::Denied
+        || r.error
+            .as_ref()
+            .is_some_and(|e| REFUSALS.contains(&e.code.as_str()));
+    r.duration_ms.is_none() && refused
 }
 
 /// The tool the loop offers and runs for an ask tool the app registered:
@@ -48,6 +78,9 @@ impl Session {
     /// The result that ends an ask call whose input is refused; `None`
     /// for valid input, which goes to the app.
     pub(crate) fn ask_refusal(&self, rec: &ToolCall) -> Option<ToolDone> {
+        if let Pick::Limit { code, message } = components::pick(Kind::Ask, self.turn_use()) {
+            return Some(ToolDone::error(code, message));
+        }
         let checked = match rec.input_raw {
             Some(_) => Err(format!("{}: the input is not JSON.", rec.tool)),
             None => ask::validate(&rec.tool, &rec.input).map_err(|e| e.reason),

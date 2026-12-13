@@ -100,8 +100,8 @@ to say "one or the other"; `validate_answer` holds the rule.
 
 A preset lists the ask tools a session may register in `[ask] tools` (see
 `docs/presets.md`). An unknown name is an error, a duplicate warns, and
-more than 4 in an interactive preset is an error. `enabled = false` offers
-none, whatever the app registers. The `chat` preset (version 8) lists
+more than 5 in an interactive preset is an error. `enabled = false` offers
+none, whatever the app registers. The `chat` preset (version 9) lists
 `ask_form`, `ask_decisions`, `ask_time_slot` and `ask_period`; `ask_amount`
 is kept for the assistant panels.
 
@@ -116,7 +116,9 @@ gives it, whatever the app registered under that name: the model sees the
 description and schema that are enforced, and the tool is serial with no
 effects. The set is recomputed when the session starts, when
 the model changes and when the app registers tools. `[tools] client =
-false` removes them with every other client tool.
+false` removes them with every other client tool. When the app offered a
+set of components at creation, only the ask tools in that set are kept,
+and a turn puts at most 2 asks to the person (`docs/components.md`).
 
 ## The loop
 

@@ -455,7 +455,7 @@ fn display_settings(
 }
 
 /// At most this many ask tools in an interactive preset.
-pub(crate) const MAX_ASK_TOOLS: usize = 4;
+pub(crate) const MAX_ASK_TOOLS: usize = harness_core::components::MAX_ASKS;
 
 fn ask_settings(
     c: &mut Check,

@@ -32,8 +32,9 @@ session event schema or the SDK wire.
    bytes for 20 tools, 1754 over the 4.5 KiB allowed. The check in
    harness-core `tests/specs.rs` holds them at 6362 so none grows; the
    specs need shortening (which changes the fixtures' bytes).
-5. **The component catalog in the system text** (#69) [nm]: open question
-   in the issue on how the text reaches the harness.
+5. **The component catalog in the system text** (#69) [nm]: the harness
+   takes it as `components` on creation (13 December, below); isonomic-sdk
+   must carry it on `sessions.create`, and the app must send it.
 6. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
@@ -52,6 +53,32 @@ session event schema or the SDK wire.
     tools yet.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-13 — Components a session is offered; at most 3 shows and 2 asks a turn [nm]
+
+`CreateOptions.components` takes the show and ask components an app can
+draw and, from a first-party app only, its catalog text (at most 4096
+bytes). The set is checked at creation, recorded as `session.start`'s
+new optional `components` (a change to the session event schema, within
+revision 1; every existing log and fixture is unchanged byte for byte),
+and kept after a restart and for forks. Of the preset's display and ask
+tools only those in the set are offered; the catalog is a section of
+`system(preset)` while one is. The turn rule: a fourth display call in a
+turn gets `display.limit` and shows its fallback text (nothing, if it
+has none), a third ask call gets `ask.limit` and "Ask in words
+instead."; an ask that reached the app uses its slot however it ends. An interactive preset may
+list 5 ask tools (was 4). The chat preset (version 9) adds the rules on
+asking to its tools section. See `docs/components.md`.
+
+Deviations: the per-turn limits are fixed (3 and 2), not preset keys.
+The `display` and `asks` fixtures keep a turn over the limits, as a host
+before them recorded it; the new `components` fixture shows the limits.
+
+For other repositories: isonomic-sdk carries `components` on
+`sessions.create` and names `SessionStart.components` and
+`CreateOptions.components` where it builds them; the conversation kit
+sends the set and its catalog, and draws a `display.limit` result as the
+call's fallback text.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

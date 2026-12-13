@@ -74,6 +74,7 @@ fn loop_run() -> (f64, usize, usize) {
         profile: Some(Profile::Standard),
         model: None,
         limits: None,
+        components: None,
     };
     let mut t: Millis = 1_794_646_800_000;
     let (mut s, _) = Session::create(cfg, SessionId::from("ses_report"), start, t);

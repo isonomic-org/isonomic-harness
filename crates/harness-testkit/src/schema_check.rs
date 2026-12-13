@@ -101,10 +101,13 @@ fn node(root: &Value, schema: &Value, v: &Value, path: &str, errors: &mut Vec<St
                     }
                 }
             }
-            "minLength" => {
+            "minLength" | "maxLength" => {
                 if let (Some(s), Some(n)) = (v.as_str(), rule.as_u64()) {
-                    if (s.chars().count() as u64) < n {
+                    let len = s.chars().count() as u64;
+                    if key == "minLength" && len < n {
                         errors.push(format!("{path}: shorter than {n}"));
+                    } else if key == "maxLength" && len > n {
+                        errors.push(format!("{path}: longer than {n}"));
                     }
                 }
             }
