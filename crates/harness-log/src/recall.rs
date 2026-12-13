@@ -225,3 +225,18 @@ pub(crate) fn withhold(parts: &mut Vec<Part>) {
     }
     *parts = out;
 }
+
+/// The seq of the newest context record among `events` that places
+/// memory. Only that block goes to the model: each turn's block holds the
+/// memories as they are then, within the profile's budget, so a request
+/// holds one block however long the session.
+pub(crate) fn newest_block<'a>(events: impl Iterator<Item = &'a SessionEvent>) -> Option<Seq> {
+    events
+        .filter_map(|e| match &e.event {
+            Event::System(s) if s.origin == SystemOrigin::Context && !s.memory.is_empty() => {
+                Some(e.seq)
+            }
+            _ => None,
+        })
+        .last()
+}

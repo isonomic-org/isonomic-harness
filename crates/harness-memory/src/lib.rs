@@ -84,7 +84,23 @@ impl Place {
         }
     }
 
-    /// Private to one agent.
+    /// Private to one agent of one app: the app's preset `agent` (a
+    /// preset id has no `/`, so the owner `app/agent` names one agent).
+    pub fn agent_of(app: &str, agent: &str) -> Self {
+        Self::agent(&format!("{app}/{agent}"))
+    }
+
+    /// Whether this is the memory of one of `app`'s agents.
+    pub fn is_agent_of(&self, app: &str) -> bool {
+        self.scope == MemoryScope::Agent
+            && self
+                .owner
+                .rsplit_once('/')
+                .is_some_and(|(owner, agent)| owner == app && !agent.is_empty())
+    }
+
+    /// Private to one agent, by its full owner name (see
+    /// [`Place::agent_of`]).
     pub fn agent(agent: &str) -> Self {
         Self {
             scope: MemoryScope::Agent,

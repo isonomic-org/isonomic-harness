@@ -289,6 +289,10 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
     if let Some(t) = skip {
         dropped.insert(t.clone());
     }
+    let newest_memory = crate::recall::newest_block(events.iter().filter(|e| {
+        let turn_kept = |t: &TurnId| !dropped.contains(t) && !summarized.contains(t);
+        e.turn.as_ref().is_none_or(turn_kept) && in_reply(e, &purposes)
+    }));
 
     let mut msgs: Vec<Message> = Vec::new();
     let mut turn_user: BTreeMap<TurnId, usize> = BTreeMap::new();
@@ -364,11 +368,13 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
                 }
             }
             Event::System(s) if s.origin == SystemOrigin::Context => {
-                // The context text, then the memory placed for the turn.
+                // The context text, then the memory placed for the turn
+                // when it is the newest block.
                 let text = (!s.text.is_empty()).then(|| Part::Context {
                     text: s.text.clone(),
                 });
-                let memory = s.memory.iter().map(|m| Part::MemoryRef {
+                let newest = newest_memory == Some(e.seq);
+                let memory = s.memory.iter().filter(|_| newest).map(|m| Part::MemoryRef {
                     id: m.id.clone(),
                     revision: m.revision,
                     hash: m.hash.clone(),

@@ -34,6 +34,7 @@ fn a_session_replays_byte_for_byte_and_after_a_delete_as_a_redaction() {
         kind: MemoryKind::Preference,
         scope: MemoryScope::User,
         app: None,
+        agent: None,
         container: None,
     };
     let saved = m.block_on(m.host.memory_put(&shell, put)).unwrap().memory;

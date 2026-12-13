@@ -29,6 +29,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Debug)]
 pub(crate) struct SessionMemory {
     pub(crate) app: AppId,
+    /// The session's agent: its preset, within the app.
+    pub(crate) agent: PresetId,
     /// The app is a View: it never reads the user's memory.
     pub(crate) view: bool,
     pub(crate) class: SessionClass,
@@ -39,6 +41,9 @@ pub(crate) struct SessionMemory {
     pub(crate) said: Vec<SessionEvent>,
     /// The session read memory it may not change: it writes none.
     pub(crate) read_shared: bool,
+    /// Memories the session's log shows it read before the host last
+    /// started, not yet checked for [`SessionMemory::read_shared`].
+    pub(crate) seen: Vec<MemoryId>,
 }
 
 impl SessionMemory {
@@ -50,7 +55,9 @@ impl SessionMemory {
             read.push(Place::user());
         }
         if grant.app {
+            // The app's own memory, and its agent's notes within it.
             read.push(Place::app(self.app.as_str(), None));
+            read.push(Place::agent_of(self.app.as_str(), self.agent.as_str()));
         }
         if read.is_empty() {
             return None;
@@ -66,7 +73,9 @@ impl SessionMemory {
         Some(MemoryAccess {
             app: self.app.clone(),
             container: None,
-            agent: None,
+            agent: grant
+                .app
+                .then(|| format!("{}/{}", self.app.as_str(), self.agent.as_str())),
             read,
             write,
             tools,
@@ -115,11 +124,13 @@ impl Recall {
         if let Some(had) = all.get(id) {
             memory.said = had.said.clone();
             memory.read_shared |= had.read_shared;
+            memory.seen = had.seen.clone();
         }
         all.insert(id.clone(), memory);
     }
 
-    /// A session was opened with this log: the person's messages so far.
+    /// A session was opened with this log: the person's messages so far,
+    /// and the memories it read, to check before its next change.
     pub(crate) fn opened(&self, id: &SessionId, log: &[SessionEvent]) {
         if let Some(m) = lock(&self.sessions).get_mut(id) {
             m.said = log
@@ -127,6 +138,14 @@ impl Recall {
                 .filter(|e| &e.session == id && matches!(e.event, Event::User(_)))
                 .cloned()
                 .collect();
+            m.seen = seen_in(id, log);
+        }
+    }
+
+    /// The memories of `id`'s log were checked.
+    pub(crate) fn checked(&self, id: &SessionId) {
+        if let Some(m) = lock(&self.sessions).get_mut(id) {
+            m.seen.clear();
         }
     }
 
@@ -147,6 +166,28 @@ impl Recall {
     pub(crate) fn drop_sessions(&self, ids: &[SessionId]) {
         lock(&self.sessions).retain(|id, _| !ids.contains(id));
     }
+}
+
+/// The memories `id`'s log shows it read: those placed in its context and
+/// those its searches found, less the ones it changed itself (a session
+/// changes only memory it may write).
+fn seen_in(id: &SessionId, log: &[SessionEvent]) -> Vec<MemoryId> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut own = std::collections::BTreeSet::new();
+    for e in log.iter().filter(|e| &e.session == id) {
+        match &e.event {
+            Event::System(s) => seen.extend(s.memory.iter().map(|m| m.id.clone())),
+            Event::ToolResult(r) => seen.extend(r.content.iter().filter_map(|b| match b {
+                Block::MemoryRef(m) => Some(m.id.clone()),
+                _ => None,
+            })),
+            Event::Memory(m) => {
+                own.insert(m.reference.id.clone());
+            }
+            _ => {}
+        }
+    }
+    seen.into_iter().filter(|m| !own.contains(m)).collect()
 }
 
 /// What each reference stands for, as `resolver` answers: text, gone, or
@@ -193,12 +234,14 @@ impl Inner {
         }
         let memory = SessionMemory {
             app: app.clone(),
+            agent: cfg.preset.reference.id.clone(),
             view,
             class: cfg.preset.class.clone(),
             tools: cfg.preset.memory.tools.clone(),
             budget: block::budget(cfg.profile.as_ref()),
             said: Vec::new(),
             read_shared: false,
+            seen: Vec::new(),
         };
         let access = memory.access(self.deps.scopes.memory_grant(app));
         recall.open(session, memory);

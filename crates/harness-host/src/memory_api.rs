@@ -6,8 +6,9 @@
 //! SDK's memory interface calls; the model's tools are
 //! [`crate::memory_tools`].
 //!
-//! The shell reaches every memory. An app reaches its own app memory and,
-//! with the grant, the user's (a View never the user's); another app's ids
+//! The shell reaches every memory. An app reaches its own app memory and
+//! its agents' notes and, with the grant, the user's (a View never the
+//! user's); another app's ids
 //! answer `NotFound`, and with memory off an app gets `memory.off`. A put
 //! is the person's own words: it needs no evidence, still passes the
 //! never-store detectors, and is flagged sensitive when the classifier
@@ -34,6 +35,9 @@ pub struct MemoryQuery {
     /// For the shell: whose app or agent memory. An app always lists its
     /// own.
     pub app: Option<AppId>,
+    /// One of the app's agents (its preset): that agent's notes are listed
+    /// too, or alone with scope agent.
+    pub agent: Option<PresetId>,
     /// One container of the app's memory.
     pub container: Option<String>,
     /// Words every memory listed holds; all memories when `None`.
@@ -51,8 +55,10 @@ pub struct MemoryPut {
     pub kind: MemoryKind,
     /// Whose it is.
     pub scope: MemoryScope,
-    /// For the shell: the app or agent, for app or agent scope.
+    /// For the shell: the app, for app or agent scope.
     pub app: Option<AppId>,
+    /// For agent scope: the app's agent (its preset).
+    pub agent: Option<PresetId>,
     /// A container of the app's memory.
     pub container: Option<String>,
 }
@@ -78,15 +84,30 @@ fn refused(code: &str, message: &str) -> HostError {
 struct Reach {
     read: Vec<Place>,
     write: Vec<Place>,
+    /// The app whose agents' notes the caller reaches, with app memory.
+    agents_of: Option<AppId>,
     shell: bool,
 }
 
 impl Reach {
+    fn agents(&self, p: &Place) -> bool {
+        self.agents_of
+            .as_ref()
+            .is_some_and(|a| p.is_agent_of(a.as_str()))
+    }
     fn reads(&self, p: &Place) -> bool {
-        self.shell || self.read.iter().any(|r| r.holds(p))
+        self.shell || self.agents(p) || self.read.iter().any(|r| r.holds(p))
     }
     fn writes(&self, p: &Place) -> bool {
-        self.shell || self.write.iter().any(|w| w.holds(p))
+        self.shell || self.agents(p) || self.write.iter().any(|w| w.holds(p))
+    }
+}
+
+/// Who made a change, for the audit: the person in the shell, or an app.
+fn by(caller: &Caller) -> String {
+    match &caller.scope {
+        Scope::Shell => "by the person in the shell".into(),
+        Scope::App { app, .. } => format!("by app {app}"),
     }
 }
 
@@ -102,6 +123,7 @@ impl Inner {
                 return Ok(Reach {
                     read: Vec::new(),
                     write: Vec::new(),
+                    agents_of: None,
                     shell: true,
                 })
             }
@@ -126,27 +148,34 @@ impl Inner {
         Ok(Reach {
             read,
             write,
+            agents_of: grant.app.then(|| app.clone()),
             shell: false,
         })
     }
 
     /// The place a call names: its scope, and for app and agent scope
-    /// whose (the caller itself, for an app).
+    /// whose (the caller itself, for an app) and which agent.
     fn place(
         caller: &Caller,
         scope: &MemoryScope,
         app: Option<&AppId>,
+        agent: Option<&PresetId>,
         container: Option<&str>,
     ) -> Result<Place, HostError> {
         let owner = match &caller.scope {
             Scope::App { app, .. } => Some(app.clone()),
             Scope::Shell => app.cloned(),
         };
-        let need = || refused("memory.input", "Name the app or agent this memory is for.");
+        let need = || refused("memory.input", "Name the app this memory is for.");
+        let agent_needed = || refused("memory.input", "Name the agent this memory is for.");
         match scope {
             MemoryScope::User => Ok(Place::user()),
             MemoryScope::App => Ok(Place::app(owner.ok_or_else(need)?.as_str(), container)),
-            MemoryScope::Agent => Ok(Place::agent(owner.ok_or_else(need)?.as_str())),
+            MemoryScope::Agent => {
+                let owner = owner.ok_or_else(need)?;
+                let agent = agent.ok_or_else(agent_needed)?;
+                Ok(Place::agent_of(owner.as_str(), agent.as_str()))
+            }
             _ => Err(refused("memory.input", "The scope is user, app or agent.")),
         }
     }
@@ -179,8 +208,10 @@ impl Inner {
     fn audit_memory(&self, caller: &Caller, op: &str, r: &MemoryRef, scope: &MemoryScope) {
         let scope = format!("{scope:?}").to_lowercase();
         let detail = format!(
-            "{op} {} revision {} ({scope}) by the person",
-            r.id, r.revision
+            "{op} {} revision {} ({scope}) {}",
+            r.id,
+            r.revision,
+            by(caller)
         );
         lock(&self.state).audit.push(AuditRecord {
             session: SessionId::from(""),
@@ -203,15 +234,19 @@ impl Host {
             let store = me.recall_or_off()?.store().clone();
             let reach = me.reach(&caller)?;
             let places: Vec<Place> = if reach.shell {
-                let scopes = match &query.scope {
+                let mut scopes = match &query.scope {
                     Some(s) => vec![s.clone()],
                     None if query.app.is_some() => vec![MemoryScope::User, MemoryScope::App],
                     None => vec![MemoryScope::User],
                 };
+                if query.scope.is_none() && query.agent.is_some() {
+                    scopes.push(MemoryScope::Agent);
+                }
                 let mut out = Vec::new();
                 for s in &scopes {
-                    let app = query.app.as_ref();
-                    out.push(Inner::place(&caller, s, app, query.container.as_deref())?);
+                    let (app, agent) = (query.app.as_ref(), query.agent.as_ref());
+                    let container = query.container.as_deref();
+                    out.push(Inner::place(&caller, s, app, agent, container)?);
                 }
                 out
             } else {
@@ -226,7 +261,19 @@ impl Host {
                         ..p.clone()
                     })
                 };
-                reach.read.iter().filter_map(narrow).collect()
+                let mut places: Vec<Place> = reach.read.iter().filter_map(narrow).collect();
+                let agent = query.agent.as_ref().filter(|_| reach.agents_of.is_some());
+                if let Some(agent) = agent {
+                    let at = Inner::place(&caller, &MemoryScope::Agent, None, Some(agent), None)?;
+                    if query
+                        .scope
+                        .as_ref()
+                        .is_none_or(|s| *s == MemoryScope::Agent)
+                    {
+                        places.push(at);
+                    }
+                }
+                places
             };
             Ok(match &query.text {
                 Some(words) => store.search(words, &places, usize::MAX).await,
@@ -260,6 +307,7 @@ impl Host {
                 &caller,
                 &put.scope,
                 put.app.as_ref(),
+                put.agent.as_ref(),
                 put.container.as_deref(),
             )?;
             if !reach.writes(&place) {
@@ -296,9 +344,12 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let reach = me.reach(&caller)?;
-            me.changeable(&reach, &id).await?;
+            let current = me.changeable(&reach, &id).await?;
             let store = me.recall_or_off()?.store().clone();
-            store.pin(&id, pinned).await.map_err(memory_error)
+            store.pin(&id, pinned).await.map_err(memory_error)?;
+            let op = if pinned { "pinned" } else { "unpinned" };
+            me.audit_memory(&caller, op, &current.reference, &current.place.scope);
+            Ok(())
         })
     }
 
@@ -316,13 +367,15 @@ impl Host {
         })
     }
 
-    /// Forget every memory of one scope (for app or agent scope, of
-    /// `app`), the shell only. Returns how many were forgotten.
+    /// Forget every memory of one scope (for app scope, of `app`; for
+    /// agent scope, of `app`'s `agent`), the shell only. Returns how many
+    /// were forgotten.
     pub fn memory_reset(
         &self,
         caller: &Caller,
         scope: MemoryScope,
         app: Option<AppId>,
+        agent: Option<PresetId>,
     ) -> Fut<'_, usize> {
         let (me, caller) = (self.0.clone(), caller.clone());
         Box::pin(async move {
@@ -330,7 +383,7 @@ impl Host {
                 return Err(HostError::Unauthorized);
             }
             let store = me.recall_or_off()?.store().clone();
-            let place = Inner::place(&caller, &scope, app.as_ref(), None)?;
+            let place = Inner::place(&caller, &scope, app.as_ref(), agent.as_ref(), None)?;
             let all = store.list(&place).await;
             for m in &all {
                 let gone = store.delete(&m.reference.id).await.map_err(memory_error)?;

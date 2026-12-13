@@ -43,6 +43,7 @@ fn put(scope: MemoryScope, text: &str) -> MemoryPut {
         kind: MemoryKind::Fact,
         scope,
         app: None,
+        agent: None,
         container: None,
     }
 }
@@ -162,10 +163,10 @@ fn the_shell_reaches_every_app_and_alone_resets_a_scope() {
     };
     let found = b.m.block_on(b.m.host.memory_list(&b.chat, found)).unwrap();
     assert_eq!(found.len(), 1);
-    let refused = b.m.host.memory_reset(&b.chat, MemoryScope::App, None);
+    let refused = b.m.host.memory_reset(&b.chat, MemoryScope::App, None, None);
     assert_eq!(b.m.block_on(refused).unwrap_err(), HostError::Unauthorized);
     let app = Some(AppId::from("chat"));
-    let reset = b.m.host.memory_reset(&b.shell, MemoryScope::App, app);
+    let reset = b.m.host.memory_reset(&b.shell, MemoryScope::App, app, None);
     assert_eq!(b.m.block_on(reset).unwrap(), 2);
     assert_eq!(b.m.memory.len(), 1, "the user's memory stays");
     // The audit names what changed, never the text.
@@ -219,4 +220,85 @@ fn a_view_never_reaches_the_users_memory() {
         b.m.host
             .memory_put(&v, put(MemoryScope::User, "Likes tea."));
     assert_eq!(code(b.m.block_on(refused)), "memory.scope");
+}
+
+#[test]
+fn every_change_is_audited_with_who_made_it() {
+    let b = bench();
+    grant(&b, "chat", UserMemory::ReadWrite);
+    let id =
+        b.m.block_on(
+            b.m.host
+                .memory_put(&b.chat, put(MemoryScope::App, "Uses Atlas.")),
+        )
+        .unwrap()
+        .memory
+        .reference
+        .id;
+    b.m.block_on(b.m.host.memory_pin(&b.chat, &id, true))
+        .unwrap();
+    b.m.block_on(b.m.host.memory_pin(&b.shell, &id, false))
+        .unwrap();
+    b.m.block_on(b.m.host.memory_forget(&b.shell, &id)).unwrap();
+    let audit = b.m.block_on(b.m.host.activity(&b.shell, None)).unwrap();
+    let details: Vec<&str> = audit
+        .iter()
+        .filter(|r| r.kind == "memory")
+        .map(|r| r.detail.as_str())
+        .collect();
+    let want = [
+        format!("created {id} revision 1 (app) by app chat"),
+        format!("pinned {id} revision 1 (app) by app chat"),
+        format!("unpinned {id} revision 1 (app) by the person in the shell"),
+        format!("deleted {id} revision 1 (app) by the person in the shell"),
+    ];
+    assert_eq!(details, want);
+}
+
+#[test]
+fn an_agents_notes_are_its_apps_and_reached_by_naming_the_agent() {
+    let b = bench();
+    grant(&b, "chat", UserMemory::None);
+    grant(&b, "docs", UserMemory::None);
+    let mut note = put(MemoryScope::Agent, "Checked the build at nine.");
+    note.kind = MemoryKind::Note;
+    let unnamed = b.m.host.memory_put(&b.chat, note.clone());
+    assert_eq!(code(b.m.block_on(unnamed)), "memory.input");
+    note.agent = Some(PresetId::from("helper"));
+    let saved = b.m.block_on(b.m.host.memory_put(&b.chat, note)).unwrap();
+    assert_eq!(saved.memory.place, Place::agent_of("chat", "helper"));
+    let id = saved.memory.reference.id;
+    // The app lists its agent's notes when it names the agent.
+    let q = MemoryQuery {
+        agent: Some(PresetId::from("helper")),
+        ..MemoryQuery::default()
+    };
+    let listed = b.m.block_on(b.m.host.memory_list(&b.chat, q.clone()));
+    assert_eq!(listed.unwrap().len(), 1);
+    // Another app neither lists nor reaches them.
+    let theirs = b.m.block_on(b.m.host.memory_list(&b.docs, q));
+    assert!(theirs.unwrap().is_empty());
+    assert_eq!(
+        b.m.block_on(b.m.host.memory_get(&b.docs, &id)).unwrap_err(),
+        HostError::NotFound
+    );
+    // Without app memory the app no longer reaches them.
+    b.m.scopes.set_memory(
+        &AppId::from("chat"),
+        Some(MemoryGrant {
+            user: UserMemory::Read,
+            app: false,
+        }),
+    );
+    assert_eq!(
+        b.m.block_on(b.m.host.memory_get(&b.chat, &id)).unwrap_err(),
+        HostError::NotFound
+    );
+    // The shell resets that agent's notes alone.
+    let (app, agent) = (Some(AppId::from("chat")), Some(PresetId::from("helper")));
+    let reset =
+        b.m.host
+            .memory_reset(&b.shell, MemoryScope::Agent, app, agent);
+    assert_eq!(b.m.block_on(reset).unwrap(), 1);
+    assert!(b.m.memory.is_empty());
 }

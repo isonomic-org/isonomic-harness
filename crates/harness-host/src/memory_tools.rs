@@ -233,6 +233,34 @@ impl MemoryTool {
         ToolOutput::Done(done)
     }
 
+    /// Whether a memory the session read before the host last started is
+    /// one it may not change: a memory gone since counts, as its place is
+    /// no longer known. Checked once per start.
+    async fn read_before(
+        &self,
+        cx: &ToolCtx,
+        memory: &SessionMemory,
+        access: &MemoryAccess,
+    ) -> bool {
+        if memory.seen.is_empty() {
+            return false;
+        }
+        let store = self.recall.store();
+        let mut shared = false;
+        for id in &memory.seen {
+            let place = store.revisions(id).await.pop().map(|m| m.place);
+            if !place.is_some_and(|p| access.writes(&p)) {
+                shared = true;
+                break;
+            }
+        }
+        if shared {
+            self.recall.read_shared(&cx.session);
+        }
+        self.recall.checked(&cx.session);
+        shared
+    }
+
     async fn change(
         &self,
         input: &Value,
@@ -267,7 +295,7 @@ impl MemoryTool {
             }
             scope = Some(current.place.scope.clone());
         }
-        if memory.read_shared {
+        if memory.read_shared || self.read_before(cx, memory, access).await {
             let msg = "This session read memory it may not change, so it changes none.";
             return refused(Refusal {
                 code: codes::READ_SHARED,

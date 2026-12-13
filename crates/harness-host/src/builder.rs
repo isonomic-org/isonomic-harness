@@ -35,6 +35,8 @@ pub struct MemoryHostBuilder {
     clock: Option<Arc<ManualClock>>,
     grants: Arc<MemoryGrants>,
     memory: Option<Arc<FakeMemoryStore>>,
+    store: Option<Arc<MemoryStore>>,
+    presets: Option<Arc<MemoryPresets>>,
 }
 
 impl MemoryHost {
@@ -49,6 +51,8 @@ impl MemoryHost {
             clock: None,
             grants: Arc::new(MemoryGrants::default()),
             memory: None,
+            store: None,
+            presets: None,
         }
     }
 
@@ -169,6 +173,14 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// The session store and the apps' presets; new ones unless set. A
+    /// host built over another's, after it, is that host started again.
+    pub fn restarted(mut self, store: Arc<MemoryStore>, presets: Arc<MemoryPresets>) -> Self {
+        self.store = Some(store);
+        self.presets = Some(presets);
+        self
+    }
+
     /// The grants the host will have: a kit that checks grants (the shell
     /// kit) is given these.
     pub fn grants(&self) -> Arc<MemoryGrants> {
@@ -185,12 +197,12 @@ impl MemoryHostBuilder {
             .clock
             .unwrap_or_else(|| Arc::new(ManualClock::new(START_MS)));
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
-        let store = Arc::new(MemoryStore::new());
+        let store = self.store.unwrap_or_else(|| Arc::new(MemoryStore::new()));
         let model = self.model.unwrap_or_default();
         let clients = Arc::new(MemoryClients::default());
         let scopes = Arc::new(MemoryScopes::default());
         let blobs = Arc::new(MemoryBlobs::default());
-        let presets = Arc::new(MemoryPresets::default());
+        let presets = self.presets.unwrap_or_default();
         let grants = self.grants;
         let memory = self.memory.unwrap_or_default();
         let mut kits = self.kits;
