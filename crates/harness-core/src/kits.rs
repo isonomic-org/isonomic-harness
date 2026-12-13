@@ -181,6 +181,7 @@ pub const FILES_SPECS: &[KitSpec] = &[
             field("path", "string", "The folder to search, like Design", true),
             field("query", "string", "The name or the text to find", true),
             field("in", "string", "names or text; names when left out", false),
+            field("after", "integer", "Results already shown", false),
         ],
         READ_IN,
         true,

@@ -29,8 +29,8 @@ session event schema or the SDK wire.
    `browser` yet.
    **Spec size, over the limit**: with `skill_save`, the six web and
    page tools and the three shell tools together the kit and skill
-   specs are 6297 bytes for 20 tools, 1689 over the 4.5 KiB allowed.
-   The check in harness-core `tests/specs.rs` holds them at 6297 so
+   specs are 6362 bytes for 20 tools, 1754 over the 4.5 KiB allowed.
+   The check in harness-core `tests/specs.rs` holds them at 6362 so
    none grows; the specs need shortening (which changes the fixtures'
    bytes).
 4. **The component catalog in the system text** (#69) [nm]: open question
@@ -41,8 +41,7 @@ session event schema or the SDK wire.
 6. **Faults and untrusted content, still open**: a personal skill's
    name, in the catalog section or in a refusal that lists the offered
    skills, does not set the untrusted flag; loading it does.
-7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
-   racing a write, undo out of order.
+7. **Files kit follow-ups** (#64): an edit racing a write.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
 9. **Coupling**: a specs crate out of harness-core [nm].
@@ -50,6 +49,16 @@ session event schema or the SDK wire.
     and the fake (#15) are in harness-memory.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — `search_files` goes on with `after` (#63)
+
+`search_files` takes a fourth input, `after`: how many results the last
+page showed. A page that does not hold every result ends with "N more.
+Call again with after = M to go on." and pages cover the results with no
+gap or overlap; a bad `after` is `tool.input`. A tool spec change: the
+kit and skill specs grow by 65 bytes, and the kits-files-read,
+kits-files-write and kits-web fixtures were regenerated. Tests:
+`tests/files.rs`, `tests/files_caps.rs`.
 
 ## 2026-12-09 — Undo a change from the chat
 
