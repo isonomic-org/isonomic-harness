@@ -77,6 +77,9 @@ impl Inner {
         for k in &self.kits {
             tools.extend(k.tools(app, session, class));
         }
+        if let Some(recall) = self.recall() {
+            tools.extend(crate::memory_tools::tools(recall, &self.deps.scopes));
+        }
         tools
     }
 
@@ -109,6 +112,9 @@ impl Inner {
         for k in &self.kits {
             k.open(session, from, log);
         }
+        if let Some(recall) = self.recall() {
+            recall.opened(session, log);
+        }
     }
 
     /// What a session's loop gave for one input. A message counts as sent
@@ -118,13 +124,18 @@ impl Inner {
     /// holds.
     pub(crate) fn heard(&self, session: &SessionId, outs: &[Output]) {
         for o in outs {
-            if let Output::Event(SessionEvent {
-                event: Event::User(user),
-                ..
-            }) = o
+            if let Output::Event(
+                e @ SessionEvent {
+                    event: Event::User(user),
+                    ..
+                },
+            ) = o
             {
                 for k in &self.kits {
                     k.heard(session, &user.content);
+                }
+                if let Some(recall) = self.recall() {
+                    recall.heard(e);
                 }
             }
         }
@@ -160,6 +171,9 @@ impl Inner {
     pub(crate) fn drop_in_kits(&self, ids: &[SessionId]) {
         for k in &self.kits {
             k.drop_sessions(ids);
+        }
+        if let Some(recall) = self.recall() {
+            recall.drop_sessions(ids);
         }
     }
 }

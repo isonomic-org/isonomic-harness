@@ -21,7 +21,7 @@ commands:
   deps       check the no-I/O dependency allow-list and source scan for every library crate
   fixtures   regenerate fixtures/ (the six recorded fixtures and MANIFEST.json)
   replay     rebuild every model request of every fixture from its log [fixture]
-  report     the gate's performance budgets (overhead per step, replay time)
+  report     the gate's performance budgets (overhead per step, replay time, memory block)
   smoke      a two-step turn with a tool call against a local model server";
 
 fn main() -> ExitCode {

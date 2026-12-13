@@ -79,8 +79,15 @@ impl Inner {
                     request: r.clone(),
                     requested_at: e.at,
                 });
+                // A memory change's summary holds the memory: its audit
+                // record names the tool only.
+                let tool = r.summary.split(' ').next().unwrap_or_default();
+                let detail = match crate::recall::is_memory_tool(tool) {
+                    true => tool.to_owned(),
+                    false => r.summary.clone(),
+                };
                 st.audit
-                    .push(audit("approval.request", r.call.clone(), r.summary.clone()));
+                    .push(audit("approval.request", r.call.clone(), detail));
             }
             Event::ApprovalDecision(d) => {
                 st.approvals.take(&slot.id, &d.approval);
@@ -93,6 +100,13 @@ impl Inner {
             }
             Event::Answer(a) => {
                 st.questions.remove(&(slot.id.clone(), a.question.clone()));
+            }
+            Event::Memory(m) => {
+                let r = &m.reference;
+                let op = format!("{:?}", m.op).to_lowercase();
+                let scope = format!("{:?}", m.scope).to_lowercase();
+                let detail = format!("{op} {} revision {} ({scope})", r.id, r.revision);
+                st.audit.push(audit("memory", None, detail));
             }
             Event::ToolCall(c) => {
                 st.audit

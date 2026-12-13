@@ -82,6 +82,7 @@ fn a_message_waiting_behind_a_turn_counts_once_it_is_in_the_log() {
     let inner = m.host.0.clone();
     let slot = inner.slot(&s).unwrap();
     let user = |text: String| LoopInput::User {
+        memory: None,
         content: vec![Block::text(text)],
         context: None,
     };
@@ -166,6 +167,7 @@ fn a_kit_hears_what_the_web_kit_hears_and_nothing_else() {
     let inner = m.host.0.clone();
     let slot = inner.slot(&s).unwrap();
     let user = |text: String| LoopInput::User {
+        memory: None,
         content: vec![Block::text(text)],
         context: None,
     };

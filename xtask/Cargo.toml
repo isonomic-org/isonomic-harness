@@ -11,6 +11,7 @@ publish.workspace = true
 harness-core.workspace = true
 harness-log.workspace = true
 harness-loop.workspace = true
+harness-memory.workspace = true
 harness-preset.workspace = true
 harness-host.workspace = true
 harness-tools.workspace = true

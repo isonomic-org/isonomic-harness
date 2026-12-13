@@ -89,7 +89,8 @@ impl Inner {
             // A kit tool comes in only through the offer filters and a
             // skill tool only with a catalog, never by being named in
             // `tools.allow`.
-            let free = t.kit().is_none() && !is_skill_tool(&name);
+            let free =
+                t.kit().is_none() && !is_skill_tool(&name) && !crate::recall::is_memory_tool(&name);
             let allowed = free && preset.tools.allow.contains(&name);
             if (allowed || named.contains(&name)) && t.offered(app) {
                 r.add_engine(t.clone());

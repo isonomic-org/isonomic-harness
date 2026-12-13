@@ -30,6 +30,9 @@ pub struct ToolDone {
     /// Structured facts for the person's view and the audit, recorded as
     /// the result's `meta`. Never part of model history.
     pub meta: Option<Value>,
+    /// The memory changes the call made, each recorded as a `memory` event
+    /// right after an ok result.
+    pub memory: Vec<MemoryEvent>,
 }
 
 impl ToolDone {
@@ -78,6 +81,7 @@ impl ToolDone {
     fn with(outcome: ToolOutcome, content: Vec<Block>, error: Option<ErrorInfo>) -> Self {
         Self {
             meta: None,
+            memory: Vec::new(),
             outcome,
             content,
             error,

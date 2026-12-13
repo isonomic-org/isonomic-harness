@@ -17,12 +17,7 @@ fn memory_host_carries_the_store_and_a_purge_keeps_memory() {
         .host
         .create_session(&a, &PresetId::from("test"), CreateOptions::default());
     let s = m.block_on(made).unwrap();
-    let write = Write {
-        place: Place::app("chat", None),
-        text: "Prefers metric units.".into(),
-        replaces: None,
-        at: 0,
-    };
+    let write = Write::new(Place::app("chat", None), "Prefers metric units.", 0);
     // Through the host's own names for the traits.
     let store: &dyn MemoryStore = m.memory.as_ref();
     let saved = wait(store.save(write)).unwrap().memory;
@@ -31,8 +26,6 @@ fn memory_host_carries_the_store_and_a_purge_keeps_memory() {
         .unwrap();
     assert!(m.log(&s).is_empty());
     let resolver: &dyn MemoryResolver = m.memory.as_ref();
-    assert_eq!(
-        wait(resolver.resolve(&saved.reference)),
-        Ok(Resolved::Text("Prefers metric units.".into()))
-    );
+    let got = wait(resolver.resolve(&saved.reference)).unwrap();
+    assert_eq!(got.text(), Some("Prefers metric units."));
 }

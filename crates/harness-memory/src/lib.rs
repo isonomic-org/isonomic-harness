@@ -17,21 +17,32 @@
 //! - [`salted_hash`]: SHA-256 over a revision's salt and its text.
 //! - [`FakeMemoryStore`]: both traits in memory, with deterministic ids
 //!   and salts. [`contract`] is the suite every store runs.
-//! - [`MemoryKit`]: the memory kit for the host. It has no tools yet.
+//! - [`MemoryKit`]: the memory kit for the host, with the three memory
+//!   tools ([`tools`]).
+//! - [`block`]: the memories a turn's context carries, in order, within
+//!   the hardware profile's budget.
+//! - [`sensitive`]: the sensitive categories, the classifier the engine
+//!   runs on its local model and a keyword fake, and what counts as an
+//!   explicit request to remember.
+//! - [`sql`]: the store over a SQL records database the engine
+//!   hands in through [`sql::SqlDatabase`].
 //!
 //! The crate has no I/O: no files, processes or network.
 
+pub mod block;
 pub mod contract;
 mod fake;
 mod kit;
+pub mod sensitive;
 mod sha256;
+pub mod sql;
 
 pub use fake::FakeMemoryStore;
 pub use kit::MemoryKit;
 pub use sha256::{salted_hash, sha256_hex};
 
 use harness_core::future::BoxFuture;
-use harness_core::{MemoryId, MemoryOp, MemoryRef, MemoryScope, Millis};
+use harness_core::{MemoryId, MemoryOp, MemoryRef, MemoryScope, Millis, Seq, SessionId};
 
 /// The longest memory, in characters.
 pub const MAX_CHARS: usize = 500;
@@ -73,7 +84,23 @@ impl Place {
         }
     }
 
-    /// Private to one agent.
+    /// Private to one agent of one app: the app's preset `agent` (a
+    /// preset id has no `/`, so the owner `app/agent` names one agent).
+    pub fn agent_of(app: &str, agent: &str) -> Self {
+        Self::agent(&format!("{app}/{agent}"))
+    }
+
+    /// Whether this is the memory of one of `app`'s agents.
+    pub fn is_agent_of(&self, app: &str) -> bool {
+        self.scope == MemoryScope::Agent
+            && self
+                .owner
+                .rsplit_once('/')
+                .is_some_and(|(owner, agent)| owner == app && !agent.is_empty())
+    }
+
+    /// Private to one agent, by its full owner name (see
+    /// [`Place::agent_of`]).
     pub fn agent(agent: &str) -> Self {
         Self {
             scope: MemoryScope::Agent,
@@ -95,6 +122,82 @@ impl Place {
     }
 }
 
+/// What a memory says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MemoryKind {
+    /// Something about the person, in their own terms: "Lives in Porto".
+    Fact,
+    /// How the person likes things: "Answer briefly". Placed in context
+    /// ahead of facts.
+    Preference,
+    /// A standing instruction: "Always give metric units".
+    Instruction,
+    /// An agent's own working note, in its own scope.
+    Note,
+}
+
+impl MemoryKind {
+    /// Every kind, in the order the context block places them.
+    pub const ALL: [MemoryKind; 4] = [
+        MemoryKind::Instruction,
+        MemoryKind::Preference,
+        MemoryKind::Fact,
+        MemoryKind::Note,
+    ];
+
+    /// The kind's name: `fact`, `preference`, `instruction` or `note`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MemoryKind::Fact => "fact",
+            MemoryKind::Preference => "preference",
+            MemoryKind::Instruction => "instruction",
+            MemoryKind::Note => "note",
+        }
+    }
+
+    /// The kind a name stands for.
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == name)
+    }
+}
+
+/// Who wrote a revision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Origin {
+    /// The model, through `memory_write`, on the person's words.
+    Model,
+    /// The person, in Settings, with no model between.
+    Person,
+}
+
+impl Origin {
+    /// `model` or `person`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Origin::Model => "model",
+            Origin::Person => "person",
+        }
+    }
+
+    /// The origin a name stands for.
+    pub fn parse(name: &str) -> Option<Self> {
+        [Origin::Model, Origin::Person]
+            .into_iter()
+            .find(|o| o.as_str() == name)
+    }
+}
+
+/// Where a revision came from: the `user` event whose words are its
+/// evidence. A purge of that session keeps the memory; the link then
+/// leads nowhere.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Source {
+    /// The session.
+    pub session: SessionId,
+    /// The `user` event.
+    pub seq: Seq,
+}
+
 /// One revision of a memory, as the store gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Memory {
@@ -104,8 +207,23 @@ pub struct Memory {
     pub place: Place,
     /// The text.
     pub text: String,
+    /// What it says.
+    pub kind: MemoryKind,
+    /// In a sensitive category (health, money, beliefs and the like):
+    /// saved only on the person's explicit request.
+    pub sensitive: bool,
+    /// Who wrote the revision.
+    pub origin: Origin,
+    /// The words it came from, for a revision the model wrote.
+    pub source: Option<Source>,
     /// When the revision was written.
     pub at: Millis,
+    /// The person pinned the memory: always placed in context first. Of
+    /// the memory, not the revision.
+    pub pinned: bool,
+    /// How many times the memory was used (found by a search). Of the
+    /// memory, not the revision.
+    pub uses: u64,
 }
 
 /// A memory to write.
@@ -115,12 +233,37 @@ pub struct Write {
     pub place: Place,
     /// The text: at most [`MAX_CHARS`] characters, not blank.
     pub text: String,
+    /// What it says.
+    pub kind: MemoryKind,
     /// The memory this one revises, when it does. Without it, a memory in
     /// the same place whose text matches (ignoring case and spacing) is
     /// revised instead of a new one being made.
     pub replaces: Option<MemoryId>,
+    /// In a sensitive category.
+    pub sensitive: bool,
+    /// Who writes it.
+    pub origin: Origin,
+    /// The words it comes from.
+    pub source: Option<Source>,
     /// When it is written.
     pub at: Millis,
+}
+
+impl Write {
+    /// A fact the person wrote at `place`, new or matching one there: no
+    /// revision named, not sensitive, no source.
+    pub fn new(place: Place, text: impl Into<String>, at: Millis) -> Self {
+        Self {
+            place,
+            text: text.into(),
+            kind: MemoryKind::Fact,
+            replaces: None,
+            sensitive: false,
+            origin: Origin::Person,
+            source: None,
+            at,
+        }
+    }
 }
 
 /// What a write did.
@@ -218,16 +361,39 @@ pub trait MemoryStore: Send + Sync {
     /// Delete a memory with every revision and salt. Returns the
     /// revision that was current.
     fn delete<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Result<MemoryRef, MemoryError>>;
+
+    /// Pin a memory, or unpin it. No new revision.
+    fn pin<'a>(&'a self, id: &'a MemoryId, pinned: bool) -> BoxFuture<'a, Result<(), MemoryError>>;
+
+    /// Count one use of each of these memories. Ids that are gone are
+    /// passed over.
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()>;
 }
 
 /// A reference's text, for history and replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Resolved {
-    /// The revision's text; its salted hash is the reference's.
-    Text(String),
+    /// The revision's text, whose salted hash is the reference's, and
+    /// when the revision was written.
+    Text {
+        /// The text.
+        text: String,
+        /// When the revision was written.
+        at: Millis,
+    },
     /// The revision is gone: the memory was deleted, or the revision is
     /// older than the ones kept.
     Deleted,
+}
+
+impl Resolved {
+    /// The text, when the revision is kept.
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Resolved::Text { text, .. } => Some(text),
+            Resolved::Deleted => None,
+        }
+    }
 }
 
 /// Turns a `memory_ref` into its text.
@@ -243,10 +409,18 @@ pub trait MemoryResolver: Send + Sync {
 }
 
 /// The check every resolver makes: `text` with `salt` must give the
-/// reference's hash.
-pub fn checked(reference: &MemoryRef, salt: &[u8], text: &str) -> Result<Resolved, MemoryError> {
+/// reference's hash. The revision was written `at`.
+pub fn checked(
+    reference: &MemoryRef,
+    salt: &[u8],
+    text: &str,
+    at: Millis,
+) -> Result<Resolved, MemoryError> {
     if salted_hash(salt, text) == reference.hash {
-        return Ok(Resolved::Text(text.to_owned()));
+        return Ok(Resolved::Text {
+            text: text.to_owned(),
+            at,
+        });
     }
     Err(MemoryError::new(
         errors::HASH_MISMATCH,

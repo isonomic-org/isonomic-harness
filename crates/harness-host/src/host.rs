@@ -165,6 +165,8 @@ pub(crate) struct Inner {
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
     /// The kits: those of the deprecated fields, then `deps.kits`.
     pub(crate) kits: Vec<Arc<dyn harness_tools::Kit>>,
+    /// Memory, when one of the kits is the memory kit.
+    pub(crate) recall: Option<Arc<crate::recall::Recall>>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -220,6 +222,7 @@ impl Host {
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
+            recall: crate::recall::Recall::find(&kits),
             kits,
         });
         let watch = Arc::downgrade(&inner);

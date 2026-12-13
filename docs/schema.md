@@ -153,8 +153,14 @@ A heuristic title is a lone `title` event after `turn.end`.
   carries one has the privacy tag `contains_memory` (`privacy` on the
   request; absent when empty, so untagged requests encode as before),
   unless its `step.start` records `memory_policy` `withheld` or `off`. The
-  model gateway routes on it. Resolving references to text, and the
-  `[memory deleted]` redaction for replay, come with the memory resolver.
+  model gateway routes on it. On the context record the references are
+  placed as one framed `<user_notes>` text, and in a tool result where
+  they stand. With `memory_policy` `withheld` or `off` each reference is
+  `[memory withheld]`. Resolving a reference to its text happens outside
+  the log (`harness_log::recall`); a revision that is gone becomes
+  `[memory deleted]` and is listed in the request's `redacted`
+  (absent when empty), so a request that resolves in full encodes as
+  before (`docs/memory.md`).
 
 ## Events beyond the first eighteen
 
@@ -174,9 +180,8 @@ change: the `memory_ref` block (id, revision, salted hash), the `memory`
 event, the `contains_memory` tag on model requests, and the memory policy
 field (`used`, `withheld`, `off`) on the context record and the request
 record. All optional fields are omitted when empty, so existing logs and
-request digests are unchanged. Until the memory work starts (spec §10: after
-the first end-to-end Chat turn in the desktop window), only the chat-basic
-fixture produces them.
+request digests are unchanged. The memory tools use them with no schema change
+(`docs/memory.md`); the chat-basic and memory fixtures produce them.
 
 Refusals are `attempt` events with outcome `refused`: they are failed
 requests, never model history, and cannot be regenerated. A cancelled reply

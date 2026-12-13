@@ -14,5 +14,10 @@ publish.workspace = true
 harness-core.workspace = true
 harness-tools.workspace = true
 
+[dev-dependencies]
+harness-log.workspace = true
+# Tests only: the SQL store's suite runs on a real database.
+rusqlite = { version = "0.32", features = ["bundled"] }
+
 [lints]
 workspace = true

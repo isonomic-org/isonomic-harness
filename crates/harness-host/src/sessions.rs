@@ -62,7 +62,7 @@ impl Inner {
         let kits: Vec<String> = cfg
             .tools
             .iter()
-            .filter(|t| t.scope.is_some() || harness_core::skills::is_skill_tool(&t.name))
+            .filter(|t| crate::recall::offered_by_name(t))
             .map(|t| t.name.clone())
             .collect();
         let result_cap = self.result_cap(&cfg);
@@ -159,6 +159,7 @@ impl Inner {
                     )
                     .with_components(components);
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
+                let cfg = self.with_memory(cfg, &meta.app, id, crate::recall::is_view(caller));
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
                 let stale = meta.model != model;
@@ -292,6 +293,7 @@ impl Host {
             );
             let cfg = cfg.with_components(start.components.clone());
             let cfg = me.with_skills(cfg, &start.app, &id).await;
+            let cfg = me.with_memory(cfg, &start.app, &id, crate::recall::is_view(&caller));
             let model = start.model.clone();
             let (lp, outs) = Session::create(cfg.clone(), id.clone(), start, now);
             let meta = SessionMeta {

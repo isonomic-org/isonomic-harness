@@ -53,8 +53,10 @@ pub(crate) fn done(outcome: ClientOutcome) -> ToolOutput {
         ClientOutcome::Ok(content) => (ToolOutcome::Ok, content, None),
         ClientOutcome::Error(err, content) => (ToolOutcome::Error, content, Some(err)),
     };
+    // An app's result never records a memory change.
     ToolOutput::Done(ToolDone {
         meta: None,
+        memory: Vec::new(),
         outcome,
         content,
         error,
