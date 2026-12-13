@@ -145,6 +145,8 @@ pub struct MemoryScopes {
     actions: UserActions,
     /// Apps that may not save skills; every other app may.
     no_skill_save: Mutex<BTreeSet<AppId>>,
+    /// The apps' memory grants; none until set.
+    memory: Mutex<BTreeMap<AppId, crate::MemoryGrant>>,
 }
 
 impl MemoryScopes {
@@ -152,6 +154,16 @@ impl MemoryScopes {
     /// to a caller.
     pub fn insert(&self, token: CapabilityToken, caller: Caller) {
         lock(&self.tokens).insert(token, caller);
+    }
+
+    /// Give `app` a memory grant, or take it away with `None`
+    /// (`ScopeResolver::memory_grant`). No app has one until told.
+    pub fn set_memory(&self, app: &AppId, grant: Option<crate::MemoryGrant>) {
+        let mut all = lock(&self.memory);
+        match grant {
+            Some(g) => all.insert(app.clone(), g),
+            None => all.remove(app),
+        };
     }
 
     /// Let `app` save skills or not (`ScopeResolver::may_save_skills`);
@@ -233,6 +245,10 @@ impl ScopeResolver for MemoryScopes {
 
     fn may_save_skills(&self, app: &AppId) -> bool {
         !lock(&self.no_skill_save).contains(app)
+    }
+
+    fn memory_grant(&self, app: &AppId) -> Option<crate::MemoryGrant> {
+        lock(&self.memory).get(app).copied()
     }
 }
 

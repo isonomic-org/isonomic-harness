@@ -5,7 +5,6 @@
 //! the title step. Steps and the model are in `steps.rs`, stopping and
 //! recovery in `stop.rs`, tool calls in `tools.rs`.
 
-use crate::context::context_text;
 use crate::tools::Calls;
 use crate::*;
 use harness_core::skills;
@@ -28,7 +27,7 @@ pub struct Session {
     pub(crate) flags: Flags,
     pub(crate) counters: BTreeMap<&'static str, u32>,
     pub(crate) turn: Option<Turn>,
-    pub(crate) inbox: VecDeque<(Vec<Block>, Option<RequestContext>)>,
+    pub(crate) inbox: VecDeque<(Vec<Block>, Option<RequestContext>, Option<Placed>)>,
     /// A claim is running, and one asked for meanwhile is to follow it.
     pub(crate) claiming: bool,
     pub(crate) claim_again: bool,
@@ -291,8 +290,12 @@ impl Session {
             return vec![Output::Refused(Refusal::SessionFailed)];
         }
         match input {
-            Input::User { content, context } => {
-                self.inbox.push_back((content, context));
+            Input::User {
+                content,
+                context,
+                memory,
+            } => {
+                self.inbox.push_back((content, context, memory));
                 if self.turn.is_none() {
                     self.claim();
                 }
@@ -380,7 +383,7 @@ impl Session {
     }
 
     fn claim_one(&mut self) {
-        let Some((content, context)) = self.inbox.pop_front() else {
+        let Some((content, context, memory)) = self.inbox.pop_front() else {
             self.out.push(Output::Idle);
             return;
         };
@@ -409,21 +412,7 @@ impl Session {
                 content: content.clone(),
             }),
         );
-        if let Some((text, kept)) = context
-            .as_ref()
-            .and_then(|c| context_text(&self.cfg.preset.context, c))
-        {
-            self.emit(
-                None,
-                Event::System(System {
-                    origin: SystemOrigin::Context,
-                    memory: Vec::new(),
-                    memory_policy: None,
-                    text,
-                    context: Some(kept),
-                }),
-            );
-        }
+        self.emit_context(context, memory);
         let info = StepInfo {
             turn: id,
             purpose: Purpose::Reply,

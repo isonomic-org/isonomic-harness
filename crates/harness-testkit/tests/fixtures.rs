@@ -27,6 +27,7 @@ const COMMITTED: &[(&str, &str)] = &[
         include_str!("../../../fixtures/client-gone.jsonl"),
     ),
     ("display", include_str!("../../../fixtures/display.jsonl")),
+    ("memory", include_str!("../../../fixtures/memory.jsonl")),
     (
         "kits-offer",
         include_str!("../../../fixtures/kits-offer.jsonl"),

@@ -215,6 +215,7 @@ pub fn run() -> Result<(), String> {
     let (mut s, _) = Session::create(cfg, id.clone(), start, now_ms());
     let ask = "What time is it in UTC? Call the now tool first, then answer in one short sentence.";
     let mut pending = vec![Input::User {
+        memory: None,
         content: vec![Block::text(ask)],
         context: None,
     }];

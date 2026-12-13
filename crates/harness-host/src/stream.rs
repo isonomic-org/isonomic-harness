@@ -50,6 +50,17 @@ impl Inner {
                 // Silent until cancelled, as a model that stopped answering.
                 return token.cancelled().await;
             }
+            // The memories' text goes to the model, never to the log.
+            let request = match me.resolve_request(request).await {
+                Ok(r) => r,
+                Err(error) => {
+                    settle(&s, &step, &token);
+                    if !token.is_cancelled() && s.gen.load(SeqCst) == gen {
+                        me.apply(&s, LoopInput::ModelError { step, error }).await;
+                    }
+                    return;
+                }
+            };
             let mut stream = model.stream(request, token.clone());
             while let Some(item) = unless_cancelled(&token, next(&mut stream)).await {
                 let Some(item) = item else { break };

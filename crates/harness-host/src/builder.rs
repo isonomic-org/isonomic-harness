@@ -194,7 +194,7 @@ impl MemoryHostBuilder {
         let grants = self.grants;
         let memory = self.memory.unwrap_or_default();
         let mut kits = self.kits;
-        kits.push(MemoryKit::new(memory.clone()));
+        kits.push(MemoryKit::over(memory.clone()));
         let deps = Deps {
             store: store.clone(),
             model: model.clone(),

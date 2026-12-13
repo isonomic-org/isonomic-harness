@@ -43,8 +43,11 @@ mod inner_tests;
 mod kits;
 mod kitset;
 mod memory;
+mod memory_api;
+mod memory_tools;
 mod presets;
 mod purge;
+mod recall;
 mod running;
 mod sessions;
 mod skills;
@@ -69,7 +72,10 @@ pub use host::{Deps, Host};
 pub use memory::{
     memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost, ScriptedModel,
 };
+pub use memory_api::{MemoryPut, MemoryQuery};
+pub use memory_tools::memory_spec;
 pub use presets::{MemoryPresets, PresetRecord, PresetStore};
+pub use recall::resolve_refs;
 pub use traits::*;
 pub use types::*;
 pub use user_actions::MemoryScopes;

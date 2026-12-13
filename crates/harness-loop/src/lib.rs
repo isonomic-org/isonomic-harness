@@ -26,6 +26,7 @@ mod context;
 mod decide;
 mod display;
 mod machine;
+mod memory;
 mod resolve;
 mod steps;
 mod stop;
@@ -37,7 +38,9 @@ pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
 
 pub use context::{context_text, long_date};
+pub use harness_policy::memory::MemoryAccess;
 pub use machine::Session;
+pub use memory::Placed;
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
 };
@@ -84,6 +87,10 @@ pub struct Config {
     /// system prompt while the session offers skills, `None` otherwise.
     /// The host builds it once, when the session starts.
     pub skills: Option<String>,
+    /// What the session may do with memory, when it has memory: the loop
+    /// checks a change against it before asking (the host checks again
+    /// when the tool runs).
+    pub memory: Option<MemoryAccess>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -108,6 +115,7 @@ impl Config {
             context_tokens: None,
             calls_tools: true,
             skills: None,
+            memory: None,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -235,6 +243,10 @@ pub enum Input {
         content: Vec<Block>,
         /// The request context.
         context: Option<RequestContext>,
+        /// The memory the host placed for the turn, recorded on its
+        /// context record by reference; `None` for a session without
+        /// memory.
+        memory: Option<Placed>,
     },
     /// Continue the sealed partial reply of the last turn.
     Continue,
@@ -371,6 +383,8 @@ pub enum Link {
 }
 
 /// A link's verdict on a finished call.
+// Made once per call and matched at once: the size of a result is no cost.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PostTool {
     /// Record the result as is.

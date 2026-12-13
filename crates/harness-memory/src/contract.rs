@@ -54,6 +54,11 @@ pub fn check<S: Store>(make: impl Fn() -> S) -> Result<(), Vec<String>> {
         ("a revision stays where its memory is", other_place),
         ("search is within the places asked", search),
         ("a list is of a scope or a container", list),
+        (
+            "a revision keeps what it is and where it came from",
+            described,
+        ),
+        ("a pin and the uses are of the memory", pin_and_uses),
     ];
     let failed: Vec<String> = checks
         .iter()
@@ -75,12 +80,7 @@ fn expect(ok: bool, why: impl FnOnce() -> String) -> Result<(), String> {
 }
 
 fn write(place: &Place, text: &str, at: Millis) -> Write {
-    Write {
-        place: place.clone(),
-        text: text.to_owned(),
-        replaces: None,
-        at,
-    }
+    Write::new(place.clone(), text, at)
 }
 
 fn save<S: Store>(s: &S, w: Write) -> Result<Saved, String> {
@@ -375,5 +375,74 @@ fn list<S: Store>(s: &S) -> Result<(), String> {
     let agent = wait(s.list(&Place::agent("helper")));
     expect(texts(&agent) == ["Four."], || {
         format!("an agent: {:?}", texts(&agent))
+    })
+}
+
+fn described<S: Store>(s: &S) -> Result<(), String> {
+    let source = Source {
+        session: SessionId::from("ses_0001"),
+        seq: 7,
+    };
+    let mut w = write(&Place::user(), "Answer briefly.", 1);
+    w.kind = MemoryKind::Preference;
+    w.origin = Origin::Model;
+    w.source = Some(source.clone());
+    w.sensitive = true;
+    let first = save(s, w)?.memory;
+    let fields = |m: &Memory| (m.kind, m.origin, m.source.clone(), m.sensitive);
+    let want = (MemoryKind::Preference, Origin::Model, Some(source), true);
+    expect(fields(&first) == want, || {
+        format!("saved as {:?}", fields(&first))
+    })?;
+    let got = wait(s.get(&first.reference)).ok_or("get gave nothing")?;
+    expect(fields(&got) == want, || format!("got {:?}", fields(&got)))?;
+    let mut w = write(&Place::user(), "Answer in full sentences.", 2);
+    w.replaces = Some(first.reference.id.clone());
+    let second = save(s, w)?.memory;
+    let plain = (MemoryKind::Fact, Origin::Person, None, false);
+    expect(fields(&second) == plain, || {
+        format!("the revision is {:?}", fields(&second))
+    })?;
+    let old = wait(s.revisions(&first.reference.id));
+    let kinds: Vec<MemoryKind> = old.iter().map(|m| m.kind).collect();
+    expect(kinds == [MemoryKind::Preference, MemoryKind::Fact], || {
+        format!("the revisions are {kinds:?}")
+    })
+}
+
+fn pin_and_uses<S: Store>(s: &S) -> Result<(), String> {
+    let one = save(s, write(&Place::user(), "Walks to work.", 1))?.memory;
+    let two = save(s, write(&Place::user(), "Cycles on Sundays.", 2))?.memory;
+    expect(!one.pinned && one.uses == 0, || {
+        format!(
+            "a new memory is pinned {} with {} uses",
+            one.pinned, one.uses
+        )
+    })?;
+    let (a, b) = (one.reference.id.clone(), two.reference.id.clone());
+    wait(s.pin(&a, true)).map_err(|e| format!("pin failed: {e}"))?;
+    let gone = MemoryId::from("mem_none");
+    wait(s.used(&[a.clone(), b.clone(), gone.clone()]));
+    wait(s.used(std::slice::from_ref(&a)));
+    let mut w = write(&Place::user(), "Walks to work every day.", 3);
+    w.replaces = Some(a.clone());
+    let revised = save(s, w)?.memory;
+    expect(revised.pinned && revised.uses == 2, || {
+        format!(
+            "after a revision: pinned {} with {} uses",
+            revised.pinned, revised.uses
+        )
+    })?;
+    let listed = wait(s.list(&Place::user()));
+    let seen: Vec<(bool, u64)> = listed.iter().map(|m| (m.pinned, m.uses)).collect();
+    expect(seen == [(true, 2), (false, 1)], || {
+        format!("listed as {seen:?}")
+    })?;
+    wait(s.pin(&a, false)).map_err(|e| format!("unpin failed: {e}"))?;
+    let got = wait(s.get(&revised.reference)).ok_or("get gave nothing")?;
+    expect(!got.pinned, || "the pin stayed".into())?;
+    let missing = wait(s.pin(&gone, true)).err().map(|e| e.code);
+    expect(missing == Some(errors::NOT_FOUND), || {
+        format!("pinning a memory that is not there: {missing:?}")
     })
 }

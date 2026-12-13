@@ -4,8 +4,9 @@ Newest first. Every deviation from the Milestone 0 plan is stated here.
 Entries for the Milestone 0 crates (step 0 through harness-host) are in
 `status-milestone-0.md`; later entries are in `status-2026-11-15.md` (15
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
-(27 to 29 November), `status-2026-12-06.md`, `status-2026-12-08.md` and
-`status-2026-12-09.md` (the earlier entries of 9 December).
+(27 to 29 November), `status-2026-12-06.md`, `status-2026-12-07.md`,
+`status-2026-12-08.md` and `status-2026-12-09.md` (the earlier entries
+of 9 December).
 
 ## What is left, in priority order
 
@@ -47,11 +48,57 @@ session event schema or the SDK wire.
    from isonomic-id): open, not started.
 9. **Coupling**: a specs crate out of harness-core [nm]; the `Deps`
    fields `files`, `skills`, `web` and `exec` go once nothing names them.
-10. **Memory** (#16 to #20): out of version 1. The store, the resolver
-    and the fake (#15) are in harness-memory; the memory kit has no
-    tools yet.
+10. **Memory, what is left**: the report row "memory block over 2,000
+    memories", not yet timed on macOS; containers named from the
+    session (the tools take `container`, the session sets none); child
+    sessions of a delegation, which have no memory of their own until
+    they exist.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-13 — Agent memory (#15 to #20)
+
+What is stored, recalled and forgotten, scoped per app and agent, and
+the host calls the SDK's memory interface uses (`docs/memory.md`). No
+change to the session event schema: the `memory_ref` block, the
+`memory` event, `contains_memory` and `memory_policy` were already in
+v1, and harness-core only gains `Ord` and `Hash` on `MemoryRef`.
+
+- **harness-memory**: `MemoryKind`, `Origin`, `Source`, `pinned` and
+  `uses` on a memory; `MemoryStore::pin` and `used`; the context block,
+  its ranking and the profile budgets (`block`); the sensitive
+  classifier (`sensitive`); `SqlMemoryStore` over the engine's
+  `SqlDatabase` and `Salts`; `MemoryKit::over` and `with`.
+- **harness-policy** `memory` and `never_store`: the tools' rules in
+  order, the evidence rule, the never-store detectors, the read-shared
+  rule and what each session class may write.
+- **harness-preset**: `[memory] enabled, tools`.
+- **harness-log** `recall`: references resolved to framed notes, the
+  `[memory deleted]` and `[memory withheld]` markers, and
+  `ModelRequest.redacted`.
+- **harness-loop**: the context record and each step record the memory
+  policy; a change is checked (rules 1 to 4) before it asks, and its
+  `memory` event follows its result.
+- **harness-host**: the three memory tools, the block in each turn's
+  context, references resolved before each model call, the memory
+  calls (`memory_list`, `memory_get`, `memory_put`, `memory_pin`,
+  `memory_forget`, `memory_reset`), and audit records without text.
+- **xtask**: the memory fixture; `replay` counts redacted requests and
+  traces each to a deletion; a report row for the block over 2,000
+  memories (20 ms budget).
+
+What other repositories must follow:
+
+1. **Engine**: implement `SqlDatabase` and `Salts` (or bring a store
+   that passes `harness_memory::contract`), and put
+   `MemoryKit::over(store)` in `Deps.kits`.
+2. **Engine**: answer `ScopeResolver::memory_grant(app)` (by default
+   `None`: memory off).
+3. **isonomic-sdk**: map `HostError::Memory { code, message }`, and
+   carry the memory interface onto the six host calls.
+4. **Code that builds these values** names the new fields:
+   `Input::User.memory`, `ToolDone.memory`, `Config.memory`,
+   `ModelRequest.redacted`.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 
@@ -253,57 +300,3 @@ the `StoredPreset` the caller checked; `InvalidInput` if the caller would
 now get another (newer, or an app's own kept under a built-in's id).
 `session_preset(caller, session)` gives back the preset a session runs
 on, for later checks. Tests: `tests/create_at.rs`.
-
-## 2026-12-07 — State that survives a restart
-
-Three things a restarted host used to lose or read whole. The event
-schema gains one optional field [nm]; the preset format is as it was.
-
-- **Presets** (harness-host `presets.rs`): an app's presets are kept in
-  a `PresetStore` (`Deps.presets`; `MemoryPresets` in memory), every
-  version, valid or not. `put_preset` writes the store first. The host
-  reads the store once, before its first call that needs a preset, and
-  checks each text against the ceiling it has now. A stored session
-  loads on the version it was created from; a built-in whose version
-  moved on runs on the built-in of the same name. Before, an app's
-  presets were gone after a restart and its sessions ran on `chat`. Now
-  a session whose preset is not kept does not load
-  (`HostError::PresetMissing`), and never runs on another.
-- **Preset names**: a session records its preset's id and version only,
-  so an app may not store a preset under a built-in's id (an `id`
-  diagnostic, not stored). One kept that way earlier is listed with
-  that diagnostic and runs no session, and while an app has a preset of
-  a session's name a built-in never stands in for it.
-- **Removing an app**: a purge deletes sessions and keeps the app's
-  presets, so an app that goes on creates sessions as before.
-  `Host::remove_app` (shell only) is a purge that also deletes every
-  preset the app stored, from the store and the host, inside the purge,
-  so no session made from one of them is left. Meanwhile the app stores
-  no preset; while a version is being stored the app is not removed.
-  A removal that failed, or was dropped while the store deleted, lets
-  the app store no preset until a removal ends; a dropped one leaves
-  the host holding none of the app's presets.
-- **Limits** (harness-core, harness-host): the limits a session is
-  created with (`CreateOptions.limits`) are recorded as `limits` on
-  `session.start` and read from the log when the session loads; a fork
-  carries its parent's. Schema revision 1 stands: a session without
-  limits of its own writes no field, and every fixture is unchanged
-  byte for byte (`docs/schema.md`, "Limits on `session.start`").
-- **Registry rows** (harness-log): `SessionStore::get_meta(session)`
-  reads one row, and `list_meta(owner, after, limit)` answers a page in
-  ascending order of session id. `all_meta` reads every page, 256 rows
-  at a time, and refuses a store whose pages do not move on. The host
-  loads a session and a fork's parent from one row.
-- Choices. The preset store is required, so no engine runs without
-  saying where presets live. One version of a preset is written at a
-  time: a second `put_preset` of the same preset meanwhile is refused
-  with a `version` diagnostic. A preset that no longer fits a tightened
-  ceiling runs no session (`InvalidPreset`) until the ceiling allows it
-  again. Limits are recorded as the caller gave them, not as tightened
-  by the preset.
-- A kept record that `put_preset` would refuse runs no session either:
-  a text over the input bound, or one that names another id or version
-  than it is kept under.
-- Tests: harness-log `tests/registry.rs`; harness-core `tests/schema.rs`;
-  harness-host `tests/presets_restart.rs`, `tests/presets_kept.rs`,
-  `tests/restart.rs`, `src/inner_tests.rs`.

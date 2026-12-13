@@ -112,6 +112,7 @@ impl Driver {
 
     pub fn user(&mut self, text: &str) -> Vec<Output> {
         self.send(Input::User {
+            memory: None,
             content: vec![Block::text(text)],
             context: Some(ctx(None)),
         })

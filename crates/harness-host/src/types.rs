@@ -111,12 +111,43 @@ pub enum HostError {
     Store(StoreError),
     /// The model failed outside a turn.
     Model(ErrorInfo),
+    /// A memory call was refused or failed: a stable code (`memory.…`)
+    /// and a sentence that never quotes the memory's text.
+    Memory {
+        /// The code.
+        code: String,
+        /// The sentence.
+        message: String,
+    },
 }
 
 impl From<StoreError> for HostError {
     fn from(e: StoreError) -> Self {
         HostError::Store(e)
     }
+}
+
+/// How much of the user's memory an app is granted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UserMemory {
+    /// None of it.
+    #[default]
+    None,
+    /// It reads the user's memory.
+    Read,
+    /// It reads and changes the user's memory.
+    ReadWrite,
+}
+
+/// What an app may do with memory, while the person has memory on
+/// (`ScopeResolver::memory_grant`). A View is never given the user's
+/// memory, whatever its grant says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MemoryGrant {
+    /// The user's memory.
+    pub user: UserMemory,
+    /// Its own app memory, read and written.
+    pub app: bool,
 }
 
 /// `create_session` options.

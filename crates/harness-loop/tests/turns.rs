@@ -78,6 +78,7 @@ fn a_turn_with_context_and_a_model_title() {
 fn heuristic_title_on_intel_and_location_only_when_allowed() {
     let mut d = Driver::with_profile(Config::new(preset("test"), None, vec![]), Profile::Intel);
     d.send(Input::User {
+        memory: None,
         content: vec![Block::text("What should we cook for the party tonight?")],
         context: Some(ctx(Some("Brooklyn, NY"))),
     });
@@ -119,6 +120,7 @@ fn heuristic_title_on_intel_and_location_only_when_allowed() {
         Session::create(cfg, SessionId::from("ses_0002"), start, T0).0
     };
     p.send(Input::User {
+        memory: None,
         content: vec![Block::text("Tidy this paragraph.")],
         context: Some(ctx(Some("Brooklyn, NY"))),
     });
@@ -349,6 +351,7 @@ fn resume_seals_an_interrupted_turn_and_continues() {
     let outs = s.handle(
         T0 + 61_000,
         Input::User {
+            memory: None,
             content: vec![Block::text("Try again.")],
             context: None,
         },
@@ -401,6 +404,7 @@ fn a_fork_shares_the_prefix_and_is_independent() {
     let outs = f.handle(
         T0 + 2,
         Input::User {
+            memory: None,
             content: vec![Block::text("A warm one.")],
             context: None,
         },

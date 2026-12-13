@@ -30,6 +30,10 @@ pub struct ModelRequest {
     /// Privacy tags the model gateway routes on (`contains_memory`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub privacy: Vec<PrivacyTag>,
+    /// The memory revisions that were gone when the request was built:
+    /// each stands as `[memory deleted]`. Omitted when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redacted: Vec<MemoryRef>,
 }
 
 impl ModelRequest {

@@ -1,0 +1,301 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Memory in the host. The host alone decides who reads and changes
+//! memory: what a session may do (from the app's grant, its kind, the
+//! session's class and its preset), the block each turn's context
+//! carries, the memory tools' checks ([`crate::memory_tools`]), and the
+//! text a request's references stand for when it goes to the model.
+//!
+//! What a session may do is worked out again at every turn and every
+//! call, from the grant as it is then: turning memory off stops every read
+//! and write at once.
+
+use crate::exec::lock;
+use crate::host::{Inner, Slot};
+use crate::{MemoryGrant, UserMemory};
+use harness_core::*;
+use harness_log::recall::{memory_refs, resolve_memory, RefText};
+use harness_log::ModelRequest;
+use harness_loop::{MemoryAccess, Placed};
+use harness_memory::block::{self, Budget};
+use harness_memory::sensitive::SensitiveClassifier;
+use harness_memory::{errors, MemoryKit, MemoryResolver, MemoryStore, Place, Resolved};
+use harness_policy::memory::{writable, FORGET, TOOLS, WRITE};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+/// What the host keeps of one session for memory.
+#[derive(Clone, Debug)]
+pub(crate) struct SessionMemory {
+    pub(crate) app: AppId,
+    /// The app is a View: it never reads the user's memory.
+    pub(crate) view: bool,
+    pub(crate) class: SessionClass,
+    /// The memory tools the preset offers.
+    pub(crate) tools: Vec<String>,
+    pub(crate) budget: Budget,
+    /// The person's messages, for the evidence rule.
+    pub(crate) said: Vec<SessionEvent>,
+    /// The session read memory it may not change: it writes none.
+    pub(crate) read_shared: bool,
+}
+
+impl SessionMemory {
+    /// What the session may do under `grant`; `None` when memory is off.
+    pub(crate) fn access(&self, grant: Option<MemoryGrant>) -> Option<MemoryAccess> {
+        let grant = grant?;
+        let mut read = Vec::new();
+        if grant.user != UserMemory::None && !self.view {
+            read.push(Place::user());
+        }
+        if grant.app {
+            read.push(Place::app(self.app.as_str(), None));
+        }
+        if read.is_empty() {
+            return None;
+        }
+        let mut write = writable(&self.class, &read);
+        if grant.user != UserMemory::ReadWrite {
+            write.retain(|p| p.scope != MemoryScope::User);
+        }
+        let mut tools = self.tools.clone();
+        if write.is_empty() {
+            tools.retain(|t| t != WRITE && t != FORGET);
+        }
+        Some(MemoryAccess {
+            app: self.app.clone(),
+            container: None,
+            agent: None,
+            read,
+            write,
+            tools,
+            search_limit: self.budget.search,
+        })
+    }
+}
+
+/// The host's memory: the memory kit's parts, and what it keeps per
+/// session.
+pub(crate) struct Recall {
+    store: Arc<dyn MemoryStore>,
+    resolver: Option<Arc<dyn MemoryResolver>>,
+    classifier: Arc<dyn SensitiveClassifier>,
+    sessions: Mutex<BTreeMap<SessionId, SessionMemory>>,
+}
+
+impl Recall {
+    /// The host's memory, over the first memory kit among `kits`.
+    pub(crate) fn find(kits: &[Arc<dyn harness_tools::Kit>]) -> Option<Arc<Self>> {
+        let kit = kits
+            .iter()
+            .find_map(|k| k.as_any()?.downcast_ref::<MemoryKit>())?;
+        Some(Arc::new(Self {
+            store: kit.store().clone(),
+            resolver: kit.resolver().cloned(),
+            classifier: kit.classifier().clone(),
+            sessions: Mutex::default(),
+        }))
+    }
+
+    pub(crate) fn store(&self) -> &Arc<dyn MemoryStore> {
+        &self.store
+    }
+
+    pub(crate) fn classifier(&self) -> &Arc<dyn SensitiveClassifier> {
+        &self.classifier
+    }
+
+    pub(crate) fn session(&self, id: &SessionId) -> Option<SessionMemory> {
+        lock(&self.sessions).get(id).cloned()
+    }
+
+    fn open(&self, id: &SessionId, mut memory: SessionMemory) {
+        let mut all = lock(&self.sessions);
+        if let Some(had) = all.get(id) {
+            memory.said = had.said.clone();
+            memory.read_shared |= had.read_shared;
+        }
+        all.insert(id.clone(), memory);
+    }
+
+    /// A session was opened with this log: the person's messages so far.
+    pub(crate) fn opened(&self, id: &SessionId, log: &[SessionEvent]) {
+        if let Some(m) = lock(&self.sessions).get_mut(id) {
+            m.said = log
+                .iter()
+                .filter(|e| &e.session == id && matches!(e.event, Event::User(_)))
+                .cloned()
+                .collect();
+        }
+    }
+
+    /// The person sent a message, now in the log.
+    pub(crate) fn heard(&self, e: &SessionEvent) {
+        if let Some(m) = lock(&self.sessions).get_mut(&e.session) {
+            m.said.push(e.clone());
+        }
+    }
+
+    /// The session read memory it may not change.
+    pub(crate) fn read_shared(&self, id: &SessionId) {
+        if let Some(m) = lock(&self.sessions).get_mut(id) {
+            m.read_shared = true;
+        }
+    }
+
+    pub(crate) fn drop_sessions(&self, ids: &[SessionId]) {
+        lock(&self.sessions).retain(|id, _| !ids.contains(id));
+    }
+}
+
+/// What each reference stands for, as `resolver` answers: text, gone, or
+/// changed. A store that fails gives `Err` with its sentence.
+pub async fn resolve_refs(
+    resolver: &dyn MemoryResolver,
+    refs: &[MemoryRef],
+) -> Result<BTreeMap<MemoryRef, RefText>, String> {
+    let mut out = BTreeMap::new();
+    for r in refs {
+        let text = match resolver.resolve(r).await {
+            Ok(Resolved::Text(t)) => RefText::Text(t),
+            Ok(Resolved::Deleted) => RefText::Deleted,
+            Err(e) if e.code == errors::HASH_MISMATCH => RefText::Changed,
+            Err(e) => return Err(e.message),
+        };
+        out.insert(r.clone(), text);
+    }
+    Ok(out)
+}
+
+impl Inner {
+    /// The host's memory, when it has the memory kit.
+    pub(crate) fn recall(&self) -> Option<&Arc<Recall>> {
+        self.recall.as_ref()
+    }
+
+    /// `cfg` with the session's memory, when the preset turns memory on
+    /// and the host has the memory kit: the memory tools the grant allows,
+    /// and what the loop checks a change against. Memory off for the app
+    /// leaves the tools out; each turn then records the policy `off`.
+    pub(crate) fn with_memory(
+        &self,
+        mut cfg: harness_loop::Config,
+        app: &AppId,
+        session: &SessionId,
+        view: bool,
+    ) -> harness_loop::Config {
+        let Some(recall) = self.recall() else {
+            return cfg;
+        };
+        if !cfg.preset.memory.enabled {
+            return cfg;
+        }
+        let memory = SessionMemory {
+            app: app.clone(),
+            view,
+            class: cfg.preset.class.clone(),
+            tools: cfg.preset.memory.tools.clone(),
+            budget: block::budget(cfg.profile.as_ref()),
+            said: Vec::new(),
+            read_shared: false,
+        };
+        let access = memory.access(self.deps.scopes.memory_grant(app));
+        recall.open(session, memory);
+        let Some(access) = access else {
+            return cfg;
+        };
+        let mut named: Vec<String> = cfg
+            .tools
+            .iter()
+            .filter(|t| t.scope.is_some() || harness_core::skills::is_skill_tool(&t.name))
+            .map(|t| t.name.clone())
+            .collect();
+        named.extend(access.tools.iter().cloned());
+        cfg.tools = self
+            .registry_for(&cfg.preset, (app, session), &named)
+            .specs();
+        cfg.offer_display();
+        cfg.memory = Some(access);
+        cfg
+    }
+
+    /// The memory a new turn's context carries: within the profile's
+    /// budget, from every place the session reads; `off` when memory is
+    /// off for the app now. `None` for a session without memory.
+    pub(crate) async fn place_memory(&self, slot: &Slot) -> Option<Placed> {
+        let recall = self.recall()?;
+        let memory = recall.session(&slot.id)?;
+        let Some(access) = memory.access(self.deps.scopes.memory_grant(&slot.app)) else {
+            return Some(Placed {
+                refs: Vec::new(),
+                policy: MemoryPolicy::Off,
+            });
+        };
+        let store = recall.store();
+        let mut all = Vec::new();
+        for place in &access.read {
+            all.extend(store.list(place).await);
+        }
+        let placed = block::place(all, memory.budget.tokens);
+        if placed.iter().any(|m| !access.writes(&m.place)) {
+            recall.read_shared(&slot.id);
+        }
+        Some(Placed {
+            refs: block::refs(&placed),
+            policy: MemoryPolicy::Used,
+        })
+    }
+
+    /// `request` with its references turned into the memories' text, when
+    /// the host can resolve them. A revision that no longer matches its
+    /// hash, or a store that fails, is an error: never silent text.
+    pub(crate) async fn resolve_request(
+        &self,
+        mut request: ModelRequest,
+    ) -> Result<ModelRequest, ErrorInfo> {
+        let Some(resolver) = self.recall().and_then(|r| r.resolver.clone()) else {
+            return Ok(request);
+        };
+        let refs = memory_refs(&request);
+        if refs.is_empty() {
+            return Ok(request);
+        }
+        let texts = match resolve_refs(resolver.as_ref(), &refs).await {
+            Ok(t) => t,
+            Err(why) => {
+                let mut e = ErrorInfo::new("memory.unavailable", why);
+                e.transient = true;
+                return Err(e);
+            }
+        };
+        match resolve_memory(&mut request, &texts) {
+            Ok(()) => Ok(request),
+            Err(e) => Err(ErrorInfo::new("memory.changed", e.to_string())),
+        }
+    }
+}
+
+/// Whether `tool` is one of the memory tools.
+pub(crate) fn is_memory_tool(tool: &str) -> bool {
+    TOOLS.contains(&tool)
+}
+
+/// Whether `tool` is offered by name rather than through `tools.allow`:
+/// a kit's, a skill tool or a memory tool.
+pub(crate) fn offered_by_name(tool: &ToolSpec) -> bool {
+    tool.scope.is_some()
+        || harness_core::skills::is_skill_tool(&tool.name)
+        || is_memory_tool(&tool.name)
+}
+
+/// Whether the caller is a View: it never reads the user's memory.
+pub(crate) fn is_view(caller: &crate::Caller) -> bool {
+    matches!(
+        caller.scope,
+        crate::types::Scope::App {
+            kind: crate::types::AppKind::View,
+            ..
+        }
+    )
+}

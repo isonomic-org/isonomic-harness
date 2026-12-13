@@ -44,6 +44,10 @@ pub enum HistoryError {
         /// The parent's seq the fork was made at.
         at: Seq,
     },
+    /// A memory revision the request names no longer matches its hash.
+    MemoryChanged(MemoryId),
+    /// A memory revision the request names was not looked up.
+    MemoryUnknown(MemoryId),
 }
 
 impl core::fmt::Display for HistoryError {
@@ -53,6 +57,10 @@ impl core::fmt::Display for HistoryError {
             HistoryError::NoForkPoint { from, at } => {
                 write!(f, "the fork point, seq {at} of {from}, is not in its log")
             }
+            HistoryError::MemoryChanged(id) => {
+                write!(f, "memory {id} does not match the revision the log names")
+            }
+            HistoryError::MemoryUnknown(id) => write!(f, "memory {id} was not looked up"),
         }
     }
 }
@@ -103,6 +111,7 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         tools: Vec::new(),
         prefill: false,
         privacy: Vec::new(),
+        redacted: Vec::new(),
     };
     let mut req = match ss.purpose {
         Purpose::Title => base(TITLE_PROMPT.into(), title_messages(prefix)),
@@ -134,7 +143,11 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         ss.memory_policy,
         Some(MemoryPolicy::Withheld | MemoryPolicy::Off)
     );
-    if !withheld && req.messages.iter().any(|m| contains_memory(&m.content)) {
+    if withheld {
+        for m in &mut req.messages {
+            crate::recall::withhold(&mut m.content);
+        }
+    } else if req.messages.iter().any(|m| contains_memory(&m.content)) {
         req.privacy.push(PrivacyTag::ContainsMemory);
     }
     Ok(req)
@@ -351,15 +364,27 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
                 }
             }
             Event::System(s) if s.origin == SystemOrigin::Context => {
-                let part = Part::Context {
+                // The context text, then the memory placed for the turn.
+                let text = (!s.text.is_empty()).then(|| Part::Context {
                     text: s.text.clone(),
-                };
+                });
+                let memory = s.memory.iter().map(|m| Part::MemoryRef {
+                    id: m.id.clone(),
+                    revision: m.revision,
+                    hash: m.hash.clone(),
+                });
+                let lead: Vec<Part> = text.into_iter().chain(memory).collect();
+                if lead.is_empty() {
+                    continue;
+                }
                 match e.turn.as_ref().and_then(|t| turn_user.get(t)) {
-                    Some(&i) => msgs[i].content.insert(0, part),
+                    Some(&i) => {
+                        msgs[i].content.splice(0..0, lead);
+                    }
                     None => {
                         msgs.push(Message {
                             role: Role::User,
-                            content: vec![part],
+                            content: lead,
                         });
                         if let Some(t) = &e.turn {
                             turn_user.insert(t.clone(), msgs.len() - 1);
