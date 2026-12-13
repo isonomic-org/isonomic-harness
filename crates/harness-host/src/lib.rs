@@ -74,8 +74,8 @@ pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
 pub use host::{Deps, Host};
 pub use memory::scripted;
 pub use memory::{
-    memory_config, FixedLocale, Lane, MemoryBlobs, MemoryClients, MemoryHost, Reply, ScriptedModel,
-    Seen,
+    memory_config, mix, FixedLocale, Lane, Lcg, MemoryBlobs, MemoryClients, MemoryHost, MixEntry,
+    ModelFault, Reply, ScriptedModel, Seen,
 };
 pub use memory_api::{MemoryPut, MemoryQuery};
 pub use memory_tools::memory_spec;

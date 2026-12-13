@@ -13,6 +13,7 @@
 //! reply lane, as one queue did before lanes, and with that empty too it is
 //! answered "OK.".
 
+use super::faults::ModelFault;
 use crate::exec::lock;
 use crate::traits::{CancelToken, ModelCaps, ModelClient};
 use harness_core::future::{iter, BoxStream, Stream};
@@ -209,6 +210,19 @@ impl ScriptedModel {
     /// Queue a reply that fails with this code and message.
     pub fn fail(&self, code: &str, message: &str) {
         self.push(vec![Err(ErrorInfo::new(code, message))]);
+    }
+
+    /// Queue a model fault on the reply lane. A `Slow` fault waits on the
+    /// clock of [`ScriptedModel::use_clock`], which a `MemoryHost` sets.
+    pub fn fault(&self, fault: ModelFault) {
+        let clock = lock(&self.clock).clone();
+        let clock = clock.unwrap_or_else(|| Arc::new(harness_core::clock::FixedClock(0)));
+        self.push_on(REPLY, fault.reply(&clock));
+    }
+
+    /// How many replies are queued on a lane.
+    pub fn left(&self, lane: &str) -> usize {
+        lock(&self.queues).get(lane).map_or(0, VecDeque::len)
     }
 
     /// Every request received, with its lane.

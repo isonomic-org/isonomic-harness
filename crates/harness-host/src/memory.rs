@@ -20,7 +20,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
+pub mod faults;
 pub mod scripted;
+pub use faults::*;
 pub use scripted::*;
 
 /// In-memory blobs.
