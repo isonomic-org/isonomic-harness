@@ -380,3 +380,47 @@ fn a_preset_being_stored_takes_no_second_version_meanwhile() {
         .unwrap();
     assert_eq!(made.version, 1);
 }
+
+#[test]
+fn an_app_is_not_removed_while_one_of_its_presets_is_being_stored() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (shell, chat) = (m.caller(&m.shell_token()), AppId::from("chat"));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let helper = PresetId::from("helper");
+    let made = m.host.create_session(&a, &helper, CreateOptions::default());
+    let s = m.block_on(made).unwrap();
+    // As if a call were writing a version of it right now.
+    let key = (Some(chat.clone()), helper);
+    lock(&m.host.0.state).presets_writing.insert(key.clone());
+    let busy = m.block_on(m.host.remove_app(&shell, &chat));
+    assert!(matches!(busy, Err(HostError::InvalidInput(_))), "{busy:?}");
+    // Nothing went: not the session, not the preset.
+    assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
+    assert_eq!(m.block_on(m.presets.list()).unwrap().len(), 1);
+    // While an app is removed it stores no preset.
+    lock(&m.host.0.state).presets_writing.remove(&key);
+    lock(&m.host.0.state).presets_removing.insert(chat.clone());
+    let Err(HostError::InvalidPreset(d)) = m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+    else {
+        panic!("no preset is stored for an app that is being removed")
+    };
+    assert!(
+        d.iter().any(|d| d.message.contains("being removed")),
+        "{d:?}"
+    );
+    let twice = m.block_on(m.host.remove_app(&shell, &chat));
+    assert!(
+        matches!(twice, Err(HostError::InvalidInput(_))),
+        "{twice:?}"
+    );
+    lock(&m.host.0.state).presets_removing.remove(&chat);
+    assert_eq!(
+        m.block_on(m.host.remove_app(&shell, &chat))
+            .map(|r| r.sessions),
+        Ok(1)
+    );
+    assert!(m.block_on(m.presets.list()).unwrap().is_empty());
+    assert!(!lock(&m.host.0.state).presets_removing.contains(&chat));
+}

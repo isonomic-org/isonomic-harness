@@ -3,7 +3,8 @@
 
 //! Presets: the built-ins and each app's own. An app's presets are kept
 //! in a [`PresetStore`], every version of them, so a host that starts
-//! again runs each session on the preset it was created from.
+//! again runs each session on the preset it was created from. A purge
+//! deletes sessions and leaves them; `remove_app` deletes them too.
 
 use crate::exec::lock;
 use crate::host::{Host, Inner};
@@ -39,6 +40,9 @@ pub trait PresetStore: Send + Sync {
     fn put<'a>(&'a self, record: &'a PresetRecord) -> BoxFuture<'a, Result<(), StoreError>>;
     /// Every record kept, of every app, in any order.
     fn list(&self) -> BoxFuture<'_, Result<Vec<PresetRecord>, StoreError>>;
+    /// Delete every record of `owner`: all its presets, every version,
+    /// with their text. Deleting for an owner that has none is fine.
+    fn remove<'a>(&'a self, owner: &'a AppId) -> BoxFuture<'a, Result<(), StoreError>>;
 }
 
 /// An in-memory [`PresetStore`].
@@ -61,6 +65,11 @@ impl PresetStore for MemoryPresets {
             text: text.clone(),
         });
         ready(Ok(records.collect()))
+    }
+
+    fn remove<'a>(&'a self, owner: &'a AppId) -> BoxFuture<'a, Result<(), StoreError>> {
+        lock(&self.0).retain(|(o, _, _), _| o != owner);
+        ready(Ok(()))
     }
 }
 
@@ -95,6 +104,16 @@ struct Writing<'a>(&'a Inner, Key);
 impl Drop for Writing<'_> {
     fn drop(&mut self) {
         lock(&self.0.state).presets_writing.remove(&self.1);
+    }
+}
+
+/// Holds an app's presets while they are removed from the store, and lets
+/// go of them when the call ends or is dropped.
+pub(crate) struct Removing<'a>(&'a Inner, AppId);
+
+impl Drop for Removing<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.state).presets_removing.remove(&self.1);
     }
 }
 
@@ -152,6 +171,30 @@ impl Inner {
         stored
             .preset
             .ok_or(HostError::InvalidPreset(stored.diagnostics))
+    }
+
+    /// Hold `app`'s presets for their removal: no version of them is
+    /// stored from here until the answer is dropped. Refused with
+    /// `InvalidInput` while one is being stored or another removal runs.
+    pub(crate) async fn removing_presets(&self, app: &AppId) -> Result<Removing<'_>, HostError> {
+        self.read_presets().await?;
+        let mut st = lock(&self.state);
+        let own = |(owner, _): &Key| owner.as_ref() == Some(app);
+        if st.presets_writing.iter().any(own) || !st.presets_removing.insert(app.clone()) {
+            let said = "A preset of this app is being stored or removed. Try again.";
+            return Err(HostError::InvalidInput(said.into()));
+        }
+        Ok(Removing(self, app.clone()))
+    }
+
+    /// Delete every preset `app` stored, every version with its text:
+    /// from the preset store first, then from the host.
+    pub(crate) async fn drop_presets(&self, app: &AppId) -> Result<(), HostError> {
+        self.deps.presets.remove(app).await?;
+        let mut st = lock(&self.state);
+        st.presets
+            .retain(|(owner, _), _| owner.as_ref() != Some(app));
+        Ok(())
     }
 
     /// The parsed form of a preset's text and what validation found,
@@ -299,6 +342,11 @@ impl Host {
                     diagnostics.push(error("version", said));
                     return Err(HostError::InvalidPreset(diagnostics));
                 };
+                if st.presets_removing.contains(app) {
+                    let said = "this app's presets are being removed".to_owned();
+                    diagnostics.push(error("", said));
+                    return Err(HostError::InvalidPreset(diagnostics));
+                }
                 // One version of a preset is written at a time, so two
                 // calls never take the same number.
                 if !st.presets_writing.insert(key.clone()) {

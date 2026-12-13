@@ -38,6 +38,12 @@ impl PresetStore for Shaky {
         }
         self.inner.list()
     }
+    fn remove<'a>(&'a self, owner: &'a AppId) -> BoxFuture<'a, Result<(), StoreError>> {
+        if self.down.load(SeqCst) {
+            return Box::pin(async { Err(StoreError::Backend("not there".into())) });
+        }
+        self.inner.remove(owner)
+    }
 }
 
 struct Rig {
@@ -417,4 +423,61 @@ fn a_session_on_a_built_in_never_runs_on_an_app_version_of_that_name() {
         Err(HostError::PresetMissing(made_from))
     );
     assert!(second.model.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_purge_keeps_an_apps_presets_and_removing_the_app_deletes_them() {
+    let disk = Disk::default();
+    let first = start(&disk, memory_config());
+    let (shell, notes) = (Caller::shell(), AppId::from("notes"));
+    first.put(text("mine", 1, "You keep notes.", 1000)).unwrap();
+    let mine = first.put(text("mine", 2, "You keep lists.", 1000)).unwrap();
+    let other = Caller::app("other", AppKind::FirstParty);
+    let theirs = text("theirs", 1, "You count.", 1000);
+    let theirs = first.block_on(first.host.put_preset(&other, theirs));
+    let gone = first.create("mine");
+
+    // A purge deletes the sessions; the app goes on with its presets.
+    let purged = first.block_on(first.host.purge(&shell, &notes)).unwrap();
+    assert_eq!(purged.sessions, 1);
+    assert_eq!(first.open(&gone).map(|_| ()), Err(HostError::NotFound));
+    assert_eq!(first.listed("mine").map(|p| p.reference), Some(mine));
+    let s = first.create("mine");
+    assert!(first.turn(&s).0.contains("You keep lists."));
+
+    // Only the shell removes an app.
+    let by_app = first.block_on(first.host.remove_app(&first.app, &notes));
+    assert_eq!(by_app, Err(HostError::Unauthorized));
+    assert!(first.listed("mine").is_some());
+    // With the preset store down the sessions go and the presets stay;
+    // the next call removes them.
+    disk.presets.down.store(true, SeqCst);
+    let down = first.block_on(first.host.remove_app(&shell, &notes));
+    assert!(matches!(down, Err(HostError::Store(_))), "{down:?}");
+    disk.presets.down.store(false, SeqCst);
+    assert_eq!(first.open(&s).map(|_| ()), Err(HostError::NotFound));
+    assert!(first.listed("mine").is_some());
+    let removed = first.block_on(first.host.remove_app(&shell, &notes));
+    assert_eq!(removed.map(|r| r.sessions), Ok(0));
+    assert!(first.listed("mine").is_none());
+    let mine = PresetId::from("mine");
+    let made = first
+        .host
+        .create_session(&first.app, &mine, Default::default());
+    assert_eq!(first.block_on(made), Err(HostError::NotFound));
+    // Every version is gone from the store; another app's are not.
+    let kept = first.block_on(disk.presets.list()).unwrap();
+    let owners: Vec<_> = kept.iter().map(|r| r.owner.as_str()).collect();
+    assert_eq!(owners, ["other"]);
+    let all = first.block_on(first.host.list_presets(&other)).unwrap();
+    assert!(all.iter().any(|p| Ok(&p.reference) == theirs.as_ref()));
+
+    // A restarted host finds none, and the app's versions start again.
+    let second = start(&disk, memory_config());
+    assert!(second.listed("mine").is_none());
+    let again = second.put(text("mine", 1, "You keep books.", 1000));
+    assert_eq!(again.map(|r| r.version), Ok(1));
+    // Removing an app that has nothing is fine.
+    let empty = second.block_on(second.host.remove_app(&shell, &AppId::from("none")));
+    assert_eq!(empty.map(|r| r.sessions), Ok(0));
 }

@@ -86,6 +86,8 @@ pub(crate) struct State {
     pub(crate) presets_read: bool,
     /// Presets a version of which is being written to the store.
     pub(crate) presets_writing: BTreeSet<(Option<AppId>, PresetId)>,
+    /// Apps whose presets are being removed from the store.
+    pub(crate) presets_removing: BTreeSet<AppId>,
     pub(crate) approvals: Approvals,
     // Approval, question and call ids are minted per session, so each
     // index is keyed by (session, id).
@@ -189,6 +191,7 @@ impl Host {
                 presets,
                 presets_read: false,
                 presets_writing: BTreeSet::new(),
+                presets_removing: BTreeSet::new(),
                 approvals: Approvals::new(),
                 decided: BTreeSet::new(),
                 questions: BTreeSet::new(),

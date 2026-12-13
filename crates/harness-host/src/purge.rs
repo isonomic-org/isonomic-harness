@@ -236,16 +236,53 @@ impl Host {
     /// way: it is rebuilt from the logs as sessions load. A purge that is
     /// dropped before it ends leaves the same: nothing held, the rest for
     /// the next purge.
+    ///
+    /// The presets the app stored stay, so an app that goes on creates
+    /// sessions as before; [`remove_app`](Self::remove_app) deletes them
+    /// too.
     pub fn purge(
         &self,
         caller: &Caller,
         app: &AppId,
+    ) -> BoxFuture<'_, Result<PurgeReport, HostError>> {
+        self.purge_with(caller, app, false)
+    }
+
+    /// Delete everything kept for the named app: what
+    /// [`purge`](Self::purge) deletes and, once that has worked, every
+    /// preset the app stored, every version with its text, from the
+    /// preset store and from the host. For an app that is removed. Shell
+    /// only, as a purge is. The presets go inside the purge, while the
+    /// app can create and open no session, so no session is left that
+    /// was made from one of them. Meanwhile the app stores no preset
+    /// (`InvalidPreset`). While a version of one of its presets is being
+    /// stored, or another removal of the app runs, nothing is deleted
+    /// and the answer is `InvalidInput`. When the preset store fails the
+    /// error is the answer: the sessions are gone, the presets are as
+    /// they were, and the next call removes them.
+    pub fn remove_app(
+        &self,
+        caller: &Caller,
+        app: &AppId,
+    ) -> BoxFuture<'_, Result<PurgeReport, HostError>> {
+        self.purge_with(caller, app, true)
+    }
+
+    fn purge_with(
+        &self,
+        caller: &Caller,
+        app: &AppId,
+        presets: bool,
     ) -> BoxFuture<'_, Result<PurgeReport, HostError>> {
         let (me, caller, app) = (self.0.clone(), caller.clone(), app.clone());
         Box::pin(async move {
             if caller.scope != Scope::Shell {
                 return Err(HostError::Unauthorized);
             }
+            let _removing = match presets {
+                true => Some(me.removing_presets(&app).await?),
+                false => None,
+            };
             let mut report = PurgeReport {
                 sessions: 0,
                 events: 0,
@@ -268,10 +305,12 @@ impl Host {
                 app: &app,
             };
             let done = me.purge_app(&app, &mut report).await;
-            let mut st = lock(&me.state);
-            st.app_meters.remove(&app);
+            lock(&me.state).app_meters.remove(&app);
             done?;
-            st.audit.retain(|r| r.app != app);
+            if presets {
+                me.drop_presets(&app).await?;
+            }
+            lock(&me.state).audit.retain(|r| r.app != app);
             Ok(report)
         })
     }
