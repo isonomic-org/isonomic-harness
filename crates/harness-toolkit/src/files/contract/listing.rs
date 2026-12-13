@@ -68,9 +68,9 @@ pub(super) fn changes_are_listed_newest_first<B: Bench>(make: &impl Fn() -> B) {
     let new = at("chat", "f1", "Design", "icons/new.md");
     let moved = at("chat", "f1", "Design", "moved.md");
     let home = at("chat", "f1", "Design", "icons/home.svg");
-    wait(b.write(&notes, "a", false, &call(1))).expect("write");
-    wait(b.write(&new, "n", false, &call(2))).expect("create");
-    wait(b.write(&notes, "b", false, &call_in("s2", 1))).expect("another session");
+    wait(b.write(&notes, "a", false, None, &call(1))).expect("write");
+    wait(b.write(&new, "n", false, None, &call(2))).expect("create");
+    wait(b.write(&notes, "b", false, None, &call_in("s2", 1))).expect("another session");
     wait(b.rename(&new, &moved, &call(3))).expect("move");
     wait(b.trash_with(&home, &call(4), false)).expect("trash, keeping nothing");
     let all = wait(b.changes(&app, &s1, 32));
@@ -125,14 +125,14 @@ pub(super) fn changes_are_listed_newest_first<B: Bench>(make: &impl Fn() -> B) {
         assert_eq!(b.snapshot("f1"), before);
     }
     // A change whose file was edited outside since is listed in conflict.
-    wait(b.write(&notes, "mine", false, &call(6))).expect("write");
+    wait(b.write(&notes, "mine", false, None, &call(6))).expect("write");
     b.put("f1", "notes.md", "theirs");
     let listed = wait(b.changes(&app, &s1, 32));
     let c = listed.iter().find(|c| c.by == call(6)).expect("listed");
     assert_eq!(c.state, ChangeState::Conflict("notes.md".into()));
     undo_agrees(&b, &app, c);
     // A forgotten session lists nothing that can be undone.
-    wait(b.write(&notes, "c", false, &call(5))).expect("write");
+    wait(b.write(&notes, "c", false, None, &call(5))).expect("write");
     wait(b.forget(std::slice::from_ref(&s1))).expect("forget");
     let forgotten = wait(b.changes(&app, &s1, 32));
     assert!(forgotten.iter().all(|c| c.state == ChangeState::NotKept));

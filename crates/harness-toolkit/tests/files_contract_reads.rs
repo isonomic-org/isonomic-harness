@@ -45,6 +45,7 @@ impl FileSystem for ReadsOnly {
         _: &'a Place,
         _: &'a str,
         _: bool,
+        _: Option<&'a str>,
         _: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
         refused()

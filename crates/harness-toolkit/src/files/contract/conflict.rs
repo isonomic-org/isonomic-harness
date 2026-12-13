@@ -18,7 +18,7 @@ pub(super) fn an_undo_never_replaces_a_change_made_another_way<B: Bench>(make: &
     let app = AppId::from("chat");
     let notes = at("chat", "f1", "Design", "notes.md");
     // A write, then the file edited outside.
-    wait(b.write(&notes, "mine", false, &call_in("s1", 1))).expect("write");
+    wait(b.write(&notes, "mine", false, None, &call_in("s1", 1))).expect("write");
     b.put("f1", "notes.md", "theirs");
     assert_eq!(
         err(wait(b.undo(&app, &call_in("s1", 1)))),
@@ -71,22 +71,22 @@ fn an_undo_told_to_overwrite_puts_back_over_a_change_made_another_way<B: Bench>(
     let b = arranged(make);
     let app = AppId::from("chat");
     let notes = at("chat", "f1", "Design", "notes.md");
-    wait(b.write(&notes, "mine", false, &call_in("s1", 1))).expect("write");
+    wait(b.write(&notes, "mine", false, None, &call_in("s1", 1))).expect("write");
     b.put("f1", "notes.md", "theirs");
     let refused = wait(b.undo_with(&app, &call_in("s1", 1), false));
     assert_eq!(err(refused), code::UNDO_CONFLICT);
     wait(b.undo_with(&app, &call_in("s1", 1), true)).expect("overwrite");
     assert_eq!(wait(b.read(&notes, 99)).as_deref(), Ok("one\ntwo\n"));
     // A later change through the engine still comes first.
-    wait(b.write(&notes, "a", false, &call_in("s1", 2))).expect("write");
-    wait(b.write(&notes, "b", false, &call_in("s2", 1))).expect("write");
+    wait(b.write(&notes, "a", false, None, &call_in("s1", 2))).expect("write");
+    wait(b.write(&notes, "b", false, None, &call_in("s2", 1))).expect("write");
     b.put("f1", "notes.md", "outside");
     let refused = wait(b.undo_with(&app, &call_in("s1", 2), true));
     assert_eq!(err(refused), code::CHANGED_SINCE);
     assert_eq!(wait(b.read(&notes, 99)).as_deref(), Ok("outside"));
     // So do the permission checks: a folder unlinked, then read only.
     let home = at("chat", "f1", "Design", "icons/home.svg");
-    wait(b.write(&home, "mine", false, &call_in("s1", 3))).expect("write");
+    wait(b.write(&home, "mine", false, None, &call_in("s1", 3))).expect("write");
     b.put("f1", "icons/home.svg", "theirs");
     b.unlink("chat", "f1");
     let refused = wait(b.undo_with(&app, &call_in("s1", 3), true));

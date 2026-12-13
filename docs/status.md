@@ -41,7 +41,7 @@ session event schema or the SDK wire.
 6. **Faults and untrusted content, still open**: a personal skill's
    name, in the catalog section or in a refusal that lists the offered
    skills, does not set the untrusted flag; loading it does.
-7. **Files kit follow-ups** (#64): an edit racing a write.
+7. **Files kit follow-ups**: none open; #63 to #66 are done.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
 9. **Coupling**: a specs crate out of harness-core [nm].
@@ -49,6 +49,16 @@ session event schema or the SDK wire.
     and the fake (#15) are in harness-memory.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — `edit_file` never loses a change made since its read (#64)
+
+`FileSystem::write` and `write_with` take `expect`, the text the caller
+read. The service writes only if the file still holds exactly that text,
+checked and written as one step; otherwise nothing changes and the error
+is the new `files.changed`, which tells the model to read the file again.
+`edit_file` passes what it read; `write_file` passes none. A host API
+change (below). Tests: `files::contract` (a stale expectation, a file
+that is gone, a matching one and its undo), `tests/files_race.rs`.
 
 ## 2026-12-09 — `search_files` goes on with `after` (#63)
 
@@ -388,3 +398,11 @@ moves to this revision. Each stays open here until that code follows.
    carries a `user_action` token, and a call mints one for an open
    question, as `approvals.user_action` does for an approval. Until it
    does, every answer is refused, so this lands with that change.
+7. **`FileSystem::write(at, text, append, expect, by)`** and
+   `write_with(at, text, append, expect, by, keep)` (harness-toolkit,
+   9 December). For the engine's `FileSystem`: with `Some(text)`, write
+   only if `read` would return exactly that text for the file now (line
+   endings and a byte order mark included), checked and written as one
+   step; an append adds to that text. Else refuse with `files.changed`,
+   change nothing and keep nothing for undo (a file that is gone is
+   changed too). `files::contract` checks it.

@@ -283,6 +283,8 @@ pub mod files_errors {
     pub const NOTHING_TO_UNDO: &str = "files.nothing_to_undo";
     /// The change was made with nothing kept for its undo.
     pub const NOT_UNDOABLE: &str = "files.not_undoable";
+    /// The file no longer holds what the caller read.
+    pub const CHANGED: &str = "files.changed";
 }
 
 #[cfg(test)]

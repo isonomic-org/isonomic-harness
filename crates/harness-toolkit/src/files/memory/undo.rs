@@ -346,8 +346,8 @@ mod tests {
         fs.mkdir("f1", "old");
         let before = fs.snapshot("f1");
         wait(fs.trash(&at("old"), &by("s1"))).unwrap();
-        wait(fs.write(&at("old/a.md"), "a", false, &by("s2"))).unwrap();
-        wait(fs.write(&at("old/b.md"), "b", false, &by("s3"))).unwrap();
+        wait(fs.write(&at("old/a.md"), "a", false, None, &by("s2"))).unwrap();
+        wait(fs.write(&at("old/b.md"), "b", false, None, &by("s3"))).unwrap();
         for s in ["s2", "s3", "s1"] {
             wait(fs.undo(&AppId::from("chat"), &by(s))).unwrap();
         }
@@ -378,8 +378,8 @@ mod tests {
             let fs = MemoryFs::new();
             fs.link("chat", "f1", "Design", false);
             let before = fs.snapshot("f1");
-            wait(fs.write(&at("new/a.md"), "a", false, &by("s1"))).unwrap();
-            wait(fs.write(&at("new/q.md"), "q", false, &by("s3"))).unwrap();
+            wait(fs.write(&at("new/a.md"), "a", false, None, &by("s1"))).unwrap();
+            wait(fs.write(&at("new/q.md"), "q", false, None, &by("s3"))).unwrap();
             let (q, to) = (at("new/q.md"), at("q.md"));
             match mv {
                 true => wait(fs.rename(&q, &to, &by("s2"))).unwrap(),
@@ -404,13 +404,13 @@ mod tests {
         fs.put("f1", "notes.md", "one");
         let mut two = by("s2");
         two.call = CallId::from("c2");
-        wait(fs.write(&at("notes.md"), "mine", false, &by("s1"))).unwrap();
+        wait(fs.write(&at("notes.md"), "mine", false, None, &by("s1"))).unwrap();
         fs.put("f1", "notes.md", "theirs");
         wait(fs.undo_with(&app, &by("s1"), true)).unwrap();
         assert_eq!(fs.get("f1", "notes.md").as_deref(), Some("one"));
         assert_eq!(fs.trashed(), ["f1/notes.md"]);
         let noted = vec![(by("s1"), vec!["notes.md".to_owned()])];
-        wait(fs.write(&at("b.md"), "b", false, &two)).unwrap();
+        wait(fs.write(&at("b.md"), "b", false, None, &two)).unwrap();
         wait(fs.undo_with(&app, &two, true)).unwrap();
         assert_eq!(fs.overwritten(), noted);
         fs.put("f1", "d/a.md", "a");
