@@ -262,7 +262,7 @@ fn typed_confirmation_only_for_what_cannot_be_undone_and_no_grant_allows() {
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "fld_1".into(),
-            label: "Design".into(),
+            label: "Notes".into(),
         },
         preview: Vec::new(),
         reversible,

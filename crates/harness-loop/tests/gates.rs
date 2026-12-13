@@ -107,11 +107,11 @@ fn access(reversible: bool) -> Access {
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "fld_1".into(),
-            label: "Design".into(),
+            label: "Notes".into(),
         },
         preview: vec![PreviewItem {
             label: "File".into(),
-            value: "Design/plan.md".into(),
+            value: "Notes/plan.md".into(),
         }],
         reversible,
         remember: Remember::Session,
@@ -142,7 +142,7 @@ fn resolve(d: &mut Driver, reversible: bool, grant: GrantAnswer) {
 fn a_call_that_cannot_be_undone_and_no_grant_allows_asks_for_typed_confirmation() {
     let mut d = driver(false);
     d.user("Delete the plan.");
-    d.call_tools(&[("trash_file", r#"{"path":"Design/plan.md"}"#)]);
+    d.call_tools(&[("trash_file", r#"{"path":"Notes/plan.md"}"#)]);
     resolve(&mut d, false, GrantAnswer::Ask);
     let r = requests(&d);
     assert_eq!(r.len(), 1);
@@ -158,7 +158,7 @@ fn a_click_is_enough_when_the_call_can_be_undone_or_a_grant_allows_it() {
     for (reversible, grant) in [(true, GrantAnswer::Ask), (false, GrantAnswer::Allow)] {
         let mut d = driver(false);
         d.user("Delete the plan.");
-        d.call_tools(&[("trash_file", r#"{"path":"Design/plan.md"}"#)]);
+        d.call_tools(&[("trash_file", r#"{"path":"Notes/plan.md"}"#)]);
         resolve(&mut d, reversible, grant.clone());
         let r = requests(&d);
         if r.is_empty() {

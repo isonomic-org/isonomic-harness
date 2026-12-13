@@ -26,6 +26,19 @@ characters), and bounds every array and string.
 
 Every widget also takes an optional `title` of at most 80 characters.
 
+Two widgets are in the widget tier, offered only once the model finds
+them (`docs/components.md`):
+
+| Widget | Required | Limits | Actions |
+| --- | --- | --- | --- |
+| `show_cards` | `cards` | 3 to 8 cards, each with `title` (1 to 80), optional `subtitle` (80), `body` (240) and `meta` (40). | `pick {index}`: one of the cards, 0 to 7, and a card that exists. |
+| `show_recommendation` | `title`, `reason` | `title` 1 to 80, `reason` 1 to 280, up to 4 `points` (120 each), optional `action` label (24). | `accept {}`. |
+
+An action is what a shown component may send back (`DisplaySpec::actions`,
+each with a values schema in `schema/display/actions/`); it reaches the
+model as a new user turn and needs a user-action token. A widget with no
+actions sends nothing back.
+
 ## Validation
 
 `display::validate(name, input)` is pure and deterministic. It checks the
@@ -58,8 +71,8 @@ A reason quotes at most `QUOTE_MAX` (80) characters of the input.
 
 A preset lists the widgets it offers in `[display] tools` (see
 `docs/presets.md`); they are not listed in `tools.allow`. Each name must be
-a known spec; a duplicate warns; more than 5 in an interactive preset is an
-error. When the app offered a set of components at creation, only the
+a known core spec (a widget of the tier goes in `[display] found`); a
+duplicate warns; more than 5 in an interactive preset is an error. When the app offered a set of components at creation, only the
 display tools in that set are offered (`docs/components.md`). `enabled =
 false` turns them off. The `chat` preset (version 9) offers all four.
 

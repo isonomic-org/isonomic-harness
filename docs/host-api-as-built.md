@@ -36,6 +36,19 @@ from its first publication; every such change is also in `status.md`.
   `ScopeResolver::verify_answer_action(caller, token, session, question)`;
   `user_actions::contract` runs every check for questions as well, and a
   token for an approval never answers a question.
+- **Answers with values and component actions need a token.**
+  `client_tool_result` takes a fifth argument, `token`: an ask call's ok
+  result that carries values needs one minted for that open call
+  (`MemoryHost::result_action`), else `MissingUserAction` and the call
+  stays open; `{"answered": false, ...}`, errors and other tools' results
+  need none. `Input.user_action` carries the token for a message that
+  holds a component action (`MemoryHost::component_action`). The
+  provided `ScopeResolver::verify_action(caller, token, session, target)`
+  checks any `user_actions::Target` (approval, question, `Result`,
+  `Action`); by default it refuses the two new kinds. `docs/components.md`.
+- **Live output.** `Host::tool_output(caller, session, call, text)`
+  publishes a running call's output as a `tool_output` delta; never
+  stored.
 - **Pending work is named by (session, id).** `decide_approval`,
   `answer_question` and `client_tool_result` take the session before the
   id, and `ScopeResolver::verify_user_action` takes the session before the

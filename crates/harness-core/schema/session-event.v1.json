@@ -170,8 +170,8 @@
         "components": {
           "type": "object",
           "properties": {
-            "show": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
-            "ask": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
+            "show": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1 }, "description": "At most 5 core names; widgets of the tier do not count." },
+            "ask": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1 }, "description": "At most 5 core names; widgets of the tier do not count." },
             "catalog": { "type": "string", "minLength": 1, "maxLength": 4096 },
             "batch": { "type": "boolean", "description": "The app draws one approval over several calls." }
           }

@@ -9,8 +9,10 @@ them, and how many it may use in one turn.
 
 Code: `harness_core::components` (the set, its checks, the offer and the
 turn rule), `harness-loop` (`Config::with_components`, `src/display.rs`,
-`src/ask.rs`), `harness-host` (`CreateOptions.components`), the
-`components` fixture.
+`src/ask.rs`, `src/widgets.rs` for the widget tier, `src/gates.rs` for
+batch approvals, `src/stream.rs` for streaming), `harness-host`
+(`CreateOptions.components`, `src/actions.rs` for answers and component
+actions), the `components` fixture.
 
 ## The set an app offers
 
@@ -18,9 +20,10 @@ turn rule), `harness-loop` (`Config::with_components`, `src/display.rs`,
 
 | Field | What |
 | --- | --- |
-| `show` | Display widget names the app can draw, at most 5 (`MAX_SHOWS`). |
-| `ask` | Ask widget names the app can draw, at most 5 (`MAX_ASKS`). `ask_user` is not one: it is an engine tool the preset lists, offered on every model. |
+| `show` | Display widget names the app can draw, at most 5 core ones (`MAX_SHOWS`); widgets of the tier do not count. |
+| `ask` | Ask widget names the app can draw, at most 5 core ones (`MAX_ASKS`); widgets of the tier do not count. `ask_user` is not one: it is an engine tool the preset lists, offered on every model. |
 | `catalog` | Optional text telling the model when to use each component, at most 4096 bytes (`CATALOG_MAX`), plain text (no control character but newline and tab). From a first-party app only. |
+| `batch` | The app draws one approval over several calls (a confirmation card). Default `false`, and then not written. |
 
 `Components::check` refuses, as `HostError::InvalidInput` with the reason,
 a name that is not a known spec, a name listed twice, more than 5 of a
@@ -78,10 +81,118 @@ starts again with every turn. The
 turn goes on in every case, and a refused ask leaves the model to ask in
 words.
 
+A preset may tighten both limits: `[display] max_per_turn` (1 to 3) and
+`[ask] max_per_turn` (1 to 2); a larger or smaller value is a preset
+error. `Config::turn_limits` gives the ones a session uses, and the text
+over a tighter limit says its number ("This turn already shows 1
+component, ..."; `components::shown_as_text(n)`, `not_shown(n)`).
+
 ## Caps on what a preset lists
 
 An interactive preset lists at most 5 display tools and at most 5 ask
 tools (`docs/presets.md`); the ask cap was 4.
+
+## The widget tier
+
+A spec is `core` or in the widget tier (`display::Tier`). Core widgets
+are listed in `[display] tools` and `[ask] tools` and offered on every
+step. Widgets of the tier are listed in `[display] found` and `[ask]
+found` (each list takes only its own tier; the preset check refuses the
+other) and are offered one at a time, on demand:
+
+- While the session can find any (the `found` lists, narrowed by the
+  app's set as above, under the same gate, and for an ask only once the
+  app registered it), every step offers `find_widget` last, with input
+  `{"name": one of them}`.
+- A `find_widget` call for one of them ends ok ("show_cards is available
+  now: call it in your next step."); from the next step that widget is
+  offered after `find_widget`, for the rest of the turn. Another
+  `find_widget` call puts its widget in place of the first. Any other
+  name ends with `widget.unknown` and the names it may find. The call
+  needs no approval and reaches no app.
+- Before it is found, or in a later turn, a call to a widget of the tier
+  is `tool.unknown`, as for any tool not offered.
+- What is found is read from the turn's log, so replay and a resumed
+  session offer the same tools.
+
+Each widget of the tier takes at most `WIDGET_BYTES` (2048) as offered,
+its own allowance apart from the kit specs'. This revision's tier:
+`show_cards` (3 to 8 similar items; action `pick` with `{"index"}`),
+`show_recommendation` (one suggested option and its reason; action
+`accept`) and `ask_review` (a draft to approve, edit or reject; answer
+`{"decision": "approve" | "edit" | "reject", "text"?}`). No built-in
+preset names them yet.
+
+## Gates: typed confirmation and batch approvals
+
+`approval.request` gains two optional fields (`docs/schema.md`):
+
+- `confirm`: `typed` when the call cannot be undone (its access says
+  `reversible: false`) and no grant allows it without asking (the grant
+  check said "ask first"); the app then asks the person to type the
+  confirmation. Absent means a click. A call with no access (a tool with
+  no scope, a connected tool that declares no `reversible`) is a click.
+  `harness_policy::confirm`.
+- `calls`: a batch. For an app that set `batch`, a call that policy asks
+  about and the calls right after it in the step to the same tool, still
+  waiting, within the step's limit, whose input passes the guard and that
+  policy asks about under the same rule, are asked once: one request, its
+  `call` the first, `calls` all of them (2 to `BATCH_MAX`, 16), summary
+  "3 calls to send_email". One decision, with one user-action token,
+  covers them all. Allowed, they still run one at a time in the step's
+  order, and each is judged again right before it runs: it goes ahead if
+  policy would ask under the same rule or not ask at all, and is judged
+  as a new call otherwise. Denied, timed out or cancelled, every call of
+  the batch ends as the first does, with one `approval.decision`. Kit
+  calls are never batched: each resolves what it touches as the files
+  are when it runs.
+
+## Answers and component actions need a person
+
+A user-action token (`docs/host-api.md`) now covers four targets
+(`user_actions::Target`): an approval, a question, an ask call's answer
+(`Result`) and an action on a shown component (`Action`).
+
+- `client_tool_result(caller, session, call, outcome, token)`: an ask
+  call's ok result that carries values needs a token minted for that call
+  while it is open (`MemoryHost::result_action`); without one it is
+  `MissingUserAction` and the call stays open. `{"answered": false, ...}`,
+  an error such as `ask.unreadable` and any other client tool's result
+  need none.
+- A component action is a new user turn: the sentence the person would
+  have typed, and one `json` block `{"component", "call", "action",
+  "values"}`, with `Input.user_action` minted for that call
+  (`MemoryHost::component_action`). The host takes it only for a display
+  call of this session that was shown, under that component's name, an
+  action its spec lists (`DisplaySpec::actions`) and values its schema
+  accepts (`display::validate_action`; for `pick`, a card that exists);
+  `InvalidInput` otherwise, and at most one action a message. A
+  component takes one action: after it, it is frozen and no token is
+  good for it. A `json` block with no `action` key is not an action.
+- `ScopeResolver::verify_action(caller, token, session, target)` checks
+  any target. Its default asks `verify_user_action` or
+  `verify_answer_action` and refuses the two new kinds, so a resolver
+  that does not implement it lets no answer with values and no action
+  through. `user_actions::contract` runs every check for all four kinds,
+  and checks that no kind's token acts on another.
+
+## Streaming a call
+
+- `ModelEvent::ToolInput { index, tool, text }`: a fragment of the
+  step's call number `index` while the model writes it. The call's id is
+  minted at its first fragment and the call is recorded under it when its
+  `ToolCall` comes (a different tool at that place gets a new id; a
+  retried reply mints new ones).
+- Show and ask calls stream their input as `tool_input` deltas that name
+  `call` and `tool`; `block` is the call's place in the step. Nothing is
+  recorded from a fragment and nothing acts on one: the recorded call is
+  the truth, and the kit draws from it once it lands.
+- `Host::tool_output(caller, session, call, text)` publishes a running
+  call's output as a `tool_output` delta: from the owning app for its
+  client call, from the shell for any other. A call that is not running
+  is `NotFound`. Never stored.
+- A resumed session mints ids after the highest one recorded, so an id
+  minted for an attempt that failed is never given again.
 
 ## Tests
 
@@ -94,5 +205,13 @@ tools (`docs/presets.md`); the ask cap was 4.
   step open one at a time, and a display call over the limit with no text.
 - `harness-host` `tests/components.rs`: creation, refusals, the catalog
   in the system text, restart and fork.
+- `harness-loop` `tests/widgets.rs`, `harness-preset` `tests/widgets.rs`:
+  the widget tier and the preset's limits.
+- `harness-loop` `tests/gates.rs`, `harness-host` `tests/gates.rs`: typed
+  confirmation and batch approvals.
+- `harness-host` `tests/action_tokens.rs`, `tests/component_actions.rs`
+  and `user_actions::contract`: tokens on answers and actions.
+- `harness-loop` `tests/streaming.rs`, `harness-host` `tests/streaming.rs`:
+  input fragments, early ids and live output.
 - `harness-testkit` `tests/components.rs`: the fixture against the turn
   rule, the validators and the schema's bounds.
