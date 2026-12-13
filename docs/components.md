@@ -156,7 +156,9 @@ A user-action token (`docs/host-api.md`) now covers four targets
 - `client_tool_result(caller, session, call, outcome, token)`: an ask
   call's ok result that carries values needs a token minted for that call
   while it is open (`MemoryHost::result_action`); without one it is
-  `MissingUserAction` and the call stays open. A result whose every
+  `MissingUserAction` and the call stays open. A result for a call that
+  is closed, or not recorded yet, is late: dropped and audited
+  (`tool.result.late`), with no token asked for. A result whose every
   block is `{"answered": false, ...}` with no `values`, an error such as
   `ask.unreadable` and any other client tool's result need none.
 - A component action is a new user turn: the sentence the person would
@@ -169,7 +171,9 @@ A user-action token (`docs/host-api.md`) now covers four targets
   `InvalidInput` otherwise, and at most one action a message. A
   component takes one action: once the host takes it (before the loop
   records it, if a turn is running), it is frozen and no token is good
-  for it. A `json` block with no `action` key is not an action.
+  for it; of two sent at once, one is taken. An action the session
+  refuses (it failed) does not freeze it. A component drawn as its text
+  or not drawn (`fallback`, or a limit) takes none. A `json` block with no `action` key is not an action.
 - `ScopeResolver::verify_action(caller, token, session, target)` checks
   any target. Its default asks `verify_user_action` or
   `verify_answer_action` and refuses the two new kinds, so a resolver

@@ -192,3 +192,24 @@ fn a_token_minted_before_the_call_is_open_answers_nothing() {
         Err(HostError::MissingUserAction)
     );
 }
+
+#[test]
+fn a_late_answer_with_values_is_dropped_and_audited_with_no_token() {
+    let b = bed();
+    let call = b.call("ask_form", FORM);
+    let t = b.m.result_action(&b.chat, &b.s, &call);
+    assert_eq!(b.result(&call, ANSWER, Some(t)), Ok(()));
+    // Closed: a second answer, and one for a call never recorded, are
+    // late. Neither asks for a token, and neither reaches the loop.
+    let before = b.m.log(&b.s).len();
+    assert_eq!(b.result(&call, ANSWER, None), Ok(()));
+    let unknown = CallId::from("cal_0042");
+    assert_eq!(b.result(&unknown, ANSWER, None), Ok(()));
+    assert_eq!(b.m.log(&b.s).len(), before, "nothing was taken");
+    let audit = b.m.block_on(b.m.host.activity(&Caller::shell(), None));
+    let late: Vec<_> = (audit.unwrap().into_iter())
+        .filter(|r| r.kind == "tool.result.late")
+        .filter_map(|r| r.call)
+        .collect();
+    assert_eq!(late, vec![call, unknown]);
+}

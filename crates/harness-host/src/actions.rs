@@ -20,18 +20,45 @@ use crate::types::*;
 use harness_core::*;
 use std::sync::Arc;
 
-/// Whether `result` for `call` needs a token: an ask call's ok result
-/// unless every block of it is `{"answered": false, ...}` with no values.
-pub(crate) fn needs_token(slot: &Slot, call: &CallId, result: &ClientOutcome) -> bool {
-    let ask = lock(&slot.lp).events().iter().any(|e| {
-        matches!(&e.event, Event::ToolCall(c) if &c.call == call
-            && c.kind == ToolKind::Client
-            && ask::ask_spec(&c.tool).is_some())
-    });
+/// What the log shows of a call, read once: its kind, whether it is an
+/// ask call, and whether it is open (a client call with no result yet).
+pub(crate) struct Logged {
+    pub(crate) kind: Option<ToolKind>,
+    pub(crate) ask: bool,
+    pub(crate) open: bool,
+}
+
+/// What the log shows of `call` now. One read answers all three, so a
+/// call recorded in between cannot be seen as open and as not an ask.
+pub(crate) fn logged(slot: &Slot, call: &CallId) -> Logged {
+    let lp = lock(&slot.lp);
+    let mut seen = Logged {
+        kind: None,
+        ask: false,
+        open: false,
+    };
+    for e in lp.events() {
+        match &e.event {
+            Event::ToolCall(c) if &c.call == call => {
+                seen.kind = Some(c.kind.clone());
+                seen.open = c.kind == ToolKind::Client;
+                seen.ask = seen.open && ask::ask_spec(&c.tool).is_some();
+            }
+            Event::ToolResult(r) if &r.call == call => seen.open = false,
+            _ => {}
+        }
+    }
+    seen
+}
+
+/// Whether `result`, given to an ask call, speaks for the person: an ok
+/// result unless every block of it is `{"answered": false, ...}` with no
+/// values.
+pub(crate) fn carries_values(result: &ClientOutcome) -> bool {
     let ClientOutcome::Ok(blocks) = result else {
         return false;
     };
-    ask && (blocks.is_empty() || !blocks.iter().all(unanswered))
+    blocks.is_empty() || !blocks.iter().all(unanswered)
 }
 
 /// `{"answered": false, ...}` with no `values`, as text or as data.
