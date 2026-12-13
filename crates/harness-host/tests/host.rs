@@ -29,6 +29,7 @@ fn text(t: &str) -> Input {
     Input {
         content: vec![Block::text(t)],
         client_ref: None,
+        user_action: None,
     }
 }
 
@@ -297,6 +298,7 @@ fn client_gone_waits_times_out_and_resumes() {
         &s,
         &call,
         ClientOutcome::Ok(vec![Block::text("Inserted.")]),
+        None,
     ))
     .unwrap();
     assert!(m.log(&s).iter().any(|e| matches!(&e.event, Event::ToolResult(r) if r.call == call && r.outcome == ToolOutcome::Ok)));

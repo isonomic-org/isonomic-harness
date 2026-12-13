@@ -11,6 +11,7 @@ fn text(t: &str) -> Input {
     Input {
         content: vec![Block::text(t)],
         client_ref: None,
+        user_action: None,
     }
 }
 
@@ -162,6 +163,7 @@ fn two_sessions_with_the_same_call_id_stay_apart() {
         &s2,
         &id,
         ClientOutcome::Ok(vec![Block::text("Inserted.")]),
+        None,
     ))
     .unwrap();
     assert_eq!((result(&s1), result(&s2)), (0, 1));
@@ -180,6 +182,7 @@ fn two_sessions_with_the_same_call_id_stay_apart() {
         &s2,
         &id,
         ClientOutcome::Ok(vec![Block::text("Again.")]),
+        None,
     ))
     .unwrap();
     assert_eq!((result(&s1), result(&s2)), (0, 1));
@@ -200,6 +203,7 @@ fn two_sessions_with_the_same_call_id_stay_apart() {
         &s1,
         &id,
         ClientOutcome::Ok(vec![Block::text("Inserted.")]),
+        None,
     ))
     .unwrap();
     assert_eq!(result(&s1), 1);
@@ -219,6 +223,7 @@ fn results_and_answers_name_a_session_the_caller_owns() {
             &sa,
             &id,
             ClientOutcome::Ok(vec![Block::text("Hijack.")]),
+            None,
         )),
         Err(HostError::NotFound)
     );
@@ -359,6 +364,7 @@ fn a_parent_and_its_fork_with_the_same_call_id_stay_apart() {
         &child,
         &id,
         ClientOutcome::Ok(vec![Block::text("Inserted.")]),
+        None,
     ))
     .unwrap();
     assert_eq!(
@@ -387,7 +393,7 @@ fn a_result_for_a_call_never_issued_is_dropped_and_audited() {
     let bogus = CallId::from("cal_9999");
     let outcome = ClientOutcome::Ok(vec![Block::text("Nothing asked for this.")]);
     assert_eq!(
-        m.block_on(m.host.client_tool_result(&a, &s, &bogus, outcome)),
+        m.block_on(m.host.client_tool_result(&a, &s, &bogus, outcome, None)),
         Ok(())
     );
     assert_eq!(m.log(&s).len(), before);
@@ -425,7 +431,7 @@ fn an_app_cannot_answer_a_display_call() {
         })
         .expect("a display call");
     let late = ClientOutcome::Ok(vec![Block::text("Shown.")]);
-    let err = m.block_on(m.host.client_tool_result(&a, &s, &id, late));
+    let err = m.block_on(m.host.client_tool_result(&a, &s, &id, late, None));
     assert_eq!(err, Err(HostError::NotFound));
 }
 

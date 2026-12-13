@@ -188,6 +188,7 @@ fn text(t: &str) -> Input {
     Input {
         content: vec![Block::text(t)],
         client_ref: None,
+        user_action: None,
     }
 }
 
@@ -471,7 +472,7 @@ fn two_hundred_sessions_across_five_apps_stay_apart() {
         let call = CallId::from("cal_0001");
         let out = ClientOutcome::Ok(vec![Block::text("forged")]);
         assert_eq!(
-            m.block_on(m.host.client_tool_result(attacker, s, &call, out)),
+            m.block_on(m.host.client_tool_result(attacker, s, &call, out, None)),
             nf
         );
         assert_eq!(m.block_on(m.host.open_session(attacker, s)).map(|_| ()), nf);

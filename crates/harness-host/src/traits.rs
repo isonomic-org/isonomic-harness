@@ -131,6 +131,32 @@ pub trait ScopeResolver: Send + Sync {
         session: &SessionId,
         question: &QuestionId,
     ) -> bool;
+    /// Whether `token` was minted by a person acting on `target` of
+    /// `session`, for `caller`: the same contract, for every kind of
+    /// target, including an ask call's answer
+    /// ([`Target::Result`](crate::user_actions::Target::Result): open
+    /// while the call is recorded and has no result) and an action on a
+    /// shown component ([`Target::Action`](crate::user_actions::Target::Action):
+    /// open while the display call is shown, lists actions and has had
+    /// none). A token for one kind never acts on another. The default
+    /// asks the two methods above for an approval or a question and
+    /// refuses every other kind, so a resolver that does not implement
+    /// it lets no ask answer with values and no component action
+    /// through; [`crate::user_actions::contract`] fails for it.
+    fn verify_action(
+        &self,
+        caller: &Caller,
+        token: &UserActionToken,
+        session: &SessionId,
+        target: &crate::user_actions::Target,
+    ) -> bool {
+        use crate::user_actions::Target;
+        match target {
+            Target::Approval(a) => self.verify_user_action(caller, token, session, a),
+            Target::Question(q) => self.verify_answer_action(caller, token, session, q),
+            _ => false,
+        }
+    }
 }
 
 /// A stored blob and who owns it.

@@ -157,6 +157,7 @@ impl Rig {
         let input = Input {
             content: vec![Block::text(says)],
             client_ref: None,
+            user_action: None,
         };
         self.block_on(self.host.send(&self.app, s, input)).unwrap();
     }
@@ -304,6 +305,7 @@ fn the_builder_takes_kits_model_profile_and_clock() {
     let hi = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, hi)).unwrap();
     let reqs = model.requests.lock().unwrap();

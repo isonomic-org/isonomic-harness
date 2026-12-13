@@ -84,6 +84,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
     let hi = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     spawner.block_on(host.send(&app, &idle, hi)).unwrap();
     spawner.run();
@@ -102,6 +103,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
     let add = Input {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
+        user_action: None,
     };
     spawner.block_on(host.send(&app, &waiting, add)).unwrap();
     spawner.run();
@@ -202,6 +204,7 @@ fn awaiting(r: &Rig) -> SessionId {
     let add = Input {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
+        user_action: None,
     };
     r.spawner.block_on(r.host.send(&app, &s, add)).unwrap();
     r.spawner.run();
@@ -272,7 +275,7 @@ fn a_session_answered_or_cancelled_while_the_app_is_gone_is_active_again() {
     let call = open_call(&store, &s);
     let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
     r.spawner
-        .block_on(r.host.client_tool_result(&app, &s, &call, done))
+        .block_on(r.host.client_tool_result(&app, &s, &call, done, None))
         .unwrap();
     r.spawner.run();
     let after = statuses(&store, &s);
@@ -326,6 +329,7 @@ fn a_session_with_a_call_still_open_names_only_that_one() {
     let add = Input {
         content: vec![Block::text("Add two headings.")],
         client_ref: None,
+        user_action: None,
     };
     r.spawner.block_on(r.host.send(&app, &s, add)).unwrap();
     r.spawner.run();
@@ -345,7 +349,7 @@ fn a_session_with_a_call_still_open_names_only_that_one() {
     let from = store.events(&s).len();
     let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
     r.spawner
-        .block_on(r.host.client_tool_result(&app, &s, &calls[0], done))
+        .block_on(r.host.client_tool_result(&app, &s, &calls[0], done, None))
         .unwrap();
     r.spawner.run();
     let tail: Vec<Event> = store.events(&s)[from..]

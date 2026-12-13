@@ -128,6 +128,7 @@ impl Rig {
         let input = Input {
             content: vec![Block::text(text)],
             client_ref: None,
+            user_action: None,
         };
         self.spawner
             .block_on(self.host.send(caller, s, input))
@@ -217,6 +218,7 @@ fn the_memory_host_withholds_skill_save_per_app() {
         let input = Input {
             content: vec![Block::text("Hi")],
             client_ref: None,
+            user_action: None,
         };
         m.block_on(m.host.send(&a, &s, input)).unwrap();
         let reqs = m.model.requests.lock().unwrap();

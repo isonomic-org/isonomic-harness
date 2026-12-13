@@ -109,6 +109,7 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
     let input = Input {
         content,
         client_ref: None,
+        user_action: None,
     };
     let r = spawner.block_on(host.send(&chat, &s, input));
     (r, blobs.gets.load(SeqCst))

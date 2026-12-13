@@ -330,6 +330,20 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
                     owner: slot.app.clone(),
                     requested_at: 0,
                 }),
+            // Call ids are never given twice in a session. The loop's lock
+            // is never taken under the state lock.
+            Target::Result(c) | Target::Action(c) => {
+                let slot = st.sessions.get(s).cloned()?;
+                drop(st);
+                let open = match x {
+                    Target::Result(_) => crate::actions::answerable(&slot, c),
+                    _ => crate::actions::actionable(&slot, c),
+                };
+                open.then(|| Open {
+                    owner: slot.app.clone(),
+                    requested_at: 0,
+                })
+            }
         }
     });
 }
@@ -390,6 +404,32 @@ impl MemoryHost {
         question: &QuestionId,
     ) -> UserActionToken {
         self.scopes.mint_answer(caller, session, question)
+    }
+
+    /// Mint a user-action token for an ask call's answer, as the window does
+    /// when a person answers the card: good for one result of `call` of
+    /// `session` by `caller`, only while the call is open.
+    pub fn result_action(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        call: &CallId,
+    ) -> UserActionToken {
+        let x = crate::user_actions::Target::Result(call.clone());
+        self.scopes.mint_for(caller, session, x)
+    }
+
+    /// Mint a user-action token for an action on a shown component, as the
+    /// window does when a person acts on it: good for one action on `call`
+    /// of `session` by `caller`, only while the component takes one.
+    pub fn component_action(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        call: &CallId,
+    ) -> UserActionToken {
+        let x = crate::user_actions::Target::Action(call.clone());
+        self.scopes.mint_for(caller, session, x)
     }
 
     /// An app disconnects.

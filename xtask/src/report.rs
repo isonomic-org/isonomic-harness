@@ -189,6 +189,7 @@ fn host_run() -> (f64, usize, usize) {
         let input = HostInput {
             content: vec![Block::text(format!("Question {i}: what time is it?"))],
             client_ref: None,
+            user_action: None,
         };
         m.block_on(m.host.send(&a, &s, input)).expect("send");
     }

@@ -28,6 +28,7 @@ fn turn(m: &MemoryHost, a: &Caller, s: &SessionId, reply: &str) {
     let input = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(a, s, input)).unwrap();
 }
@@ -59,6 +60,7 @@ fn deltas_and_events_arrive_in_order_from_one_call() {
     let input = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
 

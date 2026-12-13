@@ -24,6 +24,7 @@
 //! ([`traits`]); [`MemoryHost`] implements them all in memory. The host
 //! names no async runtime: futures come from the traits.
 
+mod actions;
 mod admin;
 mod allows;
 mod api;

@@ -59,6 +59,16 @@ impl Host {
                     }
                 }
             }
+            // A component action is the person's: one shown call, an
+            // action its spec lists, and a token for it, checked last.
+            if let Some(a) = crate::actions::check_action(&slot, &input.content)? {
+                let target = crate::user_actions::Target::Action(a.call);
+                let verified = (input.user_action.as_ref())
+                    .is_some_and(|t| (me.deps.scopes).verify_action(&caller, t, &id, &target));
+                if !verified {
+                    return Err(HostError::MissingUserAction);
+                }
+            }
             let queued = lock(&slot.lp).running();
             let context = me
                 .deps
@@ -292,13 +302,18 @@ impl Host {
     /// A client tool's result for a call of a session, from the app that
     /// registered the tool. A result for a call that is no longer open is
     /// dropped and audited. A display call is the host's to answer, so a
-    /// result for one is `NotFound`.
+    /// result for one is `NotFound`. An ask call's answer that carries
+    /// values is the person's: it needs a user-action token minted for
+    /// that call (`MissingUserAction` without one, and the call stays
+    /// open); `{"answered": false, ...}`, an error and any other tool's
+    /// result need none.
     pub fn client_tool_result(
         &self,
         caller: &Caller,
         session: &SessionId,
         call: &CallId,
         outcome: ClientOutcome,
+        token: Option<UserActionToken>,
     ) -> Fut<'_, ()> {
         let (me, caller, call) = (self.0.clone(), caller.clone(), call.clone());
         let session = session.clone();
@@ -313,6 +328,15 @@ impl Host {
             });
             if display {
                 return Err(HostError::NotFound);
+            }
+            if crate::actions::needs_token(&slot, &call, &outcome) {
+                let target = crate::user_actions::Target::Result(call.clone());
+                let verified = token
+                    .as_ref()
+                    .is_some_and(|t| (me.deps.scopes).verify_action(&caller, t, &session, &target));
+                if !verified {
+                    return Err(HostError::MissingUserAction);
+                }
             }
             // Before the state lock: the loop's lock is never taken under it.
             let open = crate::early::logged_open(&slot, &call);

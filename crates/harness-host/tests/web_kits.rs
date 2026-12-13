@@ -102,6 +102,7 @@ impl Rig {
         let input = Input {
             content: vec![Block::text(says)],
             client_ref: None,
+            user_action: None,
         };
         self.m
             .block_on(self.m.host.send(&self.app, s, input))
@@ -204,6 +205,7 @@ fn the_kits_are_offered_under_the_web_grant_and_search_only_with_a_provider() {
     let hi = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     r.m.block_on(r.m.host.send(&other, &s, hi)).unwrap();
     let reqs = r.m.model.requests.lock().unwrap();
@@ -226,6 +228,7 @@ fn the_kits_are_offered_under_the_web_grant_and_search_only_with_a_provider() {
     let hi = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, hi)).unwrap();
     let reqs = m.model.requests.lock().unwrap();

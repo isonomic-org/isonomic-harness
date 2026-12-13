@@ -45,7 +45,9 @@ impl SessionStore for Answering {
                 self.answered.lock().unwrap().push(call.clone());
                 let app = Caller::app("chat", AppKind::FirstParty);
                 let done = ClientOutcome::Ok(vec![Block::text("Inserted.")]);
-                let took = host.client_tool_result(&app, session, &call, done).await;
+                let took = host
+                    .client_tool_result(&app, session, &call, done, None)
+                    .await;
                 took.expect("the result is taken");
             }
             Ok(())
@@ -136,6 +138,7 @@ fn answered_as_logged(n: usize) {
     let input = Input {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
+        user_action: None,
     };
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();

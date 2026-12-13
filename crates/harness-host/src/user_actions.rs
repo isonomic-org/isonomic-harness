@@ -27,6 +27,11 @@ pub enum Target {
     Approval(ApprovalId),
     /// Answering an open question.
     Question(QuestionId),
+    /// Answering an open ask call with values: its result.
+    Result(CallId),
+    /// An action on a shown component (a display call that lists
+    /// actions), before one was sent for it.
+    Action(CallId),
 }
 
 /// A pending approval or open question as the token store sees it.
@@ -199,6 +204,17 @@ impl MemoryScopes {
         let x = Target::Question(question.clone());
         self.actions.mint(caller, session, x)
     }
+
+    /// Mint a user-action token for any target: good only while `target`
+    /// of `session` is open and `caller` may act on it.
+    pub fn mint_for(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        target: Target,
+    ) -> UserActionToken {
+        self.actions.mint(caller, session, target)
+    }
 }
 
 impl ScopeResolver for MemoryScopes {
@@ -229,6 +245,16 @@ impl ScopeResolver for MemoryScopes {
     ) -> bool {
         let x = Target::Question(question.clone());
         self.actions.verify(caller, token, session, &x)
+    }
+
+    fn verify_action(
+        &self,
+        caller: &Caller,
+        token: &UserActionToken,
+        session: &SessionId,
+        target: &Target,
+    ) -> bool {
+        self.actions.verify(caller, token, session, target)
     }
 
     fn may_save_skills(&self, app: &AppId) -> bool {
@@ -263,7 +289,16 @@ pub mod contract {
         match x {
             Target::Approval(a) => b.verify_user_action(c, t, s, a),
             Target::Question(q) => b.verify_answer_action(c, t, s, q),
+            other => b.verify_action(c, t, s, other),
         }
+    }
+
+    fn result(n: &str) -> Target {
+        Target::Result(CallId::from(n))
+    }
+
+    fn action(n: &str) -> Target {
+        Target::Action(CallId::from(n))
     }
 
     fn approval(n: &str) -> Target {
@@ -276,7 +311,7 @@ pub mod contract {
 
     /// Run every check against fresh benches from `make`.
     pub fn run<B: Bench>(make: impl Fn() -> B) {
-        for kind in [approval, question] {
+        for kind in [approval, question, result, action] {
             nothing_for_what_is_not_pending(&make(), kind);
             only_its_decider_session_and_target(&make(), kind);
             spent_by_one_use(&make(), kind);
@@ -284,6 +319,30 @@ pub mod contract {
             built_from_the_ids_decides_nothing(&make(), kind);
         }
         approvals_and_questions_do_not_mix(&make());
+        no_two_kinds_mix(&make());
+    }
+
+    /// A token for one kind of target never acts on another kind with
+    /// the same id.
+    fn no_two_kinds_mix<B: Bench>(b: &B) {
+        let shell = Caller::shell();
+        let s = SessionId::from("s-1");
+        let kinds = [
+            approval("x-1"),
+            question("x-1"),
+            result("x-1"),
+            action("x-1"),
+        ];
+        for x in &kinds {
+            b.open(&s, x, &AppId::from("chat"));
+        }
+        for x in &kinds {
+            let t = b.mint(&shell, &s, x);
+            for y in kinds.iter().filter(|y| *y != x) {
+                assert!(!verify(b, &shell, &t, &s, y), "{x:?} acts on {y:?}");
+            }
+            assert!(verify(b, &shell, &t, &s, x));
+        }
     }
 
     fn nothing_for_what_is_not_pending<B: Bench>(b: &B, kind: fn(&str) -> Target) {
@@ -436,6 +495,60 @@ mod tests {
         ) -> bool {
             self.0.verify_answer_action(c, t, s, q)
         }
+        fn verify_action(
+            &self,
+            c: &Caller,
+            t: &UserActionToken,
+            s: &SessionId,
+            x: &Target,
+        ) -> bool {
+            self.0.verify_action(c, t, s, x)
+        }
+    }
+
+    /// A resolver that leaves `verify_action` to its default.
+    struct Older(Scopes);
+
+    impl ScopeResolver for Older {
+        fn resolve(&self, c: &CapabilityToken) -> Result<Caller, HostError> {
+            self.0.resolve(c)
+        }
+        fn verify_user_action(
+            &self,
+            c: &Caller,
+            t: &UserActionToken,
+            s: &SessionId,
+            a: &ApprovalId,
+        ) -> bool {
+            self.0.verify_user_action(c, t, s, a)
+        }
+        fn verify_answer_action(
+            &self,
+            c: &Caller,
+            t: &UserActionToken,
+            s: &SessionId,
+            q: &QuestionId,
+        ) -> bool {
+            self.0.verify_answer_action(c, t, s, q)
+        }
+    }
+
+    #[test]
+    fn a_resolver_left_at_the_default_lets_no_answer_or_action_through() {
+        let b = Older(Scopes::new());
+        let (shell, s) = (Caller::shell(), SessionId::from("s-1"));
+        for x in [Target::Result("c-1".into()), Target::Action("c-1".into())] {
+            b.0.open(&s, &x, &AppId::from("chat"));
+            let t = b.0.mint(&shell, &s, &x);
+            assert!(!b.verify_action(&shell, &t, &s, &x), "{x:?}");
+        }
+        let a = Target::Approval("a-1".into());
+        b.0.open(&s, &a, &AppId::from("chat"));
+        let t = b.0.mint(&shell, &s, &a);
+        assert!(
+            b.verify_action(&shell, &t, &s, &a),
+            "the default asks the old method"
+        );
     }
 
     impl Bench for Scopes {
@@ -454,6 +567,7 @@ mod tests {
             match x {
                 Target::Approval(a) => self.0.mint(c, s, a),
                 Target::Question(q) => self.0.mint_answer(c, s, q),
+                other => self.0.mint_for(c, s, other.clone()),
             }
         }
     }

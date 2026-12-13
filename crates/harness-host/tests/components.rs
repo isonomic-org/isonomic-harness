@@ -49,6 +49,7 @@ fn turn(m: &MemoryHost, c: &Caller, s: &SessionId, said: &str) {
     let input = Input {
         content: vec![Block::text(said)],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(c, s, input)).unwrap();
     m.host.tick();
