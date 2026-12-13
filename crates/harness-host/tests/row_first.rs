@@ -102,6 +102,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
         executor: Arc::new(InProcessExecutor::new(spawner.clone())),
         locale: Arc::new(FixedLocale),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),

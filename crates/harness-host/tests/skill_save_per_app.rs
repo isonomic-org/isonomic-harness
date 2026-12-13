@@ -87,6 +87,7 @@ impl Rig {
             skills: Some(skills.clone() as Arc<dyn SkillStore>),
             web: Default::default(),
             exec: None,
+            kits: Vec::new(),
         };
         let mut cfg = memory_config();
         cfg.profile = Some(Profile::Standard);

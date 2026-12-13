@@ -47,11 +47,94 @@ session event schema or the SDK wire.
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
-9. **Coupling** (review phase 4): a specs crate out of harness-core [nm],
-   one `Kit` trait, a `MemoryHost` builder.
-10. **Memory** (#15 to #20): out of version 1.
+9. **Coupling**: a specs crate out of harness-core [nm].
+10. **Memory** (#16 to #20): out of version 1. The store, the resolver
+    and the fake (#15) are in harness-memory.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-09 — Memory: the store, the resolver, the fake (#15)
+
+No change to the event schema, the preset format or what any session
+does. The `memory_ref` block and the `memory` event were already in
+schema v1.
+
+- **harness-memory**, a new crate with no I/O: `MemoryStore` (create
+  and revise with immutable revisions, the latest 10 kept; a matching
+  text in the same place, ignoring case and spacing, is a new revision;
+  get by reference; plain-text search within places; delete with every
+  revision; list per scope or container), `MemoryResolver`
+  (`Resolved::Text` with the hash checked, or `Resolved::Deleted`), the
+  limits (500 characters per memory, 2,000 memories per scope, readable
+  errors that never quote the text), `salted_hash` (SHA-256 over the
+  salt and the text, written here), `FakeMemoryStore` (ids `mem_0001`
+  on, salts derived from id and revision, so runs repeat: for tests
+  only; a real store draws each salt, at least 16 bytes, from a secure
+  random source and deletes it with its revision), `contract`,
+  and `MemoryKit` (name `memory`, no tools; a purge keeps memory).
+- **harness-host** re-exports `MemoryStore`, `MemoryResolver` and
+  `Resolved`; `MemoryHost.memory` is a `FakeMemoryStore` under the
+  memory kit (`MemoryHostBuilder::memory`).
+- **harness-toolkit**: the provisional `services::MemoryStore`
+  (`recall`, `remember`) and `FakeMemory` are removed.
+- **xtask deps**: harness-memory may depend directly on harness-core
+  and harness-tools only.
+- Tests: `harness-memory/tests/store.rs` (the fake passes the contract;
+  a store that still resolves a deleted memory's text fails it, and so
+  does one that hashes without a salt; the revision cap, a matching
+  text, a delete, the limits, the hash), the SHA-256 vectors (896 bits;
+  55, 56, 63 and 64 bytes) and
+  `harness-host/tests/memory_store.rs`.
+
+A scope's limit counts memories, not characters: "2,000 per scope" in
+#15 is read as the 2,000 memories #19 sizes its budget for. A write's
+`kind` (#16) is not in `Write` yet; the tools bring it.
+
+### API changes other repositories must follow
+
+1. **`harness_toolkit::services::MemoryStore` and `FakeMemory` are
+   gone**: use `harness_memory::MemoryStore` (also
+   `harness_host::MemoryStore`) and `FakeMemoryStore`. The engine's
+   store implements `MemoryStore` and `MemoryResolver` and runs
+   `harness_memory::contract::run`.
+2. **`MemoryHost` gains the field `memory`**.
+
+## 2026-12-09 — One kit trait; a MemoryHost builder
+
+No change to the event schema, the preset format or what any session
+does: every fixture replays as before.
+
+- **harness-tools**: `Kit`, a set of engine tools with a lifecycle:
+  `name`, `tools(app, session, class)`, `open`, `stop`, `stops_calls`,
+  `end`, `forget`, `drop_sessions`, `heard`, `as_any`.
+- **harness-toolkit**: `FilesKit`, `ShellKit`, and `Kit` for `WebKit` and
+  `BrowserKit`. **harness-skills**: `SkillsKit`.
+- **harness-host**: `Deps.kits`. The host's purge, archive, shutdown,
+  cancel and the person's messages each loop over the kits once, in
+  order: a purge still stops running tools, then ends the kits' work,
+  then has them forget, then deletes blobs and logs. Choosing among
+  `Access.also` scopes stays in the host. `MemoryHost::builder()`.
+- Tests: `tests/kits_parity.rs` (a host built from the deprecated fields
+  and one built from `kits` give equal logs, offers and purges over all
+  five kits; the builder), `web_tests` (`heard` gets the content of each
+  logged `user` event and nothing else, as the web kit does).
+
+### API changes other repositories must follow
+
+1. **`Deps` gains `kits: Vec<Arc<dyn harness_tools::Kit>>`**. Code that
+   builds `Deps` adds the field. `files`, `skills`, `web` and `exec`
+   still work but are deprecated (use `kits`; removed in a later
+   release). The deprecation is in their docs only, not
+   `#[deprecated]`, so a struct literal that names them builds without
+   warnings. The kits the old fields stand for come before those in
+   `kits`. To move: put `FilesKit::new(fs)`, `SkillsKit::new(store)`,
+   `WebKit::new(egress, search)`, `Arc::new(BrowserKit::new(surface))`
+   and `ShellKit::new(exec, grants)` in `kits` instead (that order
+   keeps the tools' order), and set the old fields to `None` and
+   `WebDeps::default()`.
+2. **`MemoryHost::builder()`** (`.kit`, `.model`, `.profile`, `.clock`,
+   `.config`, `.build`) is the way to build a `MemoryHost` with kits;
+   the `with_*` constructors stay.
 
 ## 2026-12-09 — No stale wait on the app (#163, #164)
 
@@ -139,8 +222,6 @@ whatever its preset says. Asked when a session is created or loaded,
 and at every call, so a session opened or forked while the app could
 save is refused without asking anyone. Tests:
 `tests/skill_save_per_app.rs`.
-`MemoryScopes::allow_skill_save(app, allowed)` (through `MemoryHost.scopes`)
-withholds or allows it per app in tests; every app may by default.
 
 ## 2026-12-09 — An attachment's owner without its bytes (#147)
 
@@ -207,9 +288,8 @@ No change to the event schema or the preset format.
 
 ### API changes other repositories must follow
 
-Four changes of this date, and those listed after them, touch code
-outside this repository when it moves to this revision. Each stays
-open here until that code follows.
+Four changes of this date touch code outside this repository when it
+moves to this revision. Each stays open here until that code follows.
 
 1. **`FileSystem::forget(sessions)` is a required method**
    (harness-toolkit). For every `FileSystem` implementation, the
@@ -230,19 +310,3 @@ open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
-5. **`FileSystem::undo` refuses with `files.undo_conflict`** (9
-   December). For every `FileSystem` implementation, the engine's first:
-   note what each change left at its places (a content hash or the kept
-   content), and refuse an undo, changing nothing, while a place holds
-   anything else or a folder above one is no longer a folder.
-   `files::contract` checks it.
-6. **`FileSystem::undo_with(app, by, overwrite)`** (9 December;
-   provided, by default `undo`). For a `FileSystem` that refuses with
-   `files.undo_conflict`: with `overwrite`, put the places back all the
-   same, moving what is there now to the Trash (never a plain delete)
-   and making a removed folder above what comes back again, and note
-   that the undo overwrote, with what it moved; check every place first
-   (both ends of a move, every folder above) and change nothing if one
-   fails; keep `files.changed_since`, every permission check, and the
-   refusal for a folder above that is now a file. `files::contract`
-   checks it.

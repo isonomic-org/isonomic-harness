@@ -45,9 +45,8 @@ impl Inner {
         if budget == 0 {
             return Vec::new();
         }
-        let tools: Vec<_> = self
-            .cfg
-            .tools
+        let engine = self.engine_tools(app, session, &preset.class);
+        let tools: Vec<_> = engine
             .iter()
             .filter(|t| t.offered(app))
             .filter_map(|t| t.kit().map(|k| (t.spec(), k)))
@@ -81,11 +80,11 @@ impl Inner {
     pub(crate) fn registry_for(
         &self,
         preset: &harness_preset::Preset,
-        app: &AppId,
+        (app, session): (&AppId, &SessionId),
         named: &[String],
     ) -> Registry {
         let mut r = Registry::new();
-        for t in &self.cfg.tools {
+        for t in &self.engine_tools(app, session, &preset.class) {
             let name = t.spec().name;
             // A kit tool comes in only through the offer filters and a
             // skill tool only with a catalog, never by being named in
@@ -347,10 +346,7 @@ impl Inner {
         if let Some(g) = &self.deps.grants {
             g.forget(sessions);
         }
-        if let Some(k) = &self.skills {
-            k.forget(sessions);
-        }
-        self.web.forget(sessions);
+        self.drop_in_kits(sessions);
     }
 }
 

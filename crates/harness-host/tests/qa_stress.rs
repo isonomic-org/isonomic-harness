@@ -172,6 +172,7 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         executor: Arc::new(InProcessExecutor::new(pool)),
         locale: Arc::new(FixedLocale),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),

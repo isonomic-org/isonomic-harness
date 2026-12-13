@@ -45,7 +45,7 @@ impl Inner {
         app: &AppId,
         session: &SessionId,
     ) -> harness_loop::Config {
-        let Some(kit) = &self.skills else {
+        let Some(kit) = self.skills() else {
             return cfg;
         };
         let sources = sources(&cfg.preset).to_vec();
@@ -57,7 +57,7 @@ impl Inner {
         }
         // The kits the session offers a tool of, and those tools.
         let (mut kits, mut named): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-        for t in &self.cfg.tools {
+        for t in &self.engine_tools(app, session, &cfg.preset.class) {
             let name = t.spec().name;
             let offered = cfg.tools.iter().any(|s| s.name == name);
             if let Some(k) = t.kit().filter(|_| offered) {
@@ -82,7 +82,9 @@ impl Inner {
             return cfg;
         }
         named.extend(tools.iter().map(|t| (*t).to_owned()));
-        cfg.tools = self.registry_for(&cfg.preset, app, &named).specs();
+        cfg.tools = self
+            .registry_for(&cfg.preset, (app, session), &named)
+            .specs();
         cfg.offer_display();
         cfg.skills = catalog.text.clone();
         kit.open_with(session, app, &catalog, &kits, save);

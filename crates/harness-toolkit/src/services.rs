@@ -8,7 +8,6 @@
 //! | Trait | Tools | Wave |
 //! | --- | --- | --- |
 //! | [`ArtifactStore`] | artifact create, update, read | 3 |
-//! | [`MemoryStore`] | memory (spec pending) | after approval |
 //! | [`Connections`] | connected apps: `connections`, `connection_read`, `connection_act` | now |
 
 use harness_core::future::{ready, BoxFuture};
@@ -117,54 +116,6 @@ impl ArtifactStore for FakeArtifacts {
             }
             _ => Err(ServiceError::new("artifact.not_found", "No such artifact.")),
         })
-    }
-}
-
-/// What the person asked to be remembered. The spec is pending; this is
-/// the narrowest shape that the research session's draft needs.
-pub trait MemoryStore: Send + Sync {
-    /// Notes relevant to `query`.
-    fn recall(
-        &self,
-        owner: &AppId,
-        query: &str,
-    ) -> BoxFuture<'_, Result<Vec<String>, ServiceError>>;
-    /// Keep a note.
-    fn remember(&self, owner: &AppId, note: &str) -> BoxFuture<'_, Result<(), ServiceError>>;
-}
-
-/// In-memory notes per owner.
-#[derive(Debug, Default)]
-pub struct FakeMemory {
-    notes: Mutex<BTreeMap<AppId, Vec<String>>>,
-}
-
-impl MemoryStore for FakeMemory {
-    fn recall(
-        &self,
-        owner: &AppId,
-        query: &str,
-    ) -> BoxFuture<'_, Result<Vec<String>, ServiceError>> {
-        let q = query.to_lowercase();
-        let notes = lock(&self.notes);
-        let hits = notes
-            .get(owner)
-            .map(|n| {
-                n.iter()
-                    .filter(|x| x.to_lowercase().contains(&q))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
-        ready(Ok(hits))
-    }
-
-    fn remember(&self, owner: &AppId, note: &str) -> BoxFuture<'_, Result<(), ServiceError>> {
-        lock(&self.notes)
-            .entry(owner.clone())
-            .or_default()
-            .push(note.into());
-        ready(Ok(()))
     }
 }
 

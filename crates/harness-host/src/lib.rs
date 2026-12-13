@@ -27,6 +27,7 @@
 mod admin;
 mod allows;
 mod api;
+mod builder;
 mod calls;
 #[cfg(test)]
 mod calls_tests;
@@ -39,6 +40,7 @@ mod host;
 #[cfg(test)]
 mod inner_tests;
 mod kits;
+mod kitset;
 mod memory;
 mod purge;
 mod running;
@@ -55,6 +57,7 @@ mod web;
 #[cfg(test)]
 mod web_tests;
 
+pub use builder::MemoryHostBuilder;
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
 pub use host::{Deps, Host};

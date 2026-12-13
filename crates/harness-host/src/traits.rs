@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The traits the engine implements. Each has an in-memory implementation
-//! in `memory.rs`. `SessionStore` is harness-log's.
+//! in `memory.rs`. `SessionStore` is harness-log's; `MemoryStore` and
+//! `MemoryResolver` are harness-memory's, with `FakeMemoryStore` there.
 
 use crate::types::*;
 use harness_core::future::{BoxFuture, BoxStream};
@@ -13,6 +14,7 @@ use std::sync::Arc;
 
 pub use crate::cancel::{CancelToken, Cancelled};
 pub use harness_log::SessionStore;
+pub use harness_memory::{MemoryResolver, MemoryStore, Resolved};
 
 /// A streamed model event.
 pub type ModelChunk = ModelEvent;

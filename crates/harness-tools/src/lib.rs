@@ -8,6 +8,7 @@
 //! app that registered it) or **cell** (refused until Milestone 6).
 //!
 //! - [`Tool`]: what an engine tool implements.
+//! - [`Kit`]: a set of engine tools with a lifecycle, registered once.
 //! - [`Registry`]: the tools one session may call.
 //! - [`guard`]: checks a call's input before anything runs.
 //! - [`plan_batches`]: which calls run together.
@@ -18,12 +19,14 @@
 mod batch;
 mod client;
 mod guard;
+mod kit;
 mod output;
 mod registry;
 
 pub use batch::plan_batches;
 pub use client::ClientCalls;
 pub use guard::{guard, GuardFailure, DEPTH_MAX, NODES_MAX};
+pub use kit::Kit;
 pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{Entry, Handler, Registry, RegistryError};
 

@@ -21,6 +21,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 /// Everything the engine supplies.
+///
+/// The fields `files`, `skills`, `web` and `exec` are deprecated (use
+/// `kits`; they are removed in a later release): each stands for a kit
+/// that `kits` now takes, and their kits come before those in `kits`.
 #[derive(Clone)]
 pub struct Deps {
     /// The event log and registry rows.
@@ -44,16 +48,32 @@ pub struct Deps {
     /// Grants, for the tool kits (`docs/kits.md`); `None` offers no kit
     /// tool.
     pub grants: Option<Arc<dyn harness_toolkit::Grants>>,
+    /// The kits (`docs/kits.md`): their tools, and what each keeps for a
+    /// session. Each kit's tools are offered after the configuration's, in
+    /// the kits' order.
+    pub kits: Vec<Arc<dyn harness_tools::Kit>>,
     /// The person's linked folders, for the files kit; `None` registers no
     /// files tool.
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::FilesKit::new(fs)`);
+    /// removed in a later release.
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
+    ///
+    /// Deprecated: use `kits` (`harness_skills::SkillsKit::new(store)`);
+    /// removed in a later release.
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
     /// The web and browser kits' services (`docs/kits-web.md`); each is
     /// optional.
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::WebKit` and
+    /// `BrowserKit`); removed in a later release.
     pub web: crate::WebDeps,
     /// Where commands run, for the shell kit (`docs/kits.md`); `None`
     /// registers no shell tool. The kit also needs `grants`.
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::ShellKit::new(exec,
+    /// grants)`); removed in a later release.
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
 }
 
@@ -127,12 +147,8 @@ pub(crate) struct Inner {
     /// Every session id in the store at first mint, and each one minted
     /// since; never reused, even after a purge.
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
-    /// The skill tools and what each session may load.
-    pub(crate) skills: Option<Arc<harness_skills::SkillKit>>,
-    /// The web and browser kits.
-    pub(crate) web: crate::web::WebKits,
-    /// The shell tools, to pass a cancelled call's stop on to.
-    pub(crate) shell: Vec<Arc<harness_toolkit::shell::ShellTool>>,
+    /// The kits: those of the deprecated fields, then `deps.kits`.
+    pub(crate) kits: Vec<Arc<dyn harness_tools::Kit>>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -142,20 +158,8 @@ pub struct Host(pub(crate) Arc<Inner>);
 impl Host {
     /// Build the host over the engine's traits, with the built-in presets,
     /// and start the watchdog.
-    pub fn new(deps: Deps, mut cfg: HostConfig) -> Self {
-        if let Some(fs) = &deps.files {
-            cfg.tools
-                .extend(harness_toolkit::files::files_kit(fs.clone()));
-        }
-        let web = crate::web::WebKits::new(&deps.web);
-        cfg.tools.extend(web.tools());
-        let shell = match (&deps.exec, &deps.grants) {
-            (Some(x), Some(g)) => harness_toolkit::shell::shell_kit(x.clone(), g.clone()),
-            _ => Vec::new(),
-        };
-        cfg.tools.extend(shell.iter().map(|t| t.tool()));
-        let skills = deps.skills.clone().map(harness_skills::SkillKit::new);
-        cfg.tools.extend(skills.iter().flat_map(|k| k.tools()));
+    pub fn new(deps: Deps, cfg: HostConfig) -> Self {
+        let kits = crate::kitset::kits(&deps);
         let mut presets = BTreeMap::new();
         for (text, parsed) in harness_preset::builtins() {
             if let Some(p) = parsed.preset.clone() {
@@ -194,9 +198,7 @@ impl Host {
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
-            skills,
-            web,
-            shell,
+            kits,
         });
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);
@@ -255,7 +257,7 @@ impl Inner {
             // Into the outbox before the loop is let go, so the outbox
             // holds every output in the order the loop made it.
             if let Ok(outs) = &res {
-                self.web.logged(&slot.id, outs);
+                self.heard(&slot.id, outs);
                 lock(&slot.outbox).extend(outs.iter().cloned());
             }
             res

@@ -1,0 +1,18 @@
+# Copyright 2026 Anud Inc.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "harness-memory"
+description = "Isonomic memory in the harness: the MemoryStore and MemoryResolver traits, the salted hash of a revision, the in-memory FakeMemoryStore, the contract every store runs and the memory kit. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+
+[dependencies]
+harness-core.workspace = true
+harness-tools.workspace = true
+
+[lints]
+workspace = true
