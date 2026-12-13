@@ -188,6 +188,8 @@ pub(super) fn asked(
             preview: ask.preview,
             reversible: Some(false),
             remember: Some(ask.remember),
+            confirm: None,
+            calls: Vec::new(),
         }),
     );
     r.advance(3_000);

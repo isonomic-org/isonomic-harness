@@ -25,6 +25,7 @@ mod client_status;
 mod context;
 mod decide;
 mod display;
+mod gates;
 mod machine;
 mod resolve;
 mod steps;

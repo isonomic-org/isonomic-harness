@@ -12,6 +12,7 @@ fn set(show: &[&str], ask: &[&str]) -> Components {
         show: names(show),
         ask: names(ask),
         catalog: None,
+        batch: false,
     }
 }
 

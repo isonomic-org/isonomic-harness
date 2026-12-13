@@ -385,6 +385,8 @@ fn refused_save(r: &mut Recorder, s: &mut Ctx) {
             ],
             reversible: Some(false),
             remember: Some(Remember::Once),
+            confirm: None,
+            calls: Vec::new(),
         }),
     );
     r.advance(4_000);

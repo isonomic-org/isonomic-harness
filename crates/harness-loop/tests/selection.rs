@@ -41,6 +41,7 @@ fn set(show: &[&str], ask: &[&str], catalog: Option<&str>) -> Components {
         show: show.iter().map(|s| (*s).to_owned()).collect(),
         ask: ask.iter().map(|s| (*s).to_owned()).collect(),
         catalog: catalog.map(str::to_owned),
+        batch: false,
     }
 }
 

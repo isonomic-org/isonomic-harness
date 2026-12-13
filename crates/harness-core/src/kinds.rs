@@ -274,6 +274,18 @@ open_enum!(
 );
 
 open_enum!(
+    /// How the person confirms an approval: a click, or by typing what is
+    /// asked (the typed confirm dialog). Policy asks for `typed` when the
+    /// call cannot be undone and no grant allows it without asking.
+    Confirm {
+        /// One click on allow.
+        Click,
+        /// The person types the confirmation the app shows.
+        Typed,
+    }
+);
+
+open_enum!(
     /// An approval decision.
     Decision {
         /// Allowed.

@@ -38,6 +38,8 @@ fn gated(
             preview: Vec::new(),
             reversible: None,
             remember: None,
+            confirm: None,
+            calls: Vec::new(),
         }),
     );
     approval

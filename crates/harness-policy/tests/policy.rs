@@ -225,6 +225,8 @@ fn approvals_book() {
             preview: Vec::new(),
             reversible: None,
             remember: None,
+            confirm: None,
+            calls: Vec::new(),
         },
         requested_at: 0,
     };
@@ -251,4 +253,39 @@ fn approvals_book() {
     let taken = book.take(&SessionId::from("s1"), &id).unwrap();
     assert_eq!(taken.owner, AppId::from("mail"));
     assert_eq!(book.get(&s2, &id).unwrap().owner, AppId::from("notes"));
+}
+
+#[test]
+fn typed_confirmation_only_for_what_cannot_be_undone_and_no_grant_allows() {
+    use harness_core::access::{Access, GrantAnswer, Scope};
+    let access = |reversible: bool| Access {
+        scope: Scope {
+            kind: ScopeKind::Folder,
+            id: "fld_1".into(),
+            label: "Design".into(),
+        },
+        preview: Vec::new(),
+        reversible,
+        remember: Remember::Session,
+        confined: false,
+        effects: None,
+        also: Vec::new(),
+    };
+    let cases = [
+        (false, GrantAnswer::Ask, Confirm::Typed),
+        (false, GrantAnswer::Allow, Confirm::Click),
+        (true, GrantAnswer::Ask, Confirm::Click),
+        (true, GrantAnswer::Allow, Confirm::Click),
+    ];
+    for (reversible, grant, want) in cases {
+        let a = access(reversible);
+        let r = Resolved {
+            access: &a,
+            grant: &grant,
+        };
+        assert_eq!(confirm(Some(r)), want, "{reversible} {grant:?}");
+    }
+    // A tool with no access (a connected tool that declares nothing) is
+    // asked with a click.
+    assert_eq!(confirm(None), Confirm::Click);
 }

@@ -60,6 +60,10 @@ pub struct Components {
     /// [`CATALOG_MAX`] bytes, from a first-party app only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<String>,
+    /// The app draws one approval over several calls of a step (the
+    /// confirmation card): such calls are then asked once, as a batch.
+    #[serde(default, skip_serializing_if = "crate::error::is_false")]
+    pub batch: bool,
 }
 
 impl Components {

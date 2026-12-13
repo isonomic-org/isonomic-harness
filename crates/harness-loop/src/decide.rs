@@ -38,8 +38,15 @@ impl Session {
         }
         let step = self.calls_mut().map(|c| c.step.clone());
         let (decision, basis) = (d.decision.clone(), d.basis.clone());
+        // Every call the approval covers: one, or a batch.
+        let members = self.members(&d.approval);
+        let rule = self.approval_rule(&d.approval);
+        let approval = d.approval.clone();
         self.emit(step, Event::ApprovalDecision(d));
         if decision == Decision::Allow {
+            if members.len() > 1 {
+                return self.allow_batch(&members, rule);
+            }
             return self.run(id);
         }
         let reason = match basis {
@@ -48,8 +55,10 @@ impl Session {
             Basis::Cancelled => "The turn was stopped before this was approved.",
             _ => "The person denied this action.",
         };
+        // The rest of a batch ends as its first call does, after it.
+        let others: Vec<CallId> = members.into_iter().filter(|m| *m != id).collect();
         if basis == Basis::Cancelled {
-            return self.finish(&id, ToolDone::denied(reason), false);
+            return self.deny_all(&id, &others, reason);
         }
         // One denial ends the asking for that tool, on that scope, in this
         // step: later calls are not asked, and open approvals for it close.
@@ -58,7 +67,7 @@ impl Session {
             .and_then(|c| c.calls.get(&id))
             .map(denial_key);
         let Some(key) = key else {
-            return self.finish(&id, ToolDone::denied(reason), false);
+            return self.deny_all(&id, &others, reason);
         };
         let open: Vec<(CallId, ApprovalId)> = self
             .calls_mut()
@@ -72,13 +81,16 @@ impl Session {
                     .iter()
                     .filter(|(other, x)| **other != id && denial_key(x) == key);
                 same.filter_map(|(other, x)| match &x.state {
-                    State::Approval(a, _) => Some((other.clone(), a.clone())),
+                    State::Approval(a, _) if *a != approval => Some((other.clone(), a.clone())),
                     _ => None,
                 })
                 .collect()
             })
             .unwrap_or_default();
         self.finish(&id, ToolDone::denied(reason), false);
+        for other in &others {
+            self.finish(other, ToolDone::denied(reason), false);
+        }
         for (other, approval) in open {
             let d = ApprovalDecision {
                 remember: None,
@@ -93,6 +105,21 @@ impl Session {
             self.emit(step, Event::ApprovalDecision(d));
             let said = skipped(&key.0, reason);
             self.finish(&other, ToolDone::denied(&said), false);
+        }
+        if let Some(c) = self.calls_mut() {
+            c.driving = false;
+        }
+        self.drive();
+    }
+
+    /// End `id`, then the rest of its batch, denied for `reason`.
+    fn deny_all(&mut self, id: &CallId, others: &[CallId], reason: &str) {
+        if let Some(c) = self.calls_mut() {
+            c.driving = true;
+        }
+        self.finish(id, ToolDone::denied(reason), false);
+        for other in others {
+            self.finish(other, ToolDone::denied(reason), false);
         }
         if let Some(c) = self.calls_mut() {
             c.driving = false;

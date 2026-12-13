@@ -172,7 +172,8 @@
           "properties": {
             "show": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
             "ask": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
-            "catalog": { "type": "string", "minLength": 1, "maxLength": 4096 }
+            "catalog": { "type": "string", "minLength": 1, "maxLength": 4096 },
+            "batch": { "type": "boolean", "description": "The app draws one approval over several calls." }
           }
         }
       }
@@ -329,7 +330,9 @@
           "items": { "type": "object", "required": ["label", "value"], "properties": { "label": { "type": "string" }, "value": { "type": "string" } } }
         },
         "reversible": { "type": "boolean" },
-        "remember": { "$ref": "#/$defs/remember" }
+        "remember": { "$ref": "#/$defs/remember" },
+        "confirm": { "enum": ["click", "typed"], "description": "Absent means click." },
+        "calls": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/id" }, "description": "A batch: every call the decision covers, call first." }
       }
     },
     "approval.decision": {

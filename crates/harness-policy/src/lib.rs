@@ -205,6 +205,18 @@ impl Policy {
     }
 }
 
+/// How the person confirms an approval of a resolved kit call: typed when
+/// the call cannot be undone and no grant allows it without asking (the
+/// grant check said "ask first"); a click otherwise. A call with nothing
+/// resolved (a tool with no scope, a connected tool that declares no
+/// `reversible`) is a click.
+pub fn confirm(resolved: Option<Resolved<'_>>) -> Confirm {
+    match resolved {
+        Some(r) if !r.access.reversible && r.grant != &GrantAnswer::Allow => Confirm::Typed,
+        _ => Confirm::Click,
+    }
+}
+
 /// The longest an approval under `rule` may be remembered: only once for
 /// the three-flag rule, code, the autonomy level, a call with no access, or
 /// one that cannot be undone; otherwise what the access says. An action on

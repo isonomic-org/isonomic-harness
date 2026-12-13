@@ -158,3 +158,32 @@ fn a_session_start_names_its_limits_only_when_it_was_made_with_some() {
     }
     assert!(StartLimits::default().is_empty());
 }
+
+#[test]
+fn an_approval_request_names_its_confirmation_and_the_calls_it_covers() {
+    let e = round_trip(
+        r#"{"session":"ses_1","seq":9,"at":1,"turn":"trn_1","step":"stp_1","type":"approval.request","approval":"apv_1","call":"cal_1","summary":"2 calls to send_email","rule":"acts_outward","effects":["acts_outward"],"expires_at":60001,"confirm":"typed","calls":["cal_1","cal_2"]}"#,
+    );
+    let Event::ApprovalRequest(r) = &e.event else {
+        panic!("{e:?}")
+    };
+    assert_eq!(r.confirm, Some(Confirm::Typed));
+    assert_eq!(r.calls, vec![CallId::from("cal_1"), CallId::from("cal_2")]);
+    // Absent: a click, and one call.
+    let e = round_trip(
+        r#"{"session":"ses_1","seq":9,"at":1,"type":"approval.request","approval":"apv_1","summary":"x","rule":"grant"}"#,
+    );
+    let Event::ApprovalRequest(r) = &e.event else {
+        panic!("{e:?}")
+    };
+    assert_eq!((r.confirm.clone(), r.calls.len()), (None, 0));
+    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let props = &schema["$defs"]["approval.request"]["properties"];
+    assert_eq!(
+        props["confirm"]["enum"],
+        serde_json::json!(["click", "typed"])
+    );
+    assert_eq!(props["calls"]["minItems"], 2);
+    let comps = &schema["$defs"]["session.start"]["properties"]["components"]["properties"];
+    assert_eq!(comps["batch"]["type"], "boolean");
+}

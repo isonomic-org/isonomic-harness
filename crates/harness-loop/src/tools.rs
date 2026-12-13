@@ -36,7 +36,28 @@ pub(crate) struct Call {
     pub(crate) access: Option<Access>,
     /// Past the step's limit (the preset's `max_calls_per_step`, at most
     /// [`MAX_STEP_CALLS`]): refused, never run.
-    over: bool,
+    pub(crate) over: bool,
+    /// Resolved as a call that cannot be undone and that no grant allows
+    /// without asking: its approval asks for a typed confirmation.
+    pub(crate) typed: bool,
+    /// Covered by a batch approval that was allowed, under this rule: it
+    /// runs when dispatched if policy still asks under it (`gates`).
+    pub(crate) allowed: Option<ApprovalRule>,
+}
+
+impl Calls {
+    /// The step's calls, in the order the model made them.
+    pub(crate) fn order(&self) -> Vec<CallId> {
+        self.batches.iter().flatten().cloned().collect()
+    }
+
+    /// The calls of the batch being dispatched.
+    pub(crate) fn current(&self) -> Vec<CallId> {
+        let at = self.next.checked_sub(1);
+        at.and_then(|n| self.batches.get(n))
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 /// The most tool calls of one step that may ever run, whatever the preset
@@ -125,6 +146,8 @@ impl Session {
                     began: self.now,
                     access: None,
                     over: n >= most,
+                    typed: false,
+                    allowed: None,
                 },
             );
         }
@@ -180,7 +203,11 @@ impl Session {
         let flags = self.flags;
         let Some(c) = self.calls_mut() else { return };
         let Some(call) = c.calls.get(&id) else { return };
-        let rec = call.record.clone();
+        // A call a batch approval covers is already asked, or decided.
+        if call.state != State::Waiting {
+            return;
+        }
+        let (rec, allowed) = (call.record.clone(), call.allowed.clone());
         if call.over {
             let most = self.step_calls();
             let msg = format!(
@@ -206,6 +233,9 @@ impl Session {
         }
         if spec.scope.is_some() {
             return self.resolve(id, rec, spec);
+        }
+        if let Some(rule) = allowed {
+            return self.go_ahead(id, &rec, &spec, rule);
         }
         let verdict = policy.policy.evaluate(&spec, &flags);
         self.judged(id, &rec, &spec, verdict);
@@ -400,6 +430,9 @@ impl Session {
     pub(crate) fn cancel_calls(&mut self, mut calls: Calls, outcome: StepOutcome) {
         let step = calls.step.clone();
         let ids: Vec<CallId> = calls.calls.keys().cloned().collect();
+        // A batch approval is decided once, whatever number of calls it
+        // covers.
+        let mut closed: Vec<ApprovalId> = Vec::new();
         for id in ids {
             let Some(c) = calls.calls.get_mut(&id) else {
                 continue;
@@ -410,7 +443,9 @@ impl Session {
                     self.client.finish(&id);
                     self.out.push(Output::CancelTool(id.clone()));
                 }
+                State::Approval(approval, _) if closed.contains(&approval) => {}
                 State::Approval(approval, _) => {
+                    closed.push(approval.clone());
                     let d = ApprovalDecision {
                         remember: None,
                         approval,

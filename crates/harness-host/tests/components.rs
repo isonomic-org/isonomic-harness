@@ -23,6 +23,7 @@ fn set(show: &[&str], ask: &[&str], catalog: Option<&str>) -> Components {
         show: names(show),
         ask: names(ask),
         catalog: catalog.map(str::to_owned),
+        batch: false,
     }
 }
 
