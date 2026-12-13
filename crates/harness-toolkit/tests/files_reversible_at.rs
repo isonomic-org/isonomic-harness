@@ -43,9 +43,10 @@ impl FileSystem for KeepsSmall {
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        self.0.write(at, text, append, by)
+        self.0.write(at, text, append, expect, by)
     }
     fn rename<'a>(
         &'a self,
@@ -195,9 +196,10 @@ impl FileSystem for BySize {
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        self.0.write(at, text, append, by)
+        self.0.write(at, text, append, expect, by)
     }
     fn rename<'a>(
         &'a self,
@@ -301,15 +303,17 @@ impl FileSystem for Told {
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        self.fs.write(at, text, append, by)
+        self.fs.write(at, text, append, expect, by)
     }
     fn write_with<'a>(
         &'a self,
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
         keep: bool,
     ) -> BoxFuture<'a, FsResult<()>> {
@@ -322,7 +326,7 @@ impl FileSystem for Told {
                 ))
             });
         }
-        self.fs.write(at, text, append, by)
+        self.fs.write(at, text, append, expect, by)
     }
     fn rename<'a>(
         &'a self,

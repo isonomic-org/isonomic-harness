@@ -427,7 +427,7 @@ fn restarted(b: &Bench, presets: &[String]) -> Bench {
         m.block_on(SessionStore::append(&*m.store, &id, &events))
             .unwrap();
     }
-    let metas = b.m.block_on(SessionStore::list_meta(&*b.m.store, None));
+    let metas = b.m.block_on(harness_log::all_meta(&*b.m.store, None));
     for meta in metas.unwrap() {
         m.block_on(SessionStore::put_meta(&*m.store, &meta))
             .unwrap();

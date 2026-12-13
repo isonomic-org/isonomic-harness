@@ -30,6 +30,8 @@ every such change is also in `status.md`.
 | SDK call | Host method | Who may call | Effect |
 | --- | --- | --- | --- |
 | `sessions.create(preset, scope)` | `create_session(caller, preset, opts)` → `SessionId` | app (own presets and built-ins), shell | Class comes from the preset. Writes `session.start` and `system(preset)`. Milestone 0 refuses autonomous and delegated classes with `ClassNotSupported`. |
+| — | `create_session_at(caller, checked, opts)` → `SessionId` | as above | As `create_session`, on the `StoredPreset` the caller read (`get_preset`) and checked. `InvalidInput` names the current one when the caller would now get another. |
+| — | `session_preset(caller, session)` → `Preset` | owner app, shell | The preset a session runs on: its version, with the picked model as the reply model. For later checks. |
 | `sessions.list(filter)` | `list_sessions(caller, filter)` → `Page<SessionSummary>` | app (own), shell (all) | Registry read. |
 | `sessions.open(id)` | `open_session(caller, id)` → `SessionSnapshot` | owner app, shell | Summary plus what is pending; events come from `subscribe`. |
 | `sessions.fork(id, at)` | `fork_session(caller, id, at, reason)` → `SessionId` | owner app | `at` must be a turn boundary, else `NotAtTurnBoundary`. The child starts with `session.start` and `forked`; it shares the parent's prefix and is independent from then on. |
@@ -38,16 +40,16 @@ every such change is also in `status.md`.
 | `sessions.send(id, input)` | `send(caller, id, input)` → `Accepted { queued }` | owner app | Queues input in the inbox; a turn opens when it is claimed. Attachment blobs must belong to the caller's app. Input with no text, attachment or mention, or whose content takes more than `MESSAGE_MAX` (8 MiB) as JSON, is refused (`InvalidInput`) and opens no turn. |
 | `sessions.continue(id)` | `continue_reply(caller, id)` | owner app | Opens a `continue` turn that extends the last sealed partial reply. Refused (`ContinueRefused`) after tool calls or a refusal, when there is nothing to continue, or when the model cannot take an assistant prefix. |
 | `sessions.cancel(id)` | `cancel(caller, id)` | owner app, shell | Stops the turn at its next await point. A streaming reply is sealed with its partial text, the request is recorded as `attempt(cancelled)`, every open tool call gets a `cancelled` result, and the turn ends `cancelled`. Idempotent. |
-| `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | shell | Stops the named app's in-flight turns and the engine tools they have running, then deletes its sessions' kept pre-images, blobs, logs, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`), and another purge of it waits its turn. Other apps' data is untouched. An app gets `Unauthorized`. |
+| `sessions.purge(app)` | `purge(caller, app)` → `PurgeReport` | shell | Stops the named app's in-flight turns and the engine tools they have running, then deletes its sessions' kept pre-images, blobs, logs, audit records and meter; meanwhile the app creates and opens nothing (`NotFound`), and another purge of it waits its turn. Other apps' data is untouched. An app gets `Unauthorized`. Presets stay; `remove_app(caller, app)` purges and deletes them too. |
 | `sessions.subscribe(id, from_seq)` | `subscribe(caller, id, from_seq)` → `Subscription` | owner app, shell | Durable events with `seq > from_seq`, then live ones, with no gaps or duplicates; plus a lossy stream of `LiveDelta`. `Subscription::next_update()` awaits either. See "Events". |
 | `approvals.list(scope)` | `list_approvals(caller)` → `Vec<PendingApproval>` | app (own sessions), shell (all) | Pending `approval.request`s. |
 | `approvals.decide(session, id, decision, user_action_token)` | `decide_approval(caller, session, id, decision, token)` | shell; the owning first-party app | See "Approvals" and "Pending ids". Writes `approval.decision`. A worded answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
-| `questions.answer(session, id, answer)` | `answer_question(caller, session, id, answer)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`, so a question in a session a third-party app owns can be answered only by the shell. An answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
+| `questions.answer(session, id, answer, user_action_token)` | `answer_question(caller, session, id, answer, token)` | shell; the owning first-party app | Writes `answer`, then the ask-user call's `tool.result`. Needs a user-action token, as a decision does (`MissingUserAction`). `NotFound` when that session has no such open question. A View or third-party code gets `NotAllowedToDecide`, so only the shell answers in a session a third-party app owns. An answer over `MESSAGE_MAX` as JSON is `InvalidInput`. |
 | `tools.register_client(session, specs)` | `register_client_tools(caller, session, specs)` | owner app | Registers `client` tools for that session and app only; replaces that app's earlier set. Specs of any other kind are refused. An app that is not first-party has `ingests_untrusted_content` added. Each call's input is checked against `input_schema` as written (see "Client tool schemas"). A tool list over `MESSAGE_MAX` as JSON, as kept, is `InvalidTools`. |
 | `tools.result(session, call_id, outcome)` | `client_tool_result(caller, session, call, outcome)` | the app that registered the tool | Writes the call's `tool.result`; its content is cut to the result cap, and an error over `MESSAGE_MAX` as JSON is `InvalidInput`. A late result after a timeout is dropped and audited against that session. `NotFound` when the session is not the caller's. |
 | `presets.list()` | `list_presets(caller)` → `Vec<PresetSummary>` | app (own and built-in), shell | Invalid presets stay listed with their diagnostics. |
 | `presets.get(id)` | `get_preset(caller, id)` → `Preset` | app (own and built-in), shell | TOML text, parsed form, diagnostics. |
-| `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. A preset whose text, or whose composed prompt, is over `MESSAGE_MAX` as JSON is `InvalidPreset`, with a diagnostic at the top or at `prompt`; a text over the bound is not stored. |
+| `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. A preset whose text, or whose composed prompt, is over `MESSAGE_MAX` as JSON is `InvalidPreset`, with a diagnostic at the top or at `prompt`; a text over the bound is not stored, nor is one under a built-in's id. |
 | `artifacts.get(id, version)` | `get_artifact(caller, id, version)` → `ArtifactVersion` | owner app, shell | Metadata from the log, body from `BlobStore`. |
 | `artifacts.list(session)` | `list_artifacts(caller, session)` → `Vec<ArtifactMeta>` | owner app, shell | |
 | `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK session decides whether it rides on `agents`. |
@@ -119,8 +121,11 @@ input guard reads (`type` as a name or a list of names, `properties`,
   levels.
 - A decision needs a **user-action token**, minted by the engine's UI broker
   when a person acts and checked through `ScopeResolver`. No token:
-  `MissingUserAction`, and nothing is written. The token is for one approval
-  of one session: `verify_user_action` takes both.
+  `MissingUserAction`, and nothing is written. The token is for one pending
+  approval of one session and one decider, and is spent by the first
+  decision it verifies; every token for an approval is void once it is no
+  longer pending. The host checks it only for a pending approval the caller
+  may decide (`user_actions::contract`).
 - The shell's approvals sheet may decide any approval. A first-party app may
   decide only for its own sessions. Views and third-party code may request
   approvals and never decide them (`NotAllowedToDecide`).
@@ -227,6 +232,7 @@ pub trait ScopeResolver: Send + Sync {
     fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError>;
     fn verify_user_action(&self, caller: &Caller, token: &UserActionToken, session: &SessionId, approval: &ApprovalId) -> bool;
     fn may_save_skills(&self, app: &AppId) -> bool { true }   // false: no skill_save for its sessions
+    fn verify_answer_action(&self, caller: &Caller, token: &UserActionToken, session: &SessionId, question: &QuestionId) -> bool;
 }
 pub trait BlobStore: Send + Sync {
     fn put(&self, owner: &AppId, s: &SessionId, media_type: &str, bytes: Vec<u8>) -> BoxFuture<'_, Result<BlobId, StoreError>>;
@@ -260,7 +266,8 @@ a runtime-free `MemorySpawner`, `ManualClock`, and a `ModelClient` you supply
 the SDK's testkit exposes it through the SDK client API.
 
 Test helpers on `MemoryHost`: `app_token(app, kind)`, `shell_token()`,
-`user_action(caller, session, approval)`, `disconnect(app)`, `reconnect(app)`,
+`user_action(caller, session, approval)`, `answer_action(caller, session,
+question)`, `disconnect(app)`, `reconnect(app)`,
 `advance(ms)`, `inject_panic(session)`, `inject_hang(session)`, and
 `log(session)` to read a session's events directly.
 

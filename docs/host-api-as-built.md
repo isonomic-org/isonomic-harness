@@ -8,11 +8,34 @@ from its first publication; every such change is also in `status.md`.
   `shell()` and `app(name, kind)` constructors.
 - **`decide_approval(caller, session, id, decision, token: Option<UserActionToken>)`.**
   `None` answers `MissingUserAction`, the same as an unverified token.
+- **User-action tokens are single use.** As in the SDK's change in
+  isonomic-sdk#128: a token is for one pending approval of one session and
+  one decider (the app, or the shell), good only for that decision and
+  spent by it. Every token for an approval is void once the approval is no
+  longer pending: decided, timed out, its turn cancelled, its session
+  purged. `MemoryHost::user_action` mints only for an approval pending in
+  that session that the caller may decide (`may_answer`), and otherwise
+  returns a token that decides nothing; tokens are opaque (`ua-<n>-<hash>`),
+  so one built from the ids decides nothing. `decide_approval` checks the
+  caller and that the approval is pending before it checks the token, so a
+  refused call spends none. `ScopeResolver::verify_user_action` states the
+  contract an engine's resolver meets; `harness_host::user_actions::contract`
+  is the suite it runs (`MemoryScopes` passes it).
 - **Who answers a question.** `answer_question` takes the callers that
   may decide an approval: the shell, or the owning app unless it is a View
   or third-party code (`NotAllowedToDecide`, nothing written;
-  `harness_policy::may_answer`). It takes no user-action token: the call
-  carries none, and a token today names one approval.
+  `harness_policy::may_answer`).
+- **`answer_question(caller, session, id, answer, token: Option<UserActionToken>)`.**
+  An answer needs a verified user-action token too, by the approvals'
+  rules: minted only for an open question the caller may answer
+  (`MemoryHost::answer_action`, `MemoryScopes::mint_answer`), spent by one
+  answer, void once the question is answered or closed (cancelled turn,
+  purge). `None` or a token that does not verify answers
+  `MissingUserAction`, checked after the caller and the size, so a refused
+  call spends none. The check is the required
+  `ScopeResolver::verify_answer_action(caller, token, session, question)`;
+  `user_actions::contract` runs every check for questions as well, and a
+  token for an approval never answers a question.
 - **Pending work is named by (session, id).** `decide_approval`,
   `answer_question` and `client_tool_result` take the session before the
   id, and `ScopeResolver::verify_user_action` takes the session before the
@@ -54,8 +77,47 @@ from its first publication; every such change is also in `status.md`.
   wakes the waiter but `next()` stays pending; the future can be dropped
   between polls without losing an event, so a waiter polls it, drops it
   when pending, and drains `deltas()`.
-- **`SessionStore::list_meta(owner)`** takes the owner only; the host applies
-  `SessionFilter`.
+- **`SessionStore::list_meta(owner, after, limit)`** answers one page of
+  rows in ascending order of session id, after the id `after`; an empty
+  page ends the list. The host applies `SessionFilter` and reads every
+  page (`harness_log::all_meta`) where it needs all rows: a list, a
+  purge, recovery, the first new id. **`SessionStore::get_meta(session)`**
+  answers one row, or `None`: a session and a fork's parent load from it.
+- **New trait `PresetStore`** (`Deps.presets`, required), with
+  `MemoryPresets`: `put(record)` keeps one version of an app's preset
+  (owner, id, version, TOML text), `list()` answers every record and
+  `remove(owner)` deletes every record of one app.
+  `put_preset` writes the store first, valid or not, so version numbers
+  go on after a restart; a version the store did not take is not kept
+  (`HostError::Store`). The host reads the records once, before its
+  first call that needs a preset, and checks each text again against the
+  ceiling it has now. Built-ins are never stored.
+- **`remove_app(caller, app)`** (shell only) is `purge` and then, inside
+  the purge, the deletion of every preset the app stored, every version
+  with its text, from the store and the host: for an app that is
+  removed. `purge` keeps the presets, so an app that goes on creates
+  sessions as before. While it runs the app stores no preset
+  (`InvalidPreset`); while a version of one of its presets is being
+  stored, or another removal runs, it deletes nothing and answers
+  `InvalidInput`. When the preset store fails, its error is the answer:
+  the sessions are gone, the host keeps the presets and the next call
+  removes them. A call dropped while the store deletes them leaves the
+  host holding none of them, though the store may still hold some.
+  After either, the app stores no preset (`InvalidPreset`) until a
+  removal ends. A session being created when its app is removed is not
+  kept (`NotFound`) if it read its preset before the presets went; a
+  plain purge keeps the presets and lets such a create go on.
+- **An app's preset never has a built-in's id**: `put_preset` refuses
+  it with an `id` diagnostic and does not store it.
+- **A stored session runs on its own preset.** It loads on the version
+  it was created from. A built-in whose version has moved on runs on the
+  built-in of the same name as it is now. When the preset is not kept
+  the load answers `HostError::PresetMissing(PresetRef)` (new), and
+  `InvalidPreset` when it no longer passes; it never runs on another
+  preset. `recover()` records either as `session.recover_failed`.
+- **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
+  so they hold after a restart and for forks. Limits that set nothing
+  record nothing.
 - **New trait `Locale`** (in `Deps`): the request context for a session
   (date, time zone, language, and a location only when the person opted in).
   The engine owns these values, and the context link records them.
@@ -88,9 +150,24 @@ from its first publication; every such change is also in `status.md`.
   stops where it waits, even on a tool that never returns; a shell kit
   call is asked to stop and ends by itself. A **panic** inside a loop
   rebuilds that session from its log with the turn sealed as failed.
-- **`Deps.exec`**, optional: where commands run (`ExecBackend`, in
-  harness-toolkit `shell`). With it and `Deps.grants` the host registers
-  the shell kit (`docs/kits.md`); `None` registers no shell tool. A
-  cancelled call's stop is passed to the kit, and a purge calls
-  `ExecBackend::end` for the purged sessions before it deletes.
-  `MemoryHost::with_backends(cfg, files, skills, exec)`.
+- **`Deps.kits`**: the kits (`harness_tools::Kit`): `FilesKit`,
+  `ShellKit` (which takes the grants), `WebKit` and `BrowserKit` from
+  harness-toolkit, `SkillsKit` from harness-skills, or the engine's own.
+  Their tools are offered after the configuration's, in the kits'
+  order, through the same filters. Each kit is told when a session
+  opens or forks (`open`), when a call is cancelled (`stop`; the shell
+  kit's calls end by themselves, `stops_calls`), when sessions are
+  archived or the engine stops (`end`), when they are purged (`end`,
+  then `forget` before blobs and logs go, then `drop_sessions`), and
+  when a person's message is logged (`heard`). The fields `files`,
+  `skills`, `web` and `exec` are deprecated: each becomes its kit,
+  ahead of `kits`. `MemoryHost::builder()` takes `.kit(k)`,
+  `.model(m)`, `.profile(p)`, `.clock(c)` and `.config(cfg)`; the
+  `with_*` constructors are made with it.
+- **Memory** (#15): `harness_host::MemoryStore`, `MemoryResolver` and
+  `Resolved` are harness-memory's. A revision is immutable; the latest
+  10 of a memory are kept; a delete takes every revision and its salt,
+  after which a reference resolves to `Resolved::Deleted`. Limits: 500
+  characters per memory, 2,000 memories per scope. `MemoryHost.memory`
+  is a `FakeMemoryStore` under `MemoryKit`, which offers no tool yet; a
+  purge keeps memory.

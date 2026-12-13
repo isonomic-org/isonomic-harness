@@ -17,11 +17,13 @@
 //! - [`SkillKit`]: the tools `skill_view` and `skill_search`, and
 //!   `skill_save` ([`save`]), which proposes a personal skill that stays
 //!   off until the person approves it.
+//! - [`SkillsKit`]: those tools as a kit to register with the host.
 //!
 //! The crate has no I/O: no files, processes or network.
 
 pub mod catalog;
 pub mod header;
+mod kit;
 mod memory;
 mod reader;
 pub mod save;
@@ -29,6 +31,7 @@ mod search;
 pub mod store;
 mod tools;
 
+pub use kit::SkillsKit;
 pub use memory::MemorySkills;
 pub use reader::Node;
 pub use store::{Root, SkillAt, SkillStore, StoreError, StoredSkill};

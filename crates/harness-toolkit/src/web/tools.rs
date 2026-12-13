@@ -147,17 +147,20 @@ pub struct WebKit {
     search: Option<Arc<dyn SearchProvider>>,
     said: Mutex<BTreeMap<SessionId, Vec<String>>>,
     kept: Kept<Resolved>,
+    /// The kit itself, for its tools when the host asks for them.
+    me: std::sync::Weak<WebKit>,
 }
 
 impl WebKit {
     /// The kit over an egress service and, when there is one, a search
     /// provider.
     pub fn new(egress: Arc<dyn Egress>, search: Option<Arc<dyn SearchProvider>>) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
             egress,
             search,
             said: Mutex::default(),
             kept: Kept::default(),
+            me: me.clone(),
         })
     }
 
@@ -174,6 +177,11 @@ impl WebKit {
                 }) as Arc<dyn Tool>
             })
             .collect()
+    }
+
+    /// The kit as its tools hold it.
+    pub(crate) fn me(&self) -> Option<Arc<Self>> {
+        self.me.upgrade()
     }
 
     fn said_in(&self) -> std::sync::MutexGuard<'_, BTreeMap<SessionId, Vec<String>>> {

@@ -42,6 +42,35 @@ pub struct SessionStart {
     /// preset's. Absent: the preset's model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The limits the session was created with, which tighten its
+    /// preset's for every turn. Absent: the preset's limits alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<StartLimits>,
+}
+
+/// Limits a session was created with: each one given is the most a turn
+/// of the session may use, where it is tighter than the preset's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartLimits {
+    /// Tokens (input plus output).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+    /// Model steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<u64>,
+    /// Wall time, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_ms: Option<u64>,
+    /// Cost, in micro-units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_micros: Option<u64>,
+}
+
+impl StartLimits {
+    /// Whether it sets no limit at all.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Who a session acts for.

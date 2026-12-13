@@ -5,9 +5,9 @@
 //!
 //! Milestone 0 ships four engine tools: [`AskUser`], [`Todo`], [`PlanTool`]
 //! and [`Now`] (time and context). The service traits for later waves are
-//! defined now, each with a fake, in [`services`]: artifacts (wave 3), memory
-//! (after its spec is approved) and connections. The web kit ([`web`]) reads
-//! pages through [`web::Egress`] and searches through a
+//! defined now, each with a fake, in [`services`]: artifacts (wave 3) and
+//! connections; memory is its own crate, harness-memory. The web kit
+//! ([`web`]) reads pages through [`web::Egress`] and searches through a
 //! [`web::SearchProvider`]; the browser kit ([`browser`]) works a page
 //! through [`browser::Surface`]. The connected-app tools
 //! ship over [`services::Connections`]: [`connected`] gives `connections`,
@@ -16,22 +16,29 @@
 //! Two kits ship over their own service traits: [`files`] over
 //! [`files::FileSystem`] and [`shell`] over [`shell::ExecBackend`].
 //!
+//! Each kit registers with the host as a [`harness_tools::Kit`]:
+//! [`FilesKit`], [`ShellKit`], [`WebKit`] and [`BrowserKit`].
+//!
 //! Tools never panic: bad input is a readable error result.
 
 pub mod browser;
 mod connected;
 pub mod files;
 pub mod grants;
+mod kits;
 mod now;
 pub mod services;
 pub mod shell;
 mod state;
 pub mod web;
 
+pub use browser::BrowserKit;
 pub use connected::{connected, CallConnection, ListConnections, RESULT_CAP};
 pub use grants::{Grants, MemoryGrants, Standing};
+pub use kits::{FilesKit, ShellKit};
 pub use now::{FixedZone, LocalZone, Now};
 pub use state::{PlanTool, Todo};
+pub use web::WebKit;
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;

@@ -3,7 +3,7 @@
 
 //! [`MemoryFs`] as the files service: every call is ready at once.
 
-use super::super::{ChangeId, Entry, FileSystem, FsResult, Hit, Linked, Place};
+use super::super::{Change, ChangeId, Entry, FileSystem, FsResult, Hit, Linked, Place};
 use super::MemoryFs;
 use harness_core::future::{ready, BoxFuture};
 use harness_core::{AppId, SessionId};
@@ -39,9 +39,10 @@ impl FileSystem for MemoryFs {
         at: &'a Place,
         text: &'a str,
         append: bool,
+        expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.write_now(at, text, append, by))
+        ready(self.write_now(at, text, append, expect, by, true))
     }
 
     fn rename<'a>(
@@ -50,11 +51,51 @@ impl FileSystem for MemoryFs {
         to: &'a Place,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.rename_now(from, to, by))
+        ready(self.rename_now(from, to, by, true))
     }
 
     fn trash<'a>(&'a self, at: &'a Place, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.trash_now(at, by))
+        ready(self.trash_now(at, by, true))
+    }
+
+    fn write_with<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        append: bool,
+        expect: Option<&'a str>,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        ready(self.write_now(at, text, append, expect, by, keep))
+    }
+
+    fn rename_with<'a>(
+        &'a self,
+        from: &'a Place,
+        to: &'a Place,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        ready(self.rename_now(from, to, by, keep))
+    }
+
+    fn trash_with<'a>(
+        &'a self,
+        at: &'a Place,
+        by: &'a ChangeId,
+        keep: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        ready(self.trash_now(at, by, keep))
+    }
+
+    fn changes<'a>(
+        &'a self,
+        app: &'a AppId,
+        session: &'a SessionId,
+        max: usize,
+    ) -> BoxFuture<'a, Vec<Change>> {
+        ready(self.changes_now(app, session, max))
     }
 
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {

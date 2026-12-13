@@ -515,10 +515,7 @@ fn recover_seals_interrupted_turns_and_forks_are_independent() {
         m2.block_on(harness_log::SessionStore::append(&*m2.store, &id, &events))
             .unwrap();
     }
-    for meta in m
-        .block_on(harness_log::SessionStore::list_meta(&*m.store, None))
-        .unwrap()
-    {
+    for meta in m.block_on(harness_log::all_meta(&*m.store, None)).unwrap() {
         m2.block_on(harness_log::SessionStore::put_meta(&*m2.store, &meta))
             .unwrap();
     }

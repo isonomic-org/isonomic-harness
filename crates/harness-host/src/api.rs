@@ -152,6 +152,9 @@ impl Host {
                     }
                 }
             };
+            // The token is checked only for a pending approval the caller
+            // may decide, so a refused call never spends one.
+            may_answer(&caller.scope, &pending.owner).map_err(decide_error)?;
             let verified = token
                 .as_ref()
                 .is_some_and(|t| me.deps.scopes.verify_user_action(&caller, t, &session, &id));
@@ -173,11 +176,11 @@ impl Host {
                 reason: None,
             };
             let outs = me.apply(&slot, LoopInput::Decision(d)).await;
+            // Another decision got there first, or the session failed:
+            // this one was not taken, and its caller is told.
+            not_taken(&outs, HostError::AlreadyDecided)?;
             // Remembered only once the loop took the decision.
-            let taken = !outs
-                .iter()
-                .any(|o| matches!(o, harness_loop::Output::Refused(_)));
-            if let (true, Some(how)) = (taken, &remember) {
+            if let Some(how) = &remember {
                 me.remember(&pending.session, &pending.owner, &pending.request, how);
             }
             Ok(())
@@ -188,24 +191,34 @@ impl Host {
     /// app may answer; Views and third-party code never do
     /// (`NotAllowedToDecide`), as for approvals: a question in a session a
     /// third-party app owns is answered by the shell only. An answer over
-    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`.
+    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`. Needs a verified
+    /// user-action token for this question (`MissingUserAction` without
+    /// one), checked last, so a refused call spends none.
     pub fn answer_question(
         &self,
         caller: &Caller,
         session: &SessionId,
         id: &QuestionId,
         answer: AnswerInput,
+        token: Option<UserActionToken>,
     ) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         let session = session.clone();
         Box::pin(async move {
             let slot = me.load(&caller, &session).await?;
-            if !lock(&me.state).questions.contains(&(session, id.clone())) {
+            let key = (session.clone(), id.clone());
+            if !lock(&me.state).questions.contains(&key) {
                 return Err(HostError::NotFound);
             }
             may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
             let bytes = harness_log::json_len(&(&answer.selected, &answer.text));
             too_long("answer", bytes)?;
+            let verified = token
+                .as_ref()
+                .is_some_and(|t| (me.deps.scopes).verify_answer_action(&caller, t, &session, &id));
+            if !verified {
+                return Err(HostError::MissingUserAction);
+            }
             let a = Answer {
                 question: id,
                 selected: answer.selected,
@@ -213,8 +226,9 @@ impl Host {
                 skipped: answer.skipped,
                 by: caller.decider(),
             };
-            me.apply(&slot, LoopInput::Answer(a)).await;
-            Ok(())
+            let outs = me.apply(&slot, LoopInput::Answer(a)).await;
+            // Answered or closed meanwhile: this answer was not taken.
+            not_taken(&outs, HostError::NotFound)
         })
     }
 
@@ -354,6 +368,21 @@ impl Host {
             let feed = slot.hub.join(me.cfg.subscriber_queue);
             Ok(Subscription::new(me.deps.store.clone(), id, from_seq, feed))
         })
+    }
+}
+
+/// The answer for an input the loop did not take: the session failed, or
+/// what the input was for is no longer open (`gone`).
+fn not_taken(outs: &[harness_loop::Output], gone: HostError) -> Result<(), HostError> {
+    use harness_loop::{Output, Refusal};
+    let refusal = outs.iter().find_map(|o| match o {
+        Output::Refused(r) => Some(r),
+        _ => None,
+    });
+    match refusal {
+        None => Ok(()),
+        Some(Refusal::SessionFailed) => Err(HostError::SessionFailed),
+        Some(_) => Err(gone),
     }
 }
 

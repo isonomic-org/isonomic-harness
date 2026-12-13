@@ -84,6 +84,8 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
         skills: None,
         web: Default::default(),
         exec: None,
+        kits: Vec::new(),
+        presets: Arc::new(harness_host::MemoryPresets::default()),
     };
     let host = Host::new(deps, memory_config());
     let chat = Caller::app("chat", AppKind::FirstParty);

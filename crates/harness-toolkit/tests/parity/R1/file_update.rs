@@ -61,7 +61,7 @@ fn insert_at_end_of_file() {
         session: SessionId::from("s1"),
         call: CallId::from("cal_0001"),
     };
-    wait(fs.write(&at, "quux\n", true, &by)).unwrap();
+    wait(fs.write(&at, "quux\n", true, None, &by)).unwrap();
     assert_eq!(
         fs.get("f1", "insert.txt").as_deref(),
         Some("foo\nbar\nbaz\nquux\n")

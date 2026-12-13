@@ -21,6 +21,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 /// Everything the engine supplies.
+///
+/// The fields `files`, `skills`, `web` and `exec` are deprecated (use
+/// `kits`; they are removed in a later release): each stands for a kit
+/// that `kits` now takes, and their kits come before those in `kits`.
 #[derive(Clone)]
 pub struct Deps {
     /// The event log and registry rows.
@@ -44,22 +48,54 @@ pub struct Deps {
     /// Grants, for the tool kits (`docs/kits.md`); `None` offers no kit
     /// tool.
     pub grants: Option<Arc<dyn harness_toolkit::Grants>>,
+    /// The kits (`docs/kits.md`): their tools, and what each keeps for a
+    /// session. Each kit's tools are offered after the configuration's, in
+    /// the kits' order.
+    pub kits: Vec<Arc<dyn harness_tools::Kit>>,
     /// The person's linked folders, for the files kit; `None` registers no
     /// files tool.
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::FilesKit::new(fs)`);
+    /// removed in a later release.
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
+    ///
+    /// Deprecated: use `kits` (`harness_skills::SkillsKit::new(store)`);
+    /// removed in a later release.
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
     /// The web and browser kits' services (`docs/kits-web.md`); each is
     /// optional.
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::WebKit` and
+    /// `BrowserKit`); removed in a later release.
     pub web: crate::WebDeps,
+    /// Where apps' presets are kept, so they outlast the host.
+    pub presets: Arc<dyn crate::PresetStore>,
     /// Where commands run, for the shell kit (`docs/kits.md`); `None`
     /// registers no shell tool. The kit also needs `grants`.
+    ///
+    /// Deprecated: use `kits` (`harness_toolkit::ShellKit::new(exec,
+    /// grants)`); removed in a later release.
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
 }
 
 pub(crate) struct State {
     pub(crate) sessions: BTreeMap<SessionId, Arc<Slot>>,
     pub(crate) presets: BTreeMap<(Option<AppId>, PresetId), Vec<StoredPreset>>,
+    /// The store's presets have been read into `presets`.
+    pub(crate) presets_read: bool,
+    /// Presets a version of which is being written to the store.
+    pub(crate) presets_writing: BTreeSet<(Option<AppId>, PresetId)>,
+    /// Apps whose presets are being removed from the store.
+    pub(crate) presets_removing: BTreeSet<AppId>,
+    /// Apps whose removal failed, or was dropped, while the store deleted
+    /// their presets: they store none until a removal ends.
+    pub(crate) presets_unremoved: BTreeSet<AppId>,
+    /// How many times apps' presets have left the host, and the count at
+    /// which each app's did: a session made from one read before is not
+    /// kept.
+    pub(crate) removals: u64,
+    pub(crate) last_removal: BTreeMap<AppId, u64>,
     pub(crate) approvals: Approvals,
     // Approval, question and call ids are minted per session, so each
     // index is keyed by (session, id).
@@ -127,12 +163,8 @@ pub(crate) struct Inner {
     /// Every session id in the store at first mint, and each one minted
     /// since; never reused, even after a purge.
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
-    /// The skill tools and what each session may load.
-    pub(crate) skills: Option<Arc<harness_skills::SkillKit>>,
-    /// The web and browser kits.
-    pub(crate) web: crate::web::WebKits,
-    /// The shell tools, to pass a cancelled call's stop on to.
-    pub(crate) shell: Vec<Arc<harness_toolkit::shell::ShellTool>>,
+    /// The kits: those of the deprecated fields, then `deps.kits`.
+    pub(crate) kits: Vec<Arc<dyn harness_tools::Kit>>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -142,20 +174,8 @@ pub struct Host(pub(crate) Arc<Inner>);
 impl Host {
     /// Build the host over the engine's traits, with the built-in presets,
     /// and start the watchdog.
-    pub fn new(deps: Deps, mut cfg: HostConfig) -> Self {
-        if let Some(fs) = &deps.files {
-            cfg.tools
-                .extend(harness_toolkit::files::files_kit(fs.clone()));
-        }
-        let web = crate::web::WebKits::new(&deps.web);
-        cfg.tools.extend(web.tools());
-        let shell = match (&deps.exec, &deps.grants) {
-            (Some(x), Some(g)) => harness_toolkit::shell::shell_kit(x.clone(), g.clone()),
-            _ => Vec::new(),
-        };
-        cfg.tools.extend(shell.iter().map(|t| t.tool()));
-        let skills = deps.skills.clone().map(harness_skills::SkillKit::new);
-        cfg.tools.extend(skills.iter().flat_map(|k| k.tools()));
+    pub fn new(deps: Deps, cfg: HostConfig) -> Self {
+        let kits = crate::kitset::kits(&deps);
         let mut presets = BTreeMap::new();
         for (text, parsed) in harness_preset::builtins() {
             if let Some(p) = parsed.preset.clone() {
@@ -177,6 +197,12 @@ impl Host {
             state: Mutex::new(State {
                 sessions: BTreeMap::new(),
                 presets,
+                presets_read: false,
+                presets_writing: BTreeSet::new(),
+                presets_removing: BTreeSet::new(),
+                presets_unremoved: BTreeSet::new(),
+                removals: 0,
+                last_removal: BTreeMap::new(),
                 approvals: Approvals::new(),
                 decided: BTreeSet::new(),
                 questions: BTreeSet::new(),
@@ -194,9 +220,7 @@ impl Host {
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
-            skills,
-            web,
-            shell,
+            kits,
         });
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);
@@ -255,7 +279,7 @@ impl Inner {
             // Into the outbox before the loop is let go, so the outbox
             // holds every output in the order the loop made it.
             if let Ok(outs) = &res {
-                self.web.logged(&slot.id, outs);
+                self.heard(&slot.id, outs);
                 lock(&slot.outbox).extend(outs.iter().cloned());
             }
             res
@@ -294,8 +318,7 @@ impl Inner {
             let Some((parent, _)) = &meta.forked_from else {
                 return Ok(own);
             };
-            let metas = self.deps.store.list_meta(None).await?;
-            let Some(pm) = metas.into_iter().find(|m| &m.id == parent) else {
+            let Some(pm) = self.deps.store.get_meta(parent).await? else {
                 return Ok(own);
             };
             let parent_events = self.history(&pm).await?;
@@ -369,7 +392,7 @@ impl Inner {
     /// that check a restarted host could mint an id a second time.
     pub(crate) async fn new_id(&self) -> Result<SessionId, HostError> {
         if lock(&self.minted).is_none() {
-            let metas = self.deps.store.list_meta(None).await?;
+            let metas = harness_log::all_meta(&*self.deps.store, None).await?;
             let known: BTreeSet<SessionId> = metas.into_iter().map(|m| m.id).collect();
             lock(&self.minted).get_or_insert(known);
         }

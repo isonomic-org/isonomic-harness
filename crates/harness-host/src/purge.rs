@@ -107,6 +107,15 @@ impl Drop for Stopped<'_> {
     }
 }
 
+/// What a session about to be held was made from, with the count taken
+/// before that was read.
+pub(crate) enum Read {
+    /// Its log, after `purges()`.
+    Log(u64),
+    /// A new session's preset, after `removals()`.
+    Preset(u64),
+}
+
 impl Inner {
     /// How many purges have ended. A load takes this before it reads the
     /// store, and hands it to `admit`.
@@ -117,19 +126,22 @@ impl Inner {
     /// Hold `slot` as session `id`, unless its app is being purged: then
     /// the session is not kept and the call answers `NotFound`. So does a
     /// session read from the store when a purge of its app has ended
-    /// since `read_at` (`purges()` before the read): what was read is
-    /// gone. A session already held under `id` stays, and is the one
-    /// returned.
+    /// since then, and a new one whose app's presets have left the host
+    /// since its preset was read: what was read is gone. A session
+    /// already held under `id` stays, and is the one returned.
     pub(crate) fn admit(
         &self,
         id: &SessionId,
         slot: Arc<Slot>,
-        read_at: Option<u64>,
+        read: Read,
     ) -> Result<Arc<Slot>, HostError> {
         {
             let mut st = lock(&self.state);
-            let ended = st.last_purge.get(&slot.app).copied();
-            let stale = read_at.is_some_and(|at| ended.is_some_and(|e| e > at));
+            let after = |ended: Option<&u64>, at| ended.is_some_and(|e| *e > at);
+            let stale = match read {
+                Read::Log(at) => after(st.last_purge.get(&slot.app), at),
+                Read::Preset(at) => after(st.last_removal.get(&slot.app), at),
+            };
             if !st.purging.contains(&slot.app) && !stale {
                 return Ok(st.sessions.entry(id.clone()).or_insert(slot).clone());
             }
@@ -142,7 +154,7 @@ impl Inner {
     /// The app's sessions: the store's rows, the ones held in memory,
     /// and the purged ones whose log the store could not delete again.
     async fn sessions_of(&self, app: &AppId) -> Result<Vec<SessionId>, HostError> {
-        let metas = self.deps.store.list_meta(Some(app)).await?;
+        let metas = harness_log::all_meta(&*self.deps.store, Some(app)).await?;
         let mut ids: Vec<SessionId> = metas.into_iter().map(|m| m.id).collect();
         let st = lock(&self.state);
         let held = st.sessions.values().filter(|s| &s.app == app);
@@ -154,27 +166,14 @@ impl Inner {
         Ok(ids)
     }
 
-    /// End what the sessions have running in the command backend: their
-    /// processes and the commands their calls wait on. A session that is
-    /// purged or archived, and every session when the engine stops, leaves
-    /// no command running.
-    pub(crate) async fn end_processes(&self, ids: &[SessionId]) {
-        if let Some(x) = &self.deps.exec {
-            x.end(ids).await;
-        }
-    }
-
     /// Delete what the engine's stores hold for the sessions. The log and
     /// the rows go last: while anything of a session is left its row is,
     /// so a purge that failed part way finds the session again.
     async fn delete_stored(&self, ids: &[SessionId]) -> Result<(u64, u64), HostError> {
         // The sessions' processes end before anything of theirs is deleted.
         self.end_processes(ids).await;
-        if let Some(fs) = &self.deps.files {
-            let kept = fs.forget(ids).await;
-            kept.map_err(|e| StoreError::Backend(format!("{}: {}", e.code, e.message)))?;
-        }
-        self.web.close(ids).await;
+        let kept = self.forget_in_kits(ids).await;
+        kept.map_err(StoreError::Backend)?;
         let blobs = self.deps.blobs.delete_for(ids).await?;
         let events = self.deps.store.purge(ids).await?;
         Ok((events, blobs))
@@ -249,16 +248,57 @@ impl Host {
     /// way: it is rebuilt from the logs as sessions load. A purge that is
     /// dropped before it ends leaves the same: nothing held, the rest for
     /// the next purge.
+    ///
+    /// The presets the app stored stay, so an app that goes on creates
+    /// sessions as before; [`remove_app`](Self::remove_app) deletes them
+    /// too.
     pub fn purge(
         &self,
         caller: &Caller,
         app: &AppId,
+    ) -> BoxFuture<'_, Result<PurgeReport, HostError>> {
+        self.purge_with(caller, app, false)
+    }
+
+    /// Delete everything kept for the named app: what
+    /// [`purge`](Self::purge) deletes and, once that has worked, every
+    /// preset the app stored, every version with its text, from the
+    /// preset store and from the host. For an app that is removed. Shell
+    /// only, as a purge is. The presets go inside the purge, while the
+    /// app can create and open no session, so no session is left that
+    /// was made from one of them. Meanwhile the app stores no preset
+    /// (`InvalidPreset`). While a version of one of its presets is being
+    /// stored, or another removal of the app runs, nothing is deleted
+    /// and the answer is `InvalidInput`. When the preset store fails the
+    /// error is the answer: the sessions are gone, the host keeps the
+    /// presets, and the next call removes them. A call dropped while the
+    /// store deletes them is made again: from the drop the host holds
+    /// none of the app's presets, though the store may still hold some.
+    /// After either, the app stores no preset (`InvalidPreset`) until a
+    /// removal ends.
+    pub fn remove_app(
+        &self,
+        caller: &Caller,
+        app: &AppId,
+    ) -> BoxFuture<'_, Result<PurgeReport, HostError>> {
+        self.purge_with(caller, app, true)
+    }
+
+    fn purge_with(
+        &self,
+        caller: &Caller,
+        app: &AppId,
+        presets: bool,
     ) -> BoxFuture<'_, Result<PurgeReport, HostError>> {
         let (me, caller, app) = (self.0.clone(), caller.clone(), app.clone());
         Box::pin(async move {
             if caller.scope != Scope::Shell {
                 return Err(HostError::Unauthorized);
             }
+            let _removing = match presets {
+                true => Some(me.removing_presets(&app).await?),
+                false => None,
+            };
             let mut report = PurgeReport {
                 sessions: 0,
                 events: 0,
@@ -281,10 +321,12 @@ impl Host {
                 app: &app,
             };
             let done = me.purge_app(&app, &mut report).await;
-            let mut st = lock(&me.state);
-            st.app_meters.remove(&app);
+            lock(&me.state).app_meters.remove(&app);
             done?;
-            st.audit.retain(|r| r.app != app);
+            if presets {
+                me.drop_presets(&app).await?;
+            }
+            lock(&me.state).audit.retain(|r| r.app != app);
             Ok(report)
         })
     }

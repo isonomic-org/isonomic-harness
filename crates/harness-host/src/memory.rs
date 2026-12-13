@@ -5,10 +5,11 @@
 //! with a runtime-free spawner and a manual clock. The SDK's testkit
 //! exposes it as its in-memory host.
 
-use crate::exec::{lock, InProcessExecutor, ManualClock, MemorySpawner};
-use crate::host::{Deps, Host, Inner};
+use crate::exec::{lock, ManualClock, MemorySpawner};
+use crate::host::{Host, Inner};
 use crate::traits::*;
 use crate::types::*;
+use crate::user_actions::{MemoryScopes, Open, Target};
 use harness_core::future::{iter, ready, BoxFuture, BoxStream};
 use harness_core::*;
 use harness_log::{MemoryStore, ModelEvent, ModelRequest, ModelStop, StoreError};
@@ -102,67 +103,6 @@ impl ClientToolChannel for MemoryClients {
 
     fn is_connected(&self, app: &AppId) -> bool {
         lock(&self.connected).contains(app)
-    }
-}
-
-/// In-memory scopes: tokens map to callers; user-action tokens are minted
-/// per (caller, session, approval).
-#[derive(Debug, Default)]
-pub struct MemoryScopes {
-    tokens: Mutex<BTreeMap<CapabilityToken, Caller>>,
-    actions: Mutex<BTreeSet<(String, SessionId, ApprovalId, UserActionToken)>>,
-    /// Apps that may not save skills; every other app may.
-    no_skill_save: Mutex<BTreeSet<AppId>>,
-}
-
-impl MemoryScopes {
-    /// Map a token the caller issued (an SDK testkit's `apps.grant`, say)
-    /// to a caller.
-    pub fn insert(&self, token: CapabilityToken, caller: Caller) {
-        lock(&self.tokens).insert(token, caller);
-    }
-
-    /// Let `app` save skills or not (`ScopeResolver::may_save_skills`);
-    /// every app may until told otherwise.
-    pub fn allow_skill_save(&self, app: &AppId, allowed: bool) {
-        let mut no = lock(&self.no_skill_save);
-        if allowed {
-            no.remove(app);
-        } else {
-            no.insert(app.clone());
-        }
-    }
-}
-
-fn caller_key(c: &Caller) -> String {
-    format!("{:?}", c.scope)
-}
-
-impl ScopeResolver for MemoryScopes {
-    fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError> {
-        lock(&self.tokens)
-            .get(capability)
-            .cloned()
-            .ok_or(HostError::Unauthorized)
-    }
-
-    fn verify_user_action(
-        &self,
-        caller: &Caller,
-        token: &UserActionToken,
-        session: &SessionId,
-        approval: &ApprovalId,
-    ) -> bool {
-        lock(&self.actions).contains(&(
-            caller_key(caller),
-            session.clone(),
-            approval.clone(),
-            token.clone(),
-        ))
-    }
-
-    fn may_save_skills(&self, app: &AppId) -> bool {
-        !lock(&self.no_skill_save).contains(app)
     }
 }
 
@@ -331,12 +271,16 @@ pub struct MemoryHost {
     pub scopes: Arc<MemoryScopes>,
     /// Blobs.
     pub blobs: Arc<MemoryBlobs>,
+    /// The apps' presets.
+    pub presets: Arc<crate::MemoryPresets>,
     /// The spawner.
     pub spawner: Arc<MemorySpawner>,
     /// The clock.
     pub clock: Arc<ManualClock>,
     /// Grants for the tool kits: none issued until a test issues them.
     pub grants: Arc<harness_toolkit::MemoryGrants>,
+    /// The memory store, under the memory kit.
+    pub memory: Arc<harness_memory::FakeMemoryStore>,
 }
 
 /// The configuration MemoryHost uses unless told otherwise.
@@ -363,104 +307,34 @@ pub fn memory_config() -> HostConfig {
     }
 }
 
-impl MemoryHost {
-    /// A host at `2026-11-14T09:00Z`, with the toolkit and default limits.
-    pub fn new() -> Self {
-        Self::with(memory_config())
-    }
-
-    /// A host with a configuration.
-    pub fn with(cfg: HostConfig) -> Self {
-        Self::with_files(cfg, None)
-    }
-
-    /// A host with a configuration and, when given, the files kit over a
-    /// memory store.
-    pub fn with_files(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-    ) -> Self {
-        Self::with_services(cfg, files, None)
-    }
-
-    /// A host with a configuration and, when given, the files kit over a
-    /// memory store and skills from a skill store.
-    pub fn with_services(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-    ) -> Self {
-        Self::build(cfg, files, skills, crate::WebDeps::default(), None)
-    }
-
-    /// A host with a configuration and, when given, the files kit, skills
-    /// and the web and browser kits' services.
-    pub fn with_web(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-        web: crate::WebDeps,
-    ) -> Self {
-        Self::build(cfg, files, skills, web, None)
-    }
-
-    /// A host with a configuration and, when given, the files kit over a
-    /// memory store, skills from a skill store and the shell kit over a
-    /// command backend.
-    pub fn with_backends(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-        exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
-    ) -> Self {
-        Self::build(cfg, files, skills, crate::WebDeps::default(), exec)
-    }
-
-    /// The host every constructor above makes.
-    fn build(
-        cfg: HostConfig,
-        files: Option<Arc<harness_toolkit::files::MemoryFs>>,
-        skills: Option<Arc<dyn harness_skills::SkillStore>>,
-        web: crate::WebDeps,
-        exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
-    ) -> Self {
-        let clock = Arc::new(ManualClock::new(1_794_646_800_000));
-        let spawner = Arc::new(MemorySpawner::new(clock.clone()));
-        let store = Arc::new(MemoryStore::new());
-        let model = Arc::new(ScriptedModel::default());
-        let clients = Arc::new(MemoryClients::default());
-        let scopes = Arc::new(MemoryScopes::default());
-        let blobs = Arc::new(MemoryBlobs::default());
-        let grants = Arc::new(harness_toolkit::MemoryGrants::default());
-        let deps = Deps {
-            store: store.clone(),
-            model: model.clone(),
-            clients: clients.clone(),
-            scopes: scopes.clone(),
-            blobs: blobs.clone(),
-            spawner: spawner.clone(),
-            clock: clock.clone(),
-            executor: Arc::new(InProcessExecutor::new(spawner.clone())),
-            locale: Arc::new(FixedLocale),
-            grants: Some(grants.clone()),
-            files: files.map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>),
-            skills,
-            web,
-            exec,
-        };
-        Self {
-            host: Host::new(deps, cfg),
-            store,
-            model,
-            clients,
-            scopes,
-            blobs,
-            spawner,
-            clock,
-            grants,
+/// Let the scopes see what is open in `host`: a token is minted and
+/// verified only for an approval that is pending or a question that is
+/// open there.
+pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
+    let inner = Arc::downgrade(&host.0);
+    scopes.watch_pending(move |s, x| {
+        let inner = inner.upgrade()?;
+        let st = lock(&inner.state);
+        match x {
+            Target::Approval(a) => st.approvals.get(s, a).map(|p| Open {
+                owner: p.owner.clone(),
+                requested_at: p.requested_at,
+            }),
+            // Question ids are never given twice in a session.
+            Target::Question(q) => st
+                .questions
+                .contains(&(s.clone(), q.clone()))
+                .then(|| st.sessions.get(s))
+                .flatten()
+                .map(|slot| Open {
+                    owner: slot.app.clone(),
+                    requested_at: 0,
+                }),
         }
-    }
+    });
+}
 
+impl MemoryHost {
     /// A capability token for an app (connected from the start).
     pub fn app_token(&self, app: &str, kind: AppKind) -> CapabilityToken {
         let t = CapabilityToken(format!("cap:{app}"));
@@ -492,21 +366,30 @@ impl MemoryHost {
             .expect("a token this host minted")
     }
 
-    /// Mint a user-action token, as the UI broker does when a person acts.
+    /// Mint a user-action token, as the window does when a person acts.
+    /// It is good for one decision of `approval` of `session` by `caller`,
+    /// only while the approval is pending and only if `caller` may decide
+    /// it; otherwise the token decides nothing.
     pub fn user_action(
         &self,
         caller: &Caller,
         session: &SessionId,
         approval: &ApprovalId,
     ) -> UserActionToken {
-        let t = UserActionToken(format!("ua:{}:{session}:{approval}", caller_key(caller)));
-        lock(&self.scopes.actions).insert((
-            caller_key(caller),
-            session.clone(),
-            approval.clone(),
-            t.clone(),
-        ));
-        t
+        self.scopes.mint(caller, session, approval)
+    }
+
+    /// Mint a user-action token for answering, as the window does when a
+    /// person answers. It is good for one answer to `question` of
+    /// `session` by `caller`, only while the question is open and only if
+    /// `caller` may answer it; otherwise the token answers nothing.
+    pub fn answer_action(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionToken {
+        self.scopes.mint_answer(caller, session, question)
     }
 
     /// An app disconnects.

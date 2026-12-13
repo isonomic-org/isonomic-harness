@@ -172,9 +172,11 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         executor: Arc::new(InProcessExecutor::new(pool)),
         locale: Arc::new(FixedLocale),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),
+        presets: Arc::new(MemoryPresets::default()),
         exec: None,
     };
     let mut cfg = memory_config();
@@ -462,7 +464,9 @@ fn two_hundred_sessions_across_five_apps_stay_apart() {
                 text: Some("the attacker's".into()),
                 ..AnswerInput::default()
             };
-            assert_eq!(m.block_on(m.host.answer_question(attacker, s, q, ans)), nf);
+            let t = Some(m.answer_action(attacker, s, q));
+            let got = m.block_on(m.host.answer_question(attacker, s, q, ans, t));
+            assert_eq!(got, nf);
         }
         let call = CallId::from("cal_0001");
         let out = ClientOutcome::Ok(vec![Block::text("forged")]);

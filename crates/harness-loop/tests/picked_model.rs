@@ -23,6 +23,7 @@ fn start(model: Option<&str>) -> SessionStart {
         parent: None,
         profile: Some(Profile::Standard),
         model: model.map(str::to_owned),
+        limits: None,
     }
 }
 

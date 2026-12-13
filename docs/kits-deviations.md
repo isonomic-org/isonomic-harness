@@ -154,13 +154,17 @@ the memory store.
    through the same trait method; the contract fixes only that a slip
    still finds the name and that the exact name comes first. No D1
    dependency is added to the harness.
-10. **Search returns the first results that fit and a count of the rest**,
-    with no cursor, and tells the model to narrow the folder or lengthen
-    the query. This falls short of the design's rule that every tool says
-    how to get the rest. The design's table gives `search_files` three
-    inputs (`path`, `query`, `in`); a fourth, such as `after`, fits the
-    four-field limit but changes the spec beyond the design. Open, for the
-    owner: add the field, or keep this.
+10. **Search pages with a fourth input, `after`** (closed; the design's
+    table gives `search_files` three inputs). A page shows the results
+    that fit, then "N more. Call again with after = M to go on.", where M
+    is how many results were shown so far; the next call skips that many.
+    Hits come in one fixed order (names best first then by path, text by
+    path then line), so a count names one place. It is short where a
+    path is not: a path in the closing line takes room, and one clipped
+    to 160 bytes could not name a hit for sure. `after` is a
+    whole number, also accepted as text; anything else, or a value at or
+    past the number of results, is `tool.input`. Files that change
+    between pages can make one hit show twice or not at all.
 11. **`list_dir` shows dates as UTC minutes** (`2026-11-28 06:04`). The
     harness has the person's zone only inside the `now` tool; R4 prints the
     full timestamp.
@@ -169,11 +173,16 @@ the memory store.
     and the run uses them; a call that runs
     without its access check, or with another app's places, is refused
     (`tool.unresolved`). The service still checks every place itself.
-13. **`edit_file` reads, then writes.** A change another session makes to
-    the same file between the two is lost. Open, for the owner, before the
-    engine implements the trait: an expected-content argument on `write`,
-    or an `edit` method on the service (the design's module matrix puts
-    the matcher in the engine's file service, which suggests the second).
+13. **`edit_file` writes only over what it read** (closed). It passes
+    the text it read as `expect` to `FileSystem::write`; the service
+    checks and writes as one step, all or nothing, and refuses a file
+    that no longer holds that text (or is gone) with `files.changed`, so
+    a change another session made between the read and the write is
+    kept. The matcher stays in the toolkit; the trait gains an argument,
+    not an `edit` method. `write_file` passes none: it reads nothing in
+    its call, its text is the whole new file or an addition to its end,
+    and a check against an earlier read would need that read's text,
+    which the tool does not have.
 14. **Invariant 9 is tested over generated inputs from a seeded generator,
     not a property-testing crate** (`tests/files_caps.rs`), for the reason
     in the frame's entry 6: no new dependency. The design names D4 for
@@ -226,6 +235,19 @@ the memory store.
     ahead. A purged session's change keeps its places, though not what was
     kept, so an earlier change under it can no longer be undone. A folder
     a change made goes with the last change in it to be undone.
+    `undo_change` undoes a change from the chat: the session's latest at,
+    under or above a path, picked at access from `FileSystem::changes`, so the
+    call undoes the change the person approved and no other. It always
+    asks, once, since an undo has no redo. A change made with nothing
+    kept (`keep` false) stays listed as not undoable and its undo is
+    refused with `files.not_undoable`; it still holds its places. An
+    undone change leaves the list. A forgotten change (a purged session)
+    is not listed; it too still holds its places. Two limits, both
+    open: `undo` answers success for a change it no longer holds, so a
+    change undone some other way between the call's look and its undo
+    is still reported as undone by the call; and a change made through
+    a link inside the folder is found by its real path only (the
+    refusal names that path).
 22. **Text search ignores letter case.** The design says a plain text
     match; R4's search ignores case, and a small model often gets the case
     of a word wrong. It is still not a pattern language.

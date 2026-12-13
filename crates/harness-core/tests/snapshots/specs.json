@@ -344,6 +344,10 @@
     "description": "Find files by name, or lines that contain some plain text, under a folder.",
     "input_schema": {
       "properties": {
+        "after": {
+          "description": "Results already shown",
+          "type": "integer"
+        },
         "in": {
           "description": "names or text; names when left out",
           "type": "string"
@@ -468,6 +472,28 @@
       "properties": {
         "path": {
           "description": "A linked folder's name, then the path inside it, like Design/notes.md",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
+    "name": "undo_change",
+    "description": "Undo a change this chat made to a file or folder: the latest one at path, or the latest of all if path is empty.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "description": "The changed file or folder, like Design/notes.md; empty for the latest change",
           "type": "string"
         }
       },

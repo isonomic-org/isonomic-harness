@@ -27,10 +27,12 @@
 mod admin;
 mod allows;
 mod api;
+mod builder;
 mod calls;
 #[cfg(test)]
 mod calls_tests;
 mod cancel;
+mod create_at;
 mod early;
 mod events;
 pub mod exec;
@@ -39,7 +41,9 @@ mod host;
 #[cfg(test)]
 mod inner_tests;
 mod kits;
+mod kitset;
 mod memory;
+mod presets;
 mod purge;
 mod running;
 mod sessions;
@@ -47,20 +51,26 @@ mod skills;
 mod stream;
 #[cfg(test)]
 mod stream_tests;
+#[cfg(test)]
+mod taken_tests;
 mod titles;
 pub mod traits;
 mod types;
+pub mod user_actions;
 mod watch;
 mod web;
 #[cfg(test)]
 mod web_tests;
 
+pub use builder::MemoryHostBuilder;
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
 pub use host::{Deps, Host};
 pub use memory::{
-    memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost, MemoryScopes, ScriptedModel,
+    memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost, ScriptedModel,
 };
+pub use presets::{MemoryPresets, PresetRecord, PresetStore};
 pub use traits::*;
 pub use types::*;
+pub use user_actions::MemoryScopes;
 pub use web::WebDeps;

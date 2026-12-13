@@ -229,12 +229,12 @@ fn results_and_answers_name_a_session_the_caller_owns() {
     };
     let q = QuestionId::from("qst_0001");
     assert_eq!(
-        m.block_on(m.host.answer_question(&b, &sa, &q, answer.clone())),
+        m.block_on(m.host.answer_question(&b, &sa, &q, answer.clone(), None)),
         Err(HostError::NotFound)
     );
     // No such question in the caller's own session either.
     assert_eq!(
-        m.block_on(m.host.answer_question(&a, &sa, &q, answer)),
+        m.block_on(m.host.answer_question(&a, &sa, &q, answer, None)),
         Err(HostError::NotFound)
     );
 }
@@ -270,18 +270,21 @@ fn two_sessions_with_the_same_question_id_stay_apart() {
         skipped: false,
     };
     m.model.text("Noted.");
-    m.block_on(m.host.answer_question(&a, &s2, &id, answer.clone()))
+    let t = Some(m.answer_action(&a, &s2, &id));
+    m.block_on(m.host.answer_question(&a, &s2, &id, answer.clone(), t))
         .unwrap();
     assert_eq!((count(&m, &s1, "answer"), count(&m, &s2, "answer")), (0, 1));
     // The other session's question is still open, and takes its own answer.
     assert_eq!(open(&s1), std::slice::from_ref(&id));
     assert!(open(&s2).is_empty());
+    let t = Some(m.answer_action(&a, &s2, &id));
     assert_eq!(
-        m.block_on(m.host.answer_question(&a, &s2, &id, answer.clone())),
+        m.block_on(m.host.answer_question(&a, &s2, &id, answer.clone(), t)),
         Err(HostError::NotFound)
     );
     m.model.text("Noted here too.");
-    m.block_on(m.host.answer_question(&a, &s1, &id, answer))
+    let t = Some(m.answer_action(&a, &s1, &id));
+    m.block_on(m.host.answer_question(&a, &s1, &id, answer, t))
         .unwrap();
     assert_eq!(count(&m, &s1, "answer"), 1);
 }

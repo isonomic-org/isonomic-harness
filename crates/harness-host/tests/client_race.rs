@@ -65,11 +65,20 @@ impl SessionStore for Answering {
         self.inner.put_meta(meta)
     }
 
+    fn get_meta<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
+        self.inner.get_meta(session)
+    }
+
     fn list_meta<'a>(
         &'a self,
         owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
     ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
-        self.inner.list_meta(owner)
+        self.inner.list_meta(owner, after, limit)
     }
 
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
@@ -95,7 +104,9 @@ fn answered_as_logged(n: usize) {
         clock,
         executor: Arc::new(InProcessExecutor::new(spawner.clone())),
         locale: Arc::new(FixedLocale),
+        presets: Arc::new(harness_host::MemoryPresets::default()),
         grants: None,
+        kits: Vec::new(),
         files: None,
         skills: None,
         web: Default::default(),

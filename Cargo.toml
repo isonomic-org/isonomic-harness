@@ -23,6 +23,7 @@ harness-compact = { path = "crates/harness-compact" }
 harness-loop = { path = "crates/harness-loop" }
 harness-toolkit = { path = "crates/harness-toolkit" }
 harness-skills = { path = "crates/harness-skills" }
+harness-memory = { path = "crates/harness-memory" }
 harness-host = { path = "crates/harness-host" }
 
 [workspace.lints.rust]

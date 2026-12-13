@@ -9,7 +9,6 @@ use crate::exec::lock;
 use crate::host::Slot;
 use crate::*;
 use harness_core::*;
-use harness_log::SessionStore;
 use harness_loop::{Input as LoopInput, Output};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
@@ -164,7 +163,7 @@ fn a_purged_session_saves_and_publishes_nothing_more() {
 fn a_purged_session_is_not_archived() {
     let (m, a, s, slot) = rig();
     let row = || {
-        let rows = m.block_on(m.store.list_meta(None)).unwrap();
+        let rows = m.block_on(harness_log::all_meta(&*m.store, None)).unwrap();
         rows.into_iter().find(|r| r.id == s)
     };
     // The purge has marked the session and not yet dropped it: the call
@@ -196,7 +195,7 @@ fn a_session_a_purge_refuses_leaves_no_skills_state() {
         .create_session(&a, &PresetId::from("helper"), CreateOptions::default());
     let s = m.block_on(made).unwrap();
     let inner = m.host.0.clone();
-    let kit = inner.skills.clone().unwrap();
+    let kit = inner.skills().cloned().unwrap();
     assert!(kit.offered(&s).is_some());
     m.model.text("Hello.");
     let input = Input {
@@ -355,4 +354,116 @@ fn a_hang_with_no_request_open_fails_the_session_at_the_first_fire() {
     lock(&slot.outbox).retain(|o| !matches!(o, Output::Request { .. }));
     m.advance(11_000);
     assert!(slot.failed.load(SeqCst));
+}
+
+#[test]
+fn a_preset_being_stored_takes_no_second_version_meanwhile() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let key = (Some(AppId::from("chat")), PresetId::from("helper"));
+    // As if another call were writing a version of it right now.
+    lock(&m.host.0.state).presets_writing.insert(key.clone());
+    let Err(HostError::InvalidPreset(d)) = m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+    else {
+        panic!("one version is written at a time")
+    };
+    assert!(
+        d.iter().any(|d| d.message.contains("being stored")),
+        "{d:?}"
+    );
+    let listed = m.block_on(m.host.list_presets(&a)).unwrap();
+    assert!(listed.iter().all(|p| p.reference.id.as_str() != "helper"));
+    // Once that write is done, the number is free.
+    lock(&m.host.0.state).presets_writing.remove(&key);
+    let made = m
+        .block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    assert_eq!(made.version, 1);
+}
+
+#[test]
+fn an_app_is_not_removed_while_one_of_its_presets_is_being_stored() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (shell, chat) = (m.caller(&m.shell_token()), AppId::from("chat"));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let helper = PresetId::from("helper");
+    let made = m.host.create_session(&a, &helper, CreateOptions::default());
+    let s = m.block_on(made).unwrap();
+    // As if a call were writing a version of it right now.
+    let key = (Some(chat.clone()), helper);
+    lock(&m.host.0.state).presets_writing.insert(key.clone());
+    let busy = m.block_on(m.host.remove_app(&shell, &chat));
+    assert!(matches!(busy, Err(HostError::InvalidInput(_))), "{busy:?}");
+    // Nothing went: not the session, not the preset.
+    assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
+    assert_eq!(m.block_on(m.presets.list()).unwrap().len(), 1);
+    // While an app is removed it stores no preset.
+    lock(&m.host.0.state).presets_writing.remove(&key);
+    lock(&m.host.0.state).presets_removing.insert(chat.clone());
+    let Err(HostError::InvalidPreset(d)) = m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+    else {
+        panic!("no preset is stored for an app that is being removed")
+    };
+    assert!(
+        d.iter().any(|d| d.message.contains("being removed")),
+        "{d:?}"
+    );
+    let twice = m.block_on(m.host.remove_app(&shell, &chat));
+    assert!(
+        matches!(twice, Err(HostError::InvalidInput(_))),
+        "{twice:?}"
+    );
+    lock(&m.host.0.state).presets_removing.remove(&chat);
+    assert_eq!(
+        m.block_on(m.host.remove_app(&shell, &chat))
+            .map(|r| r.sessions),
+        Ok(1)
+    );
+    assert!(m.block_on(m.presets.list()).unwrap().is_empty());
+    assert!(!lock(&m.host.0.state).presets_removing.contains(&chat));
+}
+
+#[test]
+fn a_session_is_not_made_on_a_preset_read_before_its_app_was_removed() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (shell, chat) = (m.caller(&m.shell_token()), AppId::from("chat"));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let helper = PresetId::from("helper");
+    // A create that has read its preset and waits; meanwhile the app is
+    // removed, its presets with it.
+    let at = m.host.0.removals();
+    let read = m.block_on(m.host.get_preset(&a, &helper)).unwrap();
+    m.block_on(m.host.remove_app(&shell, &chat)).unwrap();
+    let opts = CreateOptions::default();
+    let late = m.host.create_with(&a, &helper, Some((read, at)), opts);
+    assert_eq!(m.block_on(late), Err(HostError::NotFound));
+    let rows = m.block_on(harness_log::all_meta(&*m.store, None)).unwrap();
+    assert!(rows.is_empty(), "{rows:?}");
+    // A create that begins afterwards finds no such preset.
+    let opts = CreateOptions::default();
+    let after = m.block_on(m.host.create_session(&a, &helper, opts));
+    assert_eq!(after, Err(HostError::NotFound));
+}
+
+#[test]
+fn a_session_is_made_on_a_preset_read_before_its_app_was_purged() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (shell, chat) = (m.caller(&m.shell_token()), AppId::from("chat"));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let helper = PresetId::from("helper");
+    // A purge keeps the app's presets: a create that read its preset
+    // before the purge ended goes on.
+    let at = m.host.0.removals();
+    let read = m.block_on(m.host.get_preset(&a, &helper)).unwrap();
+    m.block_on(m.host.purge(&shell, &chat)).unwrap();
+    let opts = CreateOptions::default();
+    let late = m.host.create_with(&a, &helper, Some((read, at)), opts);
+    let s = m.block_on(late).unwrap();
+    assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
 }

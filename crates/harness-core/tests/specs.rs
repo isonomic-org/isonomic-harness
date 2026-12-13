@@ -28,8 +28,9 @@ const SHELL_PATH: &str = concat!(
 /// What the kit and skill specs of the full set should take, in bytes.
 const TARGET: usize = 4608;
 /// What they are held at while they are over `TARGET`. Lower it as specs
-/// are shortened; drop it once the total is within `TARGET`.
-const HELD: usize = 6003;
+/// are shortened; drop it once the total is within `TARGET`. It was 6003
+/// before `undo_change` (294 bytes) and `search_files`'s `after` (65).
+const HELD: usize = 6362;
 const _: () = assert!(
     HELD > TARGET,
     "within the target: check against TARGET alone"
@@ -71,7 +72,7 @@ fn every_spec_matches_its_snapshot() {
     web.extend(screen_specs());
     check(WEB_PATH, &web);
     // The model-facing size of the kit and skill specs together. The
-    // full set is meant to fit `TARGET`; these 19 are over it, so
+    // full set is meant to fit `TARGET`; these 20 are over it, so
     // until they are shortened (`docs/status.md`) the check holds them
     // at `HELD`, the size they have today: no spec may grow.
     let sized: Vec<ToolSpec> = FILES_SPECS

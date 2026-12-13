@@ -7,6 +7,7 @@
 
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
+use crate::purge::Read;
 use crate::titles::{picked, titled};
 use crate::types::*;
 use harness_core::future::BoxFuture;
@@ -48,23 +49,6 @@ fn last_seq(slot: &Slot) -> Seq {
 }
 
 impl Inner {
-    pub(crate) fn preset(
-        &self,
-        owner: &AppId,
-        id: &PresetId,
-        version: Option<u32>,
-    ) -> Option<StoredPreset> {
-        let st = lock(&self.state);
-        let pick = |list: &Vec<StoredPreset>| match version {
-            Some(v) => list.iter().find(|p| p.reference.version == v).cloned(),
-            None => list.last().cloned(),
-        };
-        st.presets
-            .get(&(Some(owner.clone()), id.clone()))
-            .and_then(pick)
-            .or_else(|| st.presets.get(&(None, id.clone())).and_then(pick))
-    }
-
     pub(crate) fn new_slot(
         &self,
         meta: SessionMeta,
@@ -72,6 +56,7 @@ impl Inner {
         cfg: harness_loop::Config,
         opt_in: bool,
         preset: &Preset,
+        from: Option<&SessionId>,
     ) -> Arc<Slot> {
         let now = self.now();
         let kits: Vec<String> = cfg
@@ -81,8 +66,8 @@ impl Inner {
             .map(|t| t.name.clone())
             .collect();
         let result_cap = self.result_cap(&cfg);
-        let registry = self.registry_for(preset, &meta.app, &kits);
-        self.web.replay(&meta.id, lp.events());
+        let registry = self.registry_for(preset, (&meta.app, &meta.id), &kits);
+        self.opened(&meta.id, from, lp.events());
         Arc::new(Slot {
             id: meta.id.clone(),
             app: meta.app.clone(),
@@ -133,7 +118,7 @@ impl Inner {
         limits: Option<harness_policy::Limits>,
     ) -> harness_loop::Config {
         let kits = self.kit_tools(preset, app, session, profile.as_ref(), model);
-        let specs = self.registry_for(preset, app, &kits).specs();
+        let specs = self.registry_for(preset, (app, session), &kits).specs();
         let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs);
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
@@ -151,31 +136,34 @@ impl Inner {
             Some(s) => s,
             None => {
                 let read_at = self.purges();
-                let metas = self.deps.store.list_meta(None).await?;
-                let meta = metas
-                    .into_iter()
-                    .find(|m| &m.id == id)
-                    .ok_or(HostError::NotFound)?;
+                let row = self.deps.store.get_meta(id).await?;
+                let meta = row.ok_or(HostError::NotFound)?;
                 if !caller.scope.sees(&meta.app) {
                     return Err(HostError::NotFound);
                 }
                 let events = self.history(&meta).await?;
-                // The log says what the session runs on: profile and model.
-                let (profile, model) = events
+                // The log says what the session runs on: profile, model
+                // and the limits it was created with.
+                let (profile, model, limits) = events
                     .iter()
                     .filter(|e| &e.session == id)
                     .find_map(|e| match &e.event {
-                        Event::SessionStart(s) => Some((s.profile.clone(), s.model.clone())),
+                        Event::SessionStart(s) => {
+                            Some((s.profile.clone(), s.model.clone(), s.limits))
+                        }
                         _ => None,
                     })
                     .unwrap_or_default();
-                let stored = self
-                    .preset(&meta.app, &meta.preset.id, Some(meta.preset.version))
-                    .or_else(|| self.preset(&meta.app, &PresetId::from("chat"), None));
-                let preset = stored.and_then(|p| p.preset).ok_or(HostError::NotFound)?;
+                let limits = limits.map(harness_policy::Limits::from);
+                let preset = self.preset_of(&meta.app, &meta.preset).await?;
                 let model = harness_loop::picked_model(model.as_deref());
                 let cfg = self.model_config(
-                    self.loop_config(&preset, (&meta.app, id), (profile, model.as_deref()), None),
+                    self.loop_config(
+                        &preset,
+                        (&meta.app, id),
+                        (profile, model.as_deref()),
+                        limits,
+                    ),
                     model.as_deref(),
                 );
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
@@ -186,7 +174,7 @@ impl Inner {
                 let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
                 let failed = lp.failed();
-                let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset);
+                let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset, None);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
                 let slot = self.admit_loaded(slot, &used, (since, read_at))?;
@@ -252,14 +240,34 @@ impl Host {
         preset: &PresetId,
         opts: CreateOptions,
     ) -> Fut<'_, SessionId> {
+        self.create_with(caller, preset, None, opts)
+    }
+
+    /// `create_session` on `pinned` (a preset, and `removals()` from
+    /// before it was read), else the latest.
+    pub(crate) fn create_with(
+        &self,
+        caller: &Caller,
+        preset: &PresetId,
+        pinned: Option<(StoredPreset, u64)>,
+        opts: CreateOptions,
+    ) -> Fut<'_, SessionId> {
         let (me, caller, preset) = (self.0.clone(), caller.clone(), preset.clone());
         Box::pin(async move {
             let mut opts = opts;
             opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
-            let stored = me
-                .preset(&owner, &preset, None)
-                .ok_or(HostError::NotFound)?;
+            me.read_presets().await?;
+            // The preset is picked no later than `at`: a session is not
+            // kept once its app's presets were removed since then.
+            let (stored, at) = match pinned {
+                Some(found) => found,
+                None => {
+                    let at = me.removals();
+                    let found = me.preset(&owner, &preset, None);
+                    (found.ok_or(HostError::NotFound)?, at)
+                }
+            };
             let p = stored
                 .preset
                 .ok_or(HostError::InvalidPreset(stored.diagnostics))?;
@@ -277,6 +285,7 @@ impl Host {
                 parent: None,
                 profile: me.profile(),
                 model,
+                limits: opts.limits.and_then(|l| l.recorded()),
             };
             let cfg = me.model_config(
                 me.loop_config(
@@ -303,9 +312,9 @@ impl Host {
                 updated_at: now,
                 model,
             };
-            let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p);
+            let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p, None);
             lock(&slot.outbox).extend(outs);
-            let slot = me.admit(&id, slot, None)?;
+            let slot = me.admit(&id, slot, Read::Preset(at))?;
             me.flush(&slot).await;
             if let Some(t) = opts.title {
                 me.apply(&slot, LoopInput::Rename(t)).await;
@@ -323,7 +332,7 @@ impl Host {
         let (me, caller) = (self.0.clone(), caller.clone());
         Box::pin(async move {
             let owner = caller.scope.app().cloned();
-            let mut metas = me.deps.store.list_meta(owner.as_ref()).await?;
+            let mut metas = harness_log::all_meta(&*me.deps.store, owner.as_ref()).await?;
             metas.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
             let text = filter.text.as_ref().map(|t| t.to_lowercase());
             let rows: Vec<SessionMeta> = metas
@@ -477,10 +486,10 @@ impl Host {
                 ..parent_meta
             };
             let preset = slot.cfg.preset.clone();
-            me.skills.iter().for_each(|k| k.fork(&id, &child));
-            let new = me.new_slot(meta, lp, slot.cfg.clone(), slot.location_opt_in, &preset);
+            let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
+            let new = me.new_slot(meta, lp, cfg, opt_in, &preset, Some(&id));
             lock(&new.outbox).extend(outs);
-            let new = me.admit(&child, new, Some(read_at))?;
+            let new = me.admit(&child, new, Read::Log(read_at))?;
             me.flush(&new).await;
             Ok(child)
         })

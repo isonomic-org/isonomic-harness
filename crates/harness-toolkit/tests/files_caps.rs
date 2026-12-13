@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Invariant 9 over generated inputs: a files result never exceeds its
-//! cap, and the pages of a read or a listing cover the whole content with
-//! no gap and no overlap. Inputs come from a small seeded generator: long
-//! and multibyte lines, every line ending, long names and paths, many
-//! entries, and caps from the smallest up.
+//! cap, and the pages of a read, a listing or a search cover the whole
+//! content with no gap and no overlap. Inputs come from a small seeded
+//! generator: long and multibyte lines, every line ending, long names and
+//! paths, many entries, and caps from the smallest up.
 
 use harness_core::*;
 use harness_toolkit::files::contract::wait;
@@ -273,6 +273,60 @@ fn the_smallest_cases_are_kept_by_hand() {
             .unwrap();
         assert_eq!(roots_cover("one past", &linked(full + 1), cap), 2, "{cap}");
         roots_cover("several pages", &linked((3 * full).min(400)), cap);
+    }
+}
+
+/// Search pages fit the cap and, followed by `after`, show every hit once
+/// in the order of one search over everything.
+#[test]
+fn search_pages_cover_every_hit_once_in_order() {
+    let mut g = Gen(0xA076_1D64_78BD_642F);
+    for case in 0..20 {
+        let fs = Arc::new(MemoryFs::new());
+        fs.link("chat", "f1", "Design", false);
+        for _ in 0..g.below(16) + 1 {
+            let path = format!("{}/{}", g.name(), g.name());
+            fs.put("f1", &path, &g.content());
+        }
+        let tools = files_kit(fs);
+        let cap = g.cap();
+        let text = g.below(2) == 0;
+        // Every generated name starts with `n`, so a name search pages.
+        let query = if text { "Z-" } else { "n" };
+        let input = |after: usize| {
+            Value::object([
+                ("path", s("Design")),
+                ("query", s(query)),
+                ("in", s(if text { "text" } else { "names" })),
+                ("after", Value::from(after as u64)),
+            ])
+        };
+        let whole = body(&run(&tools, 0, "search_files", input(0), 1 << 30));
+        let mut rows = String::new();
+        let (mut after, mut n) = (0, 0);
+        loop {
+            n += 1;
+            assert!(n < 2000, "case {case}: too many pages");
+            let page = body(&run(&tools, n, "search_files", input(after), cap));
+            let (shown, next) = match page.split_once(" more. Call again with after = ") {
+                Some((head, rest)) => {
+                    let head = &head[..head.rfind('\n').map_or(0, |i| i + 1)];
+                    let next = rest.trim_end().trim_end_matches(" to go on.");
+                    (head.to_owned(), Some(next.parse::<usize>().unwrap()))
+                }
+                None => (page.clone(), None),
+            };
+            rows.push_str(&shown);
+            match next {
+                Some(next) => {
+                    assert!(next > after, "case {case}: a page must move on");
+                    assert_eq!(next, rows.lines().count(), "case {case}");
+                    after = next;
+                }
+                None => break,
+            }
+        }
+        assert_eq!(rows, whole, "case {case}");
     }
 }
 

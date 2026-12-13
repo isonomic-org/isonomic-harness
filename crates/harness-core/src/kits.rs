@@ -181,6 +181,7 @@ pub const FILES_SPECS: &[KitSpec] = &[
             field("path", "string", "The folder to search, like Design", true),
             field("query", "string", "The name or the text to find", true),
             field("in", "string", "names or text; names when left out", false),
+            field("after", "integer", "Results already shown", false),
         ],
         READ_IN,
         true,
@@ -221,6 +222,18 @@ pub const FILES_SPECS: &[KitSpec] = &[
         "trash_path",
         "Move a file or folder to the Trash, where the person can get it back.",
         &[PATH],
+        CHANGE,
+        false,
+    ),
+    files(
+        "undo_change",
+        "Undo a change this chat made to a file or folder: the latest one at path, or the latest of all if path is empty.",
+        &[field(
+            "path",
+            "string",
+            "The changed file or folder, like Design/notes.md; empty for the latest change",
+            true,
+        )],
         CHANGE,
         false,
     ),
@@ -266,6 +279,12 @@ pub mod files_errors {
     /// An undo of a change whose places no longer hold what it left: they
     /// were changed some other way since, and the undo would replace that.
     pub const UNDO_CONFLICT: &str = "files.undo_conflict";
+    /// `undo_change` found no change of this chat to undo there.
+    pub const NOTHING_TO_UNDO: &str = "files.nothing_to_undo";
+    /// The change was made with nothing kept for its undo.
+    pub const NOT_UNDOABLE: &str = "files.not_undoable";
+    /// The file no longer holds what the caller read.
+    pub const CHANGED: &str = "files.changed";
 }
 
 #[cfg(test)]
@@ -274,7 +293,7 @@ mod tests {
 
     #[test]
     fn specs_are_flat_short_and_scoped() {
-        assert_eq!(FILES_SPECS.len(), 7);
+        assert_eq!(FILES_SPECS.len(), 8);
         for s in FILES_SPECS {
             assert!(s.fields.len() <= 4, "{}", s.name);
             assert!(s.description.chars().count() <= 140, "{}", s.name);
