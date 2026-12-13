@@ -162,16 +162,17 @@ impl Inner {
                 let limits = limits.map(harness_policy::Limits::from);
                 let preset = self.preset_of(&meta.app, &meta.preset).await?;
                 let model = harness_loop::picked_model(model.as_deref());
-                let cfg = self.model_config(
-                    self.loop_config(
-                        &preset,
-                        (&meta.app, id),
-                        (profile, model.as_deref()),
-                        limits,
-                    ),
-                    model.as_deref(),
-                )
-                .with_components(components);
+                let cfg = self
+                    .model_config(
+                        self.loop_config(
+                            &preset,
+                            (&meta.app, id),
+                            (profile, model.as_deref()),
+                            limits,
+                        ),
+                        model.as_deref(),
+                    )
+                    .with_components(components);
                 let cfg = self.with_skills(cfg, &meta.app, id).await;
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.

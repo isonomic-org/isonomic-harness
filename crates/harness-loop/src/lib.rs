@@ -34,8 +34,8 @@ mod title;
 mod tools;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};
-pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
+pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
 
 pub use context::{context_text, long_date};
 pub use machine::Session;

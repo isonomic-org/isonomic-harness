@@ -20,7 +20,10 @@ fn a_set_of_known_names_within_the_caps_is_taken() {
     assert_eq!(Components::default().check(), Ok(()));
     let all_shows = crate::display::DISPLAY_SPECS.iter().map(|s| s.name);
     let all_asks = crate::ask::ASK_SPECS.iter().map(|s| s.name);
-    let full = set(&all_shows.collect::<Vec<_>>(), &all_asks.collect::<Vec<_>>());
+    let full = set(
+        &all_shows.collect::<Vec<_>>(),
+        &all_asks.collect::<Vec<_>>(),
+    );
     assert!(full.show.len() <= MAX_SHOWS && full.ask.len() <= MAX_ASKS);
     assert_eq!(full.check(), Ok(()));
 }
@@ -28,10 +31,22 @@ fn a_set_of_known_names_within_the_caps_is_taken() {
 #[test]
 fn unknown_names_duplicates_and_engine_tools_are_refused() {
     let cases = [
-        (set(&["show_map"], &[]), "show[0]: \"show_map\" is not a show component."),
-        (set(&["ask_form"], &[]), "show[0]: \"ask_form\" is not a show component."),
-        (set(&[], &["ask_user"]), "ask[0]: \"ask_user\" is not an ask component."),
-        (set(&[], &["show_table"]), "ask[0]: \"show_table\" is not an ask component."),
+        (
+            set(&["show_map"], &[]),
+            "show[0]: \"show_map\" is not a show component.",
+        ),
+        (
+            set(&["ask_form"], &[]),
+            "show[0]: \"ask_form\" is not a show component.",
+        ),
+        (
+            set(&[], &["ask_user"]),
+            "ask[0]: \"ask_user\" is not an ask component.",
+        ),
+        (
+            set(&[], &["show_table"]),
+            "ask[0]: \"show_table\" is not an ask component.",
+        ),
         (
             set(&["show_table", "show_table"], &[]),
             "show[1]: \"show_table\" is listed twice.",
@@ -46,7 +61,10 @@ fn unknown_names_duplicates_and_engine_tools_are_refused() {
     }
     let long = "x".repeat(500);
     let err = set(&[long.as_str()], &[]).check().unwrap_err();
-    assert!(err.len() < 80, "a refusal quotes at most 40 characters: {err}");
+    assert!(
+        err.len() < 80,
+        "a refusal quotes at most 40 characters: {err}"
+    );
 }
 
 #[test]

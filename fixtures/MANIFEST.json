@@ -73,6 +73,15 @@
       "sessions": 1
     },
     {
+      "bytes": 15311,
+      "committed": true,
+      "events": 42,
+      "file": "components.jsonl",
+      "fnv1a64": "cc4ddd7ecf265881",
+      "name": "components",
+      "sessions": 1
+    },
+    {
       "bytes": 16306,
       "committed": true,
       "events": 64,

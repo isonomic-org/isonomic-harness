@@ -65,7 +65,10 @@ impl Components {
     pub fn check(&self) -> Result<(), String> {
         for (i, name) in self.show.iter().enumerate() {
             if display::display_spec(name).is_none() {
-                return Err(format!("show[{i}]: \"{}\" is not a show component.", quoted(name)));
+                return Err(format!(
+                    "show[{i}]: \"{}\" is not a show component.",
+                    quoted(name)
+                ));
             }
             if self.show[..i].contains(name) {
                 return Err(format!("show[{i}]: \"{name}\" is listed twice."));
@@ -73,17 +76,24 @@ impl Components {
         }
         for (i, name) in self.ask.iter().enumerate() {
             if ask::ask_spec(name).is_none() {
-                return Err(format!("ask[{i}]: \"{}\" is not an ask component.", quoted(name)));
+                return Err(format!(
+                    "ask[{i}]: \"{}\" is not an ask component.",
+                    quoted(name)
+                ));
             }
             if self.ask[..i].contains(name) {
                 return Err(format!("ask[{i}]: \"{name}\" is listed twice."));
             }
         }
         if self.show.len() > MAX_SHOWS {
-            return Err(format!("A session offers at most {MAX_SHOWS} show components."));
+            return Err(format!(
+                "A session offers at most {MAX_SHOWS} show components."
+            ));
         }
         if self.ask.len() > MAX_ASKS {
-            return Err(format!("A session offers at most {MAX_ASKS} ask components."));
+            return Err(format!(
+                "A session offers at most {MAX_ASKS} ask components."
+            ));
         }
         if let Some(text) = &self.catalog {
             if text.trim().is_empty() {
@@ -95,7 +105,10 @@ impl Components {
                     text.len()
                 ));
             }
-            if text.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+            if text
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t')
+            {
                 return Err("The catalog holds a control character.".into());
             }
         }
@@ -104,7 +117,10 @@ impl Components {
 
     /// The catalog as it goes into the system text: trimmed.
     pub fn catalog_text(&self) -> Option<&str> {
-        self.catalog.as_deref().map(str::trim).filter(|t| !t.is_empty())
+        self.catalog
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
     }
 }
 

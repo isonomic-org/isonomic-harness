@@ -592,5 +592,8 @@ fn from_log(cfg: Config, id: &SessionId, events: &[SessionEvent]) -> (AppId, Con
     let start = start_of(id, events);
     let app = start.map_or_else(|| AppId::from(""), |s| s.app.clone());
     let cfg = cfg.with_model(start.and_then(|s| s.model.as_deref()));
-    (app, cfg.with_components(start.and_then(|s| s.components.clone())))
+    (
+        app,
+        cfg.with_components(start.and_then(|s| s.components.clone())),
+    )
 }
