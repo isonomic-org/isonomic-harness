@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The files kit (`docs/kits.md`): the service the seven tools work
+//! The files kit (`docs/kits.md`): the service the eight tools work
 //! through, and the logical paths they take. A path is a linked folder's
 //! label, then a path inside it, like `Design/notes.md`. The service owns
 //! the real locations; the tools never see one.
@@ -78,6 +78,54 @@ pub struct ChangeId {
     pub call: CallId,
 }
 
+/// What a change did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeKind {
+    /// Created, replaced, added to or edited a file.
+    Write,
+    /// Moved or renamed a file or folder: `paths` is from, then to.
+    Move,
+    /// Moved a file or folder to the Trash.
+    Trash,
+}
+
+/// Whether a change can be undone now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChangeState {
+    /// [`FileSystem::undo`] would put its places back.
+    Undoable,
+    /// A later change that is not undone touched this path (inside the
+    /// folder): the undo is refused with `files.changed_since`.
+    Blocked(String),
+    /// It was made with nothing kept: the undo is refused with
+    /// `files.not_undoable`.
+    NotKept,
+    /// This path (inside the folder) no longer holds what the change left:
+    /// it was changed outside the engine since, and the undo is refused
+    /// with `files.undo_conflict`.
+    Conflict(String),
+}
+
+/// A change a session made that is not undone, as
+/// [`FileSystem::changes`] lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// The call that made it.
+    pub by: ChangeId,
+    /// The linked folder's id.
+    pub folder: String,
+    /// The paths inside the folder it touched: one, or from and to for a
+    /// move.
+    pub paths: Vec<String>,
+    /// For each of `paths`, whether something was there before the
+    /// change: its undo puts that back, or removes what the change made.
+    pub existed: Vec<bool>,
+    /// What it did.
+    pub what: ChangeKind,
+    /// Whether it can be undone now.
+    pub state: ChangeState,
+}
+
 /// One search hit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
@@ -145,11 +193,12 @@ pub trait FileSystem: Send + Sync {
     /// `files.changed_since`, changing nothing, while a later change that
     /// is not undone (a purged session's included) touched any of the
     /// same places, whichever app made it; a folder `by` made goes once
-    /// nothing is left in it. Refused with `files.undo_conflict`, changing
-    /// nothing, while a place `by` touched holds anything but what `by`
-    /// left there (changed outside the engine since; edited back, it
-    /// undoes again, so the content counts, not its time), or a folder
-    /// above one is no longer a folder.
+    /// nothing is left in it. A change made with nothing kept (`keep`
+    /// false) is refused with `files.not_undoable`. Refused with
+    /// `files.undo_conflict`, changing nothing, while a place `by` touched
+    /// holds anything but what `by` left there (changed outside the engine
+    /// since; edited back, it undoes again, so the content counts, not its
+    /// time), or a folder above one is no longer a folder.
     fn undo<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>>;
 
     /// [`undo`](Self::undo), told whether the person confirmed that it
@@ -235,6 +284,21 @@ pub trait FileSystem: Send + Sync {
     /// default answers for the folder.
     fn reversible_at(&self, at: &Place) -> bool {
         self.reversible(&at.folder)
+    }
+
+    /// The changes `session` of `app` made that are not undone, newest
+    /// first, at most `max`, each with the state [`undo`](Self::undo)
+    /// would act on now. Never another session's or another app's. A
+    /// change whose session was forgotten is not listed. The default lists
+    /// none, so nothing can be undone from the chat.
+    fn changes<'a>(
+        &'a self,
+        app: &'a AppId,
+        session: &'a SessionId,
+        max: usize,
+    ) -> BoxFuture<'a, Vec<Change>> {
+        let _ = (app, session, max);
+        harness_core::future::ready(Vec::new())
     }
 
     /// Drop what was kept for the undo of every change `sessions` made:

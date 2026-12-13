@@ -97,7 +97,7 @@ fn s(v: &str) -> Value {
 }
 
 #[test]
-fn seven_tools_in_spec_order_offered_only_with_a_link() {
+fn eight_tools_in_spec_order_offered_only_with_a_link() {
     let k = kit();
     let names: Vec<String> = k.tools.iter().map(|t| t.spec().name).collect();
     assert_eq!(
@@ -109,7 +109,8 @@ fn seven_tools_in_spec_order_offered_only_with_a_link() {
             "write_file",
             "edit_file",
             "move_path",
-            "trash_path"
+            "trash_path",
+            "undo_change"
         ]
     );
     assert!(k.tools.iter().all(|t| t.offered(&AppId::from("chat"))));

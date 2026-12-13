@@ -484,6 +484,28 @@
     "scope": "folder"
   },
   {
+    "name": "undo_change",
+    "description": "Undo a change this chat made to a file or folder: the latest one at path, or the latest of all if path is empty.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "description": "The changed file or folder, like Design/notes.md; empty for the latest change",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
     "name": "ask_form",
     "description": "Ask the person to fill in a short form. Use when you need two to six facts at once.",
     "input_schema": {
