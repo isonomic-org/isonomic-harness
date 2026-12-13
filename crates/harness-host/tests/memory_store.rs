@@ -26,8 +26,6 @@ fn memory_host_carries_the_store_and_a_purge_keeps_memory() {
         .unwrap();
     assert!(m.log(&s).is_empty());
     let resolver: &dyn MemoryResolver = m.memory.as_ref();
-    assert_eq!(
-        wait(resolver.resolve(&saved.reference)),
-        Ok(Resolved::Text("Prefers metric units.".into()))
-    );
+    let got = wait(resolver.resolve(&saved.reference)).unwrap();
+    assert_eq!(got.text(), Some("Prefers metric units."));
 }

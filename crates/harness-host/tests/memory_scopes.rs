@@ -78,11 +78,11 @@ impl Bench {
         let json = serde_json::to_string(&input).unwrap();
         self.m.model.calls(&[("memory_write", &json)]);
         self.say(s, text);
-        let results = self.m.log(s).into_iter().filter_map(|e| match e.event {
+        let mut results = self.m.log(s).into_iter().filter_map(|e| match e.event {
             Event::ToolResult(r) => Some(r),
             _ => None,
         });
-        results.last().expect("a result")
+        results.next_back().expect("a result")
     }
 
     fn seq_of(&self, s: &SessionId, text: &str) -> Seq {
@@ -96,11 +96,11 @@ impl Bench {
 
     fn context_memory(&self, s: &SessionId) -> Vec<MemoryRef> {
         let log = self.m.log(s).into_iter();
-        let ctx = log.filter_map(|e| match e.event {
+        let mut ctx = log.filter_map(|e| match e.event {
             Event::System(x) if x.origin == SystemOrigin::Context => Some(x.memory),
             _ => None,
         });
-        ctx.last().unwrap_or_default()
+        ctx.next_back().unwrap_or_default()
     }
 }
 
@@ -223,4 +223,59 @@ fn a_session_that_read_memory_it_may_not_change_writes_none_after_a_restart() {
     let third = again.restart(UserMemory::Read);
     let r = third.write(&own, app_write(seq), "And again.");
     assert_eq!(r.outcome, ToolOutcome::Ok, "{r:?}");
+}
+
+fn context_text(b: &Bench, s: &SessionId) -> String {
+    let log = b.m.log(s).into_iter();
+    let mut ctx = log.filter_map(|e| match e.event {
+        Event::System(x) if x.origin == SystemOrigin::Context => Some(x.text),
+        _ => None,
+    });
+    ctx.next_back().unwrap_or_default()
+}
+
+#[test]
+fn a_block_cut_to_the_budget_says_how_many_more_are_saved() {
+    let b = bench(UserMemory::ReadWrite);
+    for n in 0..60 {
+        let text = format!(
+            "Fact number {n} about the person, long enough to cost a few tokens in the block."
+        );
+        let w = harness_memory::Write::new(Place::user(), &text, 0);
+        wait(b.m.memory.save(w)).unwrap();
+    }
+    let s = b.create("mem");
+    b.say(&s, "Hello.");
+    let placed = b.context_memory(&s).len();
+    assert!(placed > 0 && placed < 60, "{placed} placed");
+    let want = harness_loop::more_line(60 - placed, true);
+    let text = context_text(&b, &s);
+    assert!(text.ends_with(&format!("\n{want}")), "{text}");
+    let reqs = b.m.model.requests.lock().unwrap();
+    let json = String::from_utf8(reqs.last().unwrap().bytes()).unwrap();
+    assert!(json.contains(&want), "{json}");
+}
+
+#[test]
+fn a_memory_two_days_old_is_recalled_with_its_age() {
+    let b = bench(UserMemory::ReadWrite);
+    let put = MemoryPut {
+        id: None,
+        text: "Prefers short answers.".into(),
+        kind: MemoryKind::Preference,
+        scope: MemoryScope::User,
+        app: None,
+        agent: None,
+        container: None,
+    };
+    let saved = b.m.block_on(b.m.host.memory_put(&b.shell, put)).unwrap();
+    let id = saved.memory.reference.id;
+    b.m.advance(2 * 86_400_000 + 60_000);
+    let s = b.create("mem");
+    b.m.model.requests.lock().unwrap().clear();
+    b.say(&s, "Hello.");
+    let reqs = b.m.model.requests.lock().unwrap();
+    let json = String::from_utf8(reqs[0].bytes()).unwrap();
+    let want = format!("[{id}] (saved 2 days ago) Prefers short answers.");
+    assert!(json.contains(&want), "{json}");
 }

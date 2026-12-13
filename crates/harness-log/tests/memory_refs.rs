@@ -293,3 +293,29 @@ fn only_the_newest_memory_block_is_sent() {
         .count();
     assert!(contexts >= 1);
 }
+
+/// A memory a day old or more carries its age, counted from the request's
+/// step: the same on every replay. Younger, or with the clock set back,
+/// it carries none.
+#[test]
+fn an_old_memory_carries_its_age() {
+    const DAY: Millis = 86_400_000;
+    assert_eq!(age(0, DAY - 1), None);
+    assert_eq!(age(0, DAY).as_deref(), Some("saved 1 day ago"));
+    assert_eq!(age(0, 12 * DAY + 5).as_deref(), Some("saved 12 days ago"));
+    assert_eq!(age(DAY, 0), None);
+    let events = chat_basic();
+    let r = saved(&events);
+    let step = step_after_save(&events);
+    let as_of = request_for(&events, &step).unwrap().as_of;
+    let map = texts(&[(
+        &r,
+        RefText::Saved {
+            text: TEXT.into(),
+            at: as_of - 2 * DAY,
+        },
+    )]);
+    let req = request_with(&events, &step, Some(&map)).unwrap();
+    let want = format!("[{}] (saved 2 days ago) {TEXT}", r.id);
+    assert!(all_text(&req).contains(&want), "{}", all_text(&req));
+}

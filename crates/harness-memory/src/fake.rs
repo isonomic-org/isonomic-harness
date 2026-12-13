@@ -281,7 +281,7 @@ impl MemoryResolver for FakeMemoryStore {
     ) -> BoxFuture<'a, Result<Resolved, MemoryError>> {
         let st = self.lock();
         ready(match st.kept(reference) {
-            Some((_, r)) => checked(reference, &r.salt, &r.memory.text),
+            Some((_, r)) => checked(reference, &r.salt, &r.memory.text, r.memory.at),
             None => Ok(Resolved::Deleted),
         })
     }

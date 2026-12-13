@@ -143,10 +143,8 @@ fn memories_survive_a_reopen() {
     assert_eq!(got.kind, MemoryKind::Preference);
     assert_eq!(got.place, Place::app("chat", Some("work")));
     assert!(got.pinned);
-    assert_eq!(
-        wait(s.resolve(&saved.reference)),
-        Ok(Resolved::Text("Prefers tea.".into()))
-    );
+    let got = wait(s.resolve(&saved.reference)).unwrap();
+    assert_eq!(got.text(), Some("Prefers tea."));
     // The next memory takes the next id.
     let next = wait(s.save(Write::new(Place::user(), "Walks.", 6)))
         .unwrap()

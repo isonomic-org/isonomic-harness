@@ -40,7 +40,7 @@ pub use display::{SHOWN, SHOWN_AS_TEXT};
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
 pub use machine::Session;
-pub use memory::Placed;
+pub use memory::{more_line, Placed};
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
 };

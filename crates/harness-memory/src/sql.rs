@@ -493,7 +493,7 @@ impl MemoryResolver for SqlMemoryStore {
         reference: &'a MemoryRef,
     ) -> BoxFuture<'a, Result<Resolved, MemoryError>> {
         ready(match self.tx(|c| Self::kept(c, reference)) {
-            Ok(Some((m, salt))) => checked(reference, &salt, &m.text),
+            Ok(Some((m, salt))) => checked(reference, &salt, &m.text, m.at),
             Ok(None) => Ok(Resolved::Deleted),
             Err(e) => Err(e),
         })

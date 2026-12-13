@@ -373,11 +373,27 @@ pub trait MemoryStore: Send + Sync {
 /// A reference's text, for history and replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Resolved {
-    /// The revision's text; its salted hash is the reference's.
-    Text(String),
+    /// The revision's text, whose salted hash is the reference's, and
+    /// when the revision was written.
+    Text {
+        /// The text.
+        text: String,
+        /// When the revision was written.
+        at: Millis,
+    },
     /// The revision is gone: the memory was deleted, or the revision is
     /// older than the ones kept.
     Deleted,
+}
+
+impl Resolved {
+    /// The text, when the revision is kept.
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Resolved::Text { text, .. } => Some(text),
+            Resolved::Deleted => None,
+        }
+    }
 }
 
 /// Turns a `memory_ref` into its text.
@@ -393,10 +409,18 @@ pub trait MemoryResolver: Send + Sync {
 }
 
 /// The check every resolver makes: `text` with `salt` must give the
-/// reference's hash.
-pub fn checked(reference: &MemoryRef, salt: &[u8], text: &str) -> Result<Resolved, MemoryError> {
+/// reference's hash. The revision was written `at`.
+pub fn checked(
+    reference: &MemoryRef,
+    salt: &[u8],
+    text: &str,
+    at: Millis,
+) -> Result<Resolved, MemoryError> {
     if salted_hash(salt, text) == reference.hash {
-        return Ok(Resolved::Text(text.to_owned()));
+        return Ok(Resolved::Text {
+            text: text.to_owned(),
+            at,
+        });
     }
     Err(MemoryError::new(
         errors::HASH_MISMATCH,

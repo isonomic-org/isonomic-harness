@@ -199,7 +199,7 @@ pub async fn resolve_refs(
     let mut out = BTreeMap::new();
     for r in refs {
         let text = match resolver.resolve(r).await {
-            Ok(Resolved::Text(t)) => RefText::Text(t),
+            Ok(Resolved::Text { text, at }) => RefText::Saved { text, at },
             Ok(Resolved::Deleted) => RefText::Deleted,
             Err(e) if e.code == errors::HASH_MISMATCH => RefText::Changed,
             Err(e) => return Err(e.message),
@@ -273,6 +273,7 @@ impl Inner {
             return Some(Placed {
                 refs: Vec::new(),
                 policy: MemoryPolicy::Off,
+                more: 0,
             });
         };
         let store = recall.store();
@@ -280,6 +281,7 @@ impl Inner {
         for place in &access.read {
             all.extend(store.list(place).await);
         }
+        let total = all.len();
         let placed = block::place(all, memory.budget.tokens);
         if placed.iter().any(|m| !access.writes(&m.place)) {
             recall.read_shared(&slot.id);
@@ -287,6 +289,7 @@ impl Inner {
         Some(Placed {
             refs: block::refs(&placed),
             policy: MemoryPolicy::Used,
+            more: total - placed.len(),
         })
     }
 

@@ -52,7 +52,11 @@ session event schema or the SDK wire.
     memories", not yet timed on macOS; containers named from the
     session (the tools take `container`, the session sets none); child
     sessions of a delegation, which have no memory of their own until
-    they exist.
+    they exist; `remove_app` leaves the app's and its agents' memory
+    (the shell's `memory_reset` deletes it); replies naming the memories
+    they used [nm]; drafting memories from finished sessions and a
+    scheduled tidy, which wait for autonomous sessions; searching past
+    sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
@@ -86,6 +90,19 @@ v1, and harness-core only gains `Ord` and `Hash` on `MemoryRef`.
 - **xtask**: the memory fixture; `replay` counts redacted requests and
   traces each to a deletion; a report row for the block over 2,000
   memories (20 ms budget).
+- **Agents**: a session's agent is its preset within its app
+  (`Place::agent_of`). With app memory it reads and writes its agent's
+  notes in every session class; the host calls name the agent
+  (`MemoryQuery.agent`, `MemoryPut.agent`, `memory_reset(.., agent)`).
+- **One block per request**: only the newest turn's memory block goes
+  to the model; earlier context records keep their text. A block cut to
+  the budget says how many more are saved. A memory a day old or more
+  carries its age, counted from the request's step
+  (`ModelRequest.as_of`, not encoded), so replay gives the same bytes.
+- **After a restart** a session's log shows what memory it read: one
+  that read memory it may not change still writes none.
+- **Audit**: pin and unpin are recorded, and every memory record names
+  who made the change (the person in the shell, or the app).
 
 What other repositories must follow:
 
@@ -98,7 +115,8 @@ What other repositories must follow:
    carry the memory interface onto the six host calls.
 4. **Code that builds these values** names the new fields:
    `Input::User.memory`, `ToolDone.memory`, `Config.memory`,
-   `ModelRequest.redacted`.
+   `ModelRequest.redacted` and `as_of`, `Placed.more`; a
+   `MemoryResolver` answers `Resolved::Text { text, at }`.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

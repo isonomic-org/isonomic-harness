@@ -34,6 +34,10 @@ pub struct ModelRequest {
     /// each stands as `[memory deleted]`. Omitted when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub redacted: Vec<MemoryRef>,
+    /// When the request was made: its step's start. Recalled memories'
+    /// ages count from it, so a replay gives the same ages. Not encoded.
+    #[serde(skip)]
+    pub as_of: Millis,
 }
 
 impl ModelRequest {

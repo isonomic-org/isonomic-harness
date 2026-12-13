@@ -105,9 +105,12 @@ fn created<S: Store>(s: &S) -> Result<(), String> {
         r.hash.len() == 64 && r.hash.bytes().all(|b| b.is_ascii_hexdigit()),
         || format!("the hash {:?} is not SHA-256 in hex", r.hash),
     )?;
-    let text = Resolved::Text("Prefers tea in the morning.".into());
+    let text = Resolved::Text {
+        text: "Prefers tea in the morning.".into(),
+        at: 1,
+    };
     expect(resolves(s, r)? == text, || {
-        "it resolved to another text".into()
+        "it resolved to another text or time".into()
     })?;
     let got = wait(s.get(r)).map(|m| m.text);
     expect(
@@ -132,7 +135,7 @@ fn revised<S: Store>(s: &S) -> Result<(), String> {
         "the hash did not change".into()
     })?;
     let old = resolves(s, &first.reference)?;
-    expect(old == Resolved::Text("Lives in Lisbon.".into()), || {
+    expect(old.text() == Some("Lives in Lisbon."), || {
         format!("revision 1 resolved to {old:?}")
     })?;
     let all = wait(s.revisions(&r.id)).len();
@@ -192,9 +195,7 @@ fn revision_cap<S: Store>(s: &S) -> Result<(), String> {
         })?;
     }
     let last = resolves(s, &refs[11])?;
-    expect(last == Resolved::Text("Note 12.".into()), || {
-        format!("{last:?}")
-    })
+    expect(last.text() == Some("Note 12."), || format!("{last:?}"))
 }
 
 fn deleted<S: Store>(s: &S) -> Result<(), String> {

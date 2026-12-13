@@ -27,6 +27,22 @@ pub struct Placed {
     pub refs: Vec<MemoryRef>,
     /// Used, withheld or off.
     pub policy: MemoryPolicy,
+    /// How many memories the session reads did not fit the budget.
+    pub more: usize,
+}
+
+/// The line a context record carries when memories did not fit the
+/// block: how many, and that a search finds them when the session may
+/// search.
+pub fn more_line(more: usize, search: bool) -> String {
+    let n = match more {
+        1 => "1 more saved memory is".to_owned(),
+        n => format!("{n} more saved memories are"),
+    };
+    match search {
+        true => format!("{n} not shown here; memory_search finds them."),
+        false => format!("{n} not shown here."),
+    }
 }
 
 impl Session {
@@ -37,12 +53,23 @@ impl Session {
         let linked = context
             .as_ref()
             .and_then(|c| context_text(&self.cfg.preset.context, c));
-        let (text, kept) = match linked {
+        let (mut text, kept) = match linked {
             Some((text, kept)) => (text, Some(kept)),
             None => (String::new(), None),
         };
         let (refs, policy) = match memory {
-            Some(m) if m.policy == MemoryPolicy::Used => (m.refs, Some(m.policy)),
+            Some(m) if m.policy == MemoryPolicy::Used => {
+                if m.more > 0 {
+                    let search = self.cfg.memory.as_ref().is_some_and(|a| {
+                        a.tools.iter().any(|t| t == harness_policy::memory::SEARCH)
+                    });
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str(&more_line(m.more, search));
+                }
+                (m.refs, Some(m.policy))
+            }
             Some(m) => (Vec::new(), Some(m.policy)),
             None => (Vec::new(), None),
         };

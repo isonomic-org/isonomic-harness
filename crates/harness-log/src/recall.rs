@@ -7,7 +7,9 @@
 //!
 //! A run of `memory_ref` parts in one message becomes one text part, a
 //! block marked as notes about the user (data, never instructions), with
-//! one line per memory: its id and its text. A revision that is gone
+//! one line per memory: its id, its age when it is a day old or more
+//! (counted from the request's step, so a replay gives the same), and its
+//! text. A revision that is gone
 //! (its memory was deleted, or it is older than the revisions kept)
 //! becomes the fixed [`MEMORY_DELETED`] line and is listed in the
 //! request's `redacted`. A revision whose text no longer gives its hash is
@@ -37,6 +39,13 @@ pub const MEMORY_WITHHELD: &str = "[memory withheld]";
 pub enum RefText {
     /// The revision's text; its salted hash is the reference's.
     Text(String),
+    /// The revision's text, and when it was written.
+    Saved {
+        /// The text.
+        text: String,
+        /// When the revision was written.
+        at: Millis,
+    },
     /// The revision is gone.
     Deleted,
     /// The revision is kept, but its text and salt no longer give the
@@ -111,8 +120,9 @@ pub fn request_with(
 /// memory is tagged whether its memories resolved or were redacted.
 pub fn resolve_memory(req: &mut ModelRequest, texts: &dyn MemoryTexts) -> Result<(), HistoryError> {
     let mut redacted = Vec::new();
+    let as_of = req.as_of;
     for m in &mut req.messages {
-        resolve_parts(&mut m.content, texts, &mut redacted)?;
+        resolve_parts(&mut m.content, texts, as_of, &mut redacted)?;
     }
     req.redacted.extend(redacted);
     Ok(())
@@ -121,13 +131,14 @@ pub fn resolve_memory(req: &mut ModelRequest, texts: &dyn MemoryTexts) -> Result
 fn resolve_parts(
     parts: &mut Vec<Part>,
     texts: &dyn MemoryTexts,
+    as_of: Millis,
     redacted: &mut Vec<MemoryRef>,
 ) -> Result<(), HistoryError> {
     let mut out = Vec::with_capacity(parts.len());
     let mut run: Vec<String> = Vec::new();
     for p in parts.drain(..) {
         if let Some(r) = as_ref(&p) {
-            run.push(line(&r, texts, redacted)?);
+            run.push(line(&r, texts, as_of, redacted)?);
             continue;
         }
         if !run.is_empty() {
@@ -139,7 +150,7 @@ fn resolve_parts(
                 outcome,
                 mut content,
             } => {
-                resolve_parts(&mut content, texts, redacted)?;
+                resolve_parts(&mut content, texts, as_of, redacted)?;
                 Part::ToolResult {
                     call,
                     outcome,
@@ -157,13 +168,29 @@ fn resolve_parts(
     Ok(())
 }
 
+/// How old a memory written at `at` is at `as_of`, when a day or more:
+/// `saved 1 day ago`, `saved 12 days ago`. A clock set back gives none.
+pub fn age(at: Millis, as_of: Millis) -> Option<String> {
+    const DAY: Millis = 86_400_000;
+    match as_of.checked_sub(at)? / DAY {
+        0 => None,
+        1 => Some("saved 1 day ago".into()),
+        n => Some(format!("saved {n} days ago")),
+    }
+}
+
 fn line(
     r: &MemoryRef,
     texts: &dyn MemoryTexts,
+    as_of: Millis,
     redacted: &mut Vec<MemoryRef>,
 ) -> Result<String, HistoryError> {
     match texts.text(r) {
         Some(RefText::Text(t)) => Ok(format!("[{}] {}", r.id, contained(&t))),
+        Some(RefText::Saved { text, at }) => Ok(match age(at, as_of) {
+            Some(age) => format!("[{}] ({age}) {}", r.id, contained(&text)),
+            None => format!("[{}] {}", r.id, contained(&text)),
+        }),
         Some(RefText::Deleted) => {
             if !redacted.contains(r) {
                 redacted.push(r.clone());

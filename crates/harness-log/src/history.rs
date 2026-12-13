@@ -112,6 +112,7 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         prefill: false,
         privacy: Vec::new(),
         redacted: Vec::new(),
+        as_of: events[idx].at,
     };
     let mut req = match ss.purpose {
         Purpose::Title => base(TITLE_PROMPT.into(), title_messages(prefix)),

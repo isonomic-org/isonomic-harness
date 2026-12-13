@@ -34,14 +34,17 @@ pub fn budget(profile: Option<&Profile>) -> Budget {
     Budget { tokens, search }
 }
 
+/// The room a line keeps for its age, `(saved 999 days ago) `.
+pub const AGE_BYTES: usize = 21;
+
 /// What the block's frame costs, in tokens: its opening, its note and its
 /// closing line.
 pub const FRAME_TOKENS: u64 = 32;
 
 /// What one memory's line costs, in tokens.
 pub fn line_tokens(m: &Memory) -> u64 {
-    // "[id] text\n"
-    let bytes = m.reference.id.as_str().len() + m.text.len() + 4;
+    // "[id] (saved 999 days ago) text\n": room for the age it may carry.
+    let bytes = m.reference.id.as_str().len() + m.text.len() + 4 + AGE_BYTES;
     (bytes as u64).div_ceil(4)
 }
 

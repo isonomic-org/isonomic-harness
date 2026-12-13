@@ -162,8 +162,9 @@ from its first publication; every such change is also in `status.md`.
   when a person's message is logged (`heard`). The fields `files`,
   `skills`, `web` and `exec` are deprecated: each becomes its kit,
   ahead of `kits`. `MemoryHost::builder()` takes `.kit(k)`,
-  `.model(m)`, `.profile(p)`, `.clock(c)` and `.config(cfg)`; the
-  `with_*` constructors are made with it.
+  `.model(m)`, `.profile(p)`, `.clock(c)`, `.config(cfg)`, `.memory(m)`
+  and `.restarted(store, presets)` (a host started again over another's
+  stores); the `with_*` constructors are made with it.
 - **Memory** (#15 to #20, `docs/memory.md`): `harness_host::MemoryStore`,
   `MemoryResolver` and `Resolved` are harness-memory's. The SDK's memory
   interface calls `memory_list`, `memory_get`, `memory_put`,
