@@ -20,6 +20,40 @@
 //!   `std::io::stdout`, which an allowed `use std::io` would otherwise
 //!   let through), wherever along the path they are.
 
+/// Paths library source (`src/`) may not name: the file, network,
+/// process, environment and OS modules, the standard streams, and the
+/// system clock (time comes from the `Clock` trait). `std::time::Duration`
+/// stays allowed.
+pub const FORBIDDEN_PATHS: &[&str] = &[
+    "std::fs",
+    "std::net",
+    "std::process",
+    "std::env",
+    "std::os",
+    "std::io::stdin",
+    "std::io::stdout",
+    "std::io::stderr",
+    "std::time::SystemTime",
+    "std::time::Instant",
+];
+
+/// Paths a library crate's tests (`tests/`) may not name. Tests may read
+/// and write files (snapshots) and read the environment.
+pub const TEST_FORBIDDEN: &[&str] = &["std::net", "std::process"];
+
+/// The findings of one crate's files, each `(path from the crate's
+/// directory, text)`: one line per forbidden path a file names,
+/// `<krate>/<file>:<line> names <path>`, in the order of `files`.
+pub fn files(krate: &str, files: &[(String, String)], paths: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (file, text) in files {
+        for (line, bad) in forbidden(text, paths) {
+            out.push(format!("{krate}/{file}:{line} names {bad}"));
+        }
+    }
+    out
+}
+
 /// The forbidden paths `text` names, each with its line (from 1).
 pub fn forbidden(text: &str, paths: &[&str]) -> Vec<(usize, String)> {
     let bad: Vec<Vec<&str>> = paths.iter().map(|p| p.split("::").collect()).collect();

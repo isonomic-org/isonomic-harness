@@ -9,9 +9,13 @@
 //!    allow-list below. harness-core may depend directly on serde only,
 //!    and harness-memory on harness-core and harness-tools only.
 //! 2. Its `src/` never names the standard library's file, network, process,
-//!    environment or OS modules, read as paths and not as text (`scan`).
-//!    All I/O goes through traits the engine implements.
+//!    environment or OS modules or the system clock, read as paths and not
+//!    as text (`scan`). All I/O goes through traits the engine implements,
+//!    and time comes from the `Clock` trait.
+//! 3. Its `tests/` never names the network or process modules, so every
+//!    test runs on this machine alone (`scan::TEST_FORBIDDEN`).
 
+use crate::scan::{FORBIDDEN_PATHS, TEST_FORBIDDEN};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
@@ -43,18 +47,6 @@ const DIRECT_ONLY: &[(&str, &[&str])] = &[
     ("harness-core", &["serde"]),
     // Memory: the store's traits, the hash and the fakes, nothing more.
     ("harness-memory", &["harness-core", "harness-tools"]),
-];
-
-/// Paths library code may not name.
-const FORBIDDEN_PATHS: &[&str] = &[
-    "std::fs",
-    "std::net",
-    "std::process",
-    "std::env",
-    "std::os",
-    "std::io::stdin",
-    "std::io::stdout",
-    "std::io::stderr",
 ];
 
 /// Crates exempt from both checks.
@@ -153,9 +145,12 @@ pub fn run() -> Result<(), String> {
                 problems.push(format!("{name} reaches {dep_name}, which is not allowed"));
             }
         }
-        // Source scan.
+        // Source and test scans.
         if let Some(Some(dir)) = dirs.get(id) {
-            scan(&dir.join("src"), name, &mut problems)?;
+            let src = rust_files(dir, "src")?;
+            problems.extend(crate::scan::files(name, &src, FORBIDDEN_PATHS));
+            let tests = rust_files(dir, "tests")?;
+            problems.extend(crate::scan::files(name, &tests, TEST_FORBIDDEN));
         }
     }
 
@@ -168,17 +163,33 @@ pub fn run() -> Result<(), String> {
     }
 }
 
-fn scan(dir: &std::path::Path, krate: &str, problems: &mut Vec<String>) -> Result<(), String> {
+/// Every `.rs` file under `root/folder`, as (path from `root`, text),
+/// sorted by path. A missing folder holds none.
+fn rust_files(root: &std::path::Path, folder: &str) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    let dir = root.join(folder);
+    if dir.is_dir() {
+        collect(root, &dir, &mut out)?;
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn collect(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    out: &mut Vec<(String, String)>,
+) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
         let path = entry.map_err(|e| e.to_string())?.path();
         if path.is_dir() {
-            scan(&path, krate, problems)?;
+            collect(root, &path, out)?;
         } else if path.extension().is_some_and(|e| e == "rs") {
             let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            for (line, bad) in crate::scan::forbidden(&text, FORBIDDEN_PATHS) {
-                problems.push(format!("{krate}: {}:{line} names {bad}", path.display()));
-            }
+            let rel = path.strip_prefix(root).unwrap_or(&path);
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            out.push((rel, text));
         }
     }
     Ok(())

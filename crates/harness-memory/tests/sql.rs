@@ -120,8 +120,7 @@ fn the_sql_store_passes_the_contract() {
 #[test]
 fn memories_survive_a_reopen() {
     let dir = std::env::temp_dir().join(format!(
-        "harness-memory-sql-{}-{}",
-        std::process::id(),
+        "harness-memory-sql-{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

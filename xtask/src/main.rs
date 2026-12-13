@@ -18,7 +18,7 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: cargo xtask <command>
 
 commands:
-  deps       check the no-I/O dependency allow-list and source scan for every library crate
+  deps       check the no-I/O dependency allow-list and the source and test scans of every library crate
   fixtures   regenerate fixtures/ (the six recorded fixtures and MANIFEST.json)
   replay     rebuild every model request of every fixture from its log [fixture]
   report     the gate's performance budgets (overhead per step, replay time, memory block)
