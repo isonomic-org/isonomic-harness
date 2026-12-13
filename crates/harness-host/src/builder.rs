@@ -199,6 +199,7 @@ impl MemoryHostBuilder {
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
         let store = self.store.unwrap_or_else(|| Arc::new(MemoryStore::new()));
         let model = self.model.unwrap_or_default();
+        model.use_clock(clock.clone());
         let clients = Arc::new(MemoryClients::default());
         let scopes = Arc::new(MemoryScopes::default());
         let blobs = Arc::new(MemoryBlobs::default());

@@ -48,6 +48,8 @@ fn bench(grants: &[(Effect, &str, bool)]) -> Bench {
     );
     let backend = exec.clone() as Arc<dyn ExecBackend>;
     let m = MemoryHost::with_backends(memory_config(), Some(fs.clone()), None, Some(backend));
+    // The preset sets no persona text, so its requests have no system text.
+    m.model.allow_empty_system();
     for (effect, id, ask_first) in grants {
         let label = if *id == "f1" { "Design" } else { "Notes" };
         m.grants.issue(Standing {

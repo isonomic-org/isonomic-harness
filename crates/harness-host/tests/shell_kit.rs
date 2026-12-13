@@ -63,6 +63,8 @@ fn bench_over(exec: ScriptedExec, execute: bool) -> Bench {
     );
     let backend = exec.clone() as Arc<dyn ExecBackend>;
     let m = MemoryHost::with_backends(memory_config(), None, None, Some(backend));
+    // The preset sets no persona text, so its requests have no system text.
+    m.model.allow_empty_system();
     let mut grants = vec![
         (Effect::ReadsPrivateData, false),
         (Effect::ModifiesData, true),
