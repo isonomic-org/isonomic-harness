@@ -9,6 +9,7 @@ use crate::exec::{lock, ManualClock, MemorySpawner};
 use crate::host::{Host, Inner};
 use crate::traits::*;
 use crate::types::*;
+use crate::user_actions::{MemoryScopes, Open, Target};
 use harness_core::future::{iter, ready, BoxFuture, BoxStream};
 use harness_core::*;
 use harness_log::{MemoryStore, ModelEvent, ModelRequest, ModelStop, StoreError};
@@ -102,67 +103,6 @@ impl ClientToolChannel for MemoryClients {
 
     fn is_connected(&self, app: &AppId) -> bool {
         lock(&self.connected).contains(app)
-    }
-}
-
-/// In-memory scopes: tokens map to callers; user-action tokens are minted
-/// per (caller, session, approval).
-#[derive(Debug, Default)]
-pub struct MemoryScopes {
-    tokens: Mutex<BTreeMap<CapabilityToken, Caller>>,
-    actions: Mutex<BTreeSet<(String, SessionId, ApprovalId, UserActionToken)>>,
-    /// Apps that may not save skills; every other app may.
-    no_skill_save: Mutex<BTreeSet<AppId>>,
-}
-
-impl MemoryScopes {
-    /// Map a token the caller issued (an SDK testkit's `apps.grant`, say)
-    /// to a caller.
-    pub fn insert(&self, token: CapabilityToken, caller: Caller) {
-        lock(&self.tokens).insert(token, caller);
-    }
-
-    /// Let `app` save skills or not (`ScopeResolver::may_save_skills`);
-    /// every app may until told otherwise.
-    pub fn allow_skill_save(&self, app: &AppId, allowed: bool) {
-        let mut no = lock(&self.no_skill_save);
-        if allowed {
-            no.remove(app);
-        } else {
-            no.insert(app.clone());
-        }
-    }
-}
-
-fn caller_key(c: &Caller) -> String {
-    format!("{:?}", c.scope)
-}
-
-impl ScopeResolver for MemoryScopes {
-    fn resolve(&self, capability: &CapabilityToken) -> Result<Caller, HostError> {
-        lock(&self.tokens)
-            .get(capability)
-            .cloned()
-            .ok_or(HostError::Unauthorized)
-    }
-
-    fn verify_user_action(
-        &self,
-        caller: &Caller,
-        token: &UserActionToken,
-        session: &SessionId,
-        approval: &ApprovalId,
-    ) -> bool {
-        lock(&self.actions).contains(&(
-            caller_key(caller),
-            session.clone(),
-            approval.clone(),
-            token.clone(),
-        ))
-    }
-
-    fn may_save_skills(&self, app: &AppId) -> bool {
-        !lock(&self.no_skill_save).contains(app)
     }
 }
 
@@ -365,6 +305,33 @@ pub fn memory_config() -> HostConfig {
     }
 }
 
+/// Let the scopes see what is open in `host`: a token is minted and
+/// verified only for an approval that is pending or a question that is
+/// open there.
+pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
+    let inner = Arc::downgrade(&host.0);
+    scopes.watch_pending(move |s, x| {
+        let inner = inner.upgrade()?;
+        let st = lock(&inner.state);
+        match x {
+            Target::Approval(a) => st.approvals.get(s, a).map(|p| Open {
+                owner: p.owner.clone(),
+                requested_at: p.requested_at,
+            }),
+            // Question ids are never given twice in a session.
+            Target::Question(q) => st
+                .questions
+                .contains(&(s.clone(), q.clone()))
+                .then(|| st.sessions.get(s))
+                .flatten()
+                .map(|slot| Open {
+                    owner: slot.app.clone(),
+                    requested_at: 0,
+                }),
+        }
+    });
+}
+
 impl MemoryHost {
     /// A capability token for an app (connected from the start).
     pub fn app_token(&self, app: &str, kind: AppKind) -> CapabilityToken {
@@ -397,21 +364,30 @@ impl MemoryHost {
             .expect("a token this host minted")
     }
 
-    /// Mint a user-action token, as the UI broker does when a person acts.
+    /// Mint a user-action token, as the window does when a person acts.
+    /// It is good for one decision of `approval` of `session` by `caller`,
+    /// only while the approval is pending and only if `caller` may decide
+    /// it; otherwise the token decides nothing.
     pub fn user_action(
         &self,
         caller: &Caller,
         session: &SessionId,
         approval: &ApprovalId,
     ) -> UserActionToken {
-        let t = UserActionToken(format!("ua:{}:{session}:{approval}", caller_key(caller)));
-        lock(&self.scopes.actions).insert((
-            caller_key(caller),
-            session.clone(),
-            approval.clone(),
-            t.clone(),
-        ));
-        t
+        self.scopes.mint(caller, session, approval)
+    }
+
+    /// Mint a user-action token for answering, as the window does when a
+    /// person answers. It is good for one answer to `question` of
+    /// `session` by `caller`, only while the question is open and only if
+    /// `caller` may answer it; otherwise the token answers nothing.
+    pub fn answer_action(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionToken {
+        self.scopes.mint_answer(caller, session, question)
     }
 
     /// An app disconnects.

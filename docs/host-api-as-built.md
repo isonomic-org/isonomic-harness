@@ -8,11 +8,34 @@ from its first publication; every such change is also in `status.md`.
   `shell()` and `app(name, kind)` constructors.
 - **`decide_approval(caller, session, id, decision, token: Option<UserActionToken>)`.**
   `None` answers `MissingUserAction`, the same as an unverified token.
+- **User-action tokens are single use.** As in the SDK's change in
+  isonomic-sdk#128: a token is for one pending approval of one session and
+  one decider (the app, or the shell), good only for that decision and
+  spent by it. Every token for an approval is void once the approval is no
+  longer pending: decided, timed out, its turn cancelled, its session
+  purged. `MemoryHost::user_action` mints only for an approval pending in
+  that session that the caller may decide (`may_answer`), and otherwise
+  returns a token that decides nothing; tokens are opaque (`ua-<n>-<hash>`),
+  so one built from the ids decides nothing. `decide_approval` checks the
+  caller and that the approval is pending before it checks the token, so a
+  refused call spends none. `ScopeResolver::verify_user_action` states the
+  contract an engine's resolver meets; `harness_host::user_actions::contract`
+  is the suite it runs (`MemoryScopes` passes it).
 - **Who answers a question.** `answer_question` takes the callers that
   may decide an approval: the shell, or the owning app unless it is a View
   or third-party code (`NotAllowedToDecide`, nothing written;
-  `harness_policy::may_answer`). It takes no user-action token: the call
-  carries none, and a token today names one approval.
+  `harness_policy::may_answer`).
+- **`answer_question(caller, session, id, answer, token: Option<UserActionToken>)`.**
+  An answer needs a verified user-action token too, by the approvals'
+  rules: minted only for an open question the caller may answer
+  (`MemoryHost::answer_action`, `MemoryScopes::mint_answer`), spent by one
+  answer, void once the question is answered or closed (cancelled turn,
+  purge). `None` or a token that does not verify answers
+  `MissingUserAction`, checked after the caller and the size, so a refused
+  call spends none. The check is the required
+  `ScopeResolver::verify_answer_action(caller, token, session, question)`;
+  `user_actions::contract` runs every check for questions as well, and a
+  token for an approval never answers a question.
 - **Pending work is named by (session, id).** `decide_approval`,
   `answer_question` and `client_tool_result` take the session before the
   id, and `ScopeResolver::verify_user_action` takes the session before the

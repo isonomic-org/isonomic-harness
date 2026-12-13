@@ -33,6 +33,17 @@ impl ScopeResolver for Withholding {
             .verify_user_action(caller, token, session, approval)
     }
 
+    fn verify_answer_action(
+        &self,
+        caller: &Caller,
+        token: &UserActionToken,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> bool {
+        self.inner
+            .verify_answer_action(caller, token, session, question)
+    }
+
     fn may_save_skills(&self, app: &AppId) -> bool {
         !self.no_save.lock().unwrap().contains(app)
     }

@@ -52,6 +52,7 @@ mod stream_tests;
 mod titles;
 pub mod traits;
 mod types;
+pub mod user_actions;
 mod watch;
 mod web;
 #[cfg(test)]
@@ -62,8 +63,9 @@ pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
 pub use host::{Deps, Host};
 pub use memory::{
-    memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost, MemoryScopes, ScriptedModel,
+    memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost, ScriptedModel,
 };
 pub use traits::*;
 pub use types::*;
+pub use user_actions::MemoryScopes;
 pub use web::WebDeps;

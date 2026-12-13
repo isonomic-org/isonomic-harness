@@ -6,9 +6,10 @@
 
 use crate::exec::{InProcessExecutor, ManualClock, MemorySpawner};
 use crate::host::{Deps, Host};
-use crate::memory::{memory_config, FixedLocale, MemoryBlobs, MemoryClients, MemoryHost};
-use crate::memory::{MemoryScopes, ScriptedModel};
+use crate::memory::{memory_config, watch_open, FixedLocale, MemoryBlobs, MemoryClients};
+use crate::memory::{MemoryHost, ScriptedModel};
 use crate::types::HostConfig;
+use crate::user_actions::MemoryScopes;
 use harness_core::Profile;
 use harness_log::MemoryStore;
 use harness_memory::{FakeMemoryStore, MemoryKit};
@@ -209,8 +210,10 @@ impl MemoryHostBuilder {
             web: Default::default(),
             exec: None,
         };
+        let host = Host::new(deps, cfg);
+        watch_open(&scopes, &host);
         MemoryHost {
-            host: Host::new(deps, cfg),
+            host,
             store,
             model,
             clients,

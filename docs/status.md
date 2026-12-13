@@ -6,7 +6,7 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 (27 to 29 November), `status-2026-12-06.md` (6 December, but its purge
 entry, kept here for its API list), `status-2026-12-08.md` and
-`status-2026-12-09.md` (the earlier entries of 9 December).
+`status-2026-12-09.md`.
 
 ## What is left, in priority order
 
@@ -38,11 +38,9 @@ session event schema or the SDK wire.
 5. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-6. **Faults and untrusted content, still open**: a user-action token
-   bound to the input and used once [nm]; a user-action token for a
-   question's answer [nm]. A personal skill's name, in the catalog
-   section or in a refusal that lists the offered skills, does not set
-   the untrusted flag; loading it does.
+6. **Faults and untrusted content, still open**: a personal skill's
+   name, in the catalog section or in a refusal that lists the offered
+   skills, does not set the untrusted flag; loading it does.
 7. **Files kit follow-ups** (#63 to #66): the rest of a search, an edit
    racing a write, undo out of order.
 8. **Agents as principals with their own grants** (`docs/requests.md`,
@@ -135,6 +133,31 @@ does: every fixture replays as before.
 2. **`MemoryHost::builder()`** (`.kit`, `.model`, `.profile`, `.clock`,
    `.config`, `.build`) is the way to build a `MemoryHost` with kits;
    the `with_*` constructors stay.
+
+## 2026-12-09 — An answer needs a user-action token
+
+`answer_question` takes `token: Option<UserActionToken>`, by the rules
+approvals follow: minted only for an open question the caller may
+answer (`MemoryHost::answer_action`), spent by one answer, void once the
+question is answered or closed. Missing or bad: `MissingUserAction`,
+checked last. New required `ScopeResolver::verify_answer_action`;
+`user_actions::contract` covers questions. The SDK's `questions.answer`
+must carry the token. No event change. Tests: harness-host
+`tests/answer_tokens.rs`, `src/user_actions.rs`.
+
+## 2026-12-09 — A user-action token decides one pending approval, once
+
+Matches the SDK's change in isonomic-sdk#128. A token is for one
+pending approval of one session and one decider, good only for that
+decision and spent by it; every token for an approval is void once the
+approval is no longer pending (decided, timed out, cancelled turn,
+purge). `MemoryHost::user_action` mints only for an approval pending in
+that session that the caller may decide, else a token that decides
+nothing; tokens are opaque, so one built from the ids decides nothing.
+`decide_approval` checks the caller before the token, so a refused call
+spends none. `ScopeResolver::verify_user_action` states the contract;
+`harness_host::user_actions::contract` checks it. No event or wire
+change. Tests: harness-host `tests/user_actions.rs`, `src/user_actions.rs`.
 
 ## 2026-12-09 — No stale wait on the app (#163, #164)
 
@@ -310,3 +333,15 @@ moves to this revision. Each stays open here until that code follows.
 4. **Engine tools must be safe to drop at any await**, since a purge
    drops a running one. For the engine's tools and `FileSystem`: a
    write is complete or absent at every await.
+5. **User-action tokens are single use** (2026-12-09). For the
+   engine's `ScopeResolver`: mint only for a pending approval the
+   decider may decide, bind the token to session, approval and decider,
+   spend it on the first `true`, void every token of an approval once it
+   is no longer pending, and run `user_actions::contract`.
+6. **An answer needs a user-action token** (2026-12-09). For the
+   engine: implement `ScopeResolver::verify_answer_action` by the same
+   rules for open questions, and pass the token to `answer_question`.
+   For isonomic-sdk (requested in isonomic-sdk#142): `questions.answer`
+   carries a `user_action` token, and a call mints one for an open
+   question, as `approvals.user_action` does for an approval. Until it
+   does, every answer is refused, so this lands with that change.
