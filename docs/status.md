@@ -68,7 +68,7 @@ What is stored, recalled and forgotten, scoped per app and agent, and
 the host calls the SDK's memory interface uses (`docs/memory.md`). No
 change to the session event schema: the `memory_ref` block, the
 `memory` event, `contains_memory` and `memory_policy` were already in
-v1, and harness-core only gains `Ord` and `Hash` on `MemoryRef`.
+v1, and harness-core is unchanged.
 
 - **harness-memory**: `MemoryKind`, `Origin`, `Source`, `pinned` and
   `uses` on a memory; `MemoryStore::pin` and `used`; the context block,
@@ -76,11 +76,12 @@ v1, and harness-core only gains `Ord` and `Hash` on `MemoryRef`.
   classifier (`sensitive`); `SqlMemoryStore` over the engine's
   `SqlDatabase` and `Salts`; `MemoryKit::over` and `with`.
 - **harness-policy** `memory` and `never_store`: the tools' rules in
-  order, the evidence rule, the never-store detectors, the read-shared
+  order, the evidence rule (a span of the person's words that shares a
+  word with the memory), the never-store detectors, the read-shared
   rule and what each session class may write.
 - **harness-preset**: `[memory] enabled, tools`.
 - **harness-log** `recall`: references resolved to framed notes, the
-  `[memory deleted]` and `[memory withheld]` markers, and
+  `[memory deleted]` and `[memory withheld]` markers, `RefTexts` and
   `ModelRequest.redacted`.
 - **harness-loop**: the context record and each step record the memory
   policy; a change is checked (rules 1 to 4) before it asks, and its
