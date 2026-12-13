@@ -70,6 +70,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
         kits: Vec::new(),
         web: Default::default(),
         exec: None,
+        presets: Arc::new(harness_host::MemoryPresets::default()),
     };
     let host = Host::new(deps, memory_config());
     let app = Caller::app("chat", AppKind::FirstParty);
@@ -167,6 +168,7 @@ fn start(store: Arc<MemoryStore>, connected: bool) -> Rig {
         kits: Vec::new(),
         web: Default::default(),
         exec: None,
+        presets: Arc::new(harness_host::MemoryPresets::default()),
     };
     Rig {
         host: Host::new(deps, memory_config()),

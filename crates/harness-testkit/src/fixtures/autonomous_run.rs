@@ -43,6 +43,7 @@ fn agent_as(
             parent,
             profile: Some(Profile::Standard),
             model: None,
+            limits: None,
         },
         "local:small",
     )

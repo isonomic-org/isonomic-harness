@@ -22,7 +22,7 @@ impl crate::host::Host {
     /// [`get_preset`](Self::get_preset) and checked, as
     /// [`create_session`](Self::create_session) does on the latest. When
     /// the preset the caller would get now is another one (a newer
-    /// version, or an app's own preset of that id over a built-in),
+    /// version, or an app's own preset kept under a built-in's id),
     /// nothing is created: `InvalidInput` says which is current. The
     /// session runs on the host's own copy of the one that was checked.
     pub fn create_session_at(
@@ -34,6 +34,7 @@ impl crate::host::Host {
         let (caller, checked) = (caller.clone(), checked.clone());
         Box::pin(async move {
             let id = &checked.reference.id;
+            self.0.read_presets().await?;
             let latest = self
                 .0
                 .preset(&caller.owner(), id, None)
@@ -53,10 +54,9 @@ impl crate::host::Host {
     }
 
     /// The preset `session` runs on, as it runs: the version it was
-    /// created with (after a restart, until stored presets are kept, the
-    /// `chat` preset it was loaded on instead), the model picked for it
-    /// in place of the preset's
-    /// reply model (its title model is the preset's). A check made during
+    /// created with, also after a restart, and the model picked for it in
+    /// place of the preset's reply model (its title model is the
+    /// preset's). A check made during
     /// the session (a turn's models, say) reads this, not the latest
     /// stored version. The owner app and the shell may read it.
     pub fn session_preset(

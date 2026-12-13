@@ -117,6 +117,7 @@ fn rig(legacy: bool) -> Rig {
         clock,
         executor: Arc::new(InProcessExecutor::new(spawner.clone())),
         locale: Arc::new(FixedLocale),
+        presets: Arc::new(harness_host::MemoryPresets::default()),
         grants: Some(grants),
         kits,
         files: legacy.then_some(files),

@@ -77,14 +77,33 @@ fn a_session_runs_on_the_checked_version_and_is_refused_once_it_moved() {
 }
 
 #[test]
-fn an_app_preset_over_a_built_in_is_not_the_checked_built_in() {
+fn an_app_preset_under_a_built_in_id_is_not_the_checked_built_in() {
+    let own = |version| preset(version, "test:other").replace("\"notes\"", "\"test\"");
+    // An app's own `test` is refused and not stored, so the built-in
+    // that was checked is still the one the app gets.
     let m = MemoryHost::new();
     let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
     let built_in = get(&m, &a, "test");
     assert_eq!(built_in.owner, None);
-    // The app stores its own `test` at the same version number.
-    let own = preset(built_in.reference.version, "test:other").replace("\"notes\"", "\"test\"");
-    m.block_on(m.host.put_preset(&a, own)).unwrap();
+    let refused = m.block_on(m.host.put_preset(&a, own(built_in.reference.version)));
+    assert!(matches!(refused, Err(HostError::InvalidPreset(_))));
+    let at = CreateOptions::default();
+    let s = m.block_on(m.host.create_session_at(&a, &built_in, at));
+    assert_eq!(started(&m, &s.unwrap()), built_in.reference);
+
+    // One kept under that id from before is what the app gets now, at the
+    // same version number: not the built-in that was checked.
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let kept = PresetRecord {
+        owner: AppId::from("chat"),
+        id: PresetId::from("test"),
+        version: built_in.reference.version,
+        text: own(built_in.reference.version),
+    };
+    m.block_on(m.presets.put(&kept)).unwrap();
+    let built_in = get(&m, &m.caller(&m.shell_token()), "test");
+    assert_eq!(built_in.owner, None);
     let r = m.block_on(
         m.host
             .create_session_at(&a, &built_in, CreateOptions::default()),

@@ -93,6 +93,7 @@ impl Rig {
             clock,
             executor: Arc::new(InProcessExecutor::new(spawner.clone())),
             locale: Arc::new(FixedLocale),
+            presets: Arc::new(harness_host::MemoryPresets::default()),
             grants: None,
             files: None,
             skills: Some(skills.clone() as Arc<dyn SkillStore>),

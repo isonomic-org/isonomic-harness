@@ -42,7 +42,7 @@ fn restart(
     let mut cfg = memory_config();
     cfg.watchdog_ms = 1_000_000;
     let m2 = MemoryHost::with(cfg);
-    let metas = m.block_on(m.store.list_meta(None)).unwrap();
+    let metas = m.block_on(harness_log::all_meta(&*m.store, None)).unwrap();
     for mut meta in metas {
         let mut events = m.store.events(&meta.id);
         damage(&mut events, &mut meta);

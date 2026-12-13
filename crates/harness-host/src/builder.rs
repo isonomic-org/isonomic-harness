@@ -8,6 +8,7 @@ use crate::exec::{InProcessExecutor, ManualClock, MemorySpawner};
 use crate::host::{Deps, Host};
 use crate::memory::{memory_config, watch_open, FixedLocale, MemoryBlobs, MemoryClients};
 use crate::memory::{MemoryHost, ScriptedModel};
+use crate::presets::MemoryPresets;
 use crate::types::HostConfig;
 use crate::user_actions::MemoryScopes;
 use harness_core::Profile;
@@ -189,6 +190,7 @@ impl MemoryHostBuilder {
         let clients = Arc::new(MemoryClients::default());
         let scopes = Arc::new(MemoryScopes::default());
         let blobs = Arc::new(MemoryBlobs::default());
+        let presets = Arc::new(MemoryPresets::default());
         let grants = self.grants;
         let memory = self.memory.unwrap_or_default();
         let mut kits = self.kits;
@@ -204,6 +206,7 @@ impl MemoryHostBuilder {
             executor: Arc::new(InProcessExecutor::new(spawner.clone())),
             locale: Arc::new(FixedLocale),
             grants: Some(grants.clone()),
+            presets: presets.clone(),
             kits,
             files: None,
             skills: None,
@@ -219,6 +222,7 @@ impl MemoryHostBuilder {
             clients,
             scopes,
             blobs,
+            presets,
             spawner,
             clock,
             grants,

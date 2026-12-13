@@ -271,6 +271,8 @@ pub struct MemoryHost {
     pub scopes: Arc<MemoryScopes>,
     /// Blobs.
     pub blobs: Arc<MemoryBlobs>,
+    /// The apps' presets.
+    pub presets: Arc<crate::MemoryPresets>,
     /// The spawner.
     pub spawner: Arc<MemorySpawner>,
     /// The clock.
