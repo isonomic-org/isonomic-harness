@@ -242,7 +242,12 @@ the memory store.
     kept (`keep` false) stays listed as not undoable and its undo is
     refused with `files.not_undoable`; it still holds its places. An
     undone change leaves the list. A forgotten change (a purged session)
-    is not listed; it too still holds its places.
+    is not listed; it too still holds its places. Two limits, both
+    open: `undo` answers success for a change it no longer holds, so a
+    change undone some other way between the call's look and its undo
+    is still reported as undone by the call; and a change made through
+    a link inside the folder is found by its real path only (the
+    refusal names that path).
 22. **Text search ignores letter case.** The design says a plain text
     match; R4's search ignores case, and a small model often gets the case
     of a word wrong. It is still not a pattern language.

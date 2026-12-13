@@ -28,7 +28,8 @@ const SHELL_PATH: &str = concat!(
 /// What the kit and skill specs of the full set should take, in bytes.
 const TARGET: usize = 4608;
 /// What they are held at while they are over `TARGET`. Lower it as specs
-/// are shortened; drop it once the total is within `TARGET`.
+/// are shortened; drop it once the total is within `TARGET`. It was 6003
+/// before `undo_change` (294 bytes) and `search_files`'s `after` (65).
 const HELD: usize = 6362;
 const _: () = assert!(
     HELD > TARGET,

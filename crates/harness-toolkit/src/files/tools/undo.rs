@@ -70,10 +70,10 @@ fn upper(s: &str) -> String {
 fn nothing(changes: &[Change], linked: &[Linked], within: Option<&Place>, cap: usize) -> FsError {
     let head = match within {
         Some(p) => format!(
-            "This chat made no recent change at {} that is not undone.",
+            "This chat has no recent change at {} that can be undone.",
             clip(&p.logical(), SHOWN_PATH)
         ),
-        None => "This chat has made no recent change that is not undone.".to_owned(),
+        None => "This chat has no recent change that can be undone.".to_owned(),
     };
     let mut names: Vec<String> = Vec::new();
     for c in changes.iter().filter(|c| c.state == ChangeState::Undoable) {
@@ -181,7 +181,7 @@ impl FilesTool {
                 return Err(FsError::new(
                     code::UNDO_CONFLICT,
                     format!(
-                        "The {what} is not undone: {} was changed since, and undoing would overwrite that.",
+                        "The {what} is not undone: {} is no longer as that change left it.",
                         clip(&at.logical(), SHOWN_PATH)
                     ),
                 ));
@@ -229,7 +229,9 @@ impl FilesTool {
             Some(ChangeState::Conflict(_)) => fail(FsError::new(
                 code::UNDO_CONFLICT,
                 clip(
-                    &format!("The {what} is not undone: it was changed since, and undoing would overwrite that."),
+                    &format!(
+                        "The {what} is not undone: what it changed is no longer as it left it."
+                    ),
                     cap,
                 ),
             )),

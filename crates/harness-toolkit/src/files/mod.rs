@@ -174,7 +174,10 @@ pub trait FileSystem: Send + Sync {
     /// would return exactly that text for the file now (line endings and a
     /// byte order mark included), checked and written as one step; an
     /// append then adds to that text. Otherwise nothing changes, nothing
-    /// is kept for undo, and the error is `files.changed`.
+    /// is kept for undo, and the error is `files.changed`. One step
+    /// against every change made through the service; against a change
+    /// made to the folder some other way, as close to one as the place
+    /// the files are kept allows.
     fn write<'a>(
         &'a self,
         at: &'a Place,
