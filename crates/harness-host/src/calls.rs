@@ -115,7 +115,10 @@ impl Inner {
 
     /// Stop every engine call the session has running.
     pub(crate) fn stop_calls(&self, slot: &Slot) {
-        for (call, open) in std::mem::take(&mut *lock(&slot.calls)) {
+        // Taken first: a kit asked to stop may end a call at once, and
+        // a call that ends takes itself from the open calls.
+        let running = std::mem::take(&mut *lock(&slot.calls));
+        for (call, open) in running {
             self.give_up(slot, &call, open);
         }
     }

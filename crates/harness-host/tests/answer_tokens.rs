@@ -143,10 +143,58 @@ fn a_token_answers_only_for_its_own_caller_once() {
 #[test]
 fn an_approvals_token_answers_nothing() {
     let b = bed();
+    let refused = Err(HostError::MissingUserAction);
+    // One minted for the question's id as if it were an approval.
     let as_approval = ApprovalId::from(b.q.as_str());
     let t = b.m.user_action(&b.chat, &b.s, &as_approval);
-    let refused = Err(HostError::MissingUserAction);
     assert_eq!(b.answer(&b.chat, Some(&t)), refused);
+
+    // One that is good for an approval pending in another session.
+    let (m, chat) = (&b.m, &b.chat);
+    let made = m
+        .host
+        .create_session(chat, &PresetId::from("test"), CreateOptions::default());
+    let other = m.block_on(made).unwrap();
+    let post = ToolSpec {
+        name: "post".into(),
+        description: "Post a message.".into(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![Effect::ActsOutward],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    };
+    m.block_on(m.host.register_client_tools(chat, &other, vec![post]))
+        .unwrap();
+    m.model.calls(&[("post", "{\"text\":\"hi\"}")]);
+    m.block_on(m.host.send(chat, &other, text("Post hi.")))
+        .unwrap();
+    let pending = m.block_on(m.host.list_approvals(chat)).unwrap();
+    let approval = pending[0].request.approval.clone();
+    let live = m.user_action(chat, &other, &approval);
+    assert_eq!(b.answer(chat, Some(&live)), refused);
+    // It is still good for its approval: the refused answer spent nothing.
+    let deny = DecisionInput::Deny;
+    let decided = (m.host).decide_approval(chat, &other, &approval, deny, None, Some(live));
+    assert_eq!(m.block_on(decided), Ok(()));
+}
+
+#[test]
+fn an_answer_refused_for_its_size_spends_no_token() {
+    let b = bed();
+    let t = b.mint(&b.chat);
+    let long = AnswerInput {
+        selected: Vec::new(),
+        text: Some("x".repeat(MESSAGE_MAX)),
+        skipped: false,
+    };
+    let sent = (b.m.host).answer_question(&b.chat, &b.s, &b.q, long, Some(t.clone()));
+    let refused = b.m.block_on(sent);
+    assert!(
+        matches!(refused, Err(HostError::InvalidInput(_))),
+        "{refused:?}"
+    );
+    assert_eq!(b.answer(&b.chat, Some(&t)), Ok(()));
 }
 
 #[test]

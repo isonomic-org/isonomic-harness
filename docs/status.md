@@ -37,9 +37,12 @@ session event schema or the SDK wire.
 6. **Cost per step**: planning without cloning the log
    (P2), incremental indexes and history (P1), a better token estimate
    (C1), a stable prefix (C2).
-7. **Untrusted content, still open**: a personal skill's name, in the
-   catalog section or in a refusal that lists the offered skills, does
-   not set the untrusted flag; loading it does.
+7. **Faults and untrusted content, still open**: a personal skill's
+   name, in the catalog section or in a refusal that lists the offered
+   skills, does not set the untrusted flag; loading it does. To check:
+   whether a session that failed on a store write still lists the
+   approval or question that was open (nothing on that path clears
+   them; a decision or an answer then gets `SessionFailed`).
 8. **Agents as principals with their own grants** (`docs/requests.md`,
    from isonomic-id): open, not started.
 9. **Coupling**: a specs crate out of harness-core [nm]; the `Deps`
@@ -61,9 +64,11 @@ follows.
 For the engine:
 
 1. **`Deps.presets: Arc<dyn PresetStore>` is required**: `put` (owner,
-   id, version and text; never asked to write a version twice), `list`
-   (every record, any order) and `remove(owner)` (every record of one
-   app), over storage that outlasts the process.
+   id, version and text, in place of any record of that version: it is
+   written again only after a `put` that failed or was dropped, and a
+   dropped one must not land later), `list` (every record, any order)
+   and `remove(owner)` (every record of one app), over storage that
+   outlasts the process.
 2. **`SessionStore::get_meta` is required, and `list_meta` takes
    `after` and `limit`**: rows in ascending order of session id, only
    those after `after`, at most `limit`; an empty page when there are
@@ -232,8 +237,12 @@ that session that the caller may decide, else a token that decides
 nothing; tokens are opaque, so one built from the ids decides nothing.
 `decide_approval` checks the caller before the token, so a refused call
 spends none. `ScopeResolver::verify_user_action` states the contract;
-`harness_host::user_actions::contract` checks it. No event or wire
-change. Tests: harness-host `tests/user_actions.rs`, `src/user_actions.rs`.
+`harness_host::user_actions::contract` checks it. A decision or an
+answer the session did not take, because another got there first or the
+session failed, is no longer answered as done: `AlreadyDecided` for a
+decision, `NotFound` for an answer, `SessionFailed` for either. No event
+or wire change. Tests: harness-host `tests/user_actions.rs`,
+`src/user_actions.rs`.
 
 ## 2026-12-09 — A session on the preset version that was checked
 
@@ -287,6 +296,9 @@ schema gains one optional field [nm]; the preset format is as it was.
   ceiling runs no session (`InvalidPreset`) until the ceiling allows it
   again. Limits are recorded as the caller gave them, not as tightened
   by the preset.
+- A kept record that `put_preset` would refuse runs no session either:
+  a text over the input bound, or one that names another id or version
+  than it is kept under.
 - Tests: harness-log `tests/registry.rs`; harness-core `tests/schema.rs`;
-  harness-host `tests/presets_restart.rs`, `tests/restart.rs`,
-  `src/inner_tests.rs`.
+  harness-host `tests/presets_restart.rs`, `tests/presets_kept.rs`,
+  `tests/restart.rs`, `src/inner_tests.rs`.

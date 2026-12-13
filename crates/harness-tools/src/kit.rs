@@ -47,7 +47,9 @@ pub trait Kit: Send + Sync {
     /// work run to its end (and keeps its task until then) instead of
     /// dropping it at once; the call's result is still the cancellation.
     /// A kit whose calls hold something that must be let go in order (a
-    /// process, a command) answers yes. `false` by default.
+    /// process, a command) answers yes. `false` by default. The host
+    /// asks it for a tool that names this kit in `Tool::kit`; a call of
+    /// a tool that names no kit is dropped at once.
     fn stops_calls(&self) -> bool {
         false
     }

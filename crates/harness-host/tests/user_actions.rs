@@ -193,3 +193,19 @@ fn a_token_built_from_the_ids_decides_nothing() {
     assert!(b.pending());
     b.decide(&b.shell, &real).unwrap();
 }
+
+#[test]
+fn a_decision_refused_for_its_size_spends_no_token() {
+    let b = bed();
+    let t = b.m.user_action(&b.shell, &b.s, &b.id);
+    let long = DecisionInput::Text("x".repeat(MESSAGE_MAX));
+    let sent = (b.m.host).decide_approval(&b.shell, &b.s, &b.id, long, None, Some(t.clone()));
+    let refused = b.m.block_on(sent);
+    assert!(
+        matches!(refused, Err(HostError::InvalidInput(_))),
+        "{refused:?}"
+    );
+    assert!(b.pending());
+    assert_eq!(b.decide(&b.shell, &t), Ok(()));
+    assert!(!b.pending());
+}

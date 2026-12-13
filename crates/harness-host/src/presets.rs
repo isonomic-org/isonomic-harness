@@ -32,11 +32,14 @@ pub struct PresetRecord {
 }
 
 /// Where apps' presets live. The engine implements it; [`MemoryPresets`]
-/// is the in-memory version. The host writes a version once and reads
-/// every record once, before its first call that needs a preset.
+/// is the in-memory version. The host reads every record once, before
+/// its first call that needs a preset.
 pub trait PresetStore: Send + Sync {
-    /// Keep one version of a preset. The host never writes an owner, id
-    /// and version twice.
+    /// Keep one version of a preset, in place of any record of the same
+    /// owner, id and version. The host writes a version again only after
+    /// a `put` of it that answered an error or was dropped before it
+    /// answered, and then with the text of the later call: a `put` that
+    /// was dropped must not land after a later one of the same version.
     fn put<'a>(&'a self, record: &'a PresetRecord) -> BoxFuture<'a, Result<(), StoreError>>;
     /// Every record kept, of every app, in any order.
     fn list(&self) -> BoxFuture<'_, Result<Vec<PresetRecord>, StoreError>>;
@@ -144,7 +147,10 @@ impl Inner {
     /// A session records only a name and a version, so while the app has a
     /// preset of that name, only the app's versions are looked at. A new
     /// built-in that takes a name an app already uses leaves that app's
-    /// sessions under the name unable to load, rather than run on it.
+    /// sessions under the name unable to load, rather than run on it,
+    /// for as long as the app's records are kept: with every record of
+    /// that name gone from the store, nothing tells such a session from
+    /// one made on the built-in.
     pub(crate) async fn preset_of(
         &self,
         app: &AppId,
@@ -226,11 +232,16 @@ impl Inner {
         }
         for r in records {
             let (mut preset, mut diagnostics) = self.checked(&r.text);
-            // A text that names another version was refused when it came.
-            if preset
-                .as_ref()
-                .is_some_and(|p| p.reference.version != r.version)
-            {
+            // What `put_preset` refuses is not taken from the store
+            // either: a text over the bound, or one that names another
+            // id or version than it is kept under. A session records the
+            // id and version its preset's text names.
+            diagnostics.extend(too_big("", "preset", harness_log::json_len(&r.text)));
+            let named = preset.as_ref().map(|p| &p.reference);
+            if named.is_some_and(|n| n.id != r.id) {
+                diagnostics.push(error("id", format!("is kept as \"{}\"", r.id)));
+            }
+            if named.is_some_and(|n| n.version != r.version) {
                 let said = format!("is kept as version {}", r.version);
                 diagnostics.push(error("version", said));
             }

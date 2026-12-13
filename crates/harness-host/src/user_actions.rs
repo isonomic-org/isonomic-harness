@@ -369,6 +369,14 @@ pub mod contract {
             let t = UserActionToken(guess);
             assert!(!verify(b, &shell, &t, &s, &x), "{t:?}");
         }
+        // A token is its whole text: with one character changed it
+        // decides nothing, and the token it was made from is still good.
+        let real = b.mint(&shell, &s, &x);
+        let mut near = real.0.clone();
+        let last = near.pop().map_or('0', |c| if c == '0' { '1' } else { '0' });
+        near.push(last);
+        assert!(!verify(b, &shell, &UserActionToken(near), &s, &x));
+        assert!(verify(b, &shell, &real, &s, &x));
     }
 
     fn approvals_and_questions_do_not_mix<B: Bench>(b: &B) {

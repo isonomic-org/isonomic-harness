@@ -9,7 +9,10 @@
 use crate::*;
 use harness_core::future::BoxFuture;
 
-/// Run a future to its end on this thread.
+/// Run a future to its end on this thread, by polling it again and
+/// again. The suite calls the store this way, so a store whose futures
+/// need a runtime to move on runs the suite through a wrapper that waits
+/// for each call on that runtime and answers with a ready future.
 pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     loop {
@@ -144,10 +147,23 @@ fn dedup<S: Store>(s: &S) -> Result<(), String> {
     expect(again.memory.reference.id == first.reference.id, || {
         "a matching text made a new memory".into()
     })?;
-    let elsewhere = save(s, write(&Place::user(), "Likes short answers.", 3))?;
-    expect(elsewhere.op == MemoryOp::Created, || {
-        "a matching text in another place revised a memory".into()
-    })
+    // The same text anywhere else is a memory of its own: in another
+    // scope, for another app, in another container of the same app.
+    let mut ids = vec![first.reference.id];
+    let rooms = [
+        Place::user(),
+        Place::app("docs", None),
+        Place::app("chat", Some("x")),
+    ];
+    for (n, room) in rooms.iter().enumerate() {
+        let made = save(s, write(room, "Likes short answers.", 3 + n as Millis))?;
+        let id = made.memory.reference.id;
+        expect(made.op == MemoryOp::Created && !ids.contains(&id), || {
+            format!("a matching text in another place ({room:?}) revised a memory")
+        })?;
+        ids.push(id);
+    }
+    Ok(())
 }
 
 fn revision_cap<S: Store>(s: &S) -> Result<(), String> {
@@ -248,9 +264,10 @@ fn limits<S: Store>(s: &S) -> Result<(), String> {
 }
 
 fn scope_full<S: Store>(s: &S) -> Result<(), String> {
+    let mut last = None;
     for n in 0..MAX_PER_SCOPE {
         let room = Place::app("chat", Some(if n % 2 == 0 { "a" } else { "b" }));
-        save(s, write(&room, &format!("Fact {n}."), n as Millis))?;
+        last = Some(save(s, write(&room, &format!("Fact {n}."), n as Millis))?);
     }
     let full = code(s, write(&Place::app("chat", None), "One more.", 0));
     expect(full == Some(errors::SCOPE_FULL), || {
@@ -260,7 +277,16 @@ fn scope_full<S: Store>(s: &S) -> Result<(), String> {
     save(s, write(&Place::user(), "One more.", 0))?;
     // A revision is not a new memory.
     let again = save(s, write(&Place::app("chat", Some("a")), "fact 0.", 0))?;
-    expect(again.op == MemoryOp::Revised, || format!("{:?}", again.op))
+    expect(again.op == MemoryOp::Revised, || format!("{:?}", again.op))?;
+    // A delete makes room for one memory, whatever revisions are kept.
+    let last = last.ok_or("the scope holds nothing")?.memory.reference.id;
+    wait(s.delete(&last)).map_err(|e| format!("delete failed: {e}"))?;
+    let room = save(s, write(&Place::app("chat", None), "One more.", 0))?;
+    expect(room.op == MemoryOp::Created, || format!("{:?}", room.op))?;
+    let full = code(s, write(&Place::app("chat", None), "And another.", 0));
+    expect(full == Some(errors::SCOPE_FULL), || {
+        format!("the write after the room was taken: {full:?}")
+    })
 }
 
 /// The same text in two memories hashes differently, and no hash is the

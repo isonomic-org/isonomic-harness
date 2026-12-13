@@ -176,11 +176,11 @@ impl Host {
                 reason: None,
             };
             let outs = me.apply(&slot, LoopInput::Decision(d)).await;
+            // Another decision got there first, or the session failed:
+            // this one was not taken, and its caller is told.
+            not_taken(&outs, HostError::AlreadyDecided)?;
             // Remembered only once the loop took the decision.
-            let taken = !outs
-                .iter()
-                .any(|o| matches!(o, harness_loop::Output::Refused(_)));
-            if let (true, Some(how)) = (taken, &remember) {
+            if let Some(how) = &remember {
                 me.remember(&pending.session, &pending.owner, &pending.request, how);
             }
             Ok(())
@@ -226,8 +226,9 @@ impl Host {
                 skipped: answer.skipped,
                 by: caller.decider(),
             };
-            me.apply(&slot, LoopInput::Answer(a)).await;
-            Ok(())
+            let outs = me.apply(&slot, LoopInput::Answer(a)).await;
+            // Answered or closed meanwhile: this answer was not taken.
+            not_taken(&outs, HostError::NotFound)
         })
     }
 
@@ -367,6 +368,21 @@ impl Host {
             let feed = slot.hub.join(me.cfg.subscriber_queue);
             Ok(Subscription::new(me.deps.store.clone(), id, from_seq, feed))
         })
+    }
+}
+
+/// The answer for an input the loop did not take: the session failed, or
+/// what the input was for is no longer open (`gone`).
+fn not_taken(outs: &[harness_loop::Output], gone: HostError) -> Result<(), HostError> {
+    use harness_loop::{Output, Refusal};
+    let refusal = outs.iter().find_map(|o| match o {
+        Output::Refused(r) => Some(r),
+        _ => None,
+    });
+    match refusal {
+        None => Ok(()),
+        Some(Refusal::SessionFailed) => Err(HostError::SessionFailed),
+        Some(_) => Err(gone),
     }
 }
 

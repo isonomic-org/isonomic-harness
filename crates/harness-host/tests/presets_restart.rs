@@ -10,6 +10,7 @@ use harness_host::*;
 use harness_log::{MemoryStore, SessionStore, StoreError};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
 /// What outlasts a host: the logs and rows, and the presets.
 #[derive(Clone, Default)]
@@ -23,6 +24,8 @@ struct Disk {
 struct Shaky {
     inner: MemoryPresets,
     down: AtomicBool,
+    /// While set, a `put` does not answer.
+    stuck: AtomicBool,
 }
 
 impl PresetStore for Shaky {
@@ -30,7 +33,14 @@ impl PresetStore for Shaky {
         if self.down.load(SeqCst) {
             return Box::pin(async { Err(StoreError::Backend("no room".into())) });
         }
-        self.inner.put(record)
+        Box::pin(async move {
+            let free = |_: &mut Context<'_>| match self.stuck.load(SeqCst) {
+                true => Poll::Pending,
+                false => Poll::Ready(()),
+            };
+            std::future::poll_fn(free).await;
+            self.inner.put(record).await
+        })
     }
     fn list(&self) -> BoxFuture<'_, Result<Vec<PresetRecord>, StoreError>> {
         if self.down.load(SeqCst) {
@@ -480,4 +490,34 @@ fn a_purge_keeps_an_apps_presets_and_removing_the_app_deletes_them() {
     // Removing an app that has nothing is fine.
     let empty = second.block_on(second.host.remove_app(&shell, &AppId::from("none")));
     assert_eq!(empty.map(|r| r.sessions), Ok(0));
+}
+
+#[test]
+fn one_version_of_a_preset_is_stored_at_a_time() {
+    let disk = Disk::default();
+    let rig = start(&disk, memory_config());
+    rig.put(text("mine", 1, "One.", 1000)).unwrap();
+    // The store takes its time over the next version.
+    disk.presets.stuck.store(true, SeqCst);
+    let mut slow = rig.host.put_preset(&rig.app, text("mine", 2, "Two.", 1000));
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(slow.as_mut().poll(&mut cx).is_pending());
+    // Meanwhile another version of it is refused, and nothing is listed.
+    let Err(HostError::InvalidPreset(d)) = rig.put(text("mine", 2, "Too.", 1000)) else {
+        panic!("one version is written at a time")
+    };
+    assert!(
+        d.iter().any(|d| d.message.contains("being stored")),
+        "{d:?}"
+    );
+    assert_eq!(rig.listed("mine").map(|p| p.reference.version), Some(1));
+    // The slow call is given up: its number is free, and it kept nothing.
+    drop(slow);
+    disk.presets.stuck.store(false, SeqCst);
+    let third = rig.put(text("mine", 2, "Three.", 1000));
+    assert_eq!(third.map(|r| r.version), Ok(2));
+    let kept = rig.block_on(disk.presets.list()).unwrap();
+    let texts: Vec<_> = kept.iter().map(|r| (r.version, &r.text)).collect();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts[1].1.contains("Three."), "{texts:?}");
 }
