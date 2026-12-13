@@ -35,6 +35,7 @@ impl crate::host::Host {
         Box::pin(async move {
             let id = &checked.reference.id;
             self.0.read_presets().await?;
+            let at = self.0.purges();
             let latest = self
                 .0
                 .preset(&caller.owner(), id, None)
@@ -49,7 +50,8 @@ impl crate::host::Host {
                     latest.reference.version
                 )));
             }
-            self.create_with(&caller, id, Some(latest), opts).await
+            self.create_with(&caller, id, Some((latest, at)), opts)
+                .await
         })
     }
 

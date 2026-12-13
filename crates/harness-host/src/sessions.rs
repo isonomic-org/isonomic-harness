@@ -242,12 +242,13 @@ impl Host {
         self.create_with(caller, preset, None, opts)
     }
 
-    /// `create_session` on `pinned`, else the latest.
+    /// `create_session` on `pinned` (a preset, and `purges()` from
+    /// before it was read), else the latest.
     pub(crate) fn create_with(
         &self,
         caller: &Caller,
         preset: &PresetId,
-        pinned: Option<StoredPreset>,
+        pinned: Option<(StoredPreset, u64)>,
         opts: CreateOptions,
     ) -> Fut<'_, SessionId> {
         let (me, caller, preset) = (self.0.clone(), caller.clone(), preset.clone());
@@ -256,11 +257,16 @@ impl Host {
             opts.title = opts.title.map(titled).transpose()?;
             let owner = caller.owner();
             me.read_presets().await?;
-            let stored = match pinned {
-                Some(p) => p,
-                None => me
-                    .preset(&owner, &preset, None)
-                    .ok_or(HostError::NotFound)?,
+            // The preset is picked no later than `at`: a session is not
+            // kept once its app was purged, or removed with its presets,
+            // since then.
+            let (stored, at) = match pinned {
+                Some(found) => found,
+                None => {
+                    let at = me.purges();
+                    let found = me.preset(&owner, &preset, None);
+                    (found.ok_or(HostError::NotFound)?, at)
+                }
             };
             let p = stored
                 .preset
@@ -308,7 +314,7 @@ impl Host {
             };
             let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p, None);
             lock(&slot.outbox).extend(outs);
-            let slot = me.admit(&id, slot, None)?;
+            let slot = me.admit(&id, slot, Some(at))?;
             me.flush(&slot).await;
             if let Some(t) = opts.title {
                 me.apply(&slot, LoopInput::Rename(t)).await;

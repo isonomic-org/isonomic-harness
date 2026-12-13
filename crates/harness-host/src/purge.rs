@@ -259,7 +259,9 @@ impl Host {
     /// stored, or another removal of the app runs, nothing is deleted
     /// and the answer is `InvalidInput`. When the preset store fails the
     /// error is the answer: the sessions are gone, the presets are as
-    /// they were, and the next call removes them.
+    /// they were, and the next call removes them. A call dropped before
+    /// it ends is made again: the host then holds none of the app's
+    /// presets, though the store may.
     pub fn remove_app(
         &self,
         caller: &Caller,

@@ -424,3 +424,27 @@ fn an_app_is_not_removed_while_one_of_its_presets_is_being_stored() {
     assert!(m.block_on(m.presets.list()).unwrap().is_empty());
     assert!(!lock(&m.host.0.state).presets_removing.contains(&chat));
 }
+
+#[test]
+fn a_session_is_not_made_on_a_preset_read_before_its_app_was_removed() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (shell, chat) = (m.caller(&m.shell_token()), AppId::from("chat"));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let helper = PresetId::from("helper");
+    // A create that has read its preset and waits; meanwhile the app is
+    // removed, its presets with it.
+    let at = m.host.0.purges();
+    let read = m.block_on(m.host.get_preset(&a, &helper)).unwrap();
+    m.block_on(m.host.remove_app(&shell, &chat)).unwrap();
+    let opts = CreateOptions::default();
+    let late = m.host.create_with(&a, &helper, Some((read, at)), opts);
+    assert_eq!(m.block_on(late), Err(HostError::NotFound));
+    let rows = m.block_on(harness_log::all_meta(&*m.store, None)).unwrap();
+    assert!(rows.is_empty(), "{rows:?}");
+    // A create that begins afterwards finds no such preset.
+    let opts = CreateOptions::default();
+    let after = m.block_on(m.host.create_session(&a, &helper, opts));
+    assert_eq!(after, Err(HostError::NotFound));
+}

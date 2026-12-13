@@ -100,7 +100,9 @@ from its first publication; every such change is also in `status.md`.
   (`InvalidPreset`); while a version of one of its presets is being
   stored, or another removal runs, it deletes nothing and answers
   `InvalidInput`. When the preset store fails, its error is the answer:
-  the sessions are gone and the next call removes the presets.
+  the sessions are gone and the next call removes the presets. A
+  session being created when its app is purged or removed is not kept
+  (`NotFound`) if it read its preset before that ended.
 - **An app's preset never has a built-in's id**: `put_preset` refuses
   it with an `id` diagnostic and does not store it.
 - **A stored session runs on its own preset.** It loads on the version
