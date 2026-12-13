@@ -167,7 +167,11 @@ mod tests {
 
     #[test]
     fn the_salt_comes_first() {
-        assert_eq!(salted_hash(b"ab", "c"), sha256_hex(b"abc"));
-        assert_ne!(salted_hash(b"x", "tea"), salted_hash(b"y", "tea"));
+        // Any salt goes first; these stand for the ones a store makes.
+        let salts: Vec<Vec<u8>> = (0..3u8).map(|i| vec![i; 4]).collect();
+        let mut joined = salts[1].clone();
+        joined.extend_from_slice(b"c");
+        assert_eq!(salted_hash(&salts[1], "c"), sha256_hex(&joined));
+        assert_ne!(salted_hash(&salts[0], "tea"), salted_hash(&salts[2], "tea"));
     }
 }

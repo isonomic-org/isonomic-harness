@@ -51,6 +51,8 @@ mod skills;
 mod stream;
 #[cfg(test)]
 mod stream_tests;
+#[cfg(test)]
+mod taken_tests;
 mod titles;
 pub mod traits;
 mod types;
