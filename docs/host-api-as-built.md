@@ -85,12 +85,24 @@ from its first publication; every such change is also in `status.md`.
   answers one row, or `None`: a session and a fork's parent load from it.
 - **New trait `PresetStore`** (`Deps.presets`, required), with
   `MemoryPresets`: `put(record)` keeps one version of an app's preset
-  (owner, id, version, TOML text) and `list()` answers every record.
+  (owner, id, version, TOML text), `list()` answers every record and
+  `remove(owner)` deletes every record of one app.
   `put_preset` writes the store first, valid or not, so version numbers
   go on after a restart; a version the store did not take is not kept
   (`HostError::Store`). The host reads the records once, before its
   first call that needs a preset, and checks each text again against the
   ceiling it has now. Built-ins are never stored.
+- **`remove_app(caller, app)`** (shell only) is `purge` and then, inside
+  the purge, the deletion of every preset the app stored, every version
+  with its text, from the store and the host: for an app that is
+  removed. `purge` keeps the presets, so an app that goes on creates
+  sessions as before. While it runs the app stores no preset
+  (`InvalidPreset`); while a version of one of its presets is being
+  stored, or another removal runs, it deletes nothing and answers
+  `InvalidInput`. When the preset store fails, its error is the answer:
+  the sessions are gone and the next call removes the presets.
+- **An app's preset never has a built-in's id**: `put_preset` refuses
+  it with an `id` diagnostic and does not store it.
 - **A stored session runs on its own preset.** It loads on the version
   it was created from. A built-in whose version has moved on runs on the
   built-in of the same name as it is now. When the preset is not kept
