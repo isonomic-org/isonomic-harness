@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "reason", "fallback_text"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 280 },
+    "points": {
+      "type": "array", "maxItems": 4,
+      "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+    },
+    "action": { "type": "string", "minLength": 1, "maxLength": 24 },
+    "fallback_text": { "type": "string", "minLength": 1, "maxLength": 4000 }
+  }
+}

@@ -8,7 +8,7 @@
 
 use super::build::*;
 use crate::recorder::{Ctx, Recorder};
-use harness_core::display::{display_tool_spec, DISPLAY_SPECS};
+use harness_core::display::{display_tool_spec, Tier, DISPLAY_SPECS};
 use harness_core::*;
 
 const PROMPT: &str = "You are Isonomic, an assistant that runs on the person's own device.";
@@ -51,7 +51,8 @@ pub fn record() -> Vec<SessionEvent> {
     let mut s = interactive(&mut r, "chat", "chat", Profile::Standard);
     r.preset_prompt(&mut s, PROMPT);
     // Offered once: a later step records tools only when they change.
-    let offered: Vec<ToolSpec> = DISPLAY_SPECS.iter().map(|d| d.tool_spec()).collect();
+    let core = DISPLAY_SPECS.iter().filter(|d| d.tier == Tier::Core);
+    let offered: Vec<ToolSpec> = core.map(|d| d.tool_spec()).collect();
     let spec = |name: &str| display_tool_spec(name).expect("a starter widget");
 
     // Turn 1: each starter widget, valid, in one parallel batch.

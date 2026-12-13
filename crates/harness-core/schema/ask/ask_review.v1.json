@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "draft"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "draft": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "purpose": { "type": "string", "maxLength": 120 }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["cards", "fallback_text"],
+  "properties": {
+    "title": { "type": "string", "maxLength": 80 },
+    "cards": {
+      "type": "array", "minItems": 3, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "subtitle": { "type": "string", "maxLength": 80 },
+          "body": { "type": "string", "maxLength": 240 },
+          "meta": { "type": "string", "maxLength": 40 }
+        }
+      }
+    },
+    "fallback_text": { "type": "string", "minLength": 1, "maxLength": 4000 }
+  }
+}

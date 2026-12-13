@@ -25,8 +25,23 @@ fn a_set_of_known_names_within_the_caps_is_taken() {
         &all_shows.collect::<Vec<_>>(),
         &all_asks.collect::<Vec<_>>(),
     );
-    assert!(full.show.len() <= MAX_SHOWS && full.ask.len() <= MAX_ASKS);
+    // The widget tier does not count toward the caps.
+    assert!(full.show.len() > MAX_SHOWS || full.ask.len() > MAX_ASKS);
     assert_eq!(full.check(), Ok(()));
+}
+
+#[test]
+fn the_caps_count_core_components_only() {
+    use crate::display::{Tier, DISPLAY_SPECS};
+    let core: Vec<&str> = DISPLAY_SPECS
+        .iter()
+        .filter(|s| s.tier == Tier::Core)
+        .map(|s| s.name)
+        .collect();
+    assert!(core.len() <= MAX_SHOWS);
+    let mut with_tier = core.clone();
+    with_tier.extend(["show_cards", "show_recommendation"]);
+    assert_eq!(set(&with_tier, &["ask_review"]).check(), Ok(()));
 }
 
 #[test]

@@ -69,7 +69,8 @@ pub struct Components {
 impl Components {
     /// Why the set cannot be taken, if it cannot: a name that is not a
     /// known show or ask component, a name listed twice, more than
-    /// [`MAX_SHOWS`] shows or [`MAX_ASKS`] asks, or a catalog that is
+    /// [`MAX_SHOWS`] core shows or [`MAX_ASKS`] core asks (the widget tier
+    /// does not count), or a catalog that is
     /// blank, longer than [`CATALOG_MAX`] bytes or not plain text.
     pub fn check(&self) -> Result<(), String> {
         for (i, name) in self.show.iter().enumerate() {
@@ -94,12 +95,18 @@ impl Components {
                 return Err(format!("ask[{i}]: \"{name}\" is listed twice."));
             }
         }
-        if self.show.len() > MAX_SHOWS {
+        let core_shows = (self.show.iter())
+            .filter(|n| display::display_spec(n).is_some_and(|s| s.tier == display::Tier::Core))
+            .count();
+        let core_asks = (self.ask.iter())
+            .filter(|n| ask::ask_spec(n).is_some_and(|s| s.tier == display::Tier::Core))
+            .count();
+        if core_shows > MAX_SHOWS {
             return Err(format!(
                 "A session offers at most {MAX_SHOWS} show components."
             ));
         }
-        if self.ask.len() > MAX_ASKS {
+        if core_asks > MAX_ASKS {
             return Err(format!(
                 "A session offers at most {MAX_ASKS} ask components."
             ));

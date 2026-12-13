@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["index"],
+  "properties": {
+    "index": { "type": "integer", "minimum": 0, "maximum": 7 }
+  }
+}
