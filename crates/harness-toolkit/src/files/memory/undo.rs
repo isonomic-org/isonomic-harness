@@ -11,8 +11,8 @@
 //! A kept change also notes what it left; an undo whose places hold
 //! anything else now, changed some other way since, is refused rather
 //! than replace it. An undone change is gone from the list; a forgotten
-//! one (its session was purged) is not listed either, though it still
-//! holds its places.
+//! one (its session was purged) is not listed, though it still holds its
+//! places.
 
 use super::super::{Change, ChangeId, ChangeKind, ChangeState, FsError, FsResult, Place};
 use super::{parent, under, MemoryFs, Node, Nodes, PreImage, State};
@@ -195,7 +195,7 @@ impl MemoryFs {
             false => None,
         };
         // Put back the places this change touched; the rest of the folder,
-        // and so another session's change elsewhere in it, stays.
+        // so another session's change elsewhere in it, stays.
         let pre = s.undo.remove(i);
         s.nodes
             .retain(|(f, p), _| !(*f == pre.folder && pre.roots.iter().any(|r| under(p, r))));
