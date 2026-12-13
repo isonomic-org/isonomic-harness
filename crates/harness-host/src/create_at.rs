@@ -35,7 +35,7 @@ impl crate::host::Host {
         Box::pin(async move {
             let id = &checked.reference.id;
             self.0.read_presets().await?;
-            let at = self.0.purges();
+            let at = self.0.removals();
             let latest = self
                 .0
                 .preset(&caller.owner(), id, None)

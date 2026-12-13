@@ -7,6 +7,7 @@
 
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
+use crate::purge::Read;
 use crate::titles::{picked, titled};
 use crate::types::*;
 use harness_core::future::BoxFuture;
@@ -242,7 +243,7 @@ impl Host {
         self.create_with(caller, preset, None, opts)
     }
 
-    /// `create_session` on `pinned` (a preset, and `purges()` from
+    /// `create_session` on `pinned` (a preset, and `removals()` from
     /// before it was read), else the latest.
     pub(crate) fn create_with(
         &self,
@@ -258,12 +259,11 @@ impl Host {
             let owner = caller.owner();
             me.read_presets().await?;
             // The preset is picked no later than `at`: a session is not
-            // kept once its app was purged, or removed with its presets,
-            // since then.
+            // kept once its app's presets were removed since then.
             let (stored, at) = match pinned {
                 Some(found) => found,
                 None => {
-                    let at = me.purges();
+                    let at = me.removals();
                     let found = me.preset(&owner, &preset, None);
                     (found.ok_or(HostError::NotFound)?, at)
                 }
@@ -314,7 +314,7 @@ impl Host {
             };
             let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p, None);
             lock(&slot.outbox).extend(outs);
-            let slot = me.admit(&id, slot, Some(at))?;
+            let slot = me.admit(&id, slot, Read::Preset(at))?;
             me.flush(&slot).await;
             if let Some(t) = opts.title {
                 me.apply(&slot, LoopInput::Rename(t)).await;
@@ -489,7 +489,7 @@ impl Host {
             let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
             let new = me.new_slot(meta, lp, cfg, opt_in, &preset, Some(&id));
             lock(&new.outbox).extend(outs);
-            let new = me.admit(&child, new, Some(read_at))?;
+            let new = me.admit(&child, new, Read::Log(read_at))?;
             me.flush(&new).await;
             Ok(child)
         })

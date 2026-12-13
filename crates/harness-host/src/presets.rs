@@ -40,11 +40,18 @@ pub trait PresetStore: Send + Sync {
     /// a `put` of it that answered an error or was dropped before it
     /// answered, and then with the text of the later call: a `put` that
     /// was dropped must not land after a later one of the same version.
+    /// The host calls `remove` for an owner only once every `put` of its
+    /// records has answered or been dropped; a dropped `put` must not
+    /// land after that `remove` either.
     fn put<'a>(&'a self, record: &'a PresetRecord) -> BoxFuture<'a, Result<(), StoreError>>;
     /// Every record kept, of every app, in any order.
     fn list(&self) -> BoxFuture<'_, Result<Vec<PresetRecord>, StoreError>>;
     /// Delete every record of `owner`: all its presets, every version,
-    /// with their text. Deleting for an owner that has none is fine.
+    /// with their text. Deleting for an owner that has none is fine. A
+    /// `remove` that answered an error or was dropped may have deleted
+    /// some of them; it must not delete a record `put` after it answered
+    /// or was dropped. The host puts no record of `owner` after such a
+    /// `remove` until a later one has answered `Ok`.
     fn remove<'a>(&'a self, owner: &'a AppId) -> BoxFuture<'a, Result<(), StoreError>>;
 }
 
@@ -120,7 +127,43 @@ impl Drop for Removing<'_> {
     }
 }
 
+/// Lets the host forget an app's presets once the store was asked to
+/// delete them: when it answered `Ok`, and when the call was dropped
+/// before it answered, since the store may have deleted some of them.
+/// On an error the host keeps them, as the call answers. Until a removal
+/// answers `Ok`, the app stores no preset.
+struct Forget<'a> {
+    host: &'a Inner,
+    app: &'a AppId,
+    answered: Option<bool>,
+}
+
+impl Drop for Forget<'_> {
+    fn drop(&mut self) {
+        let mut st = lock(&self.host.state);
+        if self.answered == Some(true) {
+            st.presets_unremoved.remove(self.app);
+        } else {
+            st.presets_unremoved.insert(self.app.clone());
+        }
+        if self.answered == Some(false) {
+            return;
+        }
+        st.presets
+            .retain(|(owner, _), _| owner.as_ref() != Some(self.app));
+        st.removals += 1;
+        let at = st.removals;
+        st.last_removal.insert(self.app.clone(), at);
+    }
+}
+
 impl Inner {
+    /// How many times apps' presets have left the host. A create takes
+    /// this before it reads its preset, and hands it to `admit`.
+    pub(crate) fn removals(&self) -> u64 {
+        lock(&self.state).removals
+    }
+
     /// A preset the app may use: its own first, then a built-in. A given
     /// version, or the latest.
     pub(crate) fn preset(
@@ -194,13 +237,18 @@ impl Inner {
     }
 
     /// Delete every preset `app` stored, every version with its text:
-    /// from the preset store first, then from the host.
+    /// from the preset store first, then from the host. Dropped while the
+    /// store works, the host forgets them all the same. After an error or
+    /// a drop the app stores none until a later removal ends.
     pub(crate) async fn drop_presets(&self, app: &AppId) -> Result<(), HostError> {
-        self.deps.presets.remove(app).await?;
-        let mut st = lock(&self.state);
-        st.presets
-            .retain(|(owner, _), _| owner.as_ref() != Some(app));
-        Ok(())
+        let mut forget = Forget {
+            host: self,
+            app,
+            answered: None,
+        };
+        let removed = self.deps.presets.remove(app).await;
+        forget.answered = Some(removed.is_ok());
+        Ok(removed?)
     }
 
     /// The parsed form of a preset's text and what validation found,
@@ -355,6 +403,11 @@ impl Host {
                 };
                 if st.presets_removing.contains(app) {
                     let said = "this app's presets are being removed".to_owned();
+                    diagnostics.push(error("", said));
+                    return Err(HostError::InvalidPreset(diagnostics));
+                }
+                if st.presets_unremoved.contains(app) {
+                    let said = "a removal of this app did not end".to_owned();
                     diagnostics.push(error("", said));
                     return Err(HostError::InvalidPreset(diagnostics));
                 }

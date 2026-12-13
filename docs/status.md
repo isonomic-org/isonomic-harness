@@ -66,9 +66,11 @@ For the engine:
 1. **`Deps.presets: Arc<dyn PresetStore>` is required**: `put` (owner,
    id, version and text, in place of any record of that version: it is
    written again only after a `put` that failed or was dropped, and a
-   dropped one must not land later), `list` (every record, any order)
-   and `remove(owner)` (every record of one app), over storage that
-   outlasts the process.
+   dropped one must not land after a later `put` of that version or
+   after a later `remove` of its owner), `list` (every record, any
+   order) and `remove(owner)` (every record of one app; one that failed
+   or was dropped may have deleted some, and must not delete a record
+   put after it), over storage that outlasts the process.
 2. **`SessionStore::get_meta` is required, and `list_meta` takes
    `after` and `limit`**: rows in ascending order of session id, only
    those after `after`, at most `limit`; an empty page when there are
@@ -278,6 +280,9 @@ schema gains one optional field [nm]; the preset format is as it was.
   preset the app stored, from the store and the host, inside the purge,
   so no session made from one of them is left. Meanwhile the app stores
   no preset; while a version is being stored the app is not removed.
+  A removal that failed, or was dropped while the store deleted, lets
+  the app store no preset until a removal ends; a dropped one leaves
+  the host holding none of the app's presets.
 - **Limits** (harness-core, harness-host): the limits a session is
   created with (`CreateOptions.limits`) are recorded as `limits` on
   `session.start` and read from the log when the session loads; a fork

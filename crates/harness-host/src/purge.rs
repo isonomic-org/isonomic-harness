@@ -107,6 +107,15 @@ impl Drop for Stopped<'_> {
     }
 }
 
+/// What a session about to be held was made from, with the count taken
+/// before that was read.
+pub(crate) enum Read {
+    /// Its log, after `purges()`.
+    Log(u64),
+    /// A new session's preset, after `removals()`.
+    Preset(u64),
+}
+
 impl Inner {
     /// How many purges have ended. A load takes this before it reads the
     /// store, and hands it to `admit`.
@@ -117,19 +126,22 @@ impl Inner {
     /// Hold `slot` as session `id`, unless its app is being purged: then
     /// the session is not kept and the call answers `NotFound`. So does a
     /// session read from the store when a purge of its app has ended
-    /// since `read_at` (`purges()` before the read): what was read is
-    /// gone. A session already held under `id` stays, and is the one
-    /// returned.
+    /// since then, and a new one whose app's presets have left the host
+    /// since its preset was read: what was read is gone. A session
+    /// already held under `id` stays, and is the one returned.
     pub(crate) fn admit(
         &self,
         id: &SessionId,
         slot: Arc<Slot>,
-        read_at: Option<u64>,
+        read: Read,
     ) -> Result<Arc<Slot>, HostError> {
         {
             let mut st = lock(&self.state);
-            let ended = st.last_purge.get(&slot.app).copied();
-            let stale = read_at.is_some_and(|at| ended.is_some_and(|e| e > at));
+            let after = |ended: Option<&u64>, at| ended.is_some_and(|e| *e > at);
+            let stale = match read {
+                Read::Log(at) => after(st.last_purge.get(&slot.app), at),
+                Read::Preset(at) => after(st.last_removal.get(&slot.app), at),
+            };
             if !st.purging.contains(&slot.app) && !stale {
                 return Ok(st.sessions.entry(id.clone()).or_insert(slot).clone());
             }
@@ -258,10 +270,12 @@ impl Host {
     /// (`InvalidPreset`). While a version of one of its presets is being
     /// stored, or another removal of the app runs, nothing is deleted
     /// and the answer is `InvalidInput`. When the preset store fails the
-    /// error is the answer: the sessions are gone, the presets are as
-    /// they were, and the next call removes them. A call dropped before
-    /// it ends is made again: the host then holds none of the app's
-    /// presets, though the store may.
+    /// error is the answer: the sessions are gone, the host keeps the
+    /// presets, and the next call removes them. A call dropped while the
+    /// store deletes them is made again: from the drop the host holds
+    /// none of the app's presets, though the store may still hold some.
+    /// After either, the app stores no preset (`InvalidPreset`) until a
+    /// removal ends.
     pub fn remove_app(
         &self,
         caller: &Caller,

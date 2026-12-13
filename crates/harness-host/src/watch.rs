@@ -6,6 +6,7 @@
 
 use crate::exec::lock;
 use crate::host::{Inner, Slot};
+use crate::purge::Read;
 use crate::traits::*;
 use crate::types::*;
 use harness_core::*;
@@ -37,7 +38,7 @@ impl Inner {
         let mut meter = Meter::start(since);
         meter.add(used);
         *lock(&slot.meter) = meter;
-        let held = self.admit(&slot.id, slot.clone(), Some(read_at))?;
+        let held = self.admit(&slot.id, slot.clone(), Read::Log(read_at))?;
         // Counted once for its app: only when this load is the one kept.
         if Arc::ptr_eq(&held, &slot) {
             let now = self.now();

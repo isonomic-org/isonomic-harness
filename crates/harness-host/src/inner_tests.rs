@@ -435,7 +435,7 @@ fn a_session_is_not_made_on_a_preset_read_before_its_app_was_removed() {
     let helper = PresetId::from("helper");
     // A create that has read its preset and waits; meanwhile the app is
     // removed, its presets with it.
-    let at = m.host.0.purges();
+    let at = m.host.0.removals();
     let read = m.block_on(m.host.get_preset(&a, &helper)).unwrap();
     m.block_on(m.host.remove_app(&shell, &chat)).unwrap();
     let opts = CreateOptions::default();
@@ -447,4 +447,23 @@ fn a_session_is_not_made_on_a_preset_read_before_its_app_was_removed() {
     let opts = CreateOptions::default();
     let after = m.block_on(m.host.create_session(&a, &helper, opts));
     assert_eq!(after, Err(HostError::NotFound));
+}
+
+#[test]
+fn a_session_is_made_on_a_preset_read_before_its_app_was_purged() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (shell, chat) = (m.caller(&m.shell_token()), AppId::from("chat"));
+    m.block_on(m.host.put_preset(&a, SKILLED.to_owned()))
+        .unwrap();
+    let helper = PresetId::from("helper");
+    // A purge keeps the app's presets: a create that read its preset
+    // before the purge ended goes on.
+    let at = m.host.0.removals();
+    let read = m.block_on(m.host.get_preset(&a, &helper)).unwrap();
+    m.block_on(m.host.purge(&shell, &chat)).unwrap();
+    let opts = CreateOptions::default();
+    let late = m.host.create_with(&a, &helper, Some((read, at)), opts);
+    let s = m.block_on(late).unwrap();
+    assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
 }

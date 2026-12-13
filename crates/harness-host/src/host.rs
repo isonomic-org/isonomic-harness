@@ -88,6 +88,14 @@ pub(crate) struct State {
     pub(crate) presets_writing: BTreeSet<(Option<AppId>, PresetId)>,
     /// Apps whose presets are being removed from the store.
     pub(crate) presets_removing: BTreeSet<AppId>,
+    /// Apps whose removal failed, or was dropped, while the store deleted
+    /// their presets: they store none until a removal ends.
+    pub(crate) presets_unremoved: BTreeSet<AppId>,
+    /// How many times apps' presets have left the host, and the count at
+    /// which each app's did: a session made from one read before is not
+    /// kept.
+    pub(crate) removals: u64,
+    pub(crate) last_removal: BTreeMap<AppId, u64>,
     pub(crate) approvals: Approvals,
     // Approval, question and call ids are minted per session, so each
     // index is keyed by (session, id).
@@ -192,6 +200,9 @@ impl Host {
                 presets_read: false,
                 presets_writing: BTreeSet::new(),
                 presets_removing: BTreeSet::new(),
+                presets_unremoved: BTreeSet::new(),
+                removals: 0,
+                last_removal: BTreeMap::new(),
                 approvals: Approvals::new(),
                 decided: BTreeSet::new(),
                 questions: BTreeSet::new(),
