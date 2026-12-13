@@ -53,7 +53,7 @@ Ids are opaque strings. Compare them; never parse them.
 
 | Type | Payload | Notes |
 | --- | --- | --- |
-| `session.start` | `class`, `app`, `principal {kind, id?}`, `preset {id, version}`, `parent? {session, call}`, `profile?`, `model?`, `limits? {tokens?, steps?, wall_ms?, cost_micros?}` | Always seq 1. `model` is the model the person picked for the session, replacing the preset's; absent, the preset's model. `limits` are the limits the session was created with: each tightens the preset's for every turn; absent, the preset's alone. |
+| `session.start` | `class`, `app`, `principal {kind, id?}`, `preset {id, version}`, `parent? {session, call}`, `profile?`, `model?`, `limits? {tokens?, steps?, wall_ms?, cost_micros?}`, `components? {show?, ask?, catalog?}` | Always seq 1. `model` is the model the person picked for the session, replacing the preset's; absent, the preset's model. `limits` are the limits the session was created with: each tightens the preset's for every turn; absent, the preset's alone. `components` are the UI components the app offered (`docs/components.md`); absent, the preset's. |
 | `session.status` | `status` (`active`, `awaiting_client`, `failed`), `reason?`, `calls?`, `deadline?` | Not in the brief's list; see below. |
 | `forked` | `from`, `at_seq`, `after_turn?`, `reason` (`edit`, `regenerate`, `branch`) | Seq 2 of a fork. History = parent events 1..`at_seq`, then this log. |
 | `system` | `origin` (`preset`, `context`, `notice`), `text`, `context? {date, time_zone, language, location?, folders?}`, `memory? [memory_ref]`, `memory_policy?` (`used`, `withheld`, `off`) | `text` is exactly what the model sees. On the context record, `memory` lists the revisions placed in context and `memory_policy` says whether memory was used. |
@@ -234,3 +234,16 @@ lost when it restarted. A session created without limits writes no
 `limits`, so every existing log and fixture is unchanged byte for byte. A
 fork's `session.start` carries its parent's. A reader that predates the
 field ignores it.
+
+## Components on `session.start` (within revision 1)
+
+Additive: `components?` on `session.start`, an object with any of `show`
+(at most 5 display widget names), `ask` (at most 5 ask widget names) and
+`catalog` (text, 1 to 4096 bytes). It records the UI components the app
+offered the session at creation (`docs/components.md`), so a restarted
+host and a fork offer the same ones and keep the same system text. A
+session created without a set writes no `components`, so every existing
+log and fixture is unchanged byte for byte. A reader keeps a name it does
+not know, and a reader that predates the field ignores it. The codes
+`display.limit` and `ask.limit` appear in `tool.result.error.code`, which
+is open.

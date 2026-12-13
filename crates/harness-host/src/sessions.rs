@@ -10,7 +10,6 @@ use crate::host::{Host, Inner, Slot};
 use crate::purge::Read;
 use crate::titles::{picked, titled};
 use crate::types::*;
-use harness_core::components::Components;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_log::SessionMeta;
@@ -143,22 +142,8 @@ impl Inner {
                     return Err(HostError::NotFound);
                 }
                 let events = self.history(&meta).await?;
-                // The log says what the session runs on: profile, model,
-                // the limits it was created with and the components its
-                // app offered.
-                let (profile, model, limits, components) = events
-                    .iter()
-                    .filter(|e| &e.session == id)
-                    .find_map(|e| match &e.event {
-                        Event::SessionStart(s) => Some((
-                            s.profile.clone(),
-                            s.model.clone(),
-                            s.limits,
-                            s.components.clone(),
-                        )),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
+                // The log says what the session runs on.
+                let (profile, model, limits, components) = crate::start::started(id, &events);
                 let limits = limits.map(harness_policy::Limits::from);
                 let preset = self.preset_of(&meta.app, &meta.preset).await?;
                 let model = harness_loop::picked_model(model.as_deref());
@@ -228,27 +213,6 @@ pub(crate) fn boundary(own: &[&SessionEvent], seq: Seq) -> bool {
     open == 0
 }
 
-/// The components a new session records: the app's set, checked, with
-/// its catalog trimmed. A catalog joins the system prompt, so only a
-/// first-party app may send one.
-fn offered(caller: &Caller, set: Option<Components>) -> Result<Option<Components>, HostError> {
-    let Some(mut set) = set else { return Ok(None) };
-    set.check().map_err(HostError::InvalidInput)?;
-    let first_party = matches!(
-        &caller.scope,
-        Scope::App {
-            kind: AppKind::FirstParty,
-            ..
-        }
-    );
-    if set.catalog.is_some() && !first_party {
-        let only = "Only a first-party app may send a component catalog.";
-        return Err(HostError::InvalidInput(only.into()));
-    }
-    set.catalog = set.catalog_text().map(str::to_owned);
-    Ok(Some(set))
-}
-
 pub(crate) fn refused(outs: &[Output]) -> Option<HostError> {
     outs.iter().find_map(|o| match o {
         Output::Refused(Refusal::SessionFailed) => Some(HostError::SessionFailed),
@@ -303,7 +267,7 @@ impl Host {
                 return Err(HostError::ClassNotSupported(p.class.clone()));
             }
             let model = picked(opts.model.as_deref())?;
-            let components = offered(&caller, opts.components)?;
+            let components = crate::start::offered(&caller, opts.components)?;
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
