@@ -285,6 +285,25 @@ pub mod files_errors {
     pub const NOT_UNDOABLE: &str = "files.not_undoable";
     /// The file no longer holds what the caller read.
     pub const CHANGED: &str = "files.changed";
+    /// Every code of this module.
+    pub const ALL: &[&str] = &[
+        NOT_LINKED,
+        READ_ONLY,
+        OUTSIDE_FOLDER,
+        PROTECTED,
+        NOT_FOUND,
+        EXISTS,
+        NOT_TEXT,
+        TOO_LARGE,
+        NO_MATCH,
+        MANY_MATCHES,
+        CROSS_FOLDER,
+        CHANGED_SINCE,
+        UNDO_CONFLICT,
+        NOTHING_TO_UNDO,
+        NOT_UNDOABLE,
+        CHANGED,
+    ];
 }
 
 #[cfg(test)]

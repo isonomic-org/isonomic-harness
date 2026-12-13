@@ -114,3 +114,136 @@ fn every_spec_matches_its_snapshot() {
         "kit and skill specs are {bytes} bytes, held at {HELD} (target {TARGET})"
     );
 }
+
+/// The sizes snapshot: spec byte counts by kit.
+const SIZES_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/sizes.json");
+/// The error codes snapshot.
+const CODES_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/codes.json");
+
+/// The length of a spec's canonical rendering: its name, its description
+/// and its input schema as compact JSON, the count the size check uses.
+fn rendered(s: &ToolSpec) -> usize {
+    s.name.len() + s.description.len() + serde_json::to_string(&s.input_schema).unwrap().len()
+}
+
+/// Every spec harness-core defines, grouped: each kit by its name, then
+/// the skill tools, the core display and ask widgets, and the widget tier.
+fn groups() -> Vec<(&'static str, Vec<ToolSpec>)> {
+    let core = |t: Tier| t == Tier::Core;
+    let mut kits: Vec<(&'static str, Vec<ToolSpec>)> = Vec::new();
+    let all_kits = FILES_SPECS.iter().chain(SHELL_SPECS).chain(WEB_SPECS);
+    for k in all_kits.chain(BROWSER_SPECS) {
+        match kits.iter_mut().find(|(name, _)| *name == k.kit) {
+            Some((_, specs)) => specs.push(k.tool_spec()),
+            None => kits.push((k.kit, vec![k.tool_spec()])),
+        }
+    }
+    kits.push(("computer", screen_specs()));
+    kits.push((
+        "skills",
+        SKILL_SPECS.iter().map(|k| k.tool_spec()).collect(),
+    ));
+    let display = |keep: bool| -> Vec<ToolSpec> {
+        let shows = DISPLAY_SPECS.iter().filter(|d| core(d.tier) == keep);
+        shows.map(|d| d.tool_spec()).collect()
+    };
+    let asks = |keep: bool| -> Vec<ToolSpec> {
+        let asks = ASK_SPECS.iter().filter(|a| core(a.tier) == keep);
+        asks.map(ask_tool_spec).collect()
+    };
+    kits.push(("display", display(true)));
+    kits.push(("ask", asks(true)));
+    let mut widgets = display(false);
+    widgets.extend(asks(false));
+    kits.push(("widgets", widgets));
+    kits
+}
+
+/// `text` against the snapshot at `path`, rewriting it when asked.
+fn check_text(path: &str, now: &str) {
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        std::fs::write(path, now).unwrap();
+    }
+    let saved = std::fs::read_to_string(path).unwrap_or_default();
+    assert!(
+        saved == now,
+        "{path} changed: rerun with UPDATE_SNAPSHOTS=1 and review the diff"
+    );
+}
+
+// T-EVL-08-1
+#[test]
+fn spec_snapshot_holds_byte_counts() {
+    use serde_json::{json, Map, Value};
+    let mut out = Map::new();
+    for (kit, specs) in groups() {
+        let rows: Vec<Value> = specs
+            .iter()
+            .map(|s| json!({"name": s.name, "bytes": rendered(s)}))
+            .collect();
+        let total: usize = specs.iter().map(rendered).sum();
+        out.insert(kit.into(), json!({"specs": rows, "total": total}));
+    }
+    let mut now = serde_json::to_string_pretty(&Value::Object(out)).unwrap();
+    now.push('\n');
+    check_text(SIZES_PATH, &now);
+    // Read back: each count is its spec's rendering, each total the sum.
+    let saved: Value = serde_json::from_str(&now).unwrap();
+    for (kit, specs) in groups() {
+        let entry = &saved[kit];
+        let rows = entry["specs"].as_array().unwrap();
+        assert_eq!(rows.len(), specs.len(), "{kit}");
+        let mut sum = 0;
+        for (row, spec) in rows.iter().zip(&specs) {
+            assert_eq!(row["name"], spec.name.as_str());
+            let bytes = row["bytes"].as_u64().unwrap() as usize;
+            assert_eq!(bytes, rendered(spec), "{kit} {}", spec.name);
+            sum += bytes;
+        }
+        assert_eq!(entry["total"].as_u64().unwrap() as usize, sum, "{kit}");
+    }
+}
+
+// T-EVL-08-3
+#[test]
+fn every_error_code_has_a_snapshot_line() {
+    let codes = harness_core::all_codes();
+    let mut sorted = codes.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(codes, sorted, "sorted, each once");
+    for c in &codes {
+        let (area, name) = c.split_once('.').unwrap_or_default();
+        let lower = |s: &str, extra: bool| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|ch| ch.is_ascii_lowercase() || extra && ch == '_')
+        };
+        assert!(lower(area, false) && lower(name, true), "{c}");
+    }
+    let mut now = serde_json::to_string_pretty(&codes).unwrap();
+    now.push('\n');
+    check_text(CODES_PATH, &now);
+    let saved: Vec<String> = serde_json::from_str(&now).unwrap();
+    assert_eq!(saved, codes);
+}
+
+#[test]
+fn every_errors_module_lists_each_of_its_codes_once() {
+    use harness_core::kits::{files_errors, web_errors};
+    use harness_core::{components, shell};
+    let lists: [&[&str]; 5] = [
+        files_errors::ALL,
+        web_errors::ALL,
+        harness_core::kits::browser_errors::ALL,
+        shell::errors::ALL,
+        components::CODES,
+    ];
+    let total: usize = lists.iter().map(|l| l.len()).sum();
+    assert_eq!(harness_core::all_codes().len(), total, "no code twice");
+    assert_eq!(files_errors::ALL.len(), 16);
+    assert_eq!(files_errors::ALL[0], files_errors::NOT_LINKED);
+    assert_eq!(*files_errors::ALL.last().unwrap(), files_errors::CHANGED);
+    assert_eq!(web_errors::ALL.len(), 6);
+    assert_eq!(shell::errors::ALL.len(), 4);
+}

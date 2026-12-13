@@ -31,6 +31,8 @@ pub const CATALOG_MAX: usize = 4096;
 pub const DISPLAY_LIMIT: &str = "display.limit";
 /// The error code of an ask call over the turn's limit.
 pub const ASK_LIMIT: &str = "ask.limit";
+/// Every error code of this module.
+pub const CODES: &[&str] = &[DISPLAY_LIMIT, ASK_LIMIT];
 /// What the model is told for a display call over the turn's limit.
 pub const SHOWN_AS_TEXT_LIMIT: &str =
     "This turn already shows 3 components, so this one is shown as its text. \

@@ -1,0 +1,183 @@
+{
+  "ask": {
+    "specs": [
+      {
+        "bytes": 865,
+        "name": "ask_form"
+      },
+      {
+        "bytes": 599,
+        "name": "ask_decisions"
+      },
+      {
+        "bytes": 601,
+        "name": "ask_time_slot"
+      },
+      {
+        "bytes": 377,
+        "name": "ask_period"
+      },
+      {
+        "bytes": 472,
+        "name": "ask_amount"
+      }
+    ],
+    "total": 2914
+  },
+  "browser": {
+    "specs": [
+      {
+        "bytes": 252,
+        "name": "page_open"
+      },
+      {
+        "bytes": 281,
+        "name": "page_read"
+      },
+      {
+        "bytes": 386,
+        "name": "page_act"
+      },
+      {
+        "bytes": 139,
+        "name": "page_close"
+      }
+    ],
+    "total": 1058
+  },
+  "computer": {
+    "specs": [
+      {
+        "bytes": 264,
+        "name": "screen_read"
+      },
+      {
+        "bytes": 365,
+        "name": "screen_act"
+      }
+    ],
+    "total": 629
+  },
+  "display": {
+    "specs": [
+      {
+        "bytes": 889,
+        "name": "show_table"
+      },
+      {
+        "bytes": 715,
+        "name": "show_steps"
+      },
+      {
+        "bytes": 805,
+        "name": "show_metrics"
+      },
+      {
+        "bytes": 698,
+        "name": "show_chart"
+      }
+    ],
+    "total": 3107
+  },
+  "files": {
+    "specs": [
+      {
+        "bytes": 346,
+        "name": "list_dir"
+      },
+      {
+        "bytes": 412,
+        "name": "read_file"
+      },
+      {
+        "bytes": 431,
+        "name": "search_files"
+      },
+      {
+        "bytes": 414,
+        "name": "write_file"
+      },
+      {
+        "bytes": 442,
+        "name": "edit_file"
+      },
+      {
+        "bytes": 300,
+        "name": "move_path"
+      },
+      {
+        "bytes": 242,
+        "name": "trash_path"
+      },
+      {
+        "bytes": 294,
+        "name": "undo_change"
+      }
+    ],
+    "total": 2881
+  },
+  "shell": {
+    "specs": [
+      {
+        "bytes": 479,
+        "name": "run_command"
+      },
+      {
+        "bytes": 233,
+        "name": "process_read"
+      },
+      {
+        "bytes": 212,
+        "name": "process_stop"
+      }
+    ],
+    "total": 924
+  },
+  "skills": {
+    "specs": [
+      {
+        "bytes": 384,
+        "name": "skill_view"
+      },
+      {
+        "bytes": 204,
+        "name": "skill_search"
+      },
+      {
+        "bytes": 475,
+        "name": "skill_save"
+      }
+    ],
+    "total": 1063
+  },
+  "web": {
+    "specs": [
+      {
+        "bytes": 244,
+        "name": "read_url"
+      },
+      {
+        "bytes": 192,
+        "name": "web_search"
+      }
+    ],
+    "total": 436
+  },
+  "widgets": {
+    "specs": [
+      {
+        "bytes": 608,
+        "name": "show_cards"
+      },
+      {
+        "bytes": 525,
+        "name": "show_recommendation"
+      },
+      {
+        "bytes": 334,
+        "name": "ask_review"
+      }
+    ],
+    "total": 1467
+  }
+}
