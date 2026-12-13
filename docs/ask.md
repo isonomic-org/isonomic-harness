@@ -101,7 +101,7 @@ to say "one or the other"; `validate_answer` holds the rule.
 A preset lists the ask tools a session may register in `[ask] tools` (see
 `docs/presets.md`). An unknown name is an error, a duplicate warns, and
 more than 5 in an interactive preset is an error. `enabled = false` offers
-none, whatever the app registers. The `chat` preset (version 8) lists
+none, whatever the app registers. The `chat` preset (version 9) lists
 `ask_form`, `ask_decisions`, `ask_time_slot` and `ask_period`; `ask_amount`
 is kept for the assistant panels.
 

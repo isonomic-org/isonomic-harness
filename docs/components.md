@@ -50,7 +50,14 @@ catalog, separated by a blank line, while the session offers at least one
 display or ask tool. When none is offered (the set or the preset offers
 none, the profile is `low`, the model is the smallest or calls no tools),
 the catalog is left out: it would describe components the model cannot
-call. The text is the app's; the harness adds no words of its own.
+call. The text is the app's.
+
+The rules on asking live in the chat preset's tools section (version 9),
+since they hold for `ask_user` too, which every model is offered: ask
+only when the answer is needed to continue, put related questions in one
+ask and never beside another tool call, offer two to four options and no
+"other" one, and never ask for permission or confirmation, which is the
+app's to ask.
 
 ## The turn rule
 

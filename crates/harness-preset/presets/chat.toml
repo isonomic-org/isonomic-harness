@@ -1,6 +1,6 @@
 # Chat: the reference interactive preset.
 id = "chat"
-version = 8
+version = 9
 name = "Chat"
 class = "interactive"
 
@@ -23,7 +23,12 @@ connections and reached through connection_read, which only reads, and \
 connection_act, which changes something; use them when the person asks \
 about or for something in one of those apps. \
 Before any action that leaves this device, expect to be asked for approval; \
-if it is denied, explain what you could not do and offer another way."""
+if it is denied, explain what you could not do and offer another way. \
+Ask the person only when you cannot continue well without the answer; put \
+related questions in one ask, and never ask alongside another tool call. \
+Offer two to four options and no "other" option: the card has one. Never \
+ask for permission or confirmation: when an action needs consent, the app \
+asks."""
 
 [model]
 id = "local:default"

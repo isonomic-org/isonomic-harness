@@ -60,8 +60,8 @@ A preset lists the widgets it offers in `[display] tools` (see
 `docs/presets.md`); they are not listed in `tools.allow`. Each name must be
 a known spec; a duplicate warns; more than 5 in an interactive preset is an
 error. When the app offered a set of components at creation, only the
-display tools in that set are offered (`docs/components.md`). `enabled = false` turns them off. The `chat` preset (version 6)
-offers all four.
+display tools in that set are offered (`docs/components.md`). `enabled =
+false` turns them off. The `chat` preset (version 9) offers all four.
 
 The loop offers them only when `display_capable(profile, model)` holds:
 

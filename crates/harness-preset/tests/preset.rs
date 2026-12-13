@@ -40,7 +40,7 @@ fn reference_presets_validate_cleanly() {
         .system_prompt()
         .contains("\n\nUse a tool only when it helps."));
     assert!(!chat.system_prompt().contains('\\'));
-    assert_eq!(chat.reference.version, 8);
+    assert_eq!(chat.reference.version, 9);
     assert_eq!(chat.kits, ["files"]);
     assert_eq!(chat.model.max_output_tokens, 1024);
     assert!(chat.prompt[0].text.trim_end().ends_with(
