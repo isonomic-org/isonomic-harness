@@ -61,7 +61,62 @@ pub trait MemoryTexts {
     fn text(&self, reference: &MemoryRef) -> Option<RefText>;
 }
 
-impl MemoryTexts for BTreeMap<MemoryRef, RefText> {
+/// A reference's fields, ordered: memory, revision, hash.
+type RefKey = (MemoryId, u32, String);
+
+fn key(r: &MemoryRef) -> RefKey {
+    (r.id.clone(), r.revision, r.hash.clone())
+}
+
+/// The texts of a request's references, each under its reference.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RefTexts(BTreeMap<RefKey, RefText>);
+
+impl RefTexts {
+    /// No texts.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set what `reference` stands for, replacing what it stood for.
+    pub fn insert(&mut self, reference: &MemoryRef, text: RefText) {
+        self.0.insert(key(reference), text);
+    }
+
+    /// What `reference` stands for, when it was looked up.
+    pub fn get(&self, reference: &MemoryRef) -> Option<&RefText> {
+        self.0.get(&key(reference))
+    }
+
+    /// Whether `reference` was looked up.
+    pub fn contains(&self, reference: &MemoryRef) -> bool {
+        self.0.contains_key(&key(reference))
+    }
+
+    /// How many references were looked up.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether none was.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Each reference's memory and what the reference stands for, to
+    /// change in place.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&MemoryId, &mut RefText)> {
+        self.0.iter_mut().map(|((id, _, _), t)| (id, t))
+    }
+}
+
+impl FromIterator<(MemoryRef, RefText)> for RefTexts {
+    fn from_iter<I: IntoIterator<Item = (MemoryRef, RefText)>>(iter: I) -> Self {
+        Self(iter.into_iter().map(|(r, t)| (key(&r), t)).collect())
+    }
+}
+
+impl MemoryTexts for RefTexts {
     fn text(&self, reference: &MemoryRef) -> Option<RefText> {
         self.get(reference).cloned()
     }

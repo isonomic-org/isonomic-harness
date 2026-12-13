@@ -77,7 +77,7 @@ pub struct Attachment {
 }
 
 /// A memory revision, by reference (id, revision, salted hash).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryRef {
     /// The memory.
     pub id: MemoryId,

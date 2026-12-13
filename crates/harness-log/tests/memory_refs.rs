@@ -11,7 +11,6 @@ use harness_log::history::request_for;
 use harness_log::recall::*;
 use harness_log::*;
 use harness_testkit::fixtures;
-use std::collections::BTreeMap;
 
 fn chat_basic() -> Vec<SessionEvent> {
     let all = fixtures::by_name("chat-basic").expect("a fixture").events;
@@ -47,7 +46,7 @@ fn step_after_save(events: &[SessionEvent]) -> StepId {
 
 const TEXT: &str = "The book club meets on the first Thursday of each month.";
 
-fn texts(pairs: &[(&MemoryRef, RefText)]) -> BTreeMap<MemoryRef, RefText> {
+fn texts(pairs: &[(&MemoryRef, RefText)]) -> RefTexts {
     pairs
         .iter()
         .map(|(r, t)| ((*r).clone(), t.clone()))
@@ -145,7 +144,7 @@ fn a_changed_revision_is_an_error_never_text() {
     assert_eq!(err, HistoryError::MemoryChanged(r.id.clone()));
     assert!(err.to_string().contains(r.id.as_str()));
     // A reference the resolver does not know is an error too.
-    let none: BTreeMap<MemoryRef, RefText> = BTreeMap::new();
+    let none = RefTexts::new();
     let err = request_with(&events, &step, Some(&none)).unwrap_err();
     assert_eq!(err, HistoryError::MemoryUnknown(r.id.clone()));
 }
@@ -225,7 +224,7 @@ fn withheld_memory_is_never_resolved() {
                 }
             }
         }
-        let none: BTreeMap<MemoryRef, RefText> = BTreeMap::new();
+        let none = RefTexts::new();
         let req = request_with(&events, &step, Some(&none)).unwrap();
         assert!(!has_ref(&req));
         assert!(all_text(&req).contains(MEMORY_WITHHELD));

@@ -140,7 +140,10 @@ never the value.
    session has not read shared memory (`memory.read_shared`).
 3. Evidence (`memory.no_evidence`): a write names the seq of one of the
    person's messages in this session, and a span of their words that
-   occurs in it.
+   occurs in it. The span must also share a word with the memory's text:
+   a word of three letters or more, not a common one like "that" or
+   "remember", whose first four letters begin a word of the text. A span
+   of one short word ties to nothing, so it can't vouch for any text.
 4. Never stored (`memory.never_store`): secrets and keys, passwords and
    PINs, recovery phrases, card numbers, bank accounts, government IDs
    and one-time codes. Sensitive categories (health, finances, religion,

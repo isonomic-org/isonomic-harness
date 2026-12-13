@@ -10,8 +10,9 @@
 //!    autonomous and delegated sessions never write the user's or the
 //!    app's memory.
 //! 3. The evidence rule: a write names a `user` event of this session and
-//!    a span of the person's words that occurs in it. Only an agent's own
-//!    note, in its own scope, needs none.
+//!    a span of the person's words that occurs in it and shares a word
+//!    with the memory's text. Only an agent's own note, in its own scope,
+//!    needs none.
 //! 4. The never-store detectors ([`crate::never_store`]).
 //! 5. Once untrusted content is in the session, a change asks the person
 //!    first ([`asks`]); an unclear answer is a denial.
@@ -294,7 +295,50 @@ pub fn check_evidence(
         );
         return Err(refuse(codes::NO_EVIDENCE, msg));
     }
+    if !ties(&e.span, &write.text) {
+        let msg = "The evidence span must hold a word the memory says: cite the person's words that say this, not a word or two from elsewhere.";
+        return Err(refuse(codes::NO_EVIDENCE, msg));
+    }
     Ok(Some(e.seq))
+}
+
+/// Words too common to tie a span to a memory: a span that holds only
+/// these, or only words of one or two letters, ties to nothing.
+const COMMON: &[&str] = &[
+    "about", "all", "also", "and", "any", "are", "been", "but", "can", "could", "did", "does",
+    "for", "from", "get", "got", "had", "has", "have", "her", "him", "his", "how", "into", "its",
+    "just", "keep", "know", "let", "like", "may", "mind", "not", "note", "now", "our", "out",
+    "please", "remember", "save", "she", "should", "than", "that", "the", "their", "them", "then",
+    "there", "they", "this", "too", "very", "want", "was", "way", "were", "what", "when", "who",
+    "why", "will", "with", "would", "yes", "you", "your",
+];
+
+/// The words of `s`, lowercase: runs of letters and digits.
+fn tokens(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether the span holds a word the memory's text says too: a word of
+/// three letters or more, not a common one, whose first four letters
+/// begin a word of the text (so "meets" ties to "meeting"). A word in a
+/// script written without spaces ties when the text holds its first four
+/// characters anywhere.
+fn ties(span: &str, text: &str) -> bool {
+    let said = tokens(text);
+    tokens(span)
+        .iter()
+        .filter(|w| w.chars().count() >= 3 && !COMMON.contains(&w.as_str()))
+        .any(|w| {
+            let stem: String = w.chars().take(4).collect();
+            if w.is_ascii() {
+                said.iter().any(|t| t.starts_with(&stem))
+            } else {
+                said.iter().any(|t| t.contains(&stem))
+            }
+        })
 }
 
 /// Check 4: the never-store detectors on a write's text.

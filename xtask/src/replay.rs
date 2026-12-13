@@ -11,7 +11,7 @@
 
 use harness_core::*;
 use harness_log::history::{request_for, resolve_fork};
-use harness_log::recall::{memory_refs, resolve_memory, RefText};
+use harness_log::recall::{memory_refs, resolve_memory, RefText, RefTexts};
 use harness_log::{decode, ModelRequest};
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -64,10 +64,10 @@ pub fn requests(
 /// What each memory reference in `events` stands for, from the log
 /// alone: deleted when a `memory` event deletes its memory, else the text
 /// of the write whose result the reference's `memory` event follows.
-pub fn memory_texts(events: &[SessionEvent]) -> BTreeMap<MemoryRef, RefText> {
+pub fn memory_texts(events: &[SessionEvent]) -> RefTexts {
     let mut written: BTreeMap<(SessionId, CallId), String> = BTreeMap::new();
     let mut last_result: BTreeMap<SessionId, CallId> = BTreeMap::new();
-    let mut texts = BTreeMap::new();
+    let mut texts = RefTexts::new();
     let mut deleted = Vec::new();
     for e in events {
         match &e.event {
@@ -84,14 +84,14 @@ pub fn memory_texts(events: &[SessionEvent]) -> BTreeMap<MemoryRef, RefText> {
                 let call = last_result.get(&e.session).cloned();
                 let text = call.and_then(|c| written.get(&(e.session.clone(), c)));
                 if let Some(t) = text {
-                    texts.insert(m.reference.clone(), RefText::Text(t.clone()));
+                    texts.insert(&m.reference, RefText::Text(t.clone()));
                 }
             }
             _ => {}
         }
     }
-    for (r, t) in texts.iter_mut() {
-        if deleted.contains(&r.id) {
+    for (id, t) in texts.iter_mut() {
+        if deleted.contains(id) {
             *t = RefText::Deleted;
         }
     }
@@ -128,12 +128,13 @@ pub fn replay_memory(events: &[SessionEvent], requests: &[ModelRequest]) -> Memo
         }
         out.requests += 1;
         for r in refs {
-            if let std::collections::btree_map::Entry::Vacant(slot) = texts.entry(r.clone()) {
-                if deleted.contains(&r.id) {
-                    slot.insert(RefText::Deleted);
-                } else if !out.untraced.contains(&r) {
-                    out.untraced.push(r);
-                }
+            if texts.contains(&r) {
+                continue;
+            }
+            if deleted.contains(&r.id) {
+                texts.insert(&r, RefText::Deleted);
+            } else if !out.untraced.contains(&r) {
+                out.untraced.push(r);
             }
         }
         let mut resolved = req.clone();

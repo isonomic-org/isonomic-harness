@@ -15,7 +15,7 @@ use crate::exec::lock;
 use crate::host::{Inner, Slot};
 use crate::{MemoryGrant, UserMemory};
 use harness_core::*;
-use harness_log::recall::{memory_refs, resolve_memory, RefText};
+use harness_log::recall::{memory_refs, resolve_memory, RefText, RefTexts};
 use harness_log::ModelRequest;
 use harness_loop::{MemoryAccess, Placed};
 use harness_memory::block::{self, Budget};
@@ -195,8 +195,8 @@ fn seen_in(id: &SessionId, log: &[SessionEvent]) -> Vec<MemoryId> {
 pub async fn resolve_refs(
     resolver: &dyn MemoryResolver,
     refs: &[MemoryRef],
-) -> Result<BTreeMap<MemoryRef, RefText>, String> {
-    let mut out = BTreeMap::new();
+) -> Result<RefTexts, String> {
+    let mut out = RefTexts::new();
     for r in refs {
         let text = match resolver.resolve(r).await {
             Ok(Resolved::Text { text, at }) => RefText::Saved { text, at },
@@ -204,7 +204,7 @@ pub async fn resolve_refs(
             Err(e) if e.code == errors::HASH_MISMATCH => RefText::Changed,
             Err(e) => return Err(e.message),
         };
-        out.insert(r.clone(), text);
+        out.insert(r, text);
     }
     Ok(out)
 }
