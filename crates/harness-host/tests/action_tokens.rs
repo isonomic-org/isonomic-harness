@@ -125,6 +125,30 @@ fn an_answer_that_asserts_nothing_for_the_person_needs_none() {
 }
 
 #[test]
+fn values_beside_or_inside_an_unanswered_block_still_need_a_token() {
+    let b = bed();
+    let call = b.call("ask_form", FORM);
+    let mixed = ClientOutcome::Ok(vec![Block::text(SKIPPED), Block::text(ANSWER)]);
+    let r = b.m.block_on(
+        b.m.host
+            .client_tool_result(&b.chat, &b.s, &call, mixed, None),
+    );
+    assert_eq!(r, Err(HostError::MissingUserAction));
+    let inside = r#"{"answered":false,"values":{"name":"Ana"}}"#;
+    assert_eq!(
+        b.result(&call, inside, None),
+        Err(HostError::MissingUserAction)
+    );
+    let empty = ClientOutcome::Ok(Vec::new());
+    let r = b.m.block_on(
+        b.m.host
+            .client_tool_result(&b.chat, &b.s, &call, empty, None),
+    );
+    assert_eq!(r, Err(HostError::MissingUserAction));
+    assert!(!b.answered(&call), "still open");
+}
+
+#[test]
 fn another_client_tools_result_needs_no_token() {
     let b = bed();
     let call = b.call("insert_block", "{}");

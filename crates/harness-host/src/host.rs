@@ -102,6 +102,9 @@ pub(crate) struct State {
     pub(crate) decided: BTreeSet<(SessionId, ApprovalId)>,
     pub(crate) questions: BTreeSet<(SessionId, QuestionId)>,
     pub(crate) client_calls: BTreeSet<(SessionId, CallId)>,
+    /// Shown components an action was taken for, from when it is taken,
+    /// before the loop records it (a turn that runs queues it).
+    pub(crate) acted: BTreeSet<(SessionId, CallId)>,
     /// What a person allowed for a session, tool by tool.
     pub(crate) session_allows: Vec<crate::allows::SessionAllow>,
     /// Client results that came before their call was dispatched.
@@ -207,6 +210,7 @@ impl Host {
                 decided: BTreeSet::new(),
                 questions: BTreeSet::new(),
                 client_calls: BTreeSet::new(),
+                acted: BTreeSet::new(),
                 early: BTreeMap::new(),
                 session_allows: Vec::new(),
                 audit: Vec::new(),

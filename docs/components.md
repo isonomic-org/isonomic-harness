@@ -156,9 +156,9 @@ A user-action token (`docs/host-api.md`) now covers four targets
 - `client_tool_result(caller, session, call, outcome, token)`: an ask
   call's ok result that carries values needs a token minted for that call
   while it is open (`MemoryHost::result_action`); without one it is
-  `MissingUserAction` and the call stays open. `{"answered": false, ...}`,
-  an error such as `ask.unreadable` and any other client tool's result
-  need none.
+  `MissingUserAction` and the call stays open. A result whose every
+  block is `{"answered": false, ...}` with no `values`, an error such as
+  `ask.unreadable` and any other client tool's result need none.
 - A component action is a new user turn: the sentence the person would
   have typed, and one `json` block `{"component", "call", "action",
   "values"}`, with `Input.user_action` minted for that call
@@ -167,8 +167,9 @@ A user-action token (`docs/host-api.md`) now covers four targets
   action its spec lists (`DisplaySpec::actions`) and values its schema
   accepts (`display::validate_action`; for `pick`, a card that exists);
   `InvalidInput` otherwise, and at most one action a message. A
-  component takes one action: after it, it is frozen and no token is
-  good for it. A `json` block with no `action` key is not an action.
+  component takes one action: once the host takes it (before the loop
+  records it, if a turn is running), it is frozen and no token is good
+  for it. A `json` block with no `action` key is not an action.
 - `ScopeResolver::verify_action(caller, token, session, target)` checks
   any target. Its default asks `verify_user_action` or
   `verify_answer_action` and refuses the two new kinds, so a resolver
@@ -191,8 +192,10 @@ A user-action token (`docs/host-api.md`) now covers four targets
   call's output as a `tool_output` delta: from the owning app for its
   client call, from the shell for any other. A call that is not running
   is `NotFound`. Never stored.
-- A resumed session mints ids after the highest one recorded, so an id
-  minted for an attempt that failed is never given again.
+- A resumed session mints ids after the highest one recorded. An id
+  named only on the live channel, for an attempt that failed, may be
+  given again after a restart: the live channel is not kept either, so a
+  client drops partial input when it subscribes again.
 
 ## Tests
 

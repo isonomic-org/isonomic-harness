@@ -90,10 +90,9 @@ names). The live delta gains `call`, `tool` and the `tool_output` kind.
 Deviations: kit calls are never batched (each resolves against the files
 as they are when it runs). No built-in preset names a widget of the tier,
 and the chat preset is unchanged. Live output comes through
-`Host::tool_output`; the shell kit does not call it yet. Two tokens for
-one component, both minted before its action is recorded (the turn
-queued behind a running one), could each send an action: one action per
-component holds once the first is recorded.
+`Host::tool_output`; the shell kit does not call it yet. An id named
+only on the live channel, for an attempt that failed, may be given again
+after a restart (recording it would change the schema again).
 
 For other repositories (each [nm] on the wire): isonomic-sdk carries
 `confirm` and `calls` on approvals, `batch` in `components`, `call`,

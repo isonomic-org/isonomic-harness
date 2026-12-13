@@ -20,8 +20,8 @@ use crate::types::*;
 use harness_core::*;
 use std::sync::Arc;
 
-/// Whether `result` for `call` needs a token: an ask call's ok result that
-/// is not `{"answered": false, ...}`.
+/// Whether `result` for `call` needs a token: an ask call's ok result
+/// unless every block of it is `{"answered": false, ...}` with no values.
 pub(crate) fn needs_token(slot: &Slot, call: &CallId, result: &ClientOutcome) -> bool {
     let ask = lock(&slot.lp).events().iter().any(|e| {
         matches!(&e.event, Event::ToolCall(c) if &c.call == call
@@ -31,17 +31,19 @@ pub(crate) fn needs_token(slot: &Slot, call: &CallId, result: &ClientOutcome) ->
     let ClientOutcome::Ok(blocks) = result else {
         return false;
     };
-    ask && !blocks.iter().any(unanswered)
+    ask && (blocks.is_empty() || !blocks.iter().all(unanswered))
 }
 
-/// `{"answered": false, ...}`, as text or as data.
+/// `{"answered": false, ...}` with no `values`, as text or as data.
 fn unanswered(b: &Block) -> bool {
     let value = match b {
         Block::Text { text } => serde_json::from_str::<Value>(text).ok(),
         Block::Json { value } => Some(value.clone()),
         _ => None,
     };
-    value.is_some_and(|v| v.get("answered") == Some(&Value::Bool(false)))
+    value.is_some_and(|v| {
+        v.get("answered") == Some(&Value::Bool(false)) && v.get("values").is_none()
+    })
 }
 
 /// Whether `call` of the session is open for a person's answer: recorded

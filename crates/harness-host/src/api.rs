@@ -60,12 +60,15 @@ impl Host {
                 }
             }
             // A component action is the person's: one shown call, an
-            // action its spec lists, and a token for it, checked last.
+            // action its spec lists, and a token for it, checked last. The
+            // component is frozen from here, before the loop records it.
+            // Of two sent at once, the first to be marked is taken.
             if let Some(a) = crate::actions::check_action(&slot, &input.content)? {
+                let key = (id.clone(), a.call.clone());
                 let target = crate::user_actions::Target::Action(a.call);
                 let verified = (input.user_action.as_ref())
                     .is_some_and(|t| (me.deps.scopes).verify_action(&caller, t, &id, &target));
-                if !verified {
+                if !verified || !lock(&me.state).acted.insert(key) {
                     return Err(HostError::MissingUserAction);
                 }
             }

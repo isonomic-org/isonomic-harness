@@ -40,8 +40,8 @@ from its first publication; every such change is also in `status.md`.
   `client_tool_result` takes a fifth argument, `token`: an ask call's ok
   result that carries values needs one minted for that open call
   (`MemoryHost::result_action`), else `MissingUserAction` and the call
-  stays open; `{"answered": false, ...}`, errors and other tools' results
-  need none. `Input.user_action` carries the token for a message that
+  stays open; a result of only `{"answered": false, ...}` blocks with no
+  `values`, errors and other tools' results need none. `Input.user_action` carries the token for a message that
   holds a component action (`MemoryHost::component_action`). The
   provided `ScopeResolver::verify_action(caller, token, session, target)`
   checks any `user_actions::Target` (approval, question, `Result`,

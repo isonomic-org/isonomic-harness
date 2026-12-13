@@ -179,3 +179,48 @@ fn only_an_action_the_spec_lists_with_values_it_accepts_is_taken() {
     let plain = vec![Block::text("A note."), Block::Json { value: odd }];
     assert!(send(&b.m, &b.chat, &b.s, plain, None).is_ok());
 }
+
+#[test]
+fn a_component_takes_one_action_even_while_its_turn_runs() {
+    let m = MemoryHost::new();
+    let chat = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let (text, _) = harness_preset::builtin("chat").unwrap();
+    let tools = "tools = [\"show_table\", \"show_steps\", \"show_metrics\", \"show_chart\"]\n";
+    let tiered = text
+        .replace("id = \"chat\"", "id = \"chat-tier\"")
+        .replace(tools, &format!("{tools}found = [\"show_cards\"]\n"));
+    m.block_on(m.host.put_preset(&chat, tiered)).unwrap();
+    let opts = CreateOptions::default();
+    let s = m
+        .block_on(
+            m.host
+                .create_session(&chat, &PresetId::from("chat-tier"), opts),
+        )
+        .unwrap();
+    m.model
+        .calls(&[("find_widget", r#"{"name":"show_cards"}"#)]);
+    m.model.calls(&[("show_cards", CARDS)]);
+    // The turn goes on after the cards are shown.
+    m.model
+        .hang(vec![Ok(harness_log::ModelEvent::Text("Thinking".into()))]);
+    send(&m, &chat, &s, vec![Block::text("Options.")], None).unwrap();
+    let cards = m.log(&s).iter().find_map(|e| match &e.event {
+        Event::ToolCall(c) if c.tool == "show_cards" => Some(c.call.clone()),
+        _ => None,
+    });
+    let cards = cards.unwrap();
+    let pick = |i: u32| {
+        let values = format!(r#"{{"index":{i}}}"#);
+        vec![
+            Block::text("This one."),
+            action("show_cards", &cards, "pick", &values),
+        ]
+    };
+    let first = m.component_action(&chat, &s, &cards);
+    assert!(send(&m, &chat, &s, pick(0), Some(first)).is_ok());
+    let second = m.component_action(&chat, &s, &cards);
+    assert_eq!(
+        send(&m, &chat, &s, pick(2), Some(second)),
+        Err(HostError::MissingUserAction)
+    );
+}

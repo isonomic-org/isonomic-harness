@@ -332,6 +332,7 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
                 }),
             // Call ids are never given twice in a session. The loop's lock
             // is never taken under the state lock.
+            Target::Action(c) if st.acted.contains(&(s.clone(), c.clone())) => None,
             Target::Result(c) | Target::Action(c) => {
                 let slot = st.sessions.get(s).cloned()?;
                 drop(st);

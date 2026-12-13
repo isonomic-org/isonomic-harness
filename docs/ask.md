@@ -76,7 +76,8 @@ or `reject`) and, for an edit, `text` (1 to 4000). A preset lists it in
 
 An answer that carries values is the person's: the app sends it with a
 user-action token for the call (`client_tool_result`, `docs/components.md`).
-One with `answered: false`, or an error, needs none.
+One whose every block has `answered: false` and no `values`, or an
+error, needs none.
 
 The answer is one JSON text block in the tool result. Each spec's `answer`
 schema is `<tool>.answer.v<major>.json`, and all share one envelope:
