@@ -25,18 +25,23 @@ mod client_status;
 mod context;
 mod decide;
 mod display;
+mod gates;
 mod machine;
 mod memory;
 mod resolve;
 mod steps;
 mod stop;
+mod stream;
 mod subagent;
 mod title;
 mod tools;
+mod widgets;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
+pub use gates::BATCH_MAX;
 pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
+pub use widgets::{FIND_WIDGET, WIDGET_BYTES, WIDGET_UNKNOWN};
 
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
@@ -338,6 +343,14 @@ pub enum Input {
     Rename(String),
     /// Check deadlines: approvals and client calls.
     Tick,
+    /// Output of a running call so far, for the live channel only
+    /// (`tool_output` deltas); refused once the call is not running.
+    ToolProgress {
+        /// The call.
+        call: CallId,
+        /// The appended output.
+        text: String,
+    },
 }
 
 /// One output of the loop.

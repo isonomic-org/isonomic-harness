@@ -15,6 +15,7 @@ fn text(t: &str) -> Input {
     Input {
         content: vec![Block::text(t)],
         client_ref: None,
+        user_action: None,
     }
 }
 
@@ -127,7 +128,7 @@ fn an_approval_answer_or_a_client_error_over_the_bound_is_refused() {
     let err = ErrorInfo::new("app.failed", &long);
     let outcome = ClientOutcome::Error(err, Vec::new());
     let call = CallId::from("cal_0001");
-    let why = refused(m.block_on(m.host.client_tool_result(&a, &s, &call, outcome)));
+    let why = refused(m.block_on(m.host.client_tool_result(&a, &s, &call, outcome, None)));
     assert!(why.starts_with("The error takes"), "{why}");
 }
 

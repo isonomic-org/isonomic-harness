@@ -23,6 +23,7 @@ fn set(show: &[&str], ask: &[&str], catalog: Option<&str>) -> Components {
         show: names(show),
         ask: names(ask),
         catalog: catalog.map(str::to_owned),
+        batch: false,
     }
 }
 
@@ -48,6 +49,7 @@ fn turn(m: &MemoryHost, c: &Caller, s: &SessionId, said: &str) {
     let input = Input {
         content: vec![Block::text(said)],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(c, s, input)).unwrap();
     m.host.tick();

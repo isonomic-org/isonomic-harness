@@ -131,6 +131,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
     let input = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();

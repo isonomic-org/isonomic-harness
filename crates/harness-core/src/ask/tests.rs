@@ -25,16 +25,17 @@ const TIME_SLOT: &str = r#"{"label": "Start time", "first_hour": 9, "last_hour":
 const PERIOD: &str = r#"{"label": "Report period", "today": "2026-11-28", "earliest": "2026-01-01", "latest": "2026-12-31"}"#;
 const AMOUNT: &str = r#"{"label": "Monthly budget", "min": 0, "max": 5000, "step": 50, "decimals": 2, "unit": "EUR", "unit_position": "after"}"#;
 
-const NAMES: [&str; 5] = [
+const NAMES: [&str; 6] = [
     "ask_form",
     "ask_decisions",
     "ask_time_slot",
     "ask_period",
     "ask_amount",
+    "ask_review",
 ];
 
 #[test]
-fn the_set_is_the_five_ask_tools_and_not_ask_user() {
+fn the_set_is_the_five_core_ask_tools_then_the_tier_and_not_ask_user() {
     let names: Vec<&str> = ASK_SPECS.iter().map(|s| s.name).collect();
     assert_eq!(names, NAMES);
     assert!(ask_spec("ask_user").is_none());

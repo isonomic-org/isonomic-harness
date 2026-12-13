@@ -6,7 +6,7 @@
 //! -p harness-core --test specs` rewrites it.
 
 use harness_core::ask::{ask_tool_spec, ASK_SPECS};
-use harness_core::display::DISPLAY_SPECS;
+use harness_core::display::{Tier, DISPLAY_SPECS};
 use harness_core::kits::{screen_specs, BROWSER_SPECS, FILES_SPECS, WEB_SPECS};
 use harness_core::shell::SHELL_SPECS;
 use harness_core::skills::SKILL_SPECS;
@@ -17,6 +17,11 @@ const SKILLS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/
 const WEB_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/specs-web.json"
+);
+/// The widget tier's specs, in a file of their own, for the same reason.
+const WIDGETS_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-widgets.json"
 );
 /// The shell kit's specs, in a file of their own: one file would pass the
 /// size limit for source files.
@@ -58,10 +63,23 @@ fn the_shell_specs_match_their_snapshot() {
 
 #[test]
 fn every_spec_matches_its_snapshot() {
-    let mut specs: Vec<ToolSpec> = DISPLAY_SPECS.iter().map(|d| d.tool_spec()).collect();
+    let core = |t: Tier| t == Tier::Core;
+    let mut specs: Vec<ToolSpec> = (DISPLAY_SPECS.iter().filter(|d| core(d.tier)))
+        .map(|d| d.tool_spec())
+        .collect();
     specs.extend(FILES_SPECS.iter().map(|k| k.tool_spec()));
-    specs.extend(ASK_SPECS.iter().map(ask_tool_spec));
+    specs.extend(ASK_SPECS.iter().filter(|a| core(a.tier)).map(ask_tool_spec));
     check(PATH, &specs);
+    let mut widgets: Vec<ToolSpec> = (DISPLAY_SPECS.iter().filter(|d| !core(d.tier)))
+        .map(|d| d.tool_spec())
+        .collect();
+    widgets.extend(
+        ASK_SPECS
+            .iter()
+            .filter(|a| !core(a.tier))
+            .map(ask_tool_spec),
+    );
+    check(WIDGETS_PATH, &widgets);
     // The skill tools have a snapshot of their own.
     let skills: Vec<ToolSpec> = SKILL_SPECS.iter().map(|k| k.tool_spec()).collect();
     check(SKILLS_PATH, &skills);

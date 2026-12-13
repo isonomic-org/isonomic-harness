@@ -213,6 +213,7 @@ impl Rig {
         let input = Input {
             content: vec![Block::text(t)],
             client_ref: None,
+            user_action: None,
         };
         self.block_on(self.host.send(&self.app, s, input))
             .map(|_| ())

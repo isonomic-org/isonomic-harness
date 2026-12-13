@@ -51,6 +51,7 @@ fn a_long_title_and_an_empty_message_are_refused() {
         let input = Input {
             content,
             client_ref: None,
+            user_action: None,
         };
         let sent = m.block_on(m.host.send(&a, &s, input));
         assert!(matches!(sent, Err(HostError::InvalidInput(_))), "{sent:?}");
@@ -73,6 +74,7 @@ fn a_title_the_harness_makes_is_kept_short_and_plain() {
     let input = Input {
         content: vec![Block::text(words)],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     let title = harness_log::history::heuristic_title(&m.log(&s));

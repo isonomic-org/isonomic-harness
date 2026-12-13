@@ -153,6 +153,8 @@ fn asked(
             preview,
             reversible: Some(false),
             remember: Some(Remember::Once),
+            confirm: None,
+            calls: Vec::new(),
         }),
     );
     r.advance(4_000);

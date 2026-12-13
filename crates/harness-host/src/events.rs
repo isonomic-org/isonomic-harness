@@ -281,6 +281,8 @@ mod tests {
             block: 0,
             kind: DeltaKind::Text,
             text: text.into(),
+            call: None,
+            tool: None,
         }
     }
 

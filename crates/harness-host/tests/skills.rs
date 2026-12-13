@@ -108,6 +108,7 @@ impl Bench {
         let input = Input {
             content: vec![Block::text(text)],
             client_ref: None,
+            user_action: None,
         };
         self.m
             .block_on(self.m.host.send(&self.a, s, input))

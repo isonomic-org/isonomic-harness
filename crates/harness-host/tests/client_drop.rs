@@ -214,6 +214,7 @@ fn dropped(n: usize, when: When) {
     let input = Input {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
+        user_action: None,
     };
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();

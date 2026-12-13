@@ -80,6 +80,7 @@ impl Bench {
         let input = Input {
             content: vec![Block::text(text)],
             client_ref: None,
+            user_action: None,
         };
         self.m
             .block_on(self.m.host.send(&self.a, s, input))
@@ -438,9 +439,66 @@ fn a_view_never_reads_the_users_memory() {
     let input = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     b.m.block_on(b.m.host.send(&v, &s, input)).unwrap();
     let reqs = b.m.model.requests.lock().unwrap();
     let json = String::from_utf8(reqs[0].bytes()).unwrap();
     assert!(!json.contains(FACT), "{json}");
+}
+
+/// Strict autonomy asks before every change; a batch would cover the
+/// second write under the first's approval without checking it.
+#[test]
+fn memory_changes_are_never_batched_and_each_is_checked_alone() {
+    let b = bench();
+    let strict =
+        PRESET.replace("id = \"mem\"", "id = \"strict\"") + "[policy]\nautonomy = \"strict\"\n";
+    b.m.block_on(b.m.host.put_preset(&b.a, strict)).unwrap();
+    let opts = CreateOptions {
+        components: Some(harness_core::components::Components {
+            batch: true,
+            ..Default::default()
+        }),
+        ..CreateOptions::default()
+    };
+    let made =
+        b.m.host
+            .create_session(&b.a, &PresetId::from("strict"), opts);
+    let s = b.m.block_on(made).unwrap();
+    b.say(&s, SAID);
+    let seq = b.seq_of(&s, SAID);
+    let good = write_input(FACT, seq, "first Thursday of each month");
+    let bad = write_input(FACT, seq, "nothing the person said");
+    let calls = [good, bad].map(|v| serde_json::to_string(&v).unwrap());
+    b.m.model
+        .calls(&[("memory_write", &calls[0]), ("memory_write", &calls[1])]);
+    b.say(&s, "Remember it twice.");
+    let asked = |b: &Bench| -> Vec<ApprovalRequest> {
+        let log = b.m.log(&s).into_iter();
+        log.filter_map(|e| match e.event {
+            Event::ApprovalRequest(r) => Some(r),
+            _ => None,
+        })
+        .collect()
+    };
+    let first = asked(&b);
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(first[0].rule, ApprovalRule::Autonomy);
+    assert!(first[0].calls.is_empty(), "a memory change asks alone");
+    let t = b.m.user_action(&b.shell, &s, &first[0].approval);
+    let decided = b.m.host.decide_approval(
+        &b.shell,
+        &s,
+        &first[0].approval,
+        DecisionInput::Allow,
+        None,
+        Some(t),
+    );
+    b.m.block_on(decided).unwrap();
+    // The second is checked on its own and refused before any ask.
+    assert_eq!(asked(&b).len(), 1, "the second change never asks");
+    let r = b.results(&s);
+    let last = r.last().expect("a result");
+    assert_eq!(code(last), Some("memory.no_evidence"), "{last:?}");
 }

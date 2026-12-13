@@ -164,6 +164,19 @@ pub enum ModelEvent {
         /// Raw JSON input.
         input: String,
     },
+    /// A fragment of a tool call's input while the model writes it: the
+    /// step's call number `index` (counted from 0, in the order the step's
+    /// `ToolCall` events come), to `tool`, with `text` appended to its raw
+    /// JSON. For the live channel only: the call's `ToolCall` still brings
+    /// its whole input, and nothing acts on a fragment.
+    ToolInput {
+        /// The call's place in the step.
+        index: u32,
+        /// The tool.
+        tool: String,
+        /// The appended raw JSON.
+        text: String,
+    },
     /// The model refused; the text explains.
     Refusal(String),
     /// The reply is complete.

@@ -257,6 +257,9 @@ pub struct Input {
     pub content: Vec<Block>,
     /// The app's own reference, echoed in audit records.
     pub client_ref: Option<String>,
+    /// For a message that holds a component action: the token the window
+    /// minted when the person acted (`MemoryHost::component_action`).
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `send`'s answer.

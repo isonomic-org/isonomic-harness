@@ -12,6 +12,7 @@ fn set(show: &[&str], ask: &[&str]) -> Components {
         show: names(show),
         ask: names(ask),
         catalog: None,
+        batch: false,
     }
 }
 
@@ -24,8 +25,23 @@ fn a_set_of_known_names_within_the_caps_is_taken() {
         &all_shows.collect::<Vec<_>>(),
         &all_asks.collect::<Vec<_>>(),
     );
-    assert!(full.show.len() <= MAX_SHOWS && full.ask.len() <= MAX_ASKS);
+    // The widget tier does not count toward the caps.
+    assert!(full.show.len() > MAX_SHOWS || full.ask.len() > MAX_ASKS);
     assert_eq!(full.check(), Ok(()));
+}
+
+#[test]
+fn the_caps_count_core_components_only() {
+    use crate::display::{Tier, DISPLAY_SPECS};
+    let core: Vec<&str> = DISPLAY_SPECS
+        .iter()
+        .filter(|s| s.tier == Tier::Core)
+        .map(|s| s.name)
+        .collect();
+    assert!(core.len() <= MAX_SHOWS);
+    let mut with_tier = core.clone();
+    with_tier.extend(["show_cards", "show_recommendation"]);
+    assert_eq!(set(&with_tier, &["ask_review"]).check(), Ok(()));
 }
 
 #[test]
@@ -123,13 +139,13 @@ fn a_turn_shows_at_most_three_and_asks_at_most_twice() {
     }
     let over_show = Pick::Limit {
         code: DISPLAY_LIMIT,
-        message: SHOWN_AS_TEXT_LIMIT,
+        message: SHOWN_AS_TEXT_LIMIT.into(),
     };
     assert_eq!(pick(Kind::Show, used(3, 0)), over_show);
     assert_eq!(pick(Kind::Show, used(7, 0)), over_show);
     let over_ask = Pick::Limit {
         code: ASK_LIMIT,
-        message: ASK_IN_WORDS,
+        message: ASK_IN_WORDS.into(),
     };
     assert_eq!(pick(Kind::Ask, used(0, 2)), over_ask);
     assert!(SHOWN_AS_TEXT_LIMIT.contains(&SHOWS_PER_TURN.to_string()));
@@ -145,4 +161,26 @@ fn a_fallback_text_is_a_string_that_is_not_blank() {
     assert!(!has(r#"{"rows": []}"#), "none");
     assert!(!has("null"));
     assert!(NOT_SHOWN_LIMIT.contains(&SHOWS_PER_TURN.to_string()));
+}
+
+#[test]
+fn a_preset_may_only_tighten_the_turn_limits_and_the_text_says_the_number() {
+    let used = |shows, asks| TurnUse { shows, asks };
+    assert_eq!(TurnLimits::tightened(None, None), TurnLimits::default());
+    let t = TurnLimits::tightened(Some(1), Some(9));
+    assert_eq!((t.shows, t.asks), (1, ASKS_PER_TURN));
+    assert_eq!(TurnLimits::tightened(Some(0), None).shows, 1);
+    assert_eq!(shown_as_text(SHOWS_PER_TURN), SHOWN_AS_TEXT_LIMIT);
+    assert_eq!(not_shown(SHOWS_PER_TURN), NOT_SHOWN_LIMIT);
+    let over = pick_within(Kind::Show, used(1, 0), t);
+    assert_eq!(
+        over,
+        Pick::Limit {
+            code: DISPLAY_LIMIT,
+            message: "This turn already shows 1 component, so this one is shown as its text. \
+                      Say the rest in words."
+                .into(),
+        }
+    );
+    assert_eq!(pick_within(Kind::Ask, used(0, 1), t), Pick::Go);
 }

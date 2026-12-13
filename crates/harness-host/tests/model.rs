@@ -32,6 +32,7 @@ fn turn(m: &MemoryHost, c: &Caller, s: &SessionId, ask: &str, reply: &str) {
     let input = Input {
         content: vec![Block::text(ask)],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(c, s, input)).unwrap();
 }
@@ -272,6 +273,7 @@ fn on_the_low_profile_the_presets_title_model_still_titles() {
     let input = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     let steps: Vec<(Purpose, String)> = m

@@ -116,6 +116,8 @@ pub struct MemoryFile {
 pub struct DisplayFile {
     pub tools: Vec<String>,
     pub enabled: bool,
+    pub found: Vec<String>,
+    pub max_per_turn: Option<u32>,
 }
 
 impl Default for DisplayFile {
@@ -123,6 +125,8 @@ impl Default for DisplayFile {
         Self {
             tools: Vec::new(),
             enabled: true,
+            found: Vec::new(),
+            max_per_turn: None,
         }
     }
 }
@@ -133,6 +137,8 @@ impl Default for DisplayFile {
 pub struct AskFile {
     pub tools: Vec<String>,
     pub enabled: bool,
+    pub found: Vec<String>,
+    pub max_per_turn: Option<u32>,
 }
 
 impl Default for AskFile {
@@ -140,6 +146,8 @@ impl Default for AskFile {
         Self {
             tools: Vec::new(),
             enabled: true,
+            found: Vec::new(),
+            max_per_turn: None,
         }
     }
 }

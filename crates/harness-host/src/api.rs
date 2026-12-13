@@ -59,6 +59,22 @@ impl Host {
                     }
                 }
             }
+            // A component action is the person's: one shown call, an
+            // action its spec lists, and a token for it, checked last. The
+            // component is frozen from here, before the loop records it,
+            // and thawed if the loop refuses it. Of two sent at once, the
+            // first to be marked is taken.
+            let mut acting = None;
+            if let Some(a) = crate::actions::check_action(&slot, &input.content)? {
+                let key = (id.clone(), a.call.clone());
+                let target = crate::user_actions::Target::Action(a.call);
+                let verified = (input.user_action.as_ref())
+                    .is_some_and(|t| (me.deps.scopes).verify_action(&caller, t, &id, &target));
+                if !verified || !lock(&me.state).acted.insert(key.clone()) {
+                    return Err(HostError::MissingUserAction);
+                }
+                acting = Some(key);
+            }
             let queued = lock(&slot.lp).running();
             let context = me
                 .deps
@@ -80,7 +96,13 @@ impl Host {
                 )
                 .await;
             match refused(&outs) {
-                Some(e) => Err(e),
+                Some(e) => {
+                    // Not taken, so not frozen: the log shows no action.
+                    if let Some(key) = acting {
+                        lock(&me.state).acted.remove(&key);
+                    }
+                    Err(e)
+                }
                 None => Ok(Accepted { queued }),
             }
         })
@@ -292,15 +314,20 @@ impl Host {
     }
 
     /// A client tool's result for a call of a session, from the app that
-    /// registered the tool. A result for a call that is no longer open is
-    /// dropped and audited. A display call is the host's to answer, so a
-    /// result for one is `NotFound`.
+    /// registered the tool. A result for a call that is no longer open, or
+    /// not recorded yet, is dropped and audited, with no token asked for. A display call is the host's to answer, so a
+    /// result for one is `NotFound`. An ask call's answer that carries
+    /// values is the person's: it needs a user-action token minted for
+    /// that call (`MissingUserAction` without one, and the call stays
+    /// open); `{"answered": false, ...}`, an error and any other tool's
+    /// result need none.
     pub fn client_tool_result(
         &self,
         caller: &Caller,
         session: &SessionId,
         call: &CallId,
         outcome: ClientOutcome,
+        token: Option<UserActionToken>,
     ) -> Fut<'_, ()> {
         let (me, caller, call) = (self.0.clone(), caller.clone(), call.clone());
         let session = session.clone();
@@ -310,27 +337,37 @@ impl Host {
                 too_long("error", harness_log::json_len(err))?;
             }
             let slot = me.owned(&caller, &session).await?;
-            let display = lock(&slot.lp).events().iter().any(|e| {
-                matches!(&e.event, Event::ToolCall(c) if c.call == call && c.kind == ToolKind::Display)
-            });
-            if display {
+            // One read of the log decides all: with two, the call could be
+            // recorded between them and its answer taken with no token.
+            let seen = crate::actions::logged(&slot, &call);
+            if seen.kind == Some(ToolKind::Display) {
                 return Err(HostError::NotFound);
             }
-            // Before the state lock: the loop's lock is never taken under it.
-            let open = crate::early::logged_open(&slot, &call);
+            let open = seen.open;
+            if open && seen.ask && crate::actions::carries_values(&outcome) {
+                let target = crate::user_actions::Target::Result(call.clone());
+                let verified = token
+                    .as_ref()
+                    .is_some_and(|t| (me.deps.scopes).verify_action(&caller, t, &session, &target));
+                if !verified {
+                    return Err(HostError::MissingUserAction);
+                }
+            }
             let held = {
                 let mut st = lock(&me.state);
-                if st.client_calls.contains(&(session.clone(), call.clone())) {
-                    false
-                } else if open && crate::early::hold(&mut st, &session, &call, &outcome) {
+                let key = (session.clone(), call.clone());
+                let (held, dropped) = if !open {
+                    (false, Some("A result after the call closed was dropped."))
+                } else if st.client_calls.contains(&key) {
+                    (false, None)
+                } else if crate::early::hold(&mut st, &session, &call, &outcome) {
                     // Logged but not dispatched yet: held until it is.
-                    true
+                    (true, None)
                 } else {
-                    let detail = if open {
-                        "A result over the number held for the session was dropped."
-                    } else {
-                        "A result after the call closed was dropped."
-                    };
+                    let over = "A result over the number held for the session was dropped.";
+                    (false, Some(over))
+                };
+                if let Some(detail) = dropped {
                     st.audit.push(AuditRecord {
                         session: slot.id.clone(),
                         app: slot.app.clone(),
@@ -342,6 +379,7 @@ impl Host {
                     });
                     return Ok(());
                 }
+                held
             };
             if held {
                 // The call may have closed between the look at the log and

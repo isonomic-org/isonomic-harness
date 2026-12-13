@@ -51,6 +51,8 @@ fn asked(r: &mut Recorder, s: &mut Ctx, ask: Ask<'_>, decision: Decision, kept: 
             preview: ask.preview,
             reversible: Some(ask.reversible),
             remember: Some(offer),
+            confirm: None,
+            calls: Vec::new(),
         }),
     );
     r.advance(3_000);

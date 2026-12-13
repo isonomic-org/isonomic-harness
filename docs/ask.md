@@ -19,8 +19,8 @@ answers for the person; an answer that cannot be read is no answer.
 
 ## The specs
 
-`AskSpec { name, description, schema, answer, since_revision }`, in
-`ASK_SPECS`; `ask_spec(name)` finds one; `ask_tool_spec(&AskSpec)` is the
+`AskSpec { name, description, schema, answer, since_revision, tier,
+actions }`, in `ASK_SPECS` (no ask has actions); `ask_spec(name)` finds one; `ask_tool_spec(&AskSpec)` is the
 `ToolSpec` an app registers: kind `client`, no effects, serial, so the
 person never faces two cards at once.
 
@@ -66,7 +66,18 @@ display validator. A refusal is an `AskError` whose reason names the tool,
 the field and the rule, such as
 `ask_form: fields[0] is a select and needs options.`
 
+`ask_review` is in the widget tier (`docs/components.md`), offered only
+once the model finds it: input `title` (1 to 80), `draft` (1 to 4000),
+optional `purpose` (120); answer `values` `decision` (`approve`, `edit`
+or `reject`) and, for an edit, `text` (1 to 4000). A preset lists it in
+`[ask] found`, not `[ask] tools`.
+
 ## Answers
+
+An answer that carries values is the person's: the app sends it with a
+user-action token for the call (`client_tool_result`, `docs/components.md`).
+One whose every block has `answered: false` and no `values`, or an
+error, needs none.
 
 The answer is one JSON text block in the tool result. Each spec's `answer`
 schema is `<tool>.answer.v<major>.json`, and all share one envelope:

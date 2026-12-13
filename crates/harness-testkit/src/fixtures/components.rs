@@ -66,6 +66,7 @@ pub fn record() -> Vec<SessionEvent> {
         show: SHOWS.iter().map(|n| n.to_string()).collect(),
         ask: ASKS.iter().map(|n| n.to_string()).collect(),
         catalog: Some(CATALOG.into()),
+        batch: false,
     };
     let mut start = interactive_start("chat", "chat", Profile::Standard);
     start.components = Some(offer);

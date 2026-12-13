@@ -41,6 +41,14 @@ pub struct ApprovalRequest {
     /// (tool kits). Absent means once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remember: Option<Remember>,
+    /// How the person confirms it. Absent means a click.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<Confirm>,
+    /// A batch: every call this one decision covers, in the step's order,
+    /// `call` first. Absent for an approval of one call. Only for an app
+    /// that draws batch approvals (`Components::batch`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<CallId>,
 }
 
 /// `approval.decision`.

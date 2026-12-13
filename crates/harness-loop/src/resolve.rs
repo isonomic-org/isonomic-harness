@@ -9,7 +9,7 @@ use crate::machine::Session;
 use crate::tools::State;
 use crate::*;
 use harness_core::access::{Access, GrantAnswer};
-use harness_policy::{rememberable, Resolved, Verdict};
+use harness_policy::{confirm, rememberable, Resolved, Verdict};
 
 impl Session {
     /// Ask the host to resolve a kit call.
@@ -41,8 +41,10 @@ impl Session {
             grant: &grant,
         };
         let verdict = policy.judge(&spec, &self.flags, Some(resolved));
+        let typed = confirm(Some(resolved)) == Confirm::Typed;
         if let Some(c) = self.calls_mut().and_then(|c| c.calls.get_mut(&id)) {
             c.access = Some(access);
+            c.typed = typed;
             c.state = State::Waiting;
         }
         self.judged(id, &rec, &spec, verdict);
@@ -65,21 +67,31 @@ impl Session {
             let said = crate::decide::skipped(&rec.tool, &reason);
             return self.finish(&id, ToolDone::denied(&said), false);
         }
-        let access = self
+        let (access, typed) = self
             .calls_mut()
             .and_then(|c| c.calls.get(&id))
-            .and_then(|c| c.access.clone());
+            .map(|c| (c.access.clone(), c.typed))
+            .unwrap_or_default();
+        let followers = self.batch_followers(&id, spec, &rule);
         let approval = ApprovalId::new(self.next_id("apv"));
         let expires = self.now + self.cfg.preset.policy.approval_timeout_ms;
         let step = self.calls_mut().map(|c| c.step.clone());
         let effects = Access::narrow(access.as_ref(), &spec.effects);
         let remember = access.as_ref().map(|a| rememberable(&rule, Some(a)));
+        let (said, calls) = match followers.is_empty() {
+            true => (summary(rec), Vec::new()),
+            false => {
+                let n = followers.len() + 1;
+                let calls = std::iter::once(id.clone()).chain(followers).collect();
+                (format!("{n} calls to {}", rec.tool), calls)
+            }
+        };
         self.emit(
             step,
             Event::ApprovalRequest(ApprovalRequest {
                 approval: approval.clone(),
                 call: Some(id.clone()),
-                summary: summary(rec),
+                summary: said,
                 rule,
                 effects,
                 expires_at: Some(expires),
@@ -90,10 +102,18 @@ impl Session {
                     .unwrap_or_default(),
                 reversible: access.as_ref().map(|a| a.reversible),
                 remember,
+                confirm: typed.then_some(Confirm::Typed),
+                calls: calls.clone(),
             }),
         );
-        if let Some(c) = self.calls_mut().and_then(|c| c.calls.get_mut(&id)) {
-            c.state = State::Approval(approval, Some(expires));
+        let state = State::Approval(approval, Some(expires));
+        let ids = if calls.is_empty() { vec![id] } else { calls };
+        if let Some(c) = self.calls_mut() {
+            for i in &ids {
+                if let Some(x) = c.calls.get_mut(i) {
+                    x.state = state.clone();
+                }
+            }
         }
     }
 }

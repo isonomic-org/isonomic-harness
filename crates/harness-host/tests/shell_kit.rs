@@ -102,6 +102,7 @@ impl Bench {
         let input = Input {
             content: vec![Block::text("Go on.")],
             client_ref: None,
+            user_action: None,
         };
         self.m
             .block_on(self.m.host.send(&self.a, s, input))
@@ -223,6 +224,7 @@ fn the_kit_is_offered_only_where_commands_may_run() {
     let hi = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, hi)).unwrap();
     let reqs = m.model.requests.lock().unwrap();

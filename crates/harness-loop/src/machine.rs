@@ -70,6 +70,9 @@ pub(crate) struct Step {
     pub(crate) retry: u32,
     pub(crate) usage: Usage,
     pub(crate) summary: Option<(Vec<TurnId>, u64)>,
+    /// Ids minted at a call's first input fragment: its place in the step,
+    /// its tool, its id (`stream`).
+    pub(crate) early: Vec<(u32, String, CallId)>,
 }
 
 impl Session {
@@ -237,6 +240,7 @@ impl Session {
                 Event::StepStart(_) => "stp",
                 Event::ToolCall(c) => {
                     effects.insert(c.call.clone(), (c.tool.clone(), c.effects.clone()));
+                    crate::stream::seen(&mut s.counters, &c.call);
                     "cal"
                 }
                 Event::ApprovalRequest(_) => "apv",
@@ -327,6 +331,7 @@ impl Session {
                 );
             }
             Input::Tick => self.tick(),
+            Input::ToolProgress { call, text } => self.tool_progress(call, text),
         }
         std::mem::take(&mut self.out)
     }

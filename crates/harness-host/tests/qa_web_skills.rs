@@ -73,6 +73,7 @@ impl Rig {
         let input = Input {
             content,
             client_ref: None,
+            user_action: None,
         };
         self.m
             .block_on(self.m.host.send(&self.app, s, input))

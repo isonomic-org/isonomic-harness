@@ -132,6 +132,7 @@ impl Rig {
         let input = Input {
             content: vec![Block::text("Still there?")],
             client_ref: None,
+            user_action: None,
         };
         self.block_on(self.host.send(&self.app, s, input)).unwrap();
         let reqs = self.model.requests.lock().unwrap();
@@ -247,6 +248,7 @@ fn a_session_whose_preset_is_gone_does_not_run_on_another() {
     let input = Input {
         content: vec![Block::text("Hi")],
         client_ref: None,
+        user_action: None,
     };
     let sent = second.block_on(second.host.send(&second.app, &s, input));
     assert!(matches!(sent, Err(HostError::PresetMissing(_))));

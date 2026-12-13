@@ -21,6 +21,7 @@ fn text(t: &str) -> Input {
     Input {
         content: vec![Block::text(t)],
         client_ref: None,
+        user_action: None,
     }
 }
 
@@ -101,8 +102,13 @@ fn chat_keeps_the_listed_ask_tools_and_an_ask_survives_a_short_disconnect() {
     m.model.text("Booked under Ana.");
     m.model.text("Table booking");
     let answer = ClientOutcome::Ok(vec![Block::text(ANSWER)]);
-    m.block_on(m.host.client_tool_result(&a, &s, &call.call, answer))
-        .unwrap();
+    // An answer with values is the person's: the window mints a token.
+    let t = m.result_action(&a, &s, &call.call);
+    m.block_on(
+        m.host
+            .client_tool_result(&a, &s, &call.call, answer, Some(t)),
+    )
+    .unwrap();
     let r = &results(&m, &s)[0];
     assert_eq!(
         (r.outcome.clone(), text_of(r)),
@@ -140,8 +146,11 @@ fn a_malformed_ask_never_reaches_the_app() {
         ErrorInfo::new("ask.unreadable", said),
         vec![Block::text(said)],
     );
-    m.block_on(m.host.client_tool_result(&a, &s, &call.call, unreadable))
-        .unwrap();
+    m.block_on(
+        m.host
+            .client_tool_result(&a, &s, &call.call, unreadable, None),
+    )
+    .unwrap();
     let r = results(&m, &s).pop().unwrap();
     assert_eq!(r.outcome, ToolOutcome::Error);
     assert_eq!(r.error.unwrap().code, "ask.unreadable");

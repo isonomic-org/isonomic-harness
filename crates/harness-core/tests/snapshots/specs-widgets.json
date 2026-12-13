@@ -1,0 +1,134 @@
+[
+  {
+    "name": "show_cards",
+    "description": "Show 3 to 8 similar items as cards the person scans and may pick one of.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "cards": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "body": {
+                "maxLength": 240,
+                "type": "string"
+              },
+              "meta": {
+                "maxLength": 40,
+                "type": "string"
+              },
+              "subtitle": {
+                "maxLength": 80,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 3,
+          "type": "array"
+        },
+        "fallback_text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "type": "string"
+        }
+      },
+      "required": [
+        "cards",
+        "fallback_text"
+      ],
+      "type": "object"
+    },
+    "kind": "display",
+    "concurrency": "parallel"
+  },
+  {
+    "name": "show_recommendation",
+    "description": "Show one suggested option with its reason, which the person may accept.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "maxLength": 24,
+          "minLength": 1,
+          "type": "string"
+        },
+        "fallback_text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "reason": {
+          "maxLength": 280,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "reason",
+        "fallback_text"
+      ],
+      "type": "object"
+    },
+    "kind": "display",
+    "concurrency": "parallel"
+  },
+  {
+    "name": "ask_review",
+    "description": "Ask the person to approve, edit or reject a draft you wrote before you use it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "draft": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "purpose": {
+          "maxLength": 120,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "draft"
+      ],
+      "type": "object"
+    },
+    "kind": "client",
+    "concurrency": "serial"
+  }
+]

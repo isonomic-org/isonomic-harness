@@ -46,6 +46,7 @@ fn a_session_replays_byte_for_byte_and_after_a_delete_as_a_redaction() {
     let input = Input {
         content: vec![Block::text("Hello.")],
         client_ref: None,
+        user_action: None,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     let sent = m.model.requests.lock().unwrap()[0].bytes();

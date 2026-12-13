@@ -14,7 +14,7 @@
 
 mod cross;
 
-use crate::display::{json, validate as schema};
+use crate::display::{json, validate as schema, ActionSpec, Tier};
 use crate::value::Value;
 use crate::{Concurrency, ToolKind, ToolSpec};
 use std::sync::OnceLock;
@@ -33,9 +33,14 @@ pub struct AskSpec {
     pub answer: &'static str,
     /// The schema revision that added it.
     pub since_revision: u32,
+    /// Core, or the widget tier.
+    pub tier: Tier,
+    /// Actions besides the answer; none for every ask today.
+    pub actions: &'static [ActionSpec],
 }
 
-/// Every ask widget this build knows, in a fixed order.
+/// Every ask widget this build knows, in a fixed order: the core widgets,
+/// then the widget tier.
 pub const ASK_SPECS: &[AskSpec] = &[
     AskSpec {
         name: "ask_form",
@@ -44,6 +49,8 @@ pub const ASK_SPECS: &[AskSpec] = &[
         schema: include_str!("../../schema/ask/ask_form.v1.json"),
         answer: include_str!("../../schema/ask/ask_form.answer.v1.json"),
         since_revision: 1,
+        tier: Tier::Core,
+        actions: &[],
     },
     AskSpec {
         name: "ask_decisions",
@@ -51,6 +58,8 @@ pub const ASK_SPECS: &[AskSpec] = &[
         schema: include_str!("../../schema/ask/ask_decisions.v1.json"),
         answer: include_str!("../../schema/ask/ask_decisions.answer.v1.json"),
         since_revision: 1,
+        tier: Tier::Core,
+        actions: &[],
     },
     AskSpec {
         name: "ask_time_slot",
@@ -58,6 +67,8 @@ pub const ASK_SPECS: &[AskSpec] = &[
         schema: include_str!("../../schema/ask/ask_time_slot.v1.json"),
         answer: include_str!("../../schema/ask/ask_time_slot.answer.v1.json"),
         since_revision: 1,
+        tier: Tier::Core,
+        actions: &[],
     },
     AskSpec {
         name: "ask_period",
@@ -65,6 +76,8 @@ pub const ASK_SPECS: &[AskSpec] = &[
         schema: include_str!("../../schema/ask/ask_period.v1.json"),
         answer: include_str!("../../schema/ask/ask_period.answer.v1.json"),
         since_revision: 1,
+        tier: Tier::Core,
+        actions: &[],
     },
     AskSpec {
         name: "ask_amount",
@@ -72,6 +85,18 @@ pub const ASK_SPECS: &[AskSpec] = &[
         schema: include_str!("../../schema/ask/ask_amount.v1.json"),
         answer: include_str!("../../schema/ask/ask_amount.answer.v1.json"),
         since_revision: 1,
+        tier: Tier::Core,
+        actions: &[],
+    },
+    AskSpec {
+        name: "ask_review",
+        description:
+            "Ask the person to approve, edit or reject a draft you wrote before you use it.",
+        schema: include_str!("../../schema/ask/ask_review.v1.json"),
+        answer: include_str!("../../schema/ask/ask_review.answer.v1.json"),
+        since_revision: 1,
+        tier: Tier::Found,
+        actions: &[],
     },
 ];
 

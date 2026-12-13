@@ -69,7 +69,7 @@ impl Driver {
             profile: Some(profile),
             model: None,
             limits: None,
-            components: None,
+            components: cfg.components.clone(),
         };
         let (s, outs) = Session::create(cfg, SessionId::from("ses_0001"), start, T0);
         let mut d = Driver {

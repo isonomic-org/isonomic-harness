@@ -296,6 +296,7 @@ fn verdicts(run: Run) -> (Vec<String>, Vec<Vec<String>>) {
         let input = Input {
             content: vec![Block::text("Go on.")],
             client_ref: None,
+            user_action: None,
         };
         m.block_on(m.host.send(&a, s, input)).unwrap();
     };
