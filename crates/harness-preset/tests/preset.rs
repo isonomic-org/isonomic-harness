@@ -349,7 +349,7 @@ fn ask_tools_must_be_known_and_few() {
     let user = errors("id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_user\"]\n");
     assert_eq!(user.len(), 1, "ask_user is an engine tool: {user:?}");
     let four = "id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_form\", \"ask_decisions\", \"ask_time_slot\", \"ask_form\"]\n";
-    assert!(errors(four).is_empty(), "four is the most");
+    assert!(errors(four).is_empty());
     let parsed = parse(four);
     let warned: Vec<&str> = parsed
         .diagnostics
@@ -360,14 +360,16 @@ fn ask_tools_must_be_known_and_few() {
     assert_eq!(warned, ["ask.tools[3]"], "a duplicate warns");
     assert_eq!(parsed.preset.unwrap().ask.tools.len(), 3);
     let five = "id = \"x\"\nversion = 1\n[ask]\ntools = [\"ask_form\", \"ask_decisions\", \"ask_time_slot\", \"ask_period\", \"ask_amount\"]\n";
+    assert!(errors(five).is_empty(), "five is the most");
+    let six = five.replace("\"ask_amount\"]", "\"ask_amount\", \"ask_form\"]");
     assert_eq!(
-        errors(five),
+        errors(&six),
         [(
             "ask.tools".to_owned(),
-            "an interactive preset offers at most 4 ask tools".to_owned()
+            "an interactive preset offers at most 5 ask tools".to_owned()
         )]
     );
-    let autonomous = five.replace("version = 1\n", "version = 1\nclass = \"autonomous\"\n");
+    let autonomous = six.replace("version = 1\n", "version = 1\nclass = \"autonomous\"\n");
     assert!(
         !errors(&autonomous)
             .iter()

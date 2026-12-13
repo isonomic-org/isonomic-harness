@@ -291,6 +291,7 @@ pub(crate) mod build {
                 profile: Some(profile),
                 model: None,
                 limits: None,
+                components: None,
             },
             "local:small",
         )

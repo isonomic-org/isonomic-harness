@@ -166,6 +166,14 @@
             "wall_ms": { "$ref": "#/$defs/uint" },
             "cost_micros": { "$ref": "#/$defs/uint" }
           }
+        },
+        "components": {
+          "type": "object",
+          "properties": {
+            "show": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
+            "ask": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
+            "catalog": { "type": "string", "minLength": 1, "maxLength": 4096 }
+          }
         }
       }
     },

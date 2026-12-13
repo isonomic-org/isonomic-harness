@@ -210,6 +210,7 @@ pub fn run() -> Result<(), String> {
         profile: Some(Profile::Intel),
         model: None,
         limits: None,
+        components: None,
     };
     let id = SessionId::from("ses_smoke");
     let (mut s, _) = Session::create(cfg, id.clone(), start, now_ms());

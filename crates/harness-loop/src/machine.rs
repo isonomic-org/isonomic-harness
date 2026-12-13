@@ -109,6 +109,7 @@ impl Session {
             ..start
         };
         let cfg = cfg.with_model(start.model.as_deref());
+        let cfg = cfg.with_components(start.components.clone());
         let mut s = Self::blank(cfg, id, start.app.clone(), Vec::new());
         s.now = now;
         s.emit(None, Event::SessionStart(start));
@@ -119,13 +120,14 @@ impl Session {
     }
 
     /// The preset's system prompt for the tools offered now, then the
-    /// skill catalog when the session has one.
+    /// app's component catalog while a display or ask tool is offered,
+    /// then the skill catalog when the session has one.
     fn preset_prompt(&self) -> String {
         let cfg = &self.cfg;
         let mut text = cfg.preset.system_prompt_for(!cfg.tools.is_empty());
-        if let Some(skills) = &cfg.skills {
+        for section in [cfg.catalog(), cfg.skills.as_deref()].into_iter().flatten() {
             text.push_str(if text.is_empty() { "" } else { "\n\n" });
-            text.push_str(skills);
+            text.push_str(section);
         }
         text
     }
@@ -173,6 +175,7 @@ impl Session {
             ..start
         };
         let cfg = cfg.with_model(start.model.as_deref());
+        let cfg = cfg.with_components(start.components.clone());
         let mut s = Self::resume_state(cfg, id, start.app.clone(), parent.to_vec());
         s.now = now;
         s.emit(None, Event::SessionStart(start));
@@ -588,5 +591,6 @@ fn start_of<'a>(id: &SessionId, events: &'a [SessionEvent]) -> Option<&'a Sessio
 fn from_log(cfg: Config, id: &SessionId, events: &[SessionEvent]) -> (AppId, Config) {
     let start = start_of(id, events);
     let app = start.map_or_else(|| AppId::from(""), |s| s.app.clone());
-    (app, cfg.with_model(start.and_then(|s| s.model.as_deref())))
+    let cfg = cfg.with_model(start.and_then(|s| s.model.as_deref()));
+    (app, cfg.with_components(start.and_then(|s| s.components.clone())))
 }
