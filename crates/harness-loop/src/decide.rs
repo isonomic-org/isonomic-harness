@@ -91,7 +91,16 @@ impl Session {
         for other in &others {
             self.finish(other, ToolDone::denied(reason), false);
         }
+        // A batch is open under one approval for each call it covers: it
+        // is decided once, and each of its calls ends.
+        let mut closed: Vec<ApprovalId> = Vec::new();
         for (other, approval) in open {
+            if closed.contains(&approval) {
+                let said = skipped(&key.0, reason);
+                self.finish(&other, ToolDone::denied(&said), false);
+                continue;
+            }
+            closed.push(approval.clone());
             let d = ApprovalDecision {
                 remember: None,
                 approval,

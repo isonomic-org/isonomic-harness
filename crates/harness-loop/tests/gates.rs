@@ -338,3 +338,31 @@ fn kit_calls_are_never_batched() {
         "each kit call resolves and asks alone"
     );
 }
+
+#[test]
+fn a_denial_that_closes_an_open_batch_decides_it_once() {
+    let mut d = driver(true);
+    d.user("Post them.");
+    let posts = [
+        ("post", "{}"),
+        ("post", "{}"),
+        ("now", "{}"),
+        ("post", "{}"),
+    ];
+    d.call_tools(&posts);
+    let r = requests(&d);
+    assert_eq!(r.len(), 2, "a batch of two, then one alone");
+    assert_eq!(r[0].calls.len(), 2);
+    decide(&mut d, &r[1].approval, Decision::Deny);
+    let dec = decisions(&d);
+    let batch = dec.iter().filter(|x| x.approval == r[0].approval).count();
+    assert_eq!(batch, 1, "{dec:?}");
+    assert_eq!(dec.len(), 2);
+    let res = results(&d);
+    let denied = res.iter().filter(|x| x.outcome == ToolOutcome::Denied);
+    assert_eq!(denied.count(), 3);
+    let now = d.runs[0].0.call.clone();
+    d.tool_ok(&now, "12:00");
+    d.reply("I posted nothing.");
+    d.check();
+}
