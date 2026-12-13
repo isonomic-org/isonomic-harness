@@ -52,11 +52,12 @@ session event schema or the SDK wire.
     memories", not yet timed on macOS; containers named from the
     session (the tools take `container`, the session sets none); child
     sessions of a delegation, which have no memory of their own until
-    they exist; `remove_app` leaves the app's and its agents' memory
-    (the shell's `memory_reset` deletes it); replies naming the memories
-    they used [nm]; drafting memories from finished sessions and a
-    scheduled tidy, which wait for autonomous sessions; searching past
-    sessions.
+    they exist; memory off for one chat, which must outlast a restart
+    (a `session.start` field [nm]); `remove_app` leaves the app's and
+    its agents' memory (the shell's `memory_reset` deletes it); replies
+    naming the memories they used [nm]; drafting memories from finished
+    sessions and a scheduled tidy, which wait for autonomous sessions;
+    searching past sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
