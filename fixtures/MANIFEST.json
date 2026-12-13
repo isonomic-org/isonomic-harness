@@ -152,6 +152,15 @@
       "fnv1a64": "45c6d0d3b5d86c69",
       "name": "memory",
       "sessions": 2
+    },
+    {
+      "bytes": 9397,
+      "committed": true,
+      "events": 46,
+      "file": "faults-model.jsonl",
+      "fnv1a64": "22dce42639189672",
+      "name": "faults-model",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

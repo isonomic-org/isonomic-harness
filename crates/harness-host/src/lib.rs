@@ -50,6 +50,7 @@ mod presets;
 mod progress;
 mod purge;
 mod recall;
+pub mod rerun;
 mod running;
 mod sessions;
 mod skills;

@@ -16,6 +16,7 @@
     "kits-shell": "2551d8dc5c58a670",
     "kits-web": "4c2be7d4bd02f884",
     "kits-browser": "e0de253544c41dc1",
-    "memory": "7ab3dcc9ec933e0b"
+    "memory": "7ab3dcc9ec933e0b",
+    "faults-model": "ddcc8c198dcfd617"
   }
 }

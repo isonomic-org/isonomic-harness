@@ -1,11 +1,13 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Request replay against the committed digests, and a fork whose parent
-//! the log lacks.
+//! Request replay against the committed digests, a fork whose parent the
+//! log lacks, and every fixture run again from its own log.
 
 #[path = "../src/replay.rs"]
 mod replay;
+#[path = "../src/rerun.rs"]
+mod rerun;
 
 use harness_core::*;
 use std::path::{Path, PathBuf};
@@ -91,4 +93,44 @@ fn replay_reports_a_missing_fork_parent() {
     let err = result.as_ref().expect_err("a fork needs its parent");
     assert!(err.contains("parent"), "{err}");
     assert_eq!(err, "parent missing: ses_parent");
+}
+
+// T-EVL-07-2
+#[test]
+fn rerun_reproduces_every_fixture() {
+    let all = harness_testkit::fixtures::all();
+    let names: Vec<&str> = all.iter().map(|f| f.name).collect();
+    let text = std::fs::read_to_string(root().join(rerun::RERUN)).unwrap();
+    let skip = rerun::skip_list(&text, &names).expect("the list is well formed");
+    let mut ran = Vec::new();
+    for f in all
+        .iter()
+        .filter(|f| !skip.iter().any(|(n, _)| n == f.name))
+    {
+        assert_eq!(rerun::check(f), Ok(()), "{}", f.name);
+        ran.push(f.name);
+    }
+    assert!(ran.contains(&"faults-model"), "{ran:?}");
+    // A listed fixture is listed because it does not re-run.
+    for (name, _) in &skip {
+        let f = harness_testkit::fixtures::by_name(name).unwrap();
+        assert!(rerun::check(&f).is_err(), "{name} re-runs; unlist it");
+    }
+    // What the loop writes on its own is checked: a title the log has
+    // changed is found, on its line.
+    let mut f = harness_testkit::fixtures::by_name("faults-model").unwrap();
+    let title = f
+        .events
+        .iter()
+        .position(|e| matches!(e.event, Event::Title(_)))
+        .unwrap();
+    f.events[title].event = Event::Title(Title {
+        title: "ho".into(),
+        source: TitleSource::Heuristic,
+    });
+    let err = rerun::check(&f).unwrap_err();
+    assert!(err.starts_with(&format!("line {}\n", title + 2)), "{err}");
+    assert!(err.contains(r#""title":"hi""#), "{err}");
+    let args = ["--rerun".to_owned()];
+    assert_eq!(replay::command(&root(), &args), 0);
 }

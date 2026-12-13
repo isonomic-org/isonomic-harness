@@ -4,7 +4,8 @@
 //! `cargo xtask replay [fixture] [--write]`: rebuild every model request
 //! of every fixture from its log alone, through the JSONL interchange
 //! format, and compare each fixture's combined digest with
-//! `fixtures/REQUESTS.json`; `--write` rewrites that file.
+//! `fixtures/REQUESTS.json`; `--write` rewrites that file. With
+//! `--rerun`, run the fixtures again instead (`rerun.rs`).
 //!
 //! A request that holds memory references is also resolved from the log:
 //! a memory deleted anywhere in it is redacted, and any other reference
@@ -254,19 +255,21 @@ pub fn changed(list: &BTreeMap<String, String>, rows: &[(String, String)]) -> Ve
         .collect()
 }
 
-/// `cargo xtask replay [fixture] [--write]`: the exit code, 0 when every
-/// request rebuilds and every digest is the committed one, 1 when not, 2
-/// for an unknown fixture or flag. `--write` rewrites the list instead of
-/// comparing with it.
+/// `cargo xtask replay [fixture] [--write | --rerun]`: the exit code, 0
+/// when every request rebuilds and every digest is the committed one, 1
+/// when not, 2 for an unknown fixture or flag. `--write` rewrites the list
+/// instead of comparing with it; `--rerun` runs the fixtures again from
+/// their logs.
 pub fn command(root: &std::path::Path, args: &[String]) -> u8 {
     let all = harness_testkit::fixtures::all();
-    let mut write = false;
+    let (mut write, mut again) = (false, false);
     let mut only = None;
     for a in args {
         match a.as_str() {
-            "--write" => write = true,
+            "--write" if !again => write = true,
+            "--rerun" if !write => again = true,
             name if name.starts_with("--") || only.is_some() => {
-                eprintln!("usage: cargo xtask replay [fixture] [--write]");
+                eprintln!("usage: cargo xtask replay [fixture] [--write | --rerun]");
                 return 2;
             }
             name => only = Some(name.to_owned()),
@@ -279,7 +282,11 @@ pub fn command(root: &std::path::Path, args: &[String]) -> u8 {
             return 2;
         }
     }
-    match digests(root, &all, only.as_deref(), write) {
+    let done = match again {
+        true => crate::rerun::run(root, only.as_deref()),
+        false => digests(root, &all, only.as_deref(), write),
+    };
+    match done {
         Ok(()) => 0,
         Err(message) => {
             eprintln!("error: {message}");

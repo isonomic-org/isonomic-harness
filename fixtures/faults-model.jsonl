@@ -1,0 +1,47 @@
+{"format":"isonomic.session-log","version":1,"revision":1}
+{"session":"ses_0001","seq":1,"at":1794646800000,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"test","version":1},"profile":"intel"}
+{"session":"ses_0001","seq":2,"at":1794646800000,"type":"system","origin":"preset","text":"You are a test assistant."}
+{"session":"ses_0001","seq":3,"at":1794646800000,"turn":"trn_0001","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":4,"at":1794646800000,"turn":"trn_0001","type":"user","content":[{"type":"text","text":"hi"}]}
+{"session":"ses_0001","seq":5,"at":1794646800150,"turn":"trn_0001","type":"system","origin":"context","text":"Current date: Saturday, 14 November 2026 (America/New_York). Language: en.","context":{"date":"2026-11-14","time_zone":"America/New_York","language":"en"}}
+{"session":"ses_0001","seq":6,"at":1794646800150,"turn":"trn_0001","step":"stp_0001","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"},"tools":[{"name":"now","description":"The current date and time in the person's time zone.","input_schema":{"properties":{},"required":[],"type":"object"},"kind":"engine","concurrency":"parallel"}]}
+{"session":"ses_0001","seq":7,"at":1794646801550,"turn":"trn_0001","step":"stp_0001","type":"attempt","outcome":"error","error":{"code":"model.stream_closed","message":"The model stream closed early.","transient":true},"content":[{"type":"text","text":"half"}],"will_retry":true}
+{"session":"ses_0001","seq":8,"at":1794646802666,"turn":"trn_0001","step":"stp_0001","type":"assistant","content":[{"type":"text","text":"whole"}],"stop":"end","stream":[[0,5,1850]],"usage":{"input_tokens":31,"output_tokens":2}}
+{"session":"ses_0001","seq":9,"at":1794646802686,"turn":"trn_0001","step":"stp_0001","type":"step.end","outcome":"complete","duration_ms":2536,"usage":{"input_tokens":31,"output_tokens":2}}
+{"session":"ses_0001","seq":10,"at":1794646802696,"turn":"trn_0001","type":"turn.end","stop":"done","steps":1,"duration_ms":2696,"usage":{"input_tokens":31,"output_tokens":2}}
+{"session":"ses_0001","seq":11,"at":1794646802696,"turn":"trn_0001","type":"title","title":"hi","source":"heuristic"}
+{"session":"ses_0001","seq":12,"at":1794646808696,"turn":"trn_0002","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":13,"at":1794646808696,"turn":"trn_0002","type":"user","content":[{"type":"text","text":"what time is it"}]}
+{"session":"ses_0001","seq":14,"at":1794646808846,"turn":"trn_0002","type":"system","origin":"context","text":"Current date: Saturday, 14 November 2026 (America/New_York). Language: en.","context":{"date":"2026-11-14","time_zone":"America/New_York","language":"en"}}
+{"session":"ses_0001","seq":15,"at":1794646808846,"turn":"trn_0002","step":"stp_0002","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":16,"at":1794646809146,"turn":"trn_0002","step":"stp_0002","type":"attempt","outcome":"error","error":{"code":"model.unreachable","message":"The model server could not be reached.","transient":true},"will_retry":true}
+{"session":"ses_0001","seq":17,"at":1794646809446,"turn":"trn_0002","step":"stp_0002","type":"attempt","outcome":"error","error":{"code":"model.rate_limited","message":"The model server is busy. Retry after 2000 ms.","transient":true},"retry":1,"will_retry":true}
+{"session":"ses_0001","seq":18,"at":1794646809896,"turn":"trn_0002","step":"stp_0002","type":"assistant","content":[],"stop":"tool_use","stream":[],"usage":{"input_tokens":58,"output_tokens":4}}
+{"session":"ses_0001","seq":19,"at":1794646809896,"turn":"trn_0002","step":"stp_0002","type":"tool.call","call":"cal_0001","tool":"now","kind":"engine","input":{}}
+{"session":"ses_0001","seq":20,"at":1794646809898,"turn":"trn_0002","step":"stp_0002","type":"tool.result","call":"cal_0001","outcome":"ok","content":[{"type":"text","text":"Saturday, 14 November 2026, 04:00 (America/New_York, UTC-05:00)"}],"duration_ms":2}
+{"session":"ses_0001","seq":21,"at":1794646809918,"turn":"trn_0002","step":"stp_0002","type":"step.end","outcome":"tool_calls","duration_ms":1072,"usage":{"input_tokens":58,"output_tokens":4}}
+{"session":"ses_0001","seq":22,"at":1794646809918,"turn":"trn_0002","step":"stp_0003","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":23,"at":1794646810368,"turn":"trn_0002","step":"stp_0003","type":"assistant","content":[],"stop":"tool_use","stream":[],"usage":{"input_tokens":84,"output_tokens":6}}
+{"session":"ses_0001","seq":24,"at":1794646810368,"turn":"trn_0002","step":"stp_0003","type":"tool.call","call":"cal_0002","tool":"now","kind":"engine","input":null,"input_raw":"{\"zone\": "}
+{"session":"ses_0001","seq":25,"at":1794646810369,"turn":"trn_0002","step":"stp_0003","type":"tool.result","call":"cal_0002","outcome":"error","content":[{"type":"text","text":"The input to now was not valid JSON: {\"zone\": "}],"error":{"code":"tool.input","message":"The input to now was not valid JSON: {\"zone\": "}}
+{"session":"ses_0001","seq":26,"at":1794646810389,"turn":"trn_0002","step":"stp_0003","type":"step.end","outcome":"tool_calls","duration_ms":471,"usage":{"input_tokens":84,"output_tokens":6}}
+{"session":"ses_0001","seq":27,"at":1794646810389,"turn":"trn_0002","step":"stp_0004","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":28,"at":1794646812171,"turn":"trn_0002","step":"stp_0004","type":"assistant","content":[{"type":"text","text":"It is 04:00."}],"stop":"end","stream":[[0,7,450],[0,5,1116]],"usage":{"input_tokens":112,"output_tokens":4}}
+{"session":"ses_0001","seq":29,"at":1794646812191,"turn":"trn_0002","step":"stp_0004","type":"step.end","outcome":"complete","duration_ms":1802,"usage":{"input_tokens":112,"output_tokens":4}}
+{"session":"ses_0001","seq":30,"at":1794646812201,"turn":"trn_0002","type":"turn.end","stop":"done","steps":3,"duration_ms":3505,"usage":{"input_tokens":254,"output_tokens":14}}
+{"session":"ses_0001","seq":31,"at":1794646821201,"turn":"trn_0003","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":32,"at":1794646821201,"turn":"trn_0003","type":"user","content":[{"type":"text","text":"again"}]}
+{"session":"ses_0001","seq":33,"at":1794646821351,"turn":"trn_0003","type":"system","origin":"context","text":"Current date: Saturday, 14 November 2026 (America/New_York). Language: en.","context":{"date":"2026-11-14","time_zone":"America/New_York","language":"en"}}
+{"session":"ses_0001","seq":34,"at":1794646821351,"turn":"trn_0003","step":"stp_0005","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":35,"at":1794646821651,"turn":"trn_0003","step":"stp_0005","type":"attempt","outcome":"error","error":{"code":"model.server_error","message":"The model server failed.","transient":true},"will_retry":true}
+{"session":"ses_0001","seq":36,"at":1794646821951,"turn":"trn_0003","step":"stp_0005","type":"attempt","outcome":"error","error":{"code":"model.server_error","message":"The model server failed.","transient":true},"retry":1,"will_retry":true}
+{"session":"ses_0001","seq":37,"at":1794646822251,"turn":"trn_0003","step":"stp_0005","type":"attempt","outcome":"error","error":{"code":"model.server_error","message":"The model server failed.","transient":true},"retry":2}
+{"session":"ses_0001","seq":38,"at":1794646822271,"turn":"trn_0003","step":"stp_0005","type":"step.end","outcome":"failed","duration_ms":920,"usage":{"input_tokens":0,"output_tokens":0}}
+{"session":"ses_0001","seq":39,"at":1794646822281,"turn":"trn_0003","type":"turn.end","stop":"failed","steps":1,"duration_ms":1080,"usage":{"input_tokens":0,"output_tokens":0},"reason":"The model server failed.","error":{"code":"model.server_error","message":"The model server failed.","transient":true}}
+{"session":"ses_0001","seq":40,"at":1794646834281,"turn":"trn_0004","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":41,"at":1794646834281,"turn":"trn_0004","type":"user","content":[{"type":"text","text":"long"}]}
+{"session":"ses_0001","seq":42,"at":1794646834431,"turn":"trn_0004","type":"system","origin":"context","text":"Current date: Saturday, 14 November 2026 (America/New_York). Language: en.","context":{"date":"2026-11-14","time_zone":"America/New_York","language":"en"}}
+{"session":"ses_0001","seq":43,"at":1794646834431,"turn":"trn_0004","step":"stp_0006","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":44,"at":1794646835547,"turn":"trn_0004","step":"stp_0006","type":"assistant","content":[{"type":"text","text":"cut"}],"stop":"max_tokens","stream":[[0,3,450]],"usage":{"input_tokens":140,"output_tokens":256}}
+{"session":"ses_0001","seq":45,"at":1794646835567,"turn":"trn_0004","step":"stp_0006","type":"step.end","outcome":"complete","duration_ms":1136,"usage":{"input_tokens":140,"output_tokens":256}}
+{"session":"ses_0001","seq":46,"at":1794646835577,"turn":"trn_0004","type":"turn.end","stop":"done","steps":1,"duration_ms":1296,"usage":{"input_tokens":140,"output_tokens":256}}

@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The fixture change ledger: every committed fixture's bytes are
-//! explained by its last entry, and the re-run skip list is well formed.
+//! explained by its last entry, the re-run skip list is well formed, and
+//! the newest fixture is valid and round-trips.
 
+use harness_core::{LogHeader, SessionEvent, JSON_SCHEMA};
 use harness_testkit::ledger::{check_ledger, check_rerun_list, parse_ledger, Entry};
+use harness_testkit::{fixtures, schema_check};
 use serde_json::json;
 
 const LEDGER: &str = include_str!("../../../fixtures/CHANGES.json");
 const MANIFEST: &str = include_str!("../../../fixtures/MANIFEST.json");
+const RERUN: &str = include_str!("../../../fixtures/RERUN.json");
+const FAULTS: &str = include_str!("../../../fixtures/faults-model.jsonl");
 
 fn entry(fixture: &str, digest: &str, reason: &str) -> Entry {
     Entry {
@@ -120,4 +125,47 @@ fn the_rerun_list_is_well_formed() {
         check_rerun_list(&names, &json!({})),
         ["the list has no skip array"]
     );
+    // The committed list: well formed, and the newest fixture re-runs.
+    let all = fixtures::all();
+    let names: Vec<&str> = all.iter().map(|f| f.name).collect();
+    let list: serde_json::Value = serde_json::from_str(RERUN).unwrap();
+    assert_eq!(check_rerun_list(&names, &list), Vec::<String>::new());
+    let listed: Vec<&str> = list["skip"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["fixture"].as_str())
+        .collect();
+    assert!(!listed.contains(&"faults-model"));
+    assert_eq!(listed.len(), names.len() - 1);
+}
+
+// T-EVL-05-2
+#[test]
+fn the_faults_fixture_validates_and_round_trips() {
+    let fixture = fixtures::by_name("faults-model").expect("the fixture");
+    assert!(fixture.committed);
+    assert!(FAULTS == fixture.jsonl(), "run `cargo xtask fixtures`");
+    assert!(FAULTS.len() < 20 * 1024, "{} bytes", FAULTS.len());
+    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let mut lines = FAULTS.lines();
+    let header: LogHeader = serde_json::from_str(lines.next().unwrap()).unwrap();
+    assert_eq!(header, LogHeader::current());
+    let mut types = Vec::new();
+    for (n, line) in lines.enumerate() {
+        let value: serde_json::Value = serde_json::from_str(line).unwrap();
+        if let Err(errors) = schema_check::check(&schema, &value) {
+            panic!("line {}: {errors:?}", n + 2);
+        }
+        let event: SessionEvent = serde_json::from_str(line).unwrap();
+        assert_eq!(
+            serde_json::to_string(&event).unwrap(),
+            line,
+            "line {}",
+            n + 2
+        );
+        types.push(event.event.type_name().to_owned());
+    }
+    let attempts = types.iter().filter(|t| *t == "attempt").count();
+    assert_eq!((types.len(), attempts), (46, 6));
 }
