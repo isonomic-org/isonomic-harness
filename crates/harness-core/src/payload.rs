@@ -46,6 +46,10 @@ pub struct SessionStart {
     /// preset's for every turn. Absent: the preset's limits alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<StartLimits>,
+    /// The UI components the app offered the session at creation
+    /// (`docs/components.md`). Absent: the preset's, as listed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<crate::components::Components>,
 }
 
 /// Limits a session was created with: each one given is the most a turn

@@ -12,6 +12,7 @@
 //! | long-thread | 10,000 events |
 //! | client-gone | A client tool whose app disconnects: awaiting client, timeout, resume |
 //! | display | Each starter display widget shown, a table retried, a chart that falls back, an unknown widget |
+//! | components | An app's offered components and catalog, a fourth display call in a turn shown as text, a third ask refused |
 //! | asks | `ask_user` four ways, each listed ask widget answered, a form retried, one asked in words, an ask kept across a disconnect, a timeout, moved on, an unreadable answer |
 //! | kits-offer | For each profile, model and set of grants, the exact kit tools offered |
 //! | kits-files-read | The files kit's read tools: listings, a paged read, searches, refusals as results |
@@ -28,6 +29,7 @@ mod asks_script;
 mod autonomous_run;
 mod chat_basic;
 mod client_gone;
+mod components;
 mod display;
 mod kits_browser;
 pub mod kits_files;
@@ -80,6 +82,7 @@ pub fn all() -> Vec<Fixture> {
         client_gone(),
         display(),
         asks(),
+        components(),
         kits_offer(),
         kits_files_read(),
         kits_files_write(),
@@ -222,6 +225,15 @@ pub fn asks() -> Fixture {
     }
 }
 
+/// components.
+pub fn components() -> Fixture {
+    Fixture {
+        name: "components",
+        committed: true,
+        events: components::record(),
+    }
+}
+
 /// kits-offer.
 pub fn kits_offer() -> Fixture {
     Fixture {
@@ -287,25 +299,28 @@ pub(crate) mod build {
 
     /// An interactive session for `app` on `preset`.
     pub fn interactive(r: &mut Recorder, app: &str, preset: &str, profile: Profile) -> Ctx {
-        r.session(
-            SessionStart {
-                class: SessionClass::Interactive,
-                app: AppId::from(app),
-                principal: Principal {
-                    kind: PrincipalKind::User,
-                    id: None,
-                },
-                preset: PresetRef {
-                    id: PresetId::from(preset),
-                    version: 1,
-                },
-                parent: None,
-                profile: Some(profile),
-                model: None,
-                limits: None,
+        r.session(interactive_start(app, preset, profile), "local:small")
+    }
+
+    /// The `session.start` of [`interactive`].
+    pub fn interactive_start(app: &str, preset: &str, profile: Profile) -> SessionStart {
+        SessionStart {
+            class: SessionClass::Interactive,
+            app: AppId::from(app),
+            principal: Principal {
+                kind: PrincipalKind::User,
+                id: None,
             },
-            "local:small",
-        )
+            preset: PresetRef {
+                id: PresetId::from(preset),
+                version: 1,
+            },
+            parent: None,
+            profile: Some(profile),
+            model: None,
+            limits: None,
+            components: None,
+        }
     }
 
     /// A tool call.

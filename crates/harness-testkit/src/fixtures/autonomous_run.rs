@@ -44,6 +44,7 @@ fn agent_as(
             profile: Some(Profile::Standard),
             model: None,
             limits: None,
+            components: None,
         },
         "local:small",
     )

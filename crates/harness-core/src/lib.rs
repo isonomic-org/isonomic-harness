@@ -16,6 +16,7 @@ pub mod ask;
 pub mod block;
 pub mod class;
 pub mod clock;
+pub mod components;
 pub mod display;
 pub mod error;
 pub mod event;

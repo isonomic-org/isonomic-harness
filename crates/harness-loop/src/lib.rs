@@ -36,6 +36,7 @@ mod tools;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
+pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
 
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
@@ -47,6 +48,7 @@ pub use subagent::{
 pub use tools::MAX_STEP_CALLS;
 
 use harness_core::access::{Access, GrantAnswer};
+use harness_core::components::{self, Components};
 use harness_core::*;
 use harness_log::ModelEvent;
 use harness_policy::Limits;
@@ -91,6 +93,11 @@ pub struct Config {
     /// checks a change against it before asking (the host checks again
     /// when the tool runs).
     pub memory: Option<MemoryAccess>,
+    /// The UI components the app offered at creation (`session.start`'s
+    /// `components`, `docs/components.md`): of the preset's display and
+    /// ask tools, only these are offered, and the catalog joins the system
+    /// prompt while one is. `None`: the preset's, as listed.
+    pub components: Option<Components>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -116,6 +123,7 @@ impl Config {
             calls_tools: true,
             skills: None,
             memory: None,
+            components: None,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -153,7 +161,9 @@ impl Config {
             return;
         }
         let model = self.preset.model.id.clone();
-        let allowed = self.preset.ask_tools(self.profile.as_ref(), &model);
+        let listed = self.preset.ask_tools(self.profile.as_ref(), &model);
+        let app = self.components.as_ref().map(|c| c.ask.as_slice());
+        let allowed = components::offered(&listed, app);
         let keep = allowed
             .iter()
             .filter_map(|name| self.asks.iter().find(|a| &a.name == name));
@@ -166,15 +176,18 @@ impl Config {
     /// Put the preset's display tools after the other tools, as
     /// `display_tools` allows them for this profile and model, in place of
     /// any offered before, and none when the model does not call tools. A
-    /// display name another tool already has is not offered twice.
+    /// display name another tool already has is not offered twice. When
+    /// the app offered components, only those of them.
     pub fn offer_display(&mut self) {
         self.tools.retain(|t| t.kind != ToolKind::Display);
         if !self.calls_tools {
             return;
         }
         let model = self.preset.model.id.clone();
+        let app = self.components.as_ref().map(|c| c.show.as_slice());
         for spec in self.preset.display_tools(self.profile.as_ref(), &model) {
-            if !self.tools.iter().any(|t| t.name == spec.name) {
+            let drawn = app.is_none_or(|a| a.contains(&spec.name));
+            if drawn && !self.tools.iter().any(|t| t.name == spec.name) {
                 self.tools.push(spec);
             }
         }
@@ -189,6 +202,28 @@ impl Config {
             self.offer_display();
         }
         self
+    }
+
+    /// The config with the components the app offered (`session.start`'s
+    /// `components`), offering display and ask tools again.
+    pub fn with_components(mut self, offered: Option<Components>) -> Self {
+        if offered != self.components {
+            self.components = offered;
+            self.offer_asks();
+            self.offer_display();
+        }
+        self
+    }
+
+    /// The catalog text for the system prompt: the app's, while the
+    /// session offers a display or an ask tool; `None` otherwise.
+    pub fn catalog(&self) -> Option<&str> {
+        let offers = self
+            .tools
+            .iter()
+            .any(|t| t.kind == ToolKind::Display || ask::is_ask(t));
+        let text = self.components.as_ref().and_then(Components::catalog_text);
+        text.filter(|_| offers)
     }
 
     /// The config with the model's context size (0 means unknown).

@@ -118,6 +118,13 @@ from its first publication; every such change is also in `status.md`.
 - **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
   so they hold after a restart and for forks. Limits that set nothing
   record nothing.
+- **`CreateOptions.components`**: the show and ask components the app
+  can draw, and optionally its catalog text (`docs/components.md`).
+  Checked at creation (`HostError::InvalidInput` with the reason; a
+  catalog from an app that is not first-party is refused), recorded as
+  `session.start`'s `components`, and kept after a restart and for
+  forks. Of the preset's display and ask tools only those in the set are
+  offered; the catalog joins the system text while one is.
 - **New trait `Locale`** (in `Deps`): the request context for a session
   (date, time zone, language, and a location only when the person opted in).
   The engine owns these values, and the context link records them.

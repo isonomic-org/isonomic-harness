@@ -116,6 +116,7 @@ fn heuristic_title_on_intel_and_location_only_when_allowed() {
             profile: None,
             model: None,
             limits: None,
+            components: None,
         };
         Session::create(cfg, SessionId::from("ses_0002"), start, T0).0
     };
@@ -386,6 +387,7 @@ fn a_fork_shares_the_prefix_and_is_independent() {
         profile: Some(Profile::Intel),
         model: None,
         limits: None,
+        components: None,
     };
     let forked = Forked {
         from: SessionId::from("ses_0001"),

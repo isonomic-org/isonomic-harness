@@ -24,6 +24,7 @@ fn start(model: Option<&str>) -> SessionStart {
         profile: Some(Profile::Standard),
         model: model.map(str::to_owned),
         limits: None,
+        components: None,
     }
 }
 

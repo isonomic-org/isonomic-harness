@@ -17,9 +17,14 @@ file or `MANIFEST.json` differs from the generator.
 | `kits-web` | 1 | The web kit under the web grant: a search and a page read run; a private address and a redirect to one are refused as results; after a file read sets the private flag, a page read asks under the three-flag rule, offers once only and is allowed; a search asks the same way and is denied |
 | `kits-browser` | 1 | The browser kit under the web grant: a page opened and read without asking; an action asks with the site, the element and the text, and is allowed for the session on that site; three more actions there run, the last leading to another site; an action there asks again and is denied; the page is closed |
 | `asks` | 1 | Ask widgets (`docs/ask.md`): `ask_user` as a single pick, a multiple pick, text only and skipped; `ask_form`, `ask_decisions`, `ask_time_slot` and `ask_period` answered; a malformed `ask_form` retried; one refused twice and asked in words; an ask open across a disconnect and answered after; one that times out; one left for a new message (`moved_on`); an unreadable answer |
+| `components` | 1 | An app that offers three show components, two ask components and its catalog (`docs/components.md`): the set on `session.start`, the catalog as the system prompt's last section, only those components offered; four display calls in one turn, the fourth over the turn's limit (`display.limit`) and shown as its text; two asks answered and a third refused (`ask.limit`, "Ask in words instead."), so the model asks in words |
 | `skills-basic` | 1 | Intel profile, with skills offered: the catalog as the system prompt's last section (eight lines, three skills left to search); a skill loaded; a long one loaded in two parts and one of its files shown; a skill whose kit is not offered refused as a result; a search, and the skill it found loaded; a save that asks with the whole text, offers once only and is denied, so nothing is saved |
 | `client-gone` | 1 | A client tool whose app is gone: awaiting client, a 30-second timeout as a readable failure, then active again on reconnect |
 | `memory` | 2 | A memory saved on the person's words (a `memory_ref` result and a `memory` event), carried by a later session's context record, then forgotten with a `memory` delete; replayed, the later request has the memory redacted |
+
+`display` and `asks` each hold a turn over the per-turn limits (four
+widgets shown; four asks answered), as a host before those limits
+recorded it; readers still meet such logs, so the files keep their bytes.
 
 Every fixture validates against the JSON Schema, round-trips through the
 Rust types byte for byte, and together they cover every event type.

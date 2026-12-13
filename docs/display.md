@@ -59,8 +59,9 @@ A reason quotes at most `QUOTE_MAX` (80) characters of the input.
 A preset lists the widgets it offers in `[display] tools` (see
 `docs/presets.md`); they are not listed in `tools.allow`. Each name must be
 a known spec; a duplicate warns; more than 5 in an interactive preset is an
-error. `enabled = false` turns them off. The `chat` preset (version 6)
-offers all four.
+error. When the app offered a set of components at creation, only the
+display tools in that set are offered (`docs/components.md`). `enabled =
+false` turns them off. The `chat` preset (version 9) offers all four.
 
 The loop offers them only when `display_capable(profile, model)` holds:
 
@@ -91,11 +92,15 @@ client, and an app's result for one is refused as `NotFound`. Its `tool.result` 
 | valid | `ok`, content `shown` | `shown` |
 | invalid, first time for this widget in the turn | `error` `display.invalid`, the reason | `retry` |
 | invalid again in the same turn | `ok`, content `shown as text` | `fallback` |
+| any with a `fallback_text`, once the turn has drawn 3 (`shown` or `fallback`) | `error` `display.limit` | `fallback` |
+| any without one (or not JSON), once the turn has drawn 3 | `error` `display.limit`, "nothing of it is shown" | none |
 
 Input that is not JSON counts as invalid. The retry is per widget per turn:
-a bad table and a bad chart in one turn each get their own retry. The turn
-continues in every case. On `fallback` the kit shows `fallback_text` if the
-call has one, and a generic block if not.
+a bad table and a bad chart in one turn each get their own retry. The
+limit (`docs/components.md`) is checked first: a call over it is not
+validated, only read for a `fallback_text` that is a string and not blank.
+Without one, nothing is drawn, and the model is told to say it in words. The turn continues in every case. On `fallback` the kit shows
+`fallback_text` if the call has one, and a generic block if not.
 
 ## Versioning
 
