@@ -127,6 +127,9 @@ impl Session {
 }
 
 /// The view settings for a session's config.
-pub(crate) fn view_options(_cfg: &Config) -> ViewOptions {
-    ViewOptions::default()
+pub(crate) fn view_options(cfg: &Config) -> ViewOptions {
+    let rate = harness_log::tokens::Rate {
+        per_kchar: cfg.tokens_per_kchar,
+    };
+    ViewOptions { rate }
 }

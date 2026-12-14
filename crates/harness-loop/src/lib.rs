@@ -106,6 +106,10 @@ pub struct Config {
     /// ask tools, only these are offered, and the catalog joins the system
     /// prompt while one is. `None`: the preset's, as listed.
     pub components: Option<Components>,
+    /// Tokens per 1,000 plain characters of the session's model, when
+    /// the engine measured it with the model's tokenizer. `None`: the
+    /// estimate counts 250.
+    pub tokens_per_kchar: Option<u32>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -132,6 +136,7 @@ impl Config {
             skills: None,
             memory: None,
             components: None,
+            tokens_per_kchar: None,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -241,11 +246,35 @@ impl Config {
     }
 
     /// What a request may hold before compaction: the preset's budget, and
-    /// no more than the model's context less room for the reply (the output
-    /// limit, or half the context when the limit is larger than that).
+    /// no more than 85 percent of the window (`budget_after(0)`).
     pub fn compaction_budget(&self) -> u64 {
+        self.budget_after(0)
+    }
+
+    /// The hard window after `overflows` context overflows in the
+    /// session: `window_tokens()` times 100, 85 or 70 percent.
+    pub fn window_after(&self, overflows: u32) -> Option<u64> {
+        let percent = match overflows {
+            0 => 100,
+            1 => 85,
+            _ => 70,
+        };
+        self.window_tokens().map(|w| w * percent / 100)
+    }
+
+    /// The trigger: the smaller of the preset's budget and 85 percent of
+    /// `window_after(overflows)`; the preset's budget alone when the
+    /// context is unknown.
+    pub fn budget_after(&self, overflows: u32) -> u64 {
         let preset = self.preset.compaction.budget_tokens;
-        self.window_tokens().map_or(preset, |w| preset.min(w))
+        let window = self.window_after(overflows);
+        window.map_or(preset, |w| preset.min(w * 85 / 100))
+    }
+
+    /// The low-water mark: 70 percent of `budget_after(overflows)`. A
+    /// compaction goes on until the estimate is at or under it.
+    pub fn low_water_after(&self, overflows: u32) -> u64 {
+        self.budget_after(overflows) * 70 / 100
     }
 
     /// The most a request may hold on the session's model: its context

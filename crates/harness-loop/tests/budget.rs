@@ -44,3 +44,35 @@ fn idle_view_is_dropped_and_rebuilt() {
     d.reply("Done.");
     d.check();
 }
+
+fn sized(context: u64, output: u32, budget: u64) -> Config {
+    let mut p = preset("chat");
+    p.compaction.budget_tokens = budget;
+    p.model.max_output_tokens = output;
+    Config::new(p, None, vec![]).with_context(context)
+}
+
+// T-RUN-06-1
+#[test]
+fn budget_numbers_small_window() {
+    let cfg = sized(8_192, 1_024, 24_000);
+    assert_eq!(cfg.window_after(0), Some(7_168));
+    assert_eq!(cfg.budget_after(0), 6_092);
+    assert_eq!(cfg.low_water_after(0), 4_264);
+    assert_eq!(cfg.compaction_budget(), 6_092);
+    // The output limit is more than half the context: half is kept.
+    let cfg = sized(4_096, 4_096, 24_000);
+    assert_eq!(cfg.window_after(0), Some(2_048));
+    assert_eq!(cfg.budget_after(0), 1_740);
+    assert_eq!(cfg.low_water_after(0), 1_218);
+    // No context known: no window, the preset's budget.
+    let cfg = sized(0, 1_024, 24_000);
+    assert_eq!(cfg.window_after(0), None);
+    assert_eq!(cfg.budget_after(0), 24_000);
+    assert_eq!(cfg.low_water_after(0), 16_800);
+    // After overflows the window shrinks to 85, then 70 percent.
+    let cfg = sized(8_192, 1_024, 24_000);
+    assert_eq!(cfg.window_after(1), Some(6_092));
+    assert_eq!(cfg.window_after(2), Some(5_017));
+    assert_eq!(cfg.window_after(5), Some(5_017));
+}

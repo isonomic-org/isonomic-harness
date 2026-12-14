@@ -54,21 +54,65 @@ pub struct Config {
     pub context_tokens: Option<u64>,
     /// Room kept in the context for a reply.
     pub reply_tokens: u64,
+    /// The estimate a compaction aims at, in tokens: 70 percent of
+    /// `budget_tokens`. `plan` stops trimming once the estimate is at or
+    /// under it. A value over `budget_tokens` counts as `budget_tokens`.
+    pub low_water: u64,
+    /// Estimated tokens of typed user text carried after a summary
+    /// (`Offer.keep_user_tokens`).
+    pub keep_user_tokens: u64,
+    /// A person asked for a compaction: the trigger is `low_water`
+    /// instead of `budget_tokens`, and a summary covers every completed
+    /// turn but the newest `keep_turns` even when trims alone reach the
+    /// low-water mark.
+    pub force: bool,
+    /// Factor applied to the window after a context overflow, in
+    /// percent: 100, 85 or 70.
+    pub window_percent: u32,
+    /// Tokens added to every table estimate of this plan: the view's
+    /// bias for the step. 0 when no anchor is valid.
+    pub bias: u64,
 }
 
 impl Config {
     /// The most a reply step's request may hold: the context less room
-    /// for the reply.
+    /// for the reply, times `window_percent`.
     pub fn window(&self) -> Option<u64> {
         self.context_tokens
-            .map(|c| c.saturating_sub(self.reply_tokens))
+            .map(|c| self.percent(c.saturating_sub(self.reply_tokens)))
     }
 
     /// The most a summary step's request may hold: the context less room
-    /// for the summary (at most half the context).
-    fn summary_window(&self) -> Option<u64> {
+    /// for the summary (at most half the context), times
+    /// `window_percent`.
+    pub fn summary_window(&self) -> Option<u64> {
         self.context_tokens
-            .map(|c| c - u64::from(SUMMARY_TOKENS).min(c / 2))
+            .map(|c| self.percent(c - u64::from(SUMMARY_TOKENS).min(c / 2)))
+    }
+
+    fn percent(&self, tokens: u64) -> u64 {
+        tokens * u64::from(self.window_percent) / 100
+    }
+
+    /// The trigger: `low_water` when `force`, else `budget_tokens`, and
+    /// never above `window()`.
+    pub fn trigger(&self) -> u64 {
+        let t = if self.force {
+            self.low_water()
+        } else {
+            self.budget_tokens
+        };
+        self.window().map_or(t, |w| t.min(w))
+    }
+
+    /// The low-water mark, never above the budget.
+    pub fn low_water(&self) -> u64 {
+        self.low_water.min(self.budget_tokens)
+    }
+
+    /// Whether an estimate fits the window (always, with none).
+    pub fn in_window(&self, tokens: u64) -> bool {
+        self.window().is_none_or(|w| tokens <= w)
     }
 }
 
@@ -215,10 +259,13 @@ pub fn summarizable(events: &[SessionEvent], current: &TurnId, keep_turns: u32) 
         .collect()
 }
 
-/// Decide what compaction the probed step needs.
+/// Decide what compaction the probed step needs. Every estimate is the
+/// table estimate plus `cfg.bias`. A request over the trigger is trimmed
+/// until it is at or under the low-water mark.
 pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
-    let before = estimate(events, probe, None);
-    if before <= cfg.budget_tokens {
+    let estimate = |c: Option<&Compacted>| estimate(events, probe, c) + cfg.bias;
+    let before = estimate(None);
+    if before <= cfg.trigger() && cfg.in_window(before) {
         return Plan::Fits { tokens: before };
     }
     let through = events.last().map(|e| e.seq).unwrap_or_default();
@@ -230,16 +277,20 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
         tokens_after: before,
     };
     for (call, len, _) in candidates(events, cfg) {
+        if c.tokens_after <= cfg.low_water() {
+            break;
+        }
         c.trimmed.push(Trim {
             call,
             original_bytes: len,
             head_bytes: cfg.head_bytes,
             tail_bytes: cfg.tail_bytes,
         });
-        c.tokens_after = estimate(events, probe, Some(&c));
-        if c.tokens_after <= cfg.budget_tokens {
-            return Plan::Compact(c);
-        }
+        c.tokens_after = estimate(Some(&c));
+    }
+    let over = !cfg.in_window(c.tokens_after);
+    if !over && !cfg.force && c.tokens_after <= cfg.budget_tokens {
+        return Plan::Compact(c);
     }
     let soft = if cfg.summaries {
         summarizable(events, &probe.turn, cfg.keep_turns)
@@ -254,7 +305,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     // The window is hard. Without one, or under it, the budget is soft:
     // summarize what the preset allows, or run the step as is.
     let window = match cfg.window() {
-        Some(w) if c.tokens_after > w => w,
+        Some(w) if over => w,
         _ if soft.is_empty() => {
             return if c.trimmed.is_empty() {
                 Plan::Fits { tokens: before }
@@ -267,7 +318,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     // A summary that replaces enough turns, keeping as many as fit. Its
     // own request carries the turns it reads, so that has to fit too.
     let room = cfg.summary_window().unwrap_or(window);
-    if cfg.summaries && summary_request(events, probe, &c) <= room {
+    if cfg.summaries && summary_request(events, probe, &c) + cfg.bias <= room {
         for keep in (0..=cfg.keep_turns).rev() {
             let turns = summarizable(events, &probe.turn, keep);
             if turns.is_empty() {
@@ -279,7 +330,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
                 turns: turns.clone(),
                 carry: Vec::new(),
             });
-            if estimate(events, probe, Some(&after)) <= window {
+            if estimate(Some(&after)) <= window {
                 return summarize(turns, c);
             }
         }
@@ -292,7 +343,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
             turns: old[..n].to_vec(),
             carry: Vec::new(),
         });
-        c.tokens_after = estimate(events, probe, Some(&c));
+        c.tokens_after = estimate(Some(&c));
         if c.tokens_after <= window {
             return Plan::Compact(c);
         }

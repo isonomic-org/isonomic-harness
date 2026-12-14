@@ -3,13 +3,15 @@
 
 //! Steps: budgets, links and compaction before each reply step, the
 //! request, streamed model events, retries and failures. The end of a
-//! model step is in `steps/finish.rs`, a failed request in `steps/retry.rs`.
+//! model step is in `steps/finish.rs`, a failed request in `steps/retry.rs`,
+//! the compaction settings in `steps/budget.rs`.
 
 use crate::machine::{Phase, Session, Step};
 use crate::*;
 use harness_compact::{Plan, Probe};
 use harness_log::ModelRequest;
 
+mod budget;
 mod finish;
 mod retry;
 
@@ -39,21 +41,7 @@ impl Session {
             turn: turn_id,
             start: start.clone(),
         };
-        let mut cfg = harness_compact::Config {
-            budget_tokens: self.cfg.compaction_budget(),
-            trim_over_bytes: self.cfg.preset.compaction.trim_over_bytes,
-            head_bytes: self.cfg.preset.compaction.head_bytes,
-            tail_bytes: self.cfg.preset.compaction.tail_bytes,
-            summaries: self
-                .cfg
-                .preset
-                .compaction
-                .summaries_allowed(self.cfg.profile.as_ref()),
-            keep_turns: self.cfg.preset.compaction.keep_turns,
-            context_tokens: self.cfg.context_tokens,
-            reply_tokens: self.cfg.reply_tokens(),
-        };
-        cfg.summaries &= !summarized;
+        let cfg = self.compaction_config(&probe.turn, &start, summarized);
         match harness_compact::plan(&self.events, &probe, &cfg) {
             Plan::Fits { .. } => {}
             Plan::Compact(c) => {

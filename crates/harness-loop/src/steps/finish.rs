@@ -94,13 +94,16 @@ impl Session {
                         .unwrap_or_else(|| TurnId::from("")),
                     start: self.reply_start(),
                 };
-                let c = harness_compact::summarized(
+                let mut c = harness_compact::summarized(
                     &self.events,
                     &probe,
                     turns,
                     text_of(&step.blocks),
                     before,
                 );
+                // Like the plan's numbers, the estimate after carries the
+                // view's bias.
+                c.tokens_after += self.view.bias(&probe.turn, &probe.start);
                 self.emit(None, Event::Compacted(c));
                 self.reply_step();
             }
