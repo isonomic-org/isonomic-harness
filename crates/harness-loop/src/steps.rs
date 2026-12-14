@@ -42,7 +42,10 @@ impl Session {
             start: start.clone(),
         };
         let cfg = self.compaction_config(&probe.turn, &start, summarized);
-        match harness_compact::plan(&self.events, &probe, &cfg) {
+        let plan = harness_compact::plan_view(&self.view, &probe, &cfg);
+        // Debug builds check the plan against the one made from the log.
+        debug_assert_eq!(plan, harness_compact::plan(&self.events, &probe, &cfg));
+        match plan {
             Plan::Fits { .. } => {}
             Plan::Compact(c) => {
                 self.emit(None, Event::Compacted(c));

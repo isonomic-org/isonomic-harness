@@ -200,3 +200,74 @@ fn compaction_drops_anchor() {
         view.table_estimate(&turn, &start)
     );
 }
+
+// T-RUN-11-3
+#[test]
+fn trimmed_result_renders_head_marker_tail() {
+    let mut r = Recorder::new();
+    let mut cx = r.session(interactive_start(), "local:small");
+    r.preset_prompt(&mut cx, "You are a test assistant.");
+    r.turn(&mut cx, Cause::User, None);
+    r.user(&mut cx, "Read the note.");
+    r.step(&mut cx, Purpose::Reply, Some(vec![read_note()]));
+    r.reply(&mut cx, vec![], StopReason::ToolUse, None);
+    let text: String = (0..9_000)
+        .map(|i| (b'a' + (i % 26) as u8) as char)
+        .collect();
+    let call = ToolCall {
+        call: CallId::from("cal_0001"),
+        tool: "read_note".into(),
+        kind: ToolKind::Engine,
+        input: Value::object([("id", Value::from("n1"))]),
+        input_raw: None,
+        effects: vec![],
+        batch: None,
+        child: None,
+    };
+    r.call(&mut cx, call);
+    let result = ToolResult {
+        meta: None,
+        call: CallId::from("cal_0001"),
+        outcome: ToolOutcome::Ok,
+        content: vec![Block::text(&text)],
+        error: None,
+        truncated: None,
+        duration_ms: None,
+        display: None,
+    };
+    r.result(&mut cx, result, 5);
+    r.end_step(&mut cx, StepOutcome::ToolCalls);
+    let trim = Trim {
+        call: CallId::from("cal_0001"),
+        original_bytes: 9_000,
+        head_bytes: 2_048,
+        tail_bytes: 1_024,
+    };
+    let c = Compacted {
+        through_seq: r.events.last().unwrap().seq,
+        trimmed: vec![trim],
+        summary: None,
+        tokens_before: 3_000,
+        tokens_after: 1_000,
+    };
+    r.emit(&cx, Event::Compacted(c));
+    r.step(&mut cx, Purpose::Reply, None);
+    let step = cx.step.clone().unwrap();
+    let mut view = HistoryView::from_log(&r.events, ViewOptions::default()).unwrap();
+    let req = view.request(&step).unwrap();
+    assert_eq!(req.bytes(), request_for(&r.events, &step).unwrap().bytes());
+    let shown = req
+        .messages
+        .iter()
+        .flat_map(|m| &m.content)
+        .find_map(|p| match p {
+            harness_log::Part::ToolResult { content, .. } => Some(content.clone()),
+            _ => None,
+        });
+    let want = format!(
+        "{}\n[… 5928 bytes trimmed …]\n{}",
+        &text[..2_048],
+        &text[9_000 - 1_024..]
+    );
+    assert_eq!(shown, Some(vec![harness_log::Part::Text { text: want }]));
+}

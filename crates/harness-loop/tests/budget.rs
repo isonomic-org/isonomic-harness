@@ -76,3 +76,40 @@ fn budget_numbers_small_window() {
     assert_eq!(cfg.window_after(2), Some(5_017));
     assert_eq!(cfg.window_after(5), Some(5_017));
 }
+
+/// A session on a model with `context` tokens and an output limit of
+/// 1,000, without display tools.
+fn small(context: u64) -> Driver {
+    let mut p = preset("test");
+    p.model.max_output_tokens = 1_000;
+    p.display.enabled = false;
+    Driver::with(Config::new(p, None, vec![]).with_context(context))
+}
+
+// T-RUN-16-2
+#[test]
+fn too_large_turn_sends_nothing() {
+    use harness_log::tokens::{request_twelfths, Rate};
+    // The request of a one-letter message, on a roomy model.
+    let mut d = small(100_000);
+    d.user("x");
+    let one = request_twelfths(d.last_request(), Rate::default());
+    // Each more letter is 3 twelfths: 2,500 tokens is 27,262 to 27,272.
+    let n = 1 + (27_262 - one).div_ceil(3) as usize;
+    let mut d = small(3_000);
+    let before = d.requests.len();
+    let outs = d.user(&"x".repeat(n));
+    assert_eq!(d.requests.len(), before, "nothing is sent");
+    assert!(!outs.iter().any(|o| matches!(o, Output::Request { .. })));
+    let end = d.last_of(|e| match e {
+        harness_core::Event::TurnEnd(t) => Some(t.clone()),
+        _ => None,
+    });
+    let end = end.expect("the turn ended");
+    assert_eq!(end.stop, harness_core::TurnStop::Failed);
+    let err = end.error.expect("an error");
+    assert_eq!(err.code, harness_core::runtime::errors::CONTEXT_TOO_LARGE);
+    assert!(err.message.contains("about 2500 tokens"), "{}", err.message);
+    assert!(err.message.contains("takes 2000"), "{}", err.message);
+    d.check();
+}

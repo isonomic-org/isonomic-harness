@@ -18,131 +18,16 @@ use crate::tokens::{message_twelfths, part_twelfths, Rate, MESSAGE_TWELFTHS};
 use harness_core::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What later events decide about earlier ones.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Globals {
-    /// Turns that ended rejected or refused, and a skipped turn.
-    pub dropped: BTreeSet<TurnId>,
-    /// Turns a summary or the fixed note stands for.
-    pub summarized: BTreeSet<TurnId>,
-    /// The newest summary a model wrote.
-    pub summary: Option<String>,
-    /// Turns were left out behind the fixed note since that summary.
-    pub note: bool,
-    /// Trimmed results, by call: head and tail bytes.
-    pub trims: BTreeMap<CallId, (u64, u64)>,
-    /// The `system(context)` whose memory goes to the model.
-    pub newest_memory: Option<Seq>,
-}
-
-impl Globals {
-    /// The first pass over `events`; `skip` leaves out one turn.
-    pub fn of(
-        events: &[SessionEvent],
-        skip: Option<&TurnId>,
-        purposes: &BTreeMap<StepId, Purpose>,
-    ) -> Self {
-        let mut g = Globals::default();
-        for e in events {
-            g.take(e);
-        }
-        if let Some(t) = skip {
-            g.dropped.insert(t.clone());
-        }
-        g.newest_memory = g.newest(events, purposes);
-        g
-    }
-
-    /// Takes one event of the first pass (not the memory block).
-    pub fn take(&mut self, e: &SessionEvent) {
-        match &e.event {
-            Event::TurnEnd(t) if ends_dropped(t) => {
-                self.dropped.extend(e.turn.clone());
-            }
-            Event::Compacted(c) => self.compacted(c),
-            _ => {}
-        }
-    }
-
-    /// Takes a `compacted` event.
-    pub fn compacted(&mut self, c: &Compacted) {
-        for t in &c.trimmed {
-            self.trims
-                .insert(t.call.clone(), (t.head_bytes, t.tail_bytes));
-        }
-        if let Some(s) = &c.summary {
-            self.summarized.extend(s.turns.iter().cloned());
-            self.note = s.text == NOT_SHOWN;
-            if !self.note {
-                self.summary = Some(s.text.clone());
-            }
-        }
-    }
-
-    /// Whether events of `turn` reach the messages.
-    pub fn kept(&self, turn: Option<&TurnId>) -> bool {
-        turn.is_none_or(|t| !self.dropped.contains(t) && !self.summarized.contains(t))
-    }
-
-    /// Whether `e` is a memory block the model may be given: a kept
-    /// `system(context)` with memory, outside side steps.
-    pub fn memory_block(&self, e: &SessionEvent, purposes: &BTreeMap<StepId, Purpose>) -> bool {
-        self.kept(e.turn.as_ref())
-            && in_reply(e, purposes)
-            && matches!(&e.event,
-                Event::System(s) if s.origin == SystemOrigin::Context && !s.memory.is_empty())
-    }
-
-    fn newest(&self, events: &[SessionEvent], purposes: &BTreeMap<StepId, Purpose>) -> Option<Seq> {
-        let mut blocks = events.iter().filter(|e| self.memory_block(e, purposes));
-        blocks.next_back().map(|e| e.seq)
-    }
-}
-
-/// A turn end that takes the turn out of history.
-pub(crate) fn ends_dropped(t: &TurnEnd) -> bool {
-    matches!(t.stop, TurnStop::Rejected | TurnStop::Refused)
-}
-
-/// The purpose of every step of `events`.
-pub(crate) fn purposes(events: &[SessionEvent]) -> BTreeMap<StepId, Purpose> {
-    events
-        .iter()
-        .filter_map(|e| match (&e.event, &e.step) {
-            (Event::StepStart(s), Some(id)) => Some((id.clone(), s.purpose.clone())),
-            _ => None,
-        })
-        .collect()
-}
-
-/// An event outside any step, or in a reply step.
-pub(crate) fn in_reply(e: &SessionEvent, purposes: &BTreeMap<StepId, Purpose>) -> bool {
-    e.step
-        .as_ref()
-        .is_none_or(|s| purposes.get(s) == Some(&Purpose::Reply))
-}
-
-/// The text blocks of `blocks`, joined by a newline.
-pub(crate) fn texts(blocks: &[Block]) -> String {
-    blocks
-        .iter()
-        .filter_map(|b| match b {
-            Block::Text { text } => Some(text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
+mod globals;
+pub(crate) use globals::*;
 
 /// Twelfths of a message as sent, and with its memory withheld.
 pub(crate) type Cost = (u64, u64);
 
 /// A tool result the messages show.
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub(crate) struct Shown {
     pub call: CallId,
-    pub seq: Seq,
     /// Bytes of the result's text as recorded.
     pub text_len: u64,
     /// The step of its call (the result's own step without one).
@@ -352,13 +237,12 @@ impl Live {
             let key = (r.call.clone(), e.seq, g.trims.contains_key(&r.call));
             let cost = match self.cache.get(&key) {
                 Some(&c) => c,
-                None => self.part_cost(&part),
+                None => part_cost(&part, self.rate.unwrap_or_default()),
             };
             self.cache.insert(key, cost);
             self.tangled |= step == loose() || !self.shown_calls.insert(r.call.clone());
             self.shown.push(Shown {
                 call: r.call.clone(),
-                seq: e.seq,
                 text_len: texts(&r.content).len() as u64,
                 step: self.call_step.get(&r.call).cloned().or(e.step.clone()),
                 owner: e.turn.clone(),
@@ -450,7 +334,6 @@ impl Live {
     }
 
     /// The shown result part of `call`.
-    #[allow(dead_code)]
     pub fn result_part(&self, call: &CallId) -> Option<&Part> {
         let is = |p: &&Part| matches!(p, Part::ToolResult { call: c, .. } if c == call);
         match self.result_msg.get(call) {
@@ -500,17 +383,30 @@ impl Live {
             apply(self.turns.entry(t.clone()).or_default());
         }
     }
+}
 
-    fn part_cost(&self, part: &Part) -> Cost {
-        let rate = self.rate.unwrap_or_default();
-        let plain = part_twelfths(part, rate);
-        if !has_memory(std::slice::from_ref(part)) {
-            return (plain, plain);
-        }
-        let mut held = vec![part.clone()];
-        crate::recall::withhold(&mut held);
-        (plain, held.iter().map(|p| part_twelfths(p, rate)).sum())
+/// Twelfths of one part as sent, and with its memory withheld.
+pub(crate) fn part_cost(part: &Part, rate: Rate) -> Cost {
+    let plain = part_twelfths(part, rate);
+    if !has_memory(std::slice::from_ref(part)) {
+        return (plain, plain);
     }
+    let mut held = vec![part.clone()];
+    crate::recall::withhold(&mut held);
+    (plain, held.iter().map(|p| part_twelfths(p, rate)).sum())
+}
+
+/// The text parts of `parts`, joined by a newline: the text of the
+/// blocks they came from.
+pub(crate) fn texts_of(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Twelfths of `m` as sent and with its memory withheld.

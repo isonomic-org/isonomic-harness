@@ -3,9 +3,11 @@
 
 //! A step's request from the view.
 
+use super::numbers::Weigh;
 use super::HistoryView;
 use crate::history::{hold_memory, request_for, HistoryError};
 use crate::model::ModelRequest;
+use harness_core::offer::TrimRule;
 use harness_core::*;
 
 impl HistoryView {
@@ -46,7 +48,22 @@ impl HistoryView {
 
     /// Twelfths of the request a step with this `start` in `turn` would
     /// send now.
-    pub(crate) fn start_twelfths(&self, _turn: &TurnId, start: &StepStart) -> u64 {
-        self.reply_twelfths(start)
+    pub(crate) fn start_twelfths(&self, turn: &TurnId, start: &StepStart) -> u64 {
+        if start.purpose != Purpose::Summary {
+            return self.reply_twelfths(start);
+        }
+        let rule = TrimRule {
+            over_bytes: u64::MAX,
+            head_bytes: 0,
+            tail_bytes: 0,
+        };
+        self.weigh_twelfths(&Weigh {
+            turn,
+            start,
+            rule,
+            trims: &[],
+            summary: None,
+            summary_step: true,
+        })
     }
 }

@@ -32,7 +32,10 @@
 
 use harness_core::*;
 use harness_log::history::request_for;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub mod view_plan;
+pub use view_plan::plan_view;
 
 /// Compaction settings (from the preset, with the profile applied).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,21 +212,62 @@ pub fn estimate(events: &[SessionEvent], probe: &Probe, compacted: Option<&Compa
         .unwrap_or(0)
 }
 
-/// Trimmed calls so far, and results eligible for trimming (oldest first).
-fn candidates(events: &[SessionEvent], cfg: &Config) -> Vec<(CallId, u64, Seq)> {
+/// Results a plan may trim, oldest first: shown in the probed request,
+/// not trimmed yet and longer than the threshold. Those of the open
+/// turn's last reply come apart: they are trimmed only when nothing else
+/// fits the window.
+type Candidates = (Vec<(CallId, u64)>, Vec<(CallId, u64)>);
+
+fn candidates(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Candidates {
     let mut trimmed = BTreeSet::new();
+    let mut call_step = BTreeMap::new();
+    let mut last = None;
     for e in events {
-        if let Event::Compacted(c) = &e.event {
-            trimmed.extend(c.trimmed.iter().map(|t| t.call.clone()));
+        match &e.event {
+            Event::Compacted(c) => trimmed.extend(c.trimmed.iter().map(|t| t.call.clone())),
+            Event::ToolCall(c) => {
+                if let Some(s) = &e.step {
+                    call_step.insert(c.call.clone(), s.clone());
+                }
+            }
+            Event::StepStart(s)
+                if s.purpose == Purpose::Reply && e.turn.as_ref() == Some(&probe.turn) =>
+            {
+                last = e.step.clone();
+            }
+            _ => {}
         }
     }
-    events
-        .iter()
-        .filter_map(|e| match &e.event {
-            Event::ToolResult(r) if !trimmed.contains(&r.call) => {
-                let len = result_text(&r.content).len() as u64;
-                (len > cfg.trim_over_bytes).then(|| (r.call.clone(), len, e.seq))
-            }
+    let shown = shown_results(events, probe);
+    let (mut early, mut late) = (Vec::new(), Vec::new());
+    for e in events {
+        let Event::ToolResult(r) = &e.event else {
+            continue;
+        };
+        let len = result_text(&r.content).len() as u64;
+        if trimmed.contains(&r.call) || !shown.contains(&r.call) || len <= cfg.trim_over_bytes {
+            continue;
+        }
+        let step = call_step.get(&r.call).or(e.step.as_ref());
+        match last.is_some() && step == last.as_ref() {
+            true => late.push((r.call.clone(), len)),
+            false => early.push((r.call.clone(), len)),
+        }
+    }
+    (early, late)
+}
+
+/// The calls whose results the probed request shows.
+fn shown_results(events: &[SessionEvent], probe: &Probe) -> BTreeSet<CallId> {
+    let step = StepId::from("probe");
+    let extra = vec![(Some(step.clone()), Event::StepStart(probe.start.clone()))];
+    let Ok(req) = request_for(&with(events, probe, extra), &step) else {
+        return BTreeSet::new();
+    };
+    let parts = req.messages.into_iter().flat_map(|m| m.content);
+    parts
+        .filter_map(|p| match p {
+            harness_log::Part::ToolResult { call, .. } => Some(call),
             _ => None,
         })
         .collect()
@@ -259,9 +303,22 @@ pub fn summarizable(events: &[SessionEvent], current: &TurnId, keep_turns: u32) 
         .collect()
 }
 
-/// Decide what compaction the probed step needs. Every estimate is the
-/// table estimate plus `cfg.bias`. A request over the trigger is trimmed
-/// until it is at or under the low-water mark.
+/// Decide what compaction the probed step needs, from the log: the
+/// oracle of [`view_plan::plan_view`], which decides the same from a
+/// view's numbers. Every estimate is the table estimate plus `cfg.bias`.
+///
+/// 1. At or under the trigger and the window, the request fits.
+/// 2. Results shown in the request are trimmed oldest first, those of the
+///    open turn's last reply left out, until the estimate is at or under
+///    the low-water mark (and the window).
+/// 3. Under the budget and the window, unless forced, the trims are the
+///    plan. Otherwise a summary, when allowed and its own request fits:
+///    of every completed turn but the newest `keep_turns`, or, against
+///    the window, of as many more as it takes.
+/// 4. Against the window without a summary, the oldest turns go behind
+///    the fixed note one at a time, then the open turn's last results are
+///    trimmed. What still does not fit is `TooLarge` with the smallest
+///    estimate reached.
 pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     let estimate = |c: Option<&Compacted>| estimate(events, probe, c) + cfg.bias;
     let before = estimate(None);
@@ -276,66 +333,68 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
         tokens_before: before,
         tokens_after: before,
     };
-    for (call, len, _) in candidates(events, cfg) {
-        if c.tokens_after <= cfg.low_water() {
+    let trim = |call: CallId, len: u64| Trim {
+        call,
+        original_bytes: len,
+        head_bytes: cfg.head_bytes,
+        tail_bytes: cfg.tail_bytes,
+    };
+    let (early, late) = candidates(events, probe, cfg);
+    let target = cfg
+        .window()
+        .map_or(cfg.low_water(), |w| w.min(cfg.low_water()));
+    for (call, len) in early {
+        if c.tokens_after <= target {
             break;
         }
-        c.trimmed.push(Trim {
-            call,
-            original_bytes: len,
-            head_bytes: cfg.head_bytes,
-            tail_bytes: cfg.tail_bytes,
-        });
+        c.trimmed.push(trim(call, len));
         c.tokens_after = estimate(Some(&c));
     }
     let over = !cfg.in_window(c.tokens_after);
     if !over && !cfg.force && c.tokens_after <= cfg.budget_tokens {
-        return Plan::Compact(c);
+        return trims_or_fits(c, before);
     }
-    let soft = if cfg.summaries {
-        summarizable(events, &probe.turn, cfg.keep_turns)
-    } else {
-        Vec::new()
-    };
     let summarize = |turns: Vec<TurnId>, c: Compacted| Plan::Summarize {
         trim: (!c.trimmed.is_empty()).then_some(c),
         turns,
         tokens_before: before,
     };
-    // The window is hard. Without one, or under it, the budget is soft:
-    // summarize what the preset allows, or run the step as is.
-    let window = match cfg.window() {
-        Some(w) if over => w,
-        _ if soft.is_empty() => {
-            return if c.trimmed.is_empty() {
-                Plan::Fits { tokens: before }
-            } else {
-                Plan::Compact(c)
-            };
-        }
-        _ => return summarize(soft, c),
-    };
-    // A summary that replaces enough turns, keeping as many as fit. Its
-    // own request carries the turns it reads, so that has to fit too.
-    let room = cfg.summary_window().unwrap_or(window);
-    if cfg.summaries && summary_request(events, probe, &c) + cfg.bias <= room {
-        for keep in (0..=cfg.keep_turns).rev() {
-            let turns = summarizable(events, &probe.turn, keep);
-            if turns.is_empty() {
-                continue;
-            }
-            let mut after = c.clone();
-            after.summary = Some(Summary {
-                text: "x".repeat(SUMMARY_BYTES),
-                turns: turns.clone(),
-                carry: Vec::new(),
-            });
-            if estimate(Some(&after)) <= window {
+    // A summary's own request carries the turns it reads: it has to fit.
+    let room = cfg.summary_window();
+    let fits = || room.is_none_or(|r| summary_request(events, probe, &c) + cfg.bias <= r);
+    if cfg.summaries && fits() {
+        if !over {
+            let turns = summarizable(events, &probe.turn, cfg.keep_turns);
+            if !turns.is_empty() {
                 return summarize(turns, c);
+            }
+        } else {
+            // Against the window, give up kept turns one at a time.
+            let window = cfg.window().unwrap_or_default();
+            for keep in (0..=cfg.keep_turns).rev() {
+                let turns = summarizable(events, &probe.turn, keep);
+                if turns.is_empty() {
+                    continue;
+                }
+                let mut after = c.clone();
+                after.summary = Some(Summary {
+                    text: "x".repeat(SUMMARY_BYTES),
+                    turns: turns.clone(),
+                    carry: Vec::new(),
+                });
+                if estimate(Some(&after)) <= window {
+                    return summarize(turns, c);
+                }
             }
         }
     }
-    // No model step: leave out the oldest turns behind a fixed note.
+    let Some(window) = cfg.window().filter(|_| over) else {
+        // The budget is soft: run the step as is.
+        return trims_or_fits(c, before);
+    };
+    // No model step: leave out the oldest turns behind a fixed note, then
+    // trim the open turn's last results.
+    let mut smallest = c.tokens_after;
     let old = summarizable(events, &probe.turn, 0);
     for n in 1..=old.len() {
         c.summary = Some(Summary {
@@ -344,13 +403,31 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
             carry: Vec::new(),
         });
         c.tokens_after = estimate(Some(&c));
+        smallest = smallest.min(c.tokens_after);
+        if c.tokens_after <= window {
+            return Plan::Compact(c);
+        }
+    }
+    for (call, len) in late {
+        c.trimmed.push(trim(call, len));
+        c.tokens_after = estimate(Some(&c));
+        smallest = smallest.min(c.tokens_after);
         if c.tokens_after <= window {
             return Plan::Compact(c);
         }
     }
     Plan::TooLarge {
-        tokens: c.tokens_after,
+        tokens: smallest,
         window,
+    }
+}
+
+/// The trims, or nothing to record when there are none.
+pub(crate) fn trims_or_fits(c: Compacted, before: u64) -> Plan {
+    if c.trimmed.is_empty() {
+        Plan::Fits { tokens: before }
+    } else {
+        Plan::Compact(c)
     }
 }
 
@@ -358,7 +435,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
 /// the room kept for it here are the same number.
 pub const SUMMARY_TOKENS: u32 = 512;
 /// The bytes a summary of that many tokens comes to, for the estimate.
-const SUMMARY_BYTES: usize = 2048;
+pub(crate) const SUMMARY_BYTES: usize = 2048;
 
 /// The estimate for the summary step's own request, after `trims`.
 fn summary_request(events: &[SessionEvent], probe: &Probe, trims: &Compacted) -> u64 {

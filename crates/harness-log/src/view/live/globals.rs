@@ -1,0 +1,128 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What later events of a log decide about earlier ones, and the small
+//! readings of events both passes share.
+
+use super::*;
+
+/// What later events decide about earlier ones.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Globals {
+    /// Turns that ended rejected or refused, and a skipped turn.
+    pub dropped: BTreeSet<TurnId>,
+    /// Turns a summary or the fixed note stands for.
+    pub summarized: BTreeSet<TurnId>,
+    /// The newest summary a model wrote.
+    pub summary: Option<String>,
+    /// Turns were left out behind the fixed note since that summary.
+    pub note: bool,
+    /// Trimmed results, by call: head and tail bytes.
+    pub trims: BTreeMap<CallId, (u64, u64)>,
+    /// The `system(context)` whose memory goes to the model.
+    pub newest_memory: Option<Seq>,
+}
+
+impl Globals {
+    /// The first pass over `events`; `skip` leaves out one turn.
+    pub fn of(
+        events: &[SessionEvent],
+        skip: Option<&TurnId>,
+        purposes: &BTreeMap<StepId, Purpose>,
+    ) -> Self {
+        let mut g = Globals::default();
+        for e in events {
+            g.take(e);
+        }
+        if let Some(t) = skip {
+            g.dropped.insert(t.clone());
+        }
+        g.newest_memory = g.newest(events, purposes);
+        g
+    }
+
+    /// Takes one event of the first pass (not the memory block).
+    pub fn take(&mut self, e: &SessionEvent) {
+        match &e.event {
+            Event::TurnEnd(t) if ends_dropped(t) => {
+                self.dropped.extend(e.turn.clone());
+            }
+            Event::Compacted(c) => self.compacted(c),
+            _ => {}
+        }
+    }
+
+    /// Takes a `compacted` event.
+    pub fn compacted(&mut self, c: &Compacted) {
+        for t in &c.trimmed {
+            self.trims
+                .insert(t.call.clone(), (t.head_bytes, t.tail_bytes));
+        }
+        if let Some(s) = &c.summary {
+            self.summarized.extend(s.turns.iter().cloned());
+            self.note = s.text == NOT_SHOWN;
+            if !self.note {
+                self.summary = Some(s.text.clone());
+            }
+        }
+    }
+
+    /// Whether events of `turn` reach the messages.
+    pub fn kept(&self, turn: Option<&TurnId>) -> bool {
+        turn.is_none_or(|t| !self.dropped.contains(t) && !self.summarized.contains(t))
+    }
+
+    /// Whether `e` is a memory block the model may be given: a kept
+    /// `system(context)` with memory, outside side steps.
+    pub fn memory_block(&self, e: &SessionEvent, purposes: &BTreeMap<StepId, Purpose>) -> bool {
+        self.kept(e.turn.as_ref())
+            && in_reply(e, purposes)
+            && matches!(&e.event,
+                Event::System(s) if s.origin == SystemOrigin::Context && !s.memory.is_empty())
+    }
+
+    /// The seq of the newest memory block of `events` under these sets.
+    pub fn newest(
+        &self,
+        events: &[SessionEvent],
+        purposes: &BTreeMap<StepId, Purpose>,
+    ) -> Option<Seq> {
+        let mut blocks = events.iter().filter(|e| self.memory_block(e, purposes));
+        blocks.next_back().map(|e| e.seq)
+    }
+}
+
+/// A turn end that takes the turn out of history.
+pub(crate) fn ends_dropped(t: &TurnEnd) -> bool {
+    matches!(t.stop, TurnStop::Rejected | TurnStop::Refused)
+}
+
+/// The purpose of every step of `events`.
+pub(crate) fn purposes(events: &[SessionEvent]) -> BTreeMap<StepId, Purpose> {
+    events
+        .iter()
+        .filter_map(|e| match (&e.event, &e.step) {
+            (Event::StepStart(s), Some(id)) => Some((id.clone(), s.purpose.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An event outside any step, or in a reply step.
+pub(crate) fn in_reply(e: &SessionEvent, purposes: &BTreeMap<StepId, Purpose>) -> bool {
+    e.step
+        .as_ref()
+        .is_none_or(|s| purposes.get(s) == Some(&Purpose::Reply))
+}
+
+/// The text blocks of `blocks`, joined by a newline.
+pub(crate) fn texts(blocks: &[Block]) -> String {
+    blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}

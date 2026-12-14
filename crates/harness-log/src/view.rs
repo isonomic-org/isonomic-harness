@@ -18,11 +18,13 @@ use harness_core::*;
 use live::{Globals, Live};
 
 pub use anchor::Anchor;
+pub use numbers::{TrimCandidate, Weigh};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod anchor;
 mod apply;
 pub(crate) mod live;
+mod numbers;
 mod request;
 
 /// Settings of a view.
@@ -124,6 +126,11 @@ impl HistoryView {
     /// rebuilds the view with `from_log`.
     pub fn damaged(&self) -> bool {
         self.damaged
+    }
+
+    /// The seq of the last event taken (0 before any).
+    pub fn last_seq(&self) -> Seq {
+        self.last.as_ref().map_or(0, |(_, seq)| *seq)
     }
 
     /// The settings the view counts with.

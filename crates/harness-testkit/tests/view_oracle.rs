@@ -94,3 +94,55 @@ fn anchored_estimate_from_log_equals_view() {
     }
     assert!(checked > 100, "{checked} steps checked");
 }
+
+// T-RUN-03-3
+#[test]
+fn plan_view_all_fixtures() {
+    use harness_compact::{plan, plan_view, Config, Probe};
+    let config = |budget: u64| Config {
+        budget_tokens: budget,
+        trim_over_bytes: 1_024,
+        head_bytes: 400,
+        tail_bytes: 200,
+        summaries: true,
+        keep_turns: 2,
+        context_tokens: None,
+        reply_tokens: 1_024,
+        low_water: budget * 7 / 10,
+        keep_user_tokens: 4_000,
+        force: false,
+        window_percent: 100,
+        bias: 0,
+    };
+    let mut checked = 0;
+    for f in harness_testkit::fixtures::all() {
+        for (id, events) in sessions(&f.events) {
+            // The plan from the log costs the whole log: on the longest
+            // fixture every fortieth step is checked.
+            let every = if events.len() > 2_000 { 40 } else { 1 };
+            let mut view = HistoryView::new(id.clone(), ViewOptions::default());
+            let mut n = 0;
+            for (i, e) in events.iter().enumerate() {
+                if let (Event::StepStart(s), Some(turn)) = (&e.event, &e.turn) {
+                    n += 1;
+                    if e.session == id && s.purpose == Purpose::Reply && n % every == 0 {
+                        let probe = Probe {
+                            session: id.clone(),
+                            turn: turn.clone(),
+                            start: s.clone(),
+                        };
+                        for budget in [500, 2_000, 24_000] {
+                            let cfg = config(budget);
+                            let want = plan(&events[..i], &probe, &cfg);
+                            let got = plan_view(&view, &probe, &cfg);
+                            assert_eq!(got, want, "{}: seq {}, budget {budget}", f.name, e.seq);
+                            checked += 1;
+                        }
+                    }
+                }
+                view.apply(e);
+            }
+        }
+    }
+    assert!(checked > 300, "{checked} plans checked");
+}
