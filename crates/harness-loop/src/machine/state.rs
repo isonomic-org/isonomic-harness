@@ -25,6 +25,14 @@ pub(crate) struct Turn {
     pub(crate) phase: Phase,
     /// A retry waiting for its time (rule 18.3).
     pub(crate) waiting: Option<Waiting>,
+    /// Context overflows of reply steps since the last reply was done.
+    pub(crate) overflow_retries: u32,
+    /// The next plan follows an overflow: it compacts to the low-water
+    /// mark, and must compact something.
+    pub(crate) recover: bool,
+    /// The next reply step asks again after an overflow and is not
+    /// counted against the step limit.
+    pub(crate) free_step: bool,
 }
 
 impl Turn {
@@ -42,6 +50,9 @@ impl Turn {
             closed: false,
             phase: Phase::Between,
             waiting: None,
+            overflow_retries: 0,
+            recover: false,
+            free_step: false,
         }
     }
 }

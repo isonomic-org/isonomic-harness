@@ -21,6 +21,7 @@ impl Session {
         t.usage = t.usage.plus(step.usage);
         t.meter.add(&step.usage);
         let continues = if step.purpose == Purpose::Reply {
+            t.overflow_retries = 0;
             t.continues.take()
         } else {
             None
@@ -160,7 +161,7 @@ impl Session {
             .filter(|t| view.is_summarized(t) || new.contains(t))
             .cloned()
             .collect();
-        let cfg = self.compaction_config(&probe.turn, &probe.start, true);
+        let cfg = self.compaction_config(&probe.turn, &probe.start, true, false);
         let rate = view.options().rate;
         let carry = carry_for(&self.events, &turns, cfg.keep_user_tokens, rate);
         let text = text_of(&step.blocks);

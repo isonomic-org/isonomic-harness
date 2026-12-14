@@ -136,7 +136,7 @@ fn the_rerun_list_is_well_formed() {
         .iter()
         .filter_map(|i| i["fixture"].as_str())
         .collect();
-    let reruns = ["faults-model", "summary-prefix"];
+    let reruns = ["faults-model", "summary-prefix", "retry-overflow"];
     assert!(reruns.iter().all(|f| !listed.contains(f)), "{listed:?}");
     assert_eq!(listed.len(), names.len() - reruns.len());
 }

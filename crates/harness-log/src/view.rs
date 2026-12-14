@@ -18,6 +18,7 @@ use harness_core::*;
 use live::{Globals, Live};
 
 pub use anchor::Anchor;
+pub use derived::overflows;
 pub use numbers::{TrimCandidate, Weigh};
 pub use prefix::{PrefixReason, PrefixReport, CACHE_KEY_MAX};
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,6 +81,8 @@ pub struct HistoryView {
     marks: prefix::Marks,
     built: Option<prefix::Built>,
     strikes: derived::Strikes,
+    /// Attempts that overflowed the context, capped at 2.
+    overflows: u32,
 }
 
 /// Where the newest `step.start` stands.
@@ -124,6 +127,7 @@ impl HistoryView {
             marks: prefix::Marks::default(),
             built: None,
             strikes: derived::Strikes::default(),
+            overflows: 0,
         }
     }
 

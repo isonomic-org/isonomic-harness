@@ -263,11 +263,7 @@ impl Config {
     /// The hard window after `overflows` context overflows in the
     /// session: `window_tokens()` times 100, 85 or 70 percent.
     pub fn window_after(&self, overflows: u32) -> Option<u64> {
-        let percent = match overflows {
-            0 => 100,
-            1 => 85,
-            _ => 70,
-        };
+        let percent = u64::from(steps::window_percent(overflows));
         self.window_tokens().map(|w| w * percent / 100)
     }
 

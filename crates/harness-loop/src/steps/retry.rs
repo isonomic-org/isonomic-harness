@@ -3,13 +3,18 @@
 
 //! A failed model request: recorded as an attempt, then sent again after
 //! a wait while the error is transient and retries are left, else the step
-//! fails. The loop keeps no clock: a wait is an `Output::Wake` the host
+//! fails. A request the model server found too long makes room and asks
+//! again in a new step. The loop keeps no clock: a wait is an `Output::Wake` the host
 //! turns into a timer, and the request goes at the first input at or after
 //! its time.
 
 use crate::machine::{Phase, Session, Waiting};
 use crate::*;
 use runtime::{RETRY_WAIT_FIRST_MS, RETRY_WAIT_MAX_MS};
+
+/// The message of a turn that overflowed the context three times, or
+/// once with the window unknown.
+pub(crate) const OVERFLOW_STOP: &str = "The conversation is too long for the model, and making room did not help. Start a new conversation or ask for a shorter answer.";
 
 /// The wait before retry number `n` (from 1): doubling from the first
 /// wait, capped; the server's own wait when it named one. `None` when the
@@ -35,6 +40,9 @@ impl Session {
         };
         if &step.id != of || t.waiting.is_some() {
             return;
+        }
+        if err.code == runtime::errors::CONTEXT_OVERFLOW && step.purpose == Purpose::Reply {
+            return self.overflowed(err);
         }
         let retries = err.transient && step.purpose != Purpose::Title && step.retry < max;
         let wait = retries.then(|| retry_wait(step.retry + 1, &err)).flatten();
@@ -67,6 +75,44 @@ impl Session {
             }
             None => self.fail_open_step(id, purpose, err),
         }
+    }
+
+    /// The model server found the reply step's request longer than its
+    /// context. The attempt and a failed `step.end` are written; then,
+    /// with the window known and fewer than two overflows in this run of
+    /// steps, the reply step plans again on the shrunk window down to its
+    /// low-water mark and a new step asks. Otherwise the turn ends.
+    fn overflowed(&mut self, err: ErrorInfo) {
+        let known = self.cfg.window_tokens().is_some();
+        let Some(t) = self.turn.as_mut() else { return };
+        let Phase::Model(step) = &mut t.phase else {
+            return;
+        };
+        let again = known && t.overflow_retries < 2;
+        let attempt = Attempt {
+            outcome: AttemptOutcome::Error,
+            error: Some(err),
+            content: std::mem::take(&mut step.blocks),
+            usage: None,
+            retry: step.retry,
+            will_retry: again,
+        };
+        let id = step.id.clone();
+        self.emit(Some(id.clone()), Event::Attempt(attempt));
+        if !again {
+            let err = ErrorInfo::new(runtime::errors::CONTEXT_OVERFLOW, OVERFLOW_STOP);
+            return self.fail_open_step(id, Purpose::Reply, err);
+        }
+        let usage = match self.turn.as_ref().map(|t| &t.phase) {
+            Some(Phase::Model(s)) => Some(s.usage),
+            _ => None,
+        };
+        self.end_step(id, StepOutcome::Failed, usage);
+        if let Some(t) = self.turn.as_mut() {
+            t.overflow_retries += 1;
+            t.recover = true;
+        }
+        self.reply_step();
     }
 
     /// A waiting retry whose time has come sends its request.

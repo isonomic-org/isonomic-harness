@@ -275,7 +275,7 @@ impl Deriving {
     }
 
     /// A failed, cancelled or refused request: its reply, then the next
-    /// request of the same step when the loop retries.
+    /// request of the same step when the loop retries in it.
     fn attempt(&mut self, e: &SessionEvent, a: &Attempt) {
         let mut events = blocks(&a.content);
         let mut hang = false;
@@ -302,7 +302,10 @@ impl Deriving {
         if let Some(reply) = self.reply_of(e) {
             *reply = events;
         }
-        if a.will_retry {
+        // A step that overflowed the context asks again in a new step,
+        // whose own start opens its request.
+        let code = a.error.as_ref().map(|e| e.code.as_str());
+        if a.will_retry && code != Some(runtime::errors::CONTEXT_OVERFLOW) {
             let lane = self.lane_of(e);
             self.request(e, &lane);
         }

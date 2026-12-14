@@ -100,3 +100,24 @@ fn summary_guard_survives_restart() {
     };
     assert!(tokens > 2_000, "{tokens}");
 }
+
+#[test]
+fn overflow_count_survives_restart() {
+    let events = fixtures::retry_overflow().events;
+    let mut live = HistoryView::new(events[0].session.clone(), ViewOptions::default());
+    for (n, e) in events.iter().enumerate() {
+        live.apply(e);
+        assert_eq!(
+            live.overflows(),
+            harness_log::view::overflows(&events[..=n])
+        );
+    }
+    let loaded = HistoryView::from_log(&events, ViewOptions::default()).unwrap();
+    assert_eq!((live.overflows(), loaded.overflows()), (2, 2));
+    // The window it plans on: 70 percent of what it was.
+    let shrunk = Config {
+        window_percent: 70,
+        ..config(0)
+    };
+    assert_eq!(shrunk.window(), Some((32_768 - 256) * 70 / 100));
+}

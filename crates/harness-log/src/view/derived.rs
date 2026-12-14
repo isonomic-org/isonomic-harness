@@ -3,7 +3,8 @@
 
 //! State a view derives from the log as it goes: the summary strikes in a
 //! row at the end of the session's own events (the count
-//! `harness_compact::guard::strikes` reads from the log).
+//! `harness_compact::guard::strikes` reads from the log), and the context
+//! overflows of the resolved history ([`overflows`]).
 
 use super::HistoryView;
 use crate::history::NOT_SHOWN;
@@ -52,7 +53,31 @@ impl Strikes {
     }
 }
 
+/// Attempts with code `context.overflow` in `events`, capped at 2: the
+/// log oracle of [`HistoryView::overflows`].
+pub fn overflows(events: &[SessionEvent]) -> u32 {
+    let all = events.iter().filter(|e| is_overflow(e));
+    (all.count() as u32).min(2)
+}
+
+fn is_overflow(e: &SessionEvent) -> bool {
+    let code = runtime::errors::CONTEXT_OVERFLOW;
+    matches!(&e.event, Event::Attempt(a) if a.error.as_ref().is_some_and(|x| x.code == code))
+}
+
 impl HistoryView {
+    /// Attempts with code `context.overflow` in the resolved history,
+    /// capped at 2. The window shrinks by them and never grows back.
+    pub fn overflows(&self) -> u32 {
+        self.overflows
+    }
+
+    pub(super) fn count_overflow(&mut self, e: &SessionEvent) {
+        if is_overflow(e) {
+            self.overflows = (self.overflows + 1).min(2);
+        }
+    }
+
     /// Summary strikes in a row at the end of the newest session's own
     /// events: summary steps that left no model-written summary, and
     /// compactions that saved less than a tenth, since the last

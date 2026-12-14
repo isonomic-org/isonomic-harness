@@ -4,7 +4,8 @@
 //! The compaction settings of a reply step: window, budget, low-water
 //! mark, the trim rule, the typed text kept and whether summaries may run,
 //! from the preset, the model's context, the profile's offer and the
-//! summary guard. Nothing else computes them.
+//! summary guard, and the overflows the model server reported. Nothing
+//! else computes them.
 
 use crate::machine::Session;
 use crate::*;
@@ -13,20 +14,26 @@ use harness_core::offer::offer;
 
 impl Session {
     /// The settings `harness_compact` plans the next reply step with.
-    /// `summarized`: a summary step already ran in this turn.
+    /// `summarized`: a summary step already ran in this turn. `force`:
+    /// the model server found the last request too long, so the plan
+    /// compacts down to the low-water mark. The window, budget and
+    /// low-water mark shrink with the overflows of the resolved history:
+    /// to 85 percent after one, to 70 after two.
     pub(crate) fn compaction_config(
         &self,
         turn: &TurnId,
         start: &StepStart,
         summarized: bool,
+        force: bool,
     ) -> harness_compact::Config {
         let cfg = &self.cfg;
+        let overflows = self.view.overflows();
         let preset = &cfg.preset.compaction;
         let profile = cfg.profile.as_ref();
         let offered = offer(profile, &cfg.preset.model.id, cfg.calls_tools);
         let rule = offered.trim(preset.trim_over_bytes, preset.head_bytes, preset.tail_bytes);
         harness_compact::Config {
-            budget_tokens: cfg.budget_after(0),
+            budget_tokens: cfg.budget_after(overflows),
             trim_over_bytes: rule.over_bytes,
             head_bytes: rule.head_bytes,
             tail_bytes: rule.tail_bytes,
@@ -38,11 +45,20 @@ impl Session {
             keep_turns: preset.keep_turns,
             context_tokens: cfg.context_tokens,
             reply_tokens: cfg.reply_tokens(),
-            low_water: cfg.low_water_after(0),
+            low_water: cfg.low_water_after(overflows),
             keep_user_tokens: offered.keep_user_tokens,
-            force: false,
-            window_percent: 100,
+            force,
+            window_percent: window_percent(overflows),
             bias: self.view.bias(turn, start),
         }
+    }
+}
+
+/// The share of the window left after `overflows` context overflows.
+pub(crate) fn window_percent(overflows: u32) -> u32 {
+    match overflows {
+        0 => 100,
+        1 => 85,
+        _ => 70,
     }
 }

@@ -15,6 +15,8 @@ mod budget;
 mod finish;
 mod retry;
 
+pub(crate) use budget::window_percent;
+
 impl Session {
     /// Start the next reply step: budget, links, compaction, then the request.
     pub(crate) fn reply_step(&mut self) {
@@ -23,7 +25,8 @@ impl Session {
             let reason = format!("The turn reached its {:?} budget.", hit.kind).to_lowercase();
             return self.end_turn(TurnStop::Budget, Some(reason), None, Some(hit));
         }
-        let (turn_id, steps, summarized) = (t.id.clone(), t.steps, t.summarized);
+        let (turn_id, steps, summarized, recover) =
+            (t.id.clone(), t.steps, t.summarized, t.recover);
         if steps > 0 {
             let info = StepInfo {
                 turn: turn_id.clone(),
@@ -41,25 +44,26 @@ impl Session {
             turn: turn_id,
             start: start.clone(),
         };
-        let cfg = self.compaction_config(&probe.turn, &start, summarized);
+        if let Some(t) = self.turn.as_mut() {
+            // After an overflow the step that asks again is not counted.
+            t.free_step |= std::mem::take(&mut t.recover);
+        }
+        let cfg = self.compaction_config(&probe.turn, &start, summarized, recover);
         let plan = harness_compact::plan_view(&self.view, &probe, &cfg);
         // Debug builds check the plan against the one made from the log.
         debug_assert_eq!(plan, harness_compact::plan(&self.events, &probe, &cfg));
         match plan {
+            // After an overflow a plan that leaves everything as it was
+            // would send what the model server refused.
+            Plan::Fits { tokens } if recover => {
+                return self.too_large(tokens, cfg.window().unwrap_or(0));
+            }
             Plan::Fits { .. } => {}
             Plan::Compact(c) => {
                 self.emit(None, Event::Compacted(c));
             }
-            Plan::TooLarge { tokens, window } => {
-                // Nothing older is left to leave out: do not send it.
-                let reason = format!(
-                    "This message is too long for the model: it needs about \
-                     {tokens} tokens and the model takes {window}. Shorten it \
-                     and send it again."
-                );
-                let err = ErrorInfo::new(runtime::errors::CONTEXT_TOO_LARGE, reason.clone());
-                return self.end_turn(TurnStop::Failed, Some(reason), Some(err), None);
-            }
+            // Nothing older is left to leave out: do not send it.
+            Plan::TooLarge { tokens, window } => return self.too_large(tokens, window),
             Plan::Summarize {
                 trim,
                 turns,
@@ -86,10 +90,22 @@ impl Session {
             }
         }
         if let Some(t) = self.turn.as_mut() {
-            t.steps += 1;
-            t.meter.step();
+            if !std::mem::take(&mut t.free_step) {
+                t.steps += 1;
+                t.meter.step();
+            }
         }
         self.start_step(start, None);
+    }
+
+    /// The request cannot fit the window: the turn fails, nothing sent.
+    fn too_large(&mut self, tokens: u64, window: u64) {
+        let reason = format!(
+            "This message is too long for the model: it needs about {tokens} \
+             tokens and the model takes {window}. Shorten it and send it again."
+        );
+        let err = ErrorInfo::new(runtime::errors::CONTEXT_TOO_LARGE, reason.clone());
+        self.end_turn(TurnStop::Failed, Some(reason), Some(err), None);
     }
 
     pub(crate) fn reply_start(&self) -> StepStart {

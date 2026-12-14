@@ -24,6 +24,7 @@
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
 //! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages, two summaries not kept, so the guard is on |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
+//! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
 
 mod approval;
 mod asks;
@@ -43,6 +44,7 @@ pub mod kits_shell;
 pub mod kits_web;
 mod long_thread;
 pub mod memory;
+mod retry_overflow;
 pub mod skills_basic;
 mod summary_prefix;
 mod tool_heavy;
@@ -97,6 +99,7 @@ pub fn all() -> Vec<Fixture> {
         memory(),
         faults_model(),
         summary_prefix(),
+        retry_overflow(),
     ]
 }
 
@@ -228,6 +231,15 @@ pub fn faults_model() -> Fixture {
         name: "faults-model",
         committed: true,
         events: faults_model::record(),
+    }
+}
+
+/// retry-overflow.
+pub fn retry_overflow() -> Fixture {
+    Fixture {
+        name: "retry-overflow",
+        committed: true,
+        events: retry_overflow::record(),
     }
 }
 

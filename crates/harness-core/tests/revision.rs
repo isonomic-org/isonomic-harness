@@ -180,7 +180,9 @@ fn f5_old_logs_decode() {
         let header: LogHeader = serde_json::from_str(first).unwrap();
         assert_eq!(header.check(), Ok(()), "{name}");
         // Fixtures written after revision 2 began may carry it.
-        let newer = ["summary-prefix"].iter().any(|n| name.contains(n));
+        let newer = ["summary-prefix", "retry-overflow"]
+            .iter()
+            .any(|n| name.contains(n));
         assert_eq!(header.revision, if newer { 2 } else { 1 }, "{name}");
         let all = events(&text);
         assert!(!all.iter().any(|e| matches!(e.event, Event::Unknown(_))));

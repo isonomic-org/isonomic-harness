@@ -38,6 +38,7 @@ impl HistoryView {
         }
         self.last = Some((event.session.clone(), event.seq));
         self.track_session(event);
+        self.count_overflow(event);
         if !read_by_history(&event.event) {
             return;
         }

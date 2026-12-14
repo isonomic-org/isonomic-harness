@@ -269,10 +269,12 @@ fn fault_overflow_is_logged_as_expected() {
     let error = tries[0].error.clone().unwrap();
     assert_eq!(error.code, "context.overflow");
     assert!(!error.transient);
-    assert!(!tries[0].will_retry);
+    // The loop makes room and asks again, but a first message leaves
+    // nothing older to make room with: the turn fails without a request.
+    assert!(tries[0].will_retry);
     let end = turn_end(&m, &s).unwrap();
     assert_eq!(end.stop, TurnStop::Failed);
-    assert_eq!(end.error.unwrap().code, "context.overflow");
+    assert_eq!(end.error.unwrap().code, "context.too_large");
 }
 
 #[test]
