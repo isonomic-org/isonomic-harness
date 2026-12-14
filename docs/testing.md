@@ -160,6 +160,16 @@ repository; the engine runs it over its real backend.
   store that reads the wrong session's log), `harness-memory/tests/store.rs` and a shell backend with no
   process limit in `harness-toolkit/tests/tally.rs`. A new case needs a canary that
   breaks it.
+- The session store suite has 13 cases. Besides `tally` and `run` it has
+  `names()`, `run_case(name, store)` (one case by its name) and
+  `failures(make)`, which runs every case whatever fails and lists the
+  failed ones with what was seen. A store must refuse a batch whose
+  first seq is not its last plus one with `StoreError::Conflict
+  { expected, found }` naming both seqs, keep none of a refused batch,
+  and read the tail after any seq. `MemoryStore` answers a read of a
+  session it never stored with `StoreError::NotFound`; the suite takes
+  that or an empty log. `crates/harness-log/tests/store_contract.rs`
+  holds a canary that keeps gaps.
 
 ## Snapshots
 
