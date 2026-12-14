@@ -11,5 +11,9 @@ publish.workspace = true
 harness-core.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+harness-log.workspace = true
+harness-compact.workspace = true
+
 [lints]
 workspace = true

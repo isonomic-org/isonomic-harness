@@ -178,7 +178,9 @@ dependencies = [
 name = "harness-testkit"
 version = "0.1.0"
 dependencies = [
+ "harness-compact",
  "harness-core",
+ "harness-log",
  "serde_json",
 ]
 

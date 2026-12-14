@@ -11,9 +11,11 @@
 //!
 //! Guarantees:
 //!
-//! - Every model request is built from the log with
-//!   `harness_log::history::request_for` right after its `step.start` is
-//!   written, so replaying the log rebuilds it byte for byte.
+//! - Every model request is built right after its `step.start` is
+//!   written, from the session's `harness_log::view::HistoryView`, whose
+//!   requests equal `harness_log::history::request_for`'s, so replaying
+//!   the log rebuilds it byte for byte. Debug builds check every request
+//!   against `request_for`.
 //! - Cancel works at every await point: a cancelled reply is sealed with its
 //!   partial text, the attempt is recorded, and every outstanding call gets
 //!   a result.
@@ -47,7 +49,7 @@ pub use widgets::{FIND_WIDGET, WIDGET_BYTES, WIDGET_UNKNOWN};
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
 pub use io::{Input, Output, Refusal};
-pub use machine::Session;
+pub use machine::{Session, VIEW_IDLE_MS};
 pub use memory::{more_line, Placed};
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,

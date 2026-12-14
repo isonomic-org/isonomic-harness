@@ -1,0 +1,145 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Taking one event: what it changes in the view, and the rare events
+//! after which the messages are built again from the view's own log.
+
+use super::live::{ends_dropped, Globals, Live};
+use super::{HistoryView, Mark};
+use harness_core::*;
+
+/// Whether history reads events of this type.
+fn read_by_history(e: &Event) -> bool {
+    matches!(
+        e,
+        Event::System(_)
+            | Event::User(_)
+            | Event::Assistant(_)
+            | Event::ToolCall(_)
+            | Event::ToolResult(_)
+            | Event::StepStart(_)
+            | Event::StepEnd(_)
+            | Event::TurnStart(_)
+            | Event::TurnEnd(_)
+            | Event::Compacted(_)
+    )
+}
+
+impl HistoryView {
+    /// Takes one event, in seq order. Events that history ignores change
+    /// nothing. Never fails: an event out of order is ignored and sets
+    /// `damaged()`.
+    pub fn apply(&mut self, event: &SessionEvent) {
+        if let Some((session, seq)) = &self.last {
+            if session == &event.session && event.seq <= *seq {
+                self.damaged = true;
+                return;
+            }
+        }
+        self.last = Some((event.session.clone(), event.seq));
+        if !read_by_history(&event.event) {
+            return;
+        }
+        self.version += 1;
+        self.log.push(event.clone());
+        let again = self.note(event);
+        if let Some(step) = &event.step {
+            if !self.purposes.contains_key(step) {
+                self.orphans.insert(step.clone());
+            }
+        }
+        if again {
+            self.rebuild();
+        } else {
+            self.live.push(event, &self.globals, &self.purposes);
+        }
+        self.after(event);
+    }
+
+    /// What `event` changes before its messages; true when the messages
+    /// must be built again.
+    fn note(&mut self, event: &SessionEvent) -> bool {
+        match &event.event {
+            Event::StepStart(s) => {
+                let mut again = false;
+                if let Some(id) = &event.step {
+                    again = self.orphans.remove(id);
+                    self.purposes.insert(id.clone(), s.purpose.clone());
+                }
+                let reply = s.purpose == Purpose::Reply;
+                if reply {
+                    if let Some(tools) = &s.tools {
+                        self.set_tools(tools);
+                    }
+                }
+                let prefill = match &mut self.newest_turn {
+                    Some((turn, cont, replied)) if event.turn.as_ref() == Some(turn) => {
+                        let prefill = *cont && !*replied;
+                        *replied |= reply;
+                        prefill
+                    }
+                    _ => false,
+                };
+                if let Some(step) = &event.step {
+                    if reply {
+                        self.last_reply = Some((event.turn.clone(), step.clone()));
+                    }
+                    self.start = Some(Mark {
+                        step: step.clone(),
+                        index: self.log.len() - 1,
+                        version: self.version,
+                        prefill,
+                    });
+                }
+                again
+            }
+            Event::TurnStart(t) => {
+                if let Some(turn) = &event.turn {
+                    let cont = t.cause == Cause::Continue;
+                    self.newest_turn = Some((turn.clone(), cont, false));
+                }
+                false
+            }
+            Event::System(s) if s.origin == SystemOrigin::Preset => {
+                self.set_system(&s.text);
+                false
+            }
+            Event::System(_) if self.globals.memory_block(event, &self.purposes) => {
+                // The older block's memory leaves the messages.
+                let older = self.globals.newest_memory.replace(event.seq);
+                older.is_some()
+            }
+            Event::TurnEnd(t) if ends_dropped(t) => {
+                self.globals.dropped.extend(event.turn.clone());
+                true
+            }
+            Event::TurnEnd(_) => {
+                if let Some(turn) = &event.turn {
+                    if self.done_set.insert(turn.clone()) {
+                        self.done.push(turn.clone());
+                    }
+                }
+                false
+            }
+            Event::Compacted(c) => {
+                self.globals.compacted(c);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// What `event` changes once its messages are in.
+    fn after(&mut self, _event: &SessionEvent) {}
+
+    /// Builds the messages again from the view's log.
+    pub(super) fn rebuild(&mut self) {
+        self.globals = Globals::of(&self.log, None, &self.purposes);
+        let mut live = Live::new(Some(self.options.rate));
+        live.cache = std::mem::take(&mut self.live.cache);
+        for e in &self.log {
+            live.push(e, &self.globals, &self.purposes);
+        }
+        self.live = live;
+    }
+}

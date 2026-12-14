@@ -8,6 +8,7 @@
 
 use crate::*;
 use harness_log::history::heuristic_title;
+use harness_log::view::HistoryView;
 use harness_policy::{Flags, Meter};
 use harness_preset::TitlePath;
 use harness_tools::ClientCalls;
@@ -15,10 +16,20 @@ use std::collections::{BTreeMap, VecDeque};
 
 mod state;
 
-pub(crate) use state::{Phase, Step, Turn};
+pub(crate) use state::{view_options, Phase, Step, Turn};
+
+/// A session with no turn open and no input for this long drops its
+/// view on the next tick and builds it again before the next input.
+pub const VIEW_IDLE_MS: u64 = 600_000;
 
 /// One session's loop. See the crate docs.
 pub struct Session {
+    /// The model history, kept in step with `events`.
+    pub(crate) view: HistoryView,
+    /// The view was dropped while the session was idle.
+    pub(crate) view_idle: bool,
+    /// When the last input other than a tick was taken.
+    pub(crate) last_input: Millis,
     pub(crate) cfg: Config,
     pub(crate) id: SessionId,
     pub(crate) app: AppId,
@@ -56,6 +67,7 @@ impl Session {
         let cfg = cfg.with_components(start.components.clone());
         let mut s = Self::blank(cfg, id, start.app.clone(), Vec::new());
         s.now = now;
+        s.last_input = now;
         s.emit(None, Event::SessionStart(start));
         let text = s.preset_prompt();
         s.emit_preset_prompt(text);
@@ -122,6 +134,7 @@ impl Session {
         let cfg = cfg.with_components(start.components.clone());
         let mut s = Self::resume_state(cfg, id, start.app.clone(), parent.to_vec());
         s.now = now;
+        s.last_input = now;
         s.emit(None, Event::SessionStart(start));
         s.emit(None, Event::Forked(forked));
         let out = std::mem::take(&mut s.out);
@@ -138,6 +151,7 @@ impl Session {
         let (app, cfg) = from_log(cfg, &id, &events);
         let mut s = Self::resume_state(cfg, id, app, events);
         s.now = now;
+        s.last_input = now;
         s.seal_interrupted(None);
         // Its client calls were sealed with the turn: no longer awaited.
         s.settle_awaiting();
@@ -185,6 +199,12 @@ impl Session {
         &self.events
     }
 
+    /// The model history the session keeps, `None` while it is dropped
+    /// for idleness (it is built again before the next input).
+    pub fn view(&self) -> Option<&HistoryView> {
+        (!self.view_idle).then_some(&self.view)
+    }
+
     /// Whether a turn (or a post-turn step) is running.
     pub fn running(&self) -> bool {
         self.turn.is_some()
@@ -195,6 +215,10 @@ impl Session {
         self.now = self.now.max(now);
         if self.failed && !matches!(input, Input::Tick | Input::Rename(_)) {
             return vec![Output::Refused(Refusal::SessionFailed)];
+        }
+        if !matches!(input, Input::Tick) {
+            self.last_input = self.now;
+            self.wake_view();
         }
         match input {
             Input::User {
@@ -230,7 +254,10 @@ impl Session {
                     }),
                 );
             }
-            Input::Tick => self.tick(),
+            Input::Tick => {
+                self.tick();
+                self.idle_view();
+            }
             Input::ToolProgress { call, text } => self.tool_progress(call, text),
         }
         std::mem::take(&mut self.out)
@@ -255,8 +282,44 @@ impl Session {
             event,
         };
         self.events.push(e.clone());
+        self.apply_view(&e);
         self.out.push(Output::Event(e));
         self.seq
+    }
+
+    /// The view takes an event just written; one it could not place, or
+    /// a dropped view, is built again from the log.
+    fn apply_view(&mut self, e: &SessionEvent) {
+        if self.view_idle {
+            return self.wake_view();
+        }
+        self.view.apply(e);
+        if self.view.damaged() {
+            self.rebuild_view();
+        }
+    }
+
+    /// The view again from the log.
+    pub(crate) fn rebuild_view(&mut self) {
+        let options = view_options(&self.cfg);
+        let view = HistoryView::from_log(&self.events, options.clone());
+        self.view = view.unwrap_or_else(|_| HistoryView::new(self.id.clone(), options));
+        self.view_idle = false;
+    }
+
+    fn wake_view(&mut self) {
+        if self.view_idle {
+            self.rebuild_view();
+        }
+    }
+
+    /// Drops the view of a session idle for `VIEW_IDLE_MS`.
+    fn idle_view(&mut self) {
+        let idle = self.now.saturating_sub(self.last_input) >= VIEW_IDLE_MS;
+        if idle && self.turn.is_none() && !self.view_idle {
+            self.view = HistoryView::new(self.id.clone(), view_options(&self.cfg));
+            self.view_idle = true;
+        }
     }
 
     pub(crate) fn link_pre_step(&mut self, info: &StepInfo) -> Link {

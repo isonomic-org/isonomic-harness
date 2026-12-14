@@ -8,7 +8,7 @@ use super::Session;
 use crate::tools::Calls;
 use crate::*;
 use harness_core::skills;
-use harness_log::ModelRequest;
+use harness_log::view::{HistoryView, ViewOptions};
 use harness_policy::{Flags, Meter};
 use harness_tools::ClientCalls;
 use std::collections::{BTreeMap, VecDeque};
@@ -37,7 +37,6 @@ pub(crate) struct Step {
     pub(crate) id: StepId,
     pub(crate) purpose: Purpose,
     pub(crate) started: Millis,
-    pub(crate) request: ModelRequest,
     pub(crate) blocks: Vec<Block>,
     pub(crate) stream: Vec<Chunk>,
     pub(crate) calls: Vec<(String, String)>,
@@ -52,7 +51,11 @@ pub(crate) struct Step {
 
 impl Session {
     pub(super) fn blank(cfg: Config, id: SessionId, app: AppId, events: Vec<SessionEvent>) -> Self {
+        let view = HistoryView::new(id.clone(), view_options(&cfg));
         Session {
+            view,
+            view_idle: false,
+            last_input: 0,
             cfg,
             id,
             app,
@@ -81,6 +84,7 @@ impl Session {
         events: Vec<SessionEvent>,
     ) -> Self {
         let mut s = Self::blank(cfg, id, app, events);
+        s.rebuild_view();
         let mut effects: BTreeMap<CallId, (String, Vec<Effect>)> = BTreeMap::new();
         for e in &s.events {
             if e.session == s.id {
@@ -120,4 +124,9 @@ impl Session {
         }
         s
     }
+}
+
+/// The view settings for a session's config.
+pub(crate) fn view_options(_cfg: &Config) -> ViewOptions {
+    ViewOptions::default()
 }

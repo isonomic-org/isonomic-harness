@@ -8,7 +8,7 @@
 use crate::machine::{Phase, Session, Step};
 use crate::*;
 use harness_compact::{Plan, Probe};
-use harness_log::history::request_for;
+use harness_log::ModelRequest;
 
 mod finish;
 mod retry;
@@ -102,10 +102,7 @@ impl Session {
     }
 
     pub(crate) fn reply_start(&self) -> StepStart {
-        let last = self.events.iter().rev().find_map(|e| match &e.event {
-            Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
-            _ => None,
-        });
+        let last = self.view.last_tools().map(<[ToolSpec]>::to_vec);
         let offered = &self.offered_tools();
         let tools = match last {
             Some(prev) if &prev == offered => None,
@@ -125,15 +122,9 @@ impl Session {
         let id = StepId::new(self.next_id("stp"));
         let purpose = start.purpose.clone();
         self.emit(Some(id.clone()), Event::StepStart(start));
-        let request = match request_for(&self.events, &id) {
+        let request = match self.step_request(&id) {
             Ok(r) => r,
-            Err(e) => {
-                return self.fail_step(
-                    id,
-                    purpose,
-                    ErrorInfo::new(runtime::errors::LOOP_HISTORY, e.to_string()),
-                )
-            }
+            Err(err) => return self.fail_step(id, purpose, err),
         };
         for l in &mut self.links {
             if let Link::Deny(reason) = l.request(&request) {
@@ -150,7 +141,6 @@ impl Session {
                 id,
                 purpose,
                 started: self.now,
-                request,
                 blocks: Vec::new(),
                 stream: Vec::new(),
                 calls: Vec::new(),
@@ -161,6 +151,28 @@ impl Session {
                 early: Vec::new(),
             });
         }
+    }
+
+    /// The request of `id`, whose `step.start` is written, from the view.
+    /// Debug builds rebuild it from the log as well and fail the step when
+    /// the two differ.
+    pub(crate) fn step_request(&mut self, id: &StepId) -> Result<ModelRequest, ErrorInfo> {
+        let code = runtime::errors::LOOP_HISTORY;
+        let request = self
+            .view
+            .request(id)
+            .map_err(|e| ErrorInfo::new(code, e.to_string()))?;
+        #[cfg(debug_assertions)]
+        {
+            use harness_log::history::request_for;
+            let want =
+                request_for(&self.events, id).map_err(|e| ErrorInfo::new(code, e.to_string()))?;
+            if want != request && want.bytes() != request.bytes() {
+                let text = "The request could not be rebuilt from the log.";
+                return Err(ErrorInfo::new(code, text));
+            }
+        }
+        Ok(request)
     }
 
     /// A step that cannot go on: record it and close the turn.
@@ -281,7 +293,6 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         id: step.id.clone(),
         purpose: step.purpose.clone(),
         started: step.started,
-        request: step.request.clone(),
         blocks: Vec::new(),
         stream: Vec::new(),
         calls: Vec::new(),

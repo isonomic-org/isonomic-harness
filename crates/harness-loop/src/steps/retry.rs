@@ -27,7 +27,7 @@ impl Session {
             retry: step.retry,
             will_retry,
         };
-        let (id, purpose, request) = (step.id.clone(), step.purpose.clone(), step.request.clone());
+        let (id, purpose) = (step.id.clone(), step.purpose.clone());
         if will_retry {
             step.retry += 1;
             step.stream.clear();
@@ -36,9 +36,13 @@ impl Session {
             step.refusal = None;
         }
         self.emit(Some(id.clone()), Event::Attempt(attempt));
+        let mut err = err;
         if will_retry {
-            self.out.push(Output::Request { step: id, request });
-            return;
+            // The same request again: the log has not changed for it.
+            match self.step_request(&id) {
+                Ok(request) => return self.out.push(Output::Request { step: id, request }),
+                Err(e) => err = e,
+            }
         }
         let usage = match self.turn.as_ref().map(|t| &t.phase) {
             Some(Phase::Model(s)) => Some(s.usage),
