@@ -7,7 +7,6 @@
 use crate::machine::{Phase, Session, Turn};
 use crate::steps::step_shell;
 use crate::*;
-use harness_policy::Meter;
 
 const STOPPED: &str = "Stopped by the person.";
 
@@ -66,8 +65,16 @@ impl Session {
             (_, Some(_)) => StepOutcome::Failed,
             _ => StepOutcome::Cancelled,
         };
+        // A retry waiting for its time has nothing in flight.
+        let waited = t.waiting.take().is_some();
         match std::mem::replace(&mut t.phase, Phase::Between) {
             Phase::Between => {}
+            Phase::Model(step) if waited => {
+                if let Some(t) = self.turn.as_mut() {
+                    t.phase = Phase::Model(step_shell(&step));
+                }
+                self.end_step(step.id.clone(), outcome, Some(step.usage));
+            }
             Phase::Model(step) => {
                 self.out.push(Output::CancelRequest(step.id.clone()));
                 let id = step.id.clone();
@@ -140,15 +147,8 @@ impl Session {
                 .iter()
                 .any(|e| e.turn.as_ref() == Some(&turn) && matches!(e.event, Event::TurnEnd(_)));
         self.turn = Some(Turn {
-            id: turn,
-            started: self.now,
-            meter: Meter::start(self.now),
-            steps: 0,
-            usage: Usage::default(),
-            continues: None,
-            summarized: false,
             closed,
-            phase: Phase::Between,
+            ..Turn::open(turn, self.now, None)
         });
         let step = open_step.map(|(s, _)| s);
         for call in open_calls {

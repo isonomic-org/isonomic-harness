@@ -111,6 +111,28 @@ impl Driver {
         self.now += ms;
     }
 
+    /// Sets the time to `at` and sends a tick.
+    pub fn tick_at(&mut self, at: Millis) -> Vec<Output> {
+        self.now = at;
+        let outs = self.s.handle(at, Input::Tick);
+        self.take(outs)
+    }
+
+    /// Every `Output::Wake` seen, in order.
+    pub fn wakes(&self) -> Vec<Millis> {
+        let wakes = self.outs.iter().filter_map(|o| match o {
+            Output::Wake { at } => Some(*at),
+            _ => None,
+        });
+        wakes.collect()
+    }
+
+    /// Ticks at the last wake asked for: a waiting retry sends its request.
+    pub fn wait_out(&mut self) -> Vec<Output> {
+        let at = self.wakes().last().copied().expect("a wake");
+        self.tick_at(at.max(self.now))
+    }
+
     pub fn user(&mut self, text: &str) -> Vec<Output> {
         self.send(Input::User {
             memory: None,

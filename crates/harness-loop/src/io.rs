@@ -78,7 +78,8 @@ pub enum Input {
     Tools(Vec<ToolSpec>),
     /// The person renamed the session.
     Rename(String),
-    /// Check deadlines: approvals and client calls.
+    /// Check deadlines: approvals and client calls; a retry whose wait
+    /// is over sends its request.
     Tick,
     /// Output of a running call so far, for the live channel only
     /// (`tool_output` deltas); refused once the call is not running.
@@ -124,6 +125,14 @@ pub enum Output {
     },
     /// Abandon a running call.
     CancelTool(CallId),
+    /// Call `handle` again with any input (a `Tick` will do) at or after
+    /// this time: a retry waits for it. At most one wake is outstanding
+    /// per session; a later one replaces it. The host turns it into a
+    /// timer.
+    Wake {
+        /// The time to come back.
+        at: Millis,
+    },
     /// Live information for the host. Never stored, never replayed.
     Report(crate::Report),
     /// An input could not be taken; nothing was written.

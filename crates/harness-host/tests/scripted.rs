@@ -208,8 +208,10 @@ fn a_hung_reply_is_sealed_by_the_hang_timer() {
         m.model.hang(vec![Ok(ModelEvent::Text("par".into()))]);
     }
     send(&m, &a, &s, "Hi.");
+    // Each hang is found, then its retry waits for its time.
     for _ in 0..3 {
         m.advance(30_001);
+        m.advance(1_000);
     }
     let attempts: Vec<Attempt> = m
         .log(&s)

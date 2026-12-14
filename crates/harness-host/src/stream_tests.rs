@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Model tasks that end on cancel even when their stream never yields
-//! again, and task handles that go once their task is over.
+//! again, task handles that go once their task is over, and a retry that
+//! waits for its timer.
 
 use crate::exec::lock;
 use crate::*;
@@ -74,6 +75,8 @@ fn a_stream_the_watchdog_gives_up_on_ends_its_task() {
     // cancelled and tried again, and the silent task is over.
     m.advance(5_000);
     m.advance(10_000);
+    // The retry waits for its time.
+    m.advance(500);
     let timed_out = m.log(&s).iter().any(|e| match &e.event {
         Event::Attempt(t) => t.error.as_ref().is_some_and(|e| e.code == "model.timeout"),
         _ => false,
@@ -99,4 +102,26 @@ fn handles_do_not_grow_over_many_turns() {
         assert!(lock(&m.host.0.state).handles.len() <= 2, "turn {n}");
     }
     assert_eq!(running(&m), 0);
+}
+
+#[test]
+fn a_retry_waits_for_its_timer_then_asks_again() {
+    let (m, a, s) = rig();
+    let busy = ErrorInfo::transient("model.overloaded", "Busy.").retry_after(300);
+    m.model.push(vec![Err(busy)]);
+    m.model.text("Here.");
+    m.block_on(m.host.send(&a, &s, text("Hi."))).unwrap();
+    m.run();
+    let attempts = |m: &MemoryHost| {
+        let log = m.log(&s);
+        let n = log.iter().filter(|e| matches!(e.event, Event::Attempt(_)));
+        n.count()
+    };
+    assert_eq!(attempts(&m), 1);
+    // Sooner than the watchdog's pass: only the timer can tick the loop.
+    m.advance(299);
+    assert!(last_end(&m, &s).is_none(), "the retry waits");
+    m.advance(1);
+    assert_eq!(last_end(&m, &s).unwrap().stop, TurnStop::Done);
+    assert!(lock(&m.host.0.state).wakes.is_empty());
 }

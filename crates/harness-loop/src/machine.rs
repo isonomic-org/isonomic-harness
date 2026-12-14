@@ -9,7 +9,7 @@
 use crate::*;
 use harness_log::history::heuristic_title;
 use harness_log::view::HistoryView;
-use harness_policy::{Flags, Meter};
+use harness_policy::Flags;
 use harness_preset::TitlePath;
 use harness_tools::ClientCalls;
 use std::collections::{BTreeMap, VecDeque};
@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, VecDeque};
 mod pending;
 mod state;
 
-pub(crate) use state::{view_options, Phase, Step, Turn};
+pub(crate) use state::{view_options, Phase, Step, Turn, Waiting};
 
 /// A session with no turn open and no input for this long drops its
 /// view on the next tick and builds it again before the next input.
@@ -208,6 +208,10 @@ impl Session {
             self.last_input = self.now;
             self.wake_view();
         }
+        // A waiting retry whose time has come goes first.
+        if !matches!(input, Input::Cancel | Input::Fail(_)) {
+            self.wake_retry();
+        }
         match input {
             Input::User {
                 content,
@@ -348,17 +352,7 @@ impl Session {
             return;
         };
         let id = TurnId::new(self.next_id("trn"));
-        self.turn = Some(Turn {
-            id: id.clone(),
-            started: self.now,
-            meter: Meter::start(self.now),
-            steps: 0,
-            usage: Usage::default(),
-            continues: None,
-            summarized: false,
-            closed: false,
-            phase: Phase::Between,
-        });
+        self.turn = Some(Turn::open(id.clone(), self.now, None));
         self.emit(
             None,
             Event::TurnStart(TurnStart {
@@ -396,17 +390,7 @@ impl Session {
                 .push(Output::Refused(Refusal::ContinueRefused(reason.into()))),
             Ok(seq) => {
                 let id = TurnId::new(self.next_id("trn"));
-                self.turn = Some(Turn {
-                    id,
-                    started: self.now,
-                    meter: Meter::start(self.now),
-                    steps: 0,
-                    usage: Usage::default(),
-                    continues: Some(seq),
-                    summarized: true,
-                    closed: false,
-                    phase: Phase::Between,
-                });
+                self.turn = Some(Turn::open(id, self.now, Some(seq)));
                 self.emit(
                     None,
                     Event::TurnStart(TurnStart {

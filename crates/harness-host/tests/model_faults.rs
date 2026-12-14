@@ -8,8 +8,19 @@ use harness_core::*;
 use harness_host::*;
 
 /// A session on the test preset, with `faults` and then `after` queued as
-/// the replies of its first turn, sent "hi".
+/// the replies of its first turn, sent "hi", and the clock moved on past
+/// the waits of its retries.
 fn turn(faults: &[ModelFault], after: &[&str]) -> (MemoryHost, SessionId) {
+    let (m, s) = turn_now(faults, after);
+    // Retries wait 500 ms, then 1,000 ms.
+    for _ in 0..3 {
+        m.advance(1_000);
+    }
+    (m, s)
+}
+
+/// As `turn`, with the clock left where the turn began.
+fn turn_now(faults: &[ModelFault], after: &[&str]) -> (MemoryHost, SessionId) {
     let m = MemoryHost::new();
     let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
     let opts = CreateOptions::default();
@@ -191,6 +202,8 @@ fn fault_stall_is_logged_as_expected() {
     assert!(turn_end(&m, &s).is_none());
     // The test preset's hang time is ten seconds.
     m.advance(10_001);
+    // The retry waits for its time.
+    m.advance(500);
     retried_once(&m, &s, "model.timeout");
 }
 
@@ -279,7 +292,7 @@ fn fault_slow_is_logged_as_expected() {
         ms: 1000,
         text: "slow".into(),
     };
-    let (m, s) = turn(&[slow], &[]);
+    let (m, s) = turn_now(&[slow], &[]);
     assert!(turn_end(&m, &s).is_none());
     m.advance(999);
     assert!(turn_end(&m, &s).is_none());

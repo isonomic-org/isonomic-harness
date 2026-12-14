@@ -336,6 +336,8 @@ fn a_panic_and_a_hang_in_one_session_leave_the_others_running() {
     assert!(types(&m, &s3).contains(&"turn.end".to_string()));
     m.model.text("Back.");
     m.advance(10_000);
+    // The retry waits for its time.
+    m.advance(500);
     assert_eq!(status(&s2), Status::Active);
     let timed_out = m.log(&s2).iter().any(|e| match &e.event {
         Event::Attempt(t) => t.error.as_ref().is_some_and(|e| e.code == "model.timeout"),

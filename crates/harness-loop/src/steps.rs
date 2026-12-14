@@ -240,6 +240,7 @@ impl Session {
 
     /// A streamed event for `of`'s request. One for any step but the one
     /// whose reply is streaming is dropped: its stream outlived the step.
+    /// So is one for a step waiting to retry: nothing of it is in flight.
     pub(crate) fn model_event(&mut self, of: &StepId, ev: ModelEvent) {
         let now = self.now;
         let (session, after) = (self.id.clone(), self.seq);
@@ -248,7 +249,7 @@ impl Session {
         let Phase::Model(step) = &mut t.phase else {
             return;
         };
-        if &step.id != of {
+        if &step.id != of || t.waiting.is_some() {
             return;
         }
         match ev {

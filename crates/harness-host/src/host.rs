@@ -123,6 +123,9 @@ pub(crate) struct State {
     pub(crate) unpurged: BTreeMap<SessionId, AppId>,
     /// Purges that wait for another purge of their app to end.
     pub(crate) purge_waiters: Vec<std::task::Waker>,
+    /// When each session's loop asked to be ticked again (a retry that
+    /// waits), until its timer has ticked it.
+    pub(crate) wakes: BTreeMap<SessionId, Millis>,
 }
 
 pub(crate) struct Slot {
@@ -223,6 +226,7 @@ impl Host {
                 last_purge: BTreeMap::new(),
                 unpurged: BTreeMap::new(),
                 purge_waiters: Vec::new(),
+                wakes: BTreeMap::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
@@ -365,6 +369,7 @@ impl Inner {
                     .remove(&(slot.id.clone(), call));
             }
             Output::Report(r) => crate::wake::report(slot, r),
+            Output::Wake { at } => crate::wake::wake(self, slot, at),
             Output::Event(_) | Output::Refused(_) | Output::Idle => {}
         }
     }

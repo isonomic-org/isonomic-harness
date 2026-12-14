@@ -23,6 +23,35 @@ pub(crate) struct Turn {
     pub(crate) summarized: bool,
     pub(crate) closed: bool,
     pub(crate) phase: Phase,
+    /// A retry waiting for its time (rule 18.3).
+    pub(crate) waiting: Option<Waiting>,
+}
+
+impl Turn {
+    /// A turn opened at `now`; `continues` names the partial reply a
+    /// continue extends.
+    pub(crate) fn open(id: TurnId, now: Millis, continues: Option<Seq>) -> Self {
+        Turn {
+            id,
+            started: now,
+            meter: Meter::start(now),
+            steps: 0,
+            usage: Usage::default(),
+            summarized: continues.is_some(),
+            continues,
+            closed: false,
+            phase: Phase::Between,
+            waiting: None,
+        }
+    }
+}
+
+/// A retry that waits for its time.
+pub(crate) struct Waiting {
+    /// The step whose request goes again.
+    pub(crate) step: StepId,
+    /// When it goes.
+    pub(crate) until: Millis,
 }
 
 // One phase per session: the size difference does not matter.

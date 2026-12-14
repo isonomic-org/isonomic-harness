@@ -1,24 +1,44 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A failed model request: recorded as an attempt, then sent again while
-//! the error is transient and retries are left, else the step fails.
+//! A failed model request: recorded as an attempt, then sent again after
+//! a wait while the error is transient and retries are left, else the step
+//! fails. The loop keeps no clock: a wait is an `Output::Wake` the host
+//! turns into a timer, and the request goes at the first input at or after
+//! its time.
 
-use crate::machine::{Phase, Session};
+use crate::machine::{Phase, Session, Waiting};
 use crate::*;
+use runtime::{RETRY_WAIT_FIRST_MS, RETRY_WAIT_MAX_MS};
+
+/// The wait before retry number `n` (from 1): doubling from the first
+/// wait, capped; the server's own wait when it named one. `None` when the
+/// server asked for more than the cap, which ends retrying.
+pub(crate) fn retry_wait(n: u32, err: &ErrorInfo) -> Option<u64> {
+    match err.retry_after_ms {
+        Some(ms) => (ms <= RETRY_WAIT_MAX_MS).then_some(ms),
+        None => {
+            let doubled = RETRY_WAIT_FIRST_MS.saturating_mul(1 << n.saturating_sub(1).min(16));
+            Some(doubled.min(RETRY_WAIT_MAX_MS))
+        }
+    }
+}
 
 impl Session {
-    /// `of`'s request failed; dropped when `of` is not the running step.
+    /// `of`'s request failed; dropped when `of` is not the running step,
+    /// or when the step waits for a retry and nothing is in flight.
     pub(crate) fn model_error(&mut self, of: &StepId, err: ErrorInfo) {
         let max = self.cfg.max_retries;
         let Some(t) = self.turn.as_mut() else { return };
         let Phase::Model(step) = &mut t.phase else {
             return;
         };
-        if &step.id != of {
+        if &step.id != of || t.waiting.is_some() {
             return;
         }
-        let will_retry = err.transient && step.retry < max;
+        let retries = err.transient && step.purpose != Purpose::Title && step.retry < max;
+        let wait = retries.then(|| retry_wait(step.retry + 1, &err)).flatten();
+        let will_retry = wait.is_some();
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(err.clone()),
@@ -36,14 +56,41 @@ impl Session {
             step.refusal = None;
         }
         self.emit(Some(id.clone()), Event::Attempt(attempt));
-        let mut err = err;
-        if will_retry {
-            // The same request again: the log has not changed for it.
-            match self.step_request(&id) {
-                Ok(request) => return self.send_request(id, &purpose, request),
-                Err(e) => err = e,
+        match wait {
+            Some(0) => self.resend(id, purpose),
+            Some(ms) => {
+                let until = self.now + ms;
+                if let Some(t) = self.turn.as_mut() {
+                    t.waiting = Some(Waiting { step: id, until });
+                }
+                self.out.push(Output::Wake { at: until });
             }
+            None => self.fail_open_step(id, purpose, err),
         }
+    }
+
+    /// A waiting retry whose time has come sends its request.
+    pub(crate) fn wake_retry(&mut self) {
+        let Some(t) = self.turn.as_mut() else { return };
+        if t.waiting.as_ref().is_none_or(|w| w.until > self.now) {
+            return;
+        }
+        let Some(w) = t.waiting.take() else { return };
+        let Phase::Model(step) = &t.phase else { return };
+        let purpose = step.purpose.clone();
+        self.resend(w.step, purpose);
+    }
+
+    /// The same request again: the log has not changed for it.
+    fn resend(&mut self, id: StepId, purpose: Purpose) {
+        match self.step_request(&id) {
+            Ok(request) => self.send_request(id, &purpose, request),
+            Err(e) => self.fail_open_step(id, purpose, e),
+        }
+    }
+
+    /// The running step ends failed with `err`.
+    fn fail_open_step(&mut self, id: StepId, purpose: Purpose, err: ErrorInfo) {
         let usage = match self.turn.as_ref().map(|t| &t.phase) {
             Some(Phase::Model(s)) => Some(s.usage),
             _ => None,

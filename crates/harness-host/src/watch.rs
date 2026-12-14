@@ -167,6 +167,7 @@ impl Inner {
                 .map(|p| p.session)
                 .chain(st.questions.iter().map(|(s, _)| s.clone()))
                 .chain(st.client_calls.iter().map(|(s, _)| s.clone()))
+                .chain(st.wakes.keys().cloned())
                 .collect()
         };
         for s in &slots {
@@ -177,6 +178,10 @@ impl Inner {
                 let last = s.last_progress.load(SeqCst);
                 self.feed(s, LoopInput::Tick);
                 s.last_progress.store(last.max(now), SeqCst);
+                // A wake that is due has ticked the loop.
+                lock(&self.state)
+                    .wakes
+                    .retain(|id, at| id != &s.id || *at > now);
                 continue;
             }
             let hang = s.cfg.preset.policy.hang_ms;
