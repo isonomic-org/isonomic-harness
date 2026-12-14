@@ -3,8 +3,9 @@
 
 //! Steps: budgets, links and compaction before each reply step, the
 //! request, streamed model events, retries and failures. The end of a
-//! model step is in `steps/finish.rs`, a failed request in `steps/retry.rs`,
-//! the compaction settings in `steps/budget.rs`.
+//! model step is in `steps/finish.rs`, cut and empty replies in
+//! `steps/cut.rs`, a failed request in `steps/retry.rs`, the compaction
+//! settings in `steps/budget.rs`.
 
 use crate::machine::{Phase, Session, Step};
 use crate::*;
@@ -12,6 +13,7 @@ use harness_compact::{Plan, Probe};
 use harness_log::ModelRequest;
 
 mod budget;
+mod cut;
 mod finish;
 mod retry;
 
@@ -153,6 +155,7 @@ impl Session {
                 usage: Usage::default(),
                 summary,
                 early: Vec::new(),
+                empties: 0,
             });
         }
     }
@@ -329,6 +332,7 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         usage: step.usage,
         summary: None,
         early: Vec::new(),
+        empties: step.empties,
     }
 }
 

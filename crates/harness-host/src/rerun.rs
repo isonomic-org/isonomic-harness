@@ -290,6 +290,12 @@ impl Deriving {
                 let stop = ModelStop::End;
                 events.push(Ok(ModelEvent::Done { stop, usage }));
             }
+            // An empty reply the loop asked for again: what it held, done.
+            (AttemptOutcome::Error, Some(err)) if err.code == runtime::errors::MODEL_EMPTY => {
+                let usage = a.usage.unwrap_or_default();
+                let stop = ModelStop::End;
+                events.push(Ok(ModelEvent::Done { stop, usage }));
+            }
             (AttemptOutcome::Error, Some(err)) if err.code != runtime::errors::MODEL_TIMEOUT => {
                 events.push(Err(err.clone()));
             }
@@ -358,7 +364,12 @@ impl Deriving {
             return Err(DeriveError::Order { line, what });
         };
         // Results the loop gives without running the tool.
-        let by_loop = ["tool.input", "tool.unknown", runtime::errors::TOOL_TOO_MANY];
+        let by_loop = [
+            "tool.input",
+            "tool.unknown",
+            runtime::errors::TOOL_TOO_MANY,
+            runtime::errors::TOOL_CUT_OFF,
+        ];
         let code = r.error.as_ref().map(|e| e.code.as_str());
         if r.outcome == ToolOutcome::Denied || code.is_some_and(|c| by_loop.contains(&c)) {
             open.replayed = false;

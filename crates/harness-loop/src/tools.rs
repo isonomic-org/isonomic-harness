@@ -100,31 +100,8 @@ impl Session {
 
     /// The model called tools: record the calls, then run the first batch.
     pub(crate) fn begin_calls(&mut self, step: Step) {
-        let mut planned = Vec::new();
-        let mut list = Vec::new();
+        let (planned, mut list) = self.call_records(&step);
         let offered = self.offered_tools();
-        for (n, (tool, raw)) in step.calls.iter().enumerate() {
-            let id = self.call_id(&step.early, n, tool);
-            let spec = offered.iter().find(|t| &t.name == tool).cloned();
-            let (input, input_raw) = match serde_json::from_str::<Value>(raw) {
-                Ok(v) => (v, None),
-                Err(_) => (Value::Null, Some(raw.clone())),
-            };
-            let conc = spec
-                .as_ref()
-                .map_or(Concurrency::Serial, |s| s.concurrency.clone());
-            planned.push((id.clone(), conc));
-            list.push(ToolCall {
-                call: id,
-                tool: tool.clone(),
-                kind: spec.as_ref().map_or(ToolKind::Engine, |s| s.kind.clone()),
-                input,
-                input_raw,
-                effects: spec.as_ref().map(|s| s.effects.clone()).unwrap_or_default(),
-                batch: None,
-                child: None,
-            });
-        }
         let batches = plan_batches(&planned);
         let mut calls = BTreeMap::new();
         for (n, batch) in batches.iter().enumerate() {
@@ -168,6 +145,40 @@ impl Session {
             });
         }
         self.drive();
+    }
+
+    /// The step's calls as recorded, with their ids and the concurrency
+    /// of their tools, in the order the model made them.
+    pub(crate) fn call_records(
+        &mut self,
+        step: &Step,
+    ) -> (Vec<(CallId, Concurrency)>, Vec<ToolCall>) {
+        let mut planned = Vec::new();
+        let mut list = Vec::new();
+        let offered = self.offered_tools();
+        for (n, (tool, raw)) in step.calls.iter().enumerate() {
+            let id = self.call_id(&step.early, n, tool);
+            let spec = offered.iter().find(|t| &t.name == tool).cloned();
+            let (input, input_raw) = match serde_json::from_str::<Value>(raw) {
+                Ok(v) => (v, None),
+                Err(_) => (Value::Null, Some(raw.clone())),
+            };
+            let conc = spec
+                .as_ref()
+                .map_or(Concurrency::Serial, |s| s.concurrency.clone());
+            planned.push((id.clone(), conc));
+            list.push(ToolCall {
+                call: id,
+                tool: tool.clone(),
+                kind: spec.as_ref().map_or(ToolKind::Engine, |s| s.kind.clone()),
+                input,
+                input_raw,
+                effects: spec.as_ref().map(|s| s.effects.clone()).unwrap_or_default(),
+                batch: None,
+                child: None,
+            });
+        }
+        (planned, list)
     }
 
     /// Dispatch batches, one after another, for as long as the one before

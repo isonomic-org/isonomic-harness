@@ -187,13 +187,28 @@ fn fault_no_done_is_logged_as_expected() {
 
 #[test]
 fn fault_empty_is_logged_as_expected() {
-    let (m, s) = turn(&[ModelFault::Empty], &[]);
-    assert!(attempts(&m, &s).is_empty());
+    let (m, s) = turn(&[ModelFault::Empty], &["whole"]);
+    // An empty reply is asked for again once, at once.
+    let tries = attempts(&m, &s);
+    assert_eq!(tries.len(), 1, "{tries:?}");
+    let error = tries[0].error.clone().unwrap();
+    assert_eq!(error.code, runtime::errors::MODEL_EMPTY);
+    assert!(tries[0].will_retry);
+    let said: Vec<String> = assistants(&m, &s)
+        .iter()
+        .map(|a| text(&a.content))
+        .collect();
+    assert_eq!(said, ["whole"]);
+    assert_eq!(turn_end(&m, &s).unwrap().stop, TurnStop::Done);
+    // Twice empty: written as it is, and the turn has no answer.
+    let (m, s) = turn(&[ModelFault::Empty, ModelFault::Empty], &[]);
     let said = assistants(&m, &s);
     assert_eq!(said.len(), 1);
     assert!(said[0].content.is_empty(), "{said:?}");
     assert_eq!(said[0].stop, StopReason::End);
-    assert_eq!(turn_end(&m, &s).unwrap().stop, TurnStop::Done);
+    let end = turn_end(&m, &s).unwrap();
+    assert_eq!(end.stop, TurnStop::Done);
+    assert_eq!(end.reason.as_deref(), Some(runtime::NO_ANSWER));
 }
 
 #[test]

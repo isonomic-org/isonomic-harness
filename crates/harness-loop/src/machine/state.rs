@@ -33,6 +33,8 @@ pub(crate) struct Turn {
     /// The next reply step asks again after an overflow and is not
     /// counted against the step limit.
     pub(crate) free_step: bool,
+    /// Replies cut at the output limit with calls, in a row.
+    pub(crate) cut_calls: u32,
 }
 
 impl Turn {
@@ -53,6 +55,7 @@ impl Turn {
             overflow_retries: 0,
             recover: false,
             free_step: false,
+            cut_calls: 0,
         }
     }
 }
@@ -87,6 +90,8 @@ pub(crate) struct Step {
     /// Ids minted at a call's first input fragment: its place in the step,
     /// its tool, its id (`stream`).
     pub(crate) early: Vec<(u32, String, CallId)>,
+    /// Empty replies of this step so far (rule 19.6).
+    pub(crate) empties: u32,
 }
 
 impl Session {

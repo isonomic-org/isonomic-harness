@@ -1,9 +1,11 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The end of a model step: a refusal, the reply as written, and what
-//! follows by purpose (a title, a summary, calls, or the turn's end).
+//! The end of a model step: a refusal, an empty or cut reply, the reply
+//! as written, and what follows by purpose (a title, a summary, calls, or
+//! the turn's end).
 
+use super::cut::is_empty;
 use super::{step_shell, text_of};
 use crate::machine::{Phase, Session, Step};
 use crate::*;
@@ -18,6 +20,11 @@ impl Session {
         let Phase::Model(step) = std::mem::replace(&mut t.phase, Phase::Between) else {
             return;
         };
+        let empty = step.purpose == Purpose::Reply && is_empty(&step);
+        if empty && step.empties == 0 {
+            return self.empty_again(step);
+        }
+        let Some(t) = self.turn.as_mut() else { return };
         t.usage = t.usage.plus(step.usage);
         t.meter.add(&step.usage);
         let continues = if step.purpose == Purpose::Reply {
@@ -76,6 +83,16 @@ impl Session {
             ModelStop::MaxTokens => StopReason::MaxTokens,
         };
         let cut = stop == StopReason::MaxTokens;
+        let cut_calls = cut && !step.calls.is_empty();
+        if let Some(t) = self
+            .turn
+            .as_mut()
+            .filter(|_| step.purpose == Purpose::Reply)
+        {
+            if !cut_calls {
+                t.cut_calls = 0;
+            }
+        }
         self.emit(
             Some(id.clone()),
             Event::Assistant(Assistant {
@@ -103,6 +120,7 @@ impl Session {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
                 self.summary_done(&step, cut);
             }
+            _ if cut_calls => self.cut_calls(step),
             _ if !step.calls.is_empty() => self.begin_calls(step),
             _ => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
@@ -114,7 +132,9 @@ impl Session {
                         }
                     }
                 }
-                self.end_turn(TurnStop::Done, None, None, None);
+                // A second empty reply in the step: no answer.
+                let reason = empty.then(|| runtime::NO_ANSWER.to_owned());
+                self.end_turn(TurnStop::Done, reason, None, None);
             }
         }
     }
