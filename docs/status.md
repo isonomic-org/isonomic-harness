@@ -6,7 +6,8 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 (27 to 29 November), `status-2026-12-06.md`, `status-2026-12-07.md`,
 `status-2026-12-08.md`, `status-2026-12-09.md` (the earlier entries of
-9 December) and `status-2026-12-09-late.md` (the later ones).
+9 December), `status-2026-12-09-late.md` (the later ones) and
+`status-2026-12-13.md` (the memory and component entries of 13 December).
 
 ## What is left, in priority order
 
@@ -63,6 +64,69 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-14 — Tests: fixtures re-run from their own logs, model faults by name, request checks on every model request
+
+How tests are written is in `docs/testing.md`. No schema change: the
+schema revision stays 1 and no fixture's bytes changed except the new one.
+
+- **Scripted model.** Lanes (`reply`, `title`, `summary`, and lanes a
+  test adds), a strict mode, a record of every request, and the request
+  check on each (`check_request`, `TAG_RULES`; `unchecked` and
+  `allow_empty_system` to leave it, or its empty-system rule, out).
+- **Faults.** `ModelFault` by name, a seeded `mix`, a 500-step soak under
+  it. `harness_core::fault::FaultPlan` with `FaultyStore`, `FaultyFiles`,
+  `FaultyExec` and `FaultyEgress`; the host's store fault tests and a
+  crash and restart test use them.
+- **Suites.** Every contract suite has `CASES` and `tally`, counts its
+  cases, names the case that fails and waits a bounded number of polls
+  (`harness_core::contract`). New suites: the session store
+  (`harness_log::store::contract`, eight cases, two canaries) and, split
+  out of their modules, the grants and user-action suites.
+- **Fixtures.** A change ledger (`CHANGES.json`), a request digest per
+  fixture (`REQUESTS.json`, `cargo xtask replay --write`), re-runs from a
+  fixture's own log through the real loop and host (`cargo xtask replay
+  --rerun`, `RERUN.json`), and the `faults-model` fixture.
+- **Checks.** Snapshots of the spec sizes, of every error code and of the
+  context after a compaction. `cargo xtask deps` also refuses the network
+  and process modules in library tests and the system clock in library
+  source; test data names no machine path.
+
+Deviations that matter to readers:
+
+- Outside strict mode a request whose lane is empty takes the next reply
+  of the reply lane, so tests written before lanes keep working. Strict
+  mode is the rule for new tests.
+- A re-run needs the preset the session ran on, and the log names it only
+  by id and version. Only sessions on a built-in preset at the version the
+  harness ships re-run; the older fixtures, and the autonomous and
+  app-preset ones, are listed with their reasons in `RERUN.json`.
+- The ledger field is `release`, the harness version a change was made in.
+- `harness_core::all_codes()` lists the codes harness-core defines (kits,
+  shell, components). The `model.*` codes are strings the scripted model
+  and the `faults-model` fixture use; harness-core has no constants for
+  them.
+- The shell suite's `Bench::wait` defaults to a bounded poll of
+  `harness_core::contract::wait`; it is no longer an unbounded loop.
+
+API changes other repositories must follow:
+
+1. **Suites count their cases.** Each suite gained `tally` and `CASES`,
+   and `run` checks the tally. Call `tally` and then
+   `harness_core::contract::check_tally(&t, CASES, &absent)`, with the
+   capabilities the backend lacks as `absent`.
+2. **Bounded wait.** A suite fails a future that does not finish in
+   100,000 polls. A real backend whose futures take wall time overrides
+   `Bench::wait` (shell suite).
+3. **Fault tests.** Use `harness_core::fault::FaultPlan` and the wrappers
+   (`harness_log::faults::FaultyStore`, `harness_toolkit::faults::*`)
+   in place of local ones.
+4. **Session store.** An engine store must pass
+   `harness_log::store::contract` (`tally` and `CASES`).
+5. **Model failures.** Report them through `ModelClient` as
+   `model.unreachable`, `model.stream_closed`, `model.rate_limited`,
+   `model.server_error` and `model.context_overflow`; the first four are
+   transient, the last is not, as `ModelFault` builds them.
+
 ## 2026-12-13 — Typed confirmation and batch approvals [nm]; streaming calls; the widget tier; tokens on answers and actions
 
 All in `docs/components.md`. Schema changes [nm], each optional and
@@ -111,93 +175,6 @@ runs the contract. The conversation kit draws the typed confirm dialog,
 the confirmation card for a batch, partial input from deltas,
 `show_cards`, `show_recommendation` and `ask_review`, and sends the
 tokens.
-## 2026-12-13 — Agent memory (#15 to #20)
-
-What is stored, recalled and forgotten, scoped per app and agent, and
-the host calls the SDK's memory interface uses (`docs/memory.md`). No
-change to the session event schema: the `memory_ref` block, the
-`memory` event, `contains_memory` and `memory_policy` were already in
-v1, and harness-core is unchanged.
-
-- **harness-memory**: `MemoryKind`, `Origin`, `Source`, `pinned` and
-  `uses` on a memory; `MemoryStore::pin` and `used`; the context block,
-  its ranking and the profile budgets (`block`); the sensitive
-  classifier (`sensitive`); `SqlMemoryStore` over the engine's
-  `SqlDatabase` and `Salts`; `MemoryKit::over` and `with`.
-- **harness-policy** `memory` and `never_store`: the tools' rules in
-  order, the evidence rule (a span of the person's words that shares a
-  word with the memory), the never-store detectors, the read-shared
-  rule and what each session class may write.
-- **harness-preset**: `[memory] enabled, tools`.
-- **harness-log** `recall`: references resolved to framed notes, the
-  `[memory deleted]` and `[memory withheld]` markers, `RefTexts` and
-  `ModelRequest.redacted`.
-- **harness-loop**: the context record and each step record the memory
-  policy; a change is checked (rules 1 to 4) before it asks, and its
-  `memory` event follows its result.
-- **harness-host**: the three memory tools, the block in each turn's
-  context, references resolved before each model call, the memory
-  calls (`memory_list`, `memory_get`, `memory_put`, `memory_pin`,
-  `memory_forget`, `memory_reset`), and audit records without text.
-- **xtask**: the memory fixture; `replay` counts redacted requests and
-  traces each to a deletion; a report row for the block over 2,000
-  memories (20 ms budget).
-- **Agents**: a session's agent is its preset within its app
-  (`Place::agent_of`). With app memory it reads and writes its agent's
-  notes in every session class; the host calls name the agent
-  (`MemoryQuery.agent`, `MemoryPut.agent`, `memory_reset(.., agent)`).
-- **One block per request**: only the newest turn's memory block goes
-  to the model; earlier context records keep their text. A block cut to
-  the budget says how many more are saved. A memory a day old or more
-  carries its age, counted from the request's step
-  (`ModelRequest.as_of`, not encoded), so replay gives the same bytes.
-- **After a restart** a session's log shows what memory it read: one
-  that read memory it may not change still writes none.
-- **Audit**: pin and unpin are recorded, and every memory record names
-  who made the change (the person in the shell, or the app).
-
-What other repositories must follow:
-
-1. **Engine**: implement `SqlDatabase` and `Salts` (or bring a store
-   that passes `harness_memory::contract`), and put
-   `MemoryKit::over(store)` in `Deps.kits`.
-2. **Engine**: answer `ScopeResolver::memory_grant(app)` (by default
-   `None`: memory off).
-3. **isonomic-sdk**: map `HostError::Memory { code, message }`, and
-   carry the memory interface onto the six host calls.
-4. **Code that builds these values** names the new fields:
-   `Input::User.memory`, `ToolDone.memory`, `Config.memory`,
-   `ModelRequest.redacted` and `as_of`, `Placed.more`; a
-   `MemoryResolver` answers `Resolved::Text { text, at }`.
-
-## 2026-12-13 — Components a session is offered; at most 3 shows and 2 asks a turn [nm]
-
-`CreateOptions.components` takes the show and ask components an app can
-draw and, from a first-party app only, its catalog text (at most 4096
-bytes). The set is checked at creation, recorded as `session.start`'s
-new optional `components` (a change to the session event schema, within
-revision 1; every existing log and fixture is unchanged byte for byte),
-and kept after a restart and for forks. Of the preset's display and ask
-tools only those in the set are offered; the catalog is a section of
-`system(preset)` while one is. The turn rule: a fourth display call in a
-turn gets `display.limit` and shows its fallback text (nothing, if it
-has none), a third ask call gets `ask.limit` and "Ask in words
-instead."; an ask that reached the app uses its slot however it ends. An interactive preset may
-list 5 ask tools (was 4). The chat preset (version 9) adds the rules on
-asking to its tools section. See `docs/components.md`.
-
-Deviations: the per-turn limits are fixed (3 and 2), not preset keys
-(since the entry above, a preset may tighten them). The `display` and
-`asks` fixtures keep a turn over the limits, as a host
-before them recorded it; the new `components` fixture shows the limits.
-
-For other repositories: isonomic-sdk carries `components` on
-`sessions.create` and names `SessionStart.components` and
-`CreateOptions.components` where it builds them; the conversation kit
-sends the set and its catalog, and draws a `display.limit` result that
-has a `display` outcome as the call's fallback text (one with none
-draws nothing).
-
 ## 2026-12-13 — What other repositories must follow at this revision
 
 The entries below, of 7 and 9 December, are in main together as of this
