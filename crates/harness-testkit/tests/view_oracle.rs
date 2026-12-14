@@ -64,3 +64,33 @@ fn view_oracle_all_fixtures() {
     }
     assert!(checked > 100, "{checked} steps checked");
 }
+
+// T-RUN-05-4
+#[test]
+fn anchored_estimate_from_log_equals_view() {
+    let mut checked = 0;
+    for f in harness_testkit::fixtures::all() {
+        for (id, events) in sessions(&f.events) {
+            // A view built from the log costs the whole log: on the
+            // longest fixture every fortieth step is checked.
+            let every = if events.len() > 2_000 { 40 } else { 1 };
+            let mut view = HistoryView::new(id.clone(), ViewOptions::default());
+            let mut n = 0;
+            for (i, e) in events.iter().enumerate() {
+                if let (Event::StepStart(s), Some(turn)) = (&e.event, &e.turn) {
+                    n += 1;
+                    if e.session == id && n % every == 0 {
+                        let built = HistoryView::from_log(&events[..i], ViewOptions::default());
+                        let built = built.unwrap();
+                        let want = built.estimate(turn, s);
+                        assert_eq!(view.estimate(turn, s), want, "{}: seq {}", f.name, e.seq);
+                        assert_eq!(view.anchor(), built.anchor(), "{}: seq {}", f.name, e.seq);
+                        checked += 1;
+                    }
+                }
+                view.apply(e);
+            }
+        }
+    }
+    assert!(checked > 100, "{checked} steps checked");
+}

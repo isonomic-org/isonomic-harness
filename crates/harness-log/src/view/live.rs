@@ -437,6 +437,12 @@ impl Live {
         out
     }
 
+    /// Twelfths of the results waiting for their step's end.
+    pub fn pending_cost(&self) -> Cost {
+        let costs = self.groups.iter().map(|g| g.cost);
+        costs.fold((0, 0), |a, c| (a.0 + c.0, a.1 + c.1))
+    }
+
     /// The messages, taking them.
     pub fn into_messages(mut self) -> Vec<Message> {
         self.flush(None);
@@ -458,7 +464,6 @@ impl Live {
     }
 
     /// Index of the message holding the reply of `step`.
-    #[allow(dead_code)]
     pub fn step_message(&self, step: &StepId) -> Option<usize> {
         self.step_msg.get(step).copied()
     }

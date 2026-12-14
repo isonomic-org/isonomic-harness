@@ -43,4 +43,10 @@ impl HistoryView {
         hold_memory(&mut req, ss.memory_policy.as_ref());
         Ok(req)
     }
+
+    /// Twelfths of the request a step with this `start` in `turn` would
+    /// send now.
+    pub(crate) fn start_twelfths(&self, _turn: &TurnId, start: &StepStart) -> u64 {
+        self.reply_twelfths(start)
+    }
 }

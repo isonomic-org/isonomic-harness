@@ -16,8 +16,11 @@ use crate::history::HistoryError;
 use crate::tokens::{system_twelfths, tool_twelfths, Rate};
 use harness_core::*;
 use live::{Globals, Live};
+
+pub use anchor::Anchor;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod anchor;
 mod apply;
 pub(crate) mod live;
 mod request;
@@ -58,6 +61,8 @@ pub struct HistoryView {
     /// Steps seen in events before their `step.start`.
     orphans: BTreeSet<StepId>,
     damaged: bool,
+    held: Option<anchor::Held>,
+    pending: Option<anchor::Pending>,
 }
 
 /// Where the newest `step.start` stands.
@@ -93,6 +98,8 @@ impl HistoryView {
             last: None,
             orphans: BTreeSet::new(),
             damaged: false,
+            held: None,
+            pending: None,
         }
     }
 

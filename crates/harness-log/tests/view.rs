@@ -4,8 +4,11 @@
 //! The view: built event by event or from the log, the same history.
 
 use harness_core::*;
+use harness_log::history::request_for;
 use harness_log::view::{HistoryView, ViewOptions};
 use harness_testkit::gen::{log, Shape};
+use harness_testkit::tools::read_note;
+use harness_testkit::Recorder;
 
 fn steps(events: &[SessionEvent]) -> Vec<StepId> {
     let ids = events.iter().filter_map(|e| match &e.event {
@@ -43,4 +46,157 @@ fn view_apply_matches_from_log() {
         let b = built.request(&step).unwrap();
         assert_eq!(a.bytes(), b.bytes(), "step {step}");
     }
+}
+
+/// A session whose reply step reported `input` tokens (output 120, of
+/// them 20 reasoning) and called a tool whose result, 708 plain
+/// characters, is worth 200 tokens with its message: the view after it,
+/// the open turn and the next reply step's start.
+fn anchored(input: u64) -> (Recorder, HistoryView, TurnId, StepStart) {
+    let mut r = Recorder::new();
+    let mut cx = r.session(interactive_start(), "local:small");
+    r.preset_prompt(&mut cx, &"word ".repeat(727));
+    r.turn(&mut cx, Cause::User, None);
+    r.user(&mut cx, "Read the note.");
+    r.step(&mut cx, Purpose::Reply, Some(vec![read_note()]));
+    r.reply(
+        &mut cx,
+        vec![Block::text("Reading.")],
+        StopReason::ToolUse,
+        None,
+    );
+    if let Some(Event::Assistant(a)) = r.events.last_mut().map(|e| &mut e.event) {
+        a.usage = Some(Usage {
+            input_tokens: input,
+            output_tokens: 120,
+            reasoning_tokens: 20,
+            ..Usage::default()
+        });
+    }
+    let call = ToolCall {
+        call: CallId::from("cal_0001"),
+        tool: "read_note".into(),
+        kind: ToolKind::Engine,
+        input: Value::object([("id", Value::from("n1"))]),
+        input_raw: None,
+        effects: vec![],
+        batch: None,
+        child: None,
+    };
+    r.call(&mut cx, call);
+    let mut result = ToolResult {
+        meta: None,
+        call: CallId::from("cal_0001"),
+        outcome: ToolOutcome::Ok,
+        content: vec![Block::text("a".repeat(708))],
+        error: None,
+        truncated: None,
+        duration_ms: None,
+        display: None,
+    };
+    result.duration_ms = Some(5);
+    r.result(&mut cx, result, 5);
+    r.end_step(&mut cx, StepOutcome::ToolCalls);
+    let view = HistoryView::from_log(&r.events, ViewOptions::default()).unwrap();
+    let start = StepStart {
+        purpose: Purpose::Reply,
+        memory_policy: None,
+        model: "local:small".into(),
+        params: Params {
+            max_output_tokens: 2048,
+            reasoning: Reasoning::Off,
+            options: Default::default(),
+        },
+        tools: None,
+    };
+    (r, view, cx.turn.unwrap(), start)
+}
+
+fn interactive_start() -> SessionStart {
+    SessionStart {
+        class: SessionClass::Interactive,
+        app: AppId::from("chat"),
+        principal: Principal {
+            kind: PrincipalKind::User,
+            id: None,
+        },
+        preset: PresetRef {
+            id: PresetId::from("test"),
+            version: 1,
+        },
+        parent: None,
+        profile: Some(Profile::Standard),
+        model: None,
+        limits: None,
+        components: None,
+    }
+}
+
+/// The table estimate of the anchor's own request.
+fn anchor_table(r: &Recorder) -> u64 {
+    let step = r.events.iter().find_map(|e| match &e.event {
+        Event::StepStart(_) => e.step.clone(),
+        _ => None,
+    });
+    request_for(&r.events, &step.unwrap())
+        .unwrap()
+        .estimate_tokens()
+}
+
+// T-RUN-05-1
+#[test]
+fn anchored_estimate_adds_delta() {
+    let (r, view, turn, start) = anchored(1_300);
+    let table = anchor_table(&r);
+    assert!((900..=1_300).contains(&table), "its own request: {table}");
+    // 1,300 reported, 120 - 20 visible output, 200 added.
+    assert_eq!(view.estimate(&turn, &start), 1_600);
+    let anchor = view.anchor().expect("an anchor");
+    assert_eq!(anchor.input_tokens, 1_300);
+    assert_eq!(anchor.visible_output, 100);
+    assert_eq!(anchor.added, 48 + 3 * 708);
+    let table = view.table_estimate(&turn, &start);
+    assert_eq!(view.bias(&turn, &start), 1_600 - table);
+}
+
+// T-RUN-05-2
+#[test]
+fn anchor_below_table_is_ignored() {
+    let (r, view, turn, start) = anchored(900);
+    assert!(anchor_table(&r) > 900);
+    assert_eq!(
+        view.estimate(&turn, &start),
+        view.table_estimate(&turn, &start)
+    );
+    assert!(view.anchor().is_none());
+    assert_eq!(view.bias(&turn, &start), 0);
+}
+
+// T-RUN-05-3
+#[test]
+fn compaction_drops_anchor() {
+    let (r, mut view, turn, start) = anchored(1_300);
+    assert!(view.anchor().is_some());
+    let last = r.events.last().unwrap();
+    let c = Compacted {
+        through_seq: last.seq,
+        trimmed: vec![],
+        summary: None,
+        tokens_before: 1_600,
+        tokens_after: 1_600,
+    };
+    view.apply(&SessionEvent {
+        session: last.session.clone(),
+        seq: last.seq + 1,
+        at: last.at,
+        turn: Some(turn.clone()),
+        step: None,
+        event: Event::Compacted(c),
+    });
+    assert!(!view.damaged());
+    assert!(view.anchor().is_none());
+    assert_eq!(
+        view.estimate(&turn, &start),
+        view.table_estimate(&turn, &start)
+    );
 }

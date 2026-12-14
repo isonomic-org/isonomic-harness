@@ -42,6 +42,7 @@ impl HistoryView {
         }
         self.version += 1;
         self.log.push(event.clone());
+        self.anchor_before(event);
         let again = self.note(event);
         if let Some(step) = &event.step {
             if !self.purposes.contains_key(step) {
@@ -53,7 +54,7 @@ impl HistoryView {
         } else {
             self.live.push(event, &self.globals, &self.purposes);
         }
-        self.after(event);
+        self.anchor_after(event);
     }
 
     /// What `event` changes before its messages; true when the messages
@@ -129,9 +130,6 @@ impl HistoryView {
         }
     }
 
-    /// What `event` changes once its messages are in.
-    fn after(&mut self, _event: &SessionEvent) {}
-
     /// Builds the messages again from the view's log.
     pub(super) fn rebuild(&mut self) {
         self.globals = Globals::of(&self.log, None, &self.purposes);
@@ -141,5 +139,6 @@ impl HistoryView {
             live.push(e, &self.globals, &self.purposes);
         }
         self.live = live;
+        self.anchor_rebuilt();
     }
 }
