@@ -10,6 +10,7 @@
 //! fixed note would take away. It reads no event and builds no request,
 //! so planning a step costs the same on a long thread as on a short one.
 
+use crate::guard::summaries_off;
 use crate::{trims_or_fits, Config, Plan, Probe, NOT_SHOWN, SUMMARY_BYTES};
 use harness_core::offer::TrimRule;
 use harness_core::*;
@@ -80,7 +81,8 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
         };
         room.is_none_or(|r| view.weigh(&w) + cfg.bias <= r)
     };
-    if cfg.summaries && fits() {
+    let guarded = cfg.force || !summaries_off(view.summary_strikes());
+    if cfg.summaries && guarded && fits() {
         if !over {
             let turns = view.summarizable(&probe.turn, cfg.keep_turns);
             if !turns.is_empty() {

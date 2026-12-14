@@ -34,6 +34,7 @@ use harness_core::*;
 use harness_log::history::{carry_for, request_for};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod guard;
 mod summary;
 pub mod view_plan;
 #[allow(deprecated)]
@@ -317,7 +318,8 @@ pub fn summarizable(events: &[SessionEvent], current: &TurnId, keep_turns: u32) 
 ///    open turn's last reply left out, until the estimate is at or under
 ///    the low-water mark (and the window).
 /// 3. Under the budget and the window, unless forced, the trims are the
-///    plan. Otherwise a summary, when allowed and its own request fits:
+///    plan. Otherwise a summary, when allowed, not turned off by two
+///    strikes ([`guard`]) unless forced, and its own request fits:
 ///    of every completed turn but the newest `keep_turns`, or, against
 ///    the window, of as many more as it takes.
 /// 4. Against the window without a summary, the oldest turns go behind
@@ -367,7 +369,8 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     // A summary's own request carries the turns it reads: it has to fit.
     let room = cfg.summary_window();
     let fits = || room.is_none_or(|r| summary_request(events, probe, &c) + cfg.bias <= r);
-    if cfg.summaries && fits() {
+    let guarded = cfg.force || !guard::summaries_off(guard::strikes(events));
+    if cfg.summaries && guarded && fits() {
         if !over {
             let turns = summarizable(events, &probe.turn, cfg.keep_turns);
             if !turns.is_empty() {

@@ -42,6 +42,7 @@ impl HistoryView {
             return;
         }
         self.version += 1;
+        self.strikes.take(event);
         self.log.push(event.clone());
         self.anchor_before(event);
         let again = self.note(event);

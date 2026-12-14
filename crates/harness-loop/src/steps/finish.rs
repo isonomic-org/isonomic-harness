@@ -7,6 +7,7 @@
 use super::{step_shell, text_of};
 use crate::machine::{Phase, Session, Step};
 use crate::*;
+use harness_compact::guard::{judge_summary, SummaryReply, Verdict};
 use harness_compact::Probe;
 use harness_log::history::carry_for;
 use harness_log::ModelStop;
@@ -73,6 +74,7 @@ impl Session {
             ModelStop::ToolUse => StopReason::End,
             ModelStop::MaxTokens => StopReason::MaxTokens,
         };
+        let cut = stop == StopReason::MaxTokens;
         self.emit(
             Some(id.clone()),
             Event::Assistant(Assistant {
@@ -98,7 +100,7 @@ impl Session {
             }
             Purpose::Summary => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                self.summary_done(&step);
+                self.summary_done(&step, cut);
             }
             _ if !step.calls.is_empty() => self.begin_calls(step),
             _ => {
@@ -139,10 +141,11 @@ impl Session {
         self.reply_step();
     }
 
-    /// A summary step's reply is written: record the summary, standing for
-    /// every turn summarised so far and carrying the person's recent
-    /// typed text, then run the reply step.
-    fn summary_done(&mut self, step: &Step) {
+    /// A summary step's reply is written: when the guard keeps it, record
+    /// the summary, standing for every turn summarised so far and carrying
+    /// the person's recent typed text; then run the reply step, which
+    /// plans again with summaries off when the reply was not kept.
+    fn summary_done(&mut self, step: &Step, cut: bool) {
         let (new, before) = step.summary.clone().unwrap_or_default();
         let turn = self.turn.as_ref().map(|t| t.id.clone());
         let probe = Probe {
@@ -161,12 +164,27 @@ impl Session {
         let rate = view.options().rate;
         let carry = carry_for(&self.events, &turns, cfg.keep_user_tokens, rate);
         let text = text_of(&step.blocks);
-        let mut c =
-            harness_compact::summarized_carrying(&self.events, &probe, turns, carry, text, before);
-        // Like the plan's numbers, the estimate after carries the view's
-        // bias.
+        let without = view.table_estimate(&probe.turn, &probe.start) + cfg.bias;
+        let mut c = harness_compact::summarized_carrying(
+            &self.events,
+            &probe,
+            turns,
+            carry,
+            text.clone(),
+            before,
+        );
+        // Like the plan's numbers, the estimates carry the view's bias.
         c.tokens_after += cfg.bias;
-        self.emit(None, Event::Compacted(c));
+        let reply = SummaryReply {
+            text: &text,
+            cut,
+            called: false,
+            tokens_without: without,
+            tokens_with: c.tokens_after,
+        };
+        if judge_summary(&reply) == Verdict::Keep {
+            self.emit(None, Event::Compacted(c));
+        }
         self.reply_step();
     }
 }

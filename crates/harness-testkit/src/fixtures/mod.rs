@@ -22,7 +22,7 @@
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
-//! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages |
+//! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages, two summaries not kept, so the guard is on |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
 
 mod approval;

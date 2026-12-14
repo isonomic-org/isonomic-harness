@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod anchor;
 mod apply;
+mod derived;
 pub(crate) mod live;
 mod numbers;
 mod prefix;
@@ -78,6 +79,7 @@ pub struct HistoryView {
     reply_model: Option<String>,
     marks: prefix::Marks,
     built: Option<prefix::Built>,
+    strikes: derived::Strikes,
 }
 
 /// Where the newest `step.start` stands.
@@ -121,6 +123,7 @@ impl HistoryView {
             reply_model: None,
             marks: prefix::Marks::default(),
             built: None,
+            strikes: derived::Strikes::default(),
         }
     }
 

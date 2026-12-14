@@ -163,11 +163,11 @@
       "sessions": 1
     },
     {
-      "bytes": 13250,
+      "bytes": 18496,
       "committed": true,
-      "events": 49,
+      "events": 69,
       "file": "summary-prefix.jsonl",
-      "fnv1a64": "e3c0fbca67bf9ce0",
+      "fnv1a64": "9381d3ea5ecb93e9",
       "name": "summary-prefix",
       "sessions": 1
     }

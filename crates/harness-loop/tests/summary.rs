@@ -194,3 +194,25 @@ fn tool_call_in_summary_reply_is_not_run() {
     d.reply("Sent nothing yet.");
     d.check();
 }
+
+// T-RUN-15-1
+#[test]
+fn summary_at_output_limit_is_discarded() {
+    let mut d = to_summary(Some(tight()), 800);
+    let cut = "Goal: send the file. ".repeat(30);
+    assert_eq!(cut.len(), 630);
+    d.model(ModelEvent::Text(cut.clone()));
+    d.done(ModelStop::MaxTokens);
+    // No compacted event holds the text; the window needs the note, and a
+    // reply request follows.
+    let c = compacted(&d);
+    assert!(c.iter().all(|c| c
+        .summary
+        .as_ref()
+        .is_none_or(|s| !s.text.contains("Goal: send"))));
+    assert_eq!(c.last().unwrap().summary.as_ref().unwrap().text, NOT_SHOWN);
+    assert_eq!(purpose(&d), Purpose::Reply);
+    assert!(holding(d.last_request(), "Goal: send").is_empty());
+    d.reply("Not yet.");
+    d.check();
+}

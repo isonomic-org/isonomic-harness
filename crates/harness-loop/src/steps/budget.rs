@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The compaction settings of a reply step: window, budget, low-water
-//! mark, the trim rule and the typed text kept, from the preset, the
-//! model's context and the profile's offer. Nothing else computes them.
+//! mark, the trim rule, the typed text kept and whether summaries may run,
+//! from the preset, the model's context, the profile's offer and the
+//! summary guard. Nothing else computes them.
 
 use crate::machine::Session;
 use crate::*;
+use harness_compact::guard::summaries_off;
 use harness_core::offer::offer;
 
 impl Session {
@@ -28,7 +30,11 @@ impl Session {
             trim_over_bytes: rule.over_bytes,
             head_bytes: rule.head_bytes,
             tail_bytes: rule.tail_bytes,
-            summaries: preset.summaries_allowed(profile) && !summarized,
+            // Not after a summary step in this turn, nor after two
+            // strikes (the plan checks the strikes again from the view).
+            summaries: preset.summaries_allowed(profile)
+                && !summarized
+                && !summaries_off(self.view.summary_strikes()),
             keep_turns: preset.keep_turns,
             context_tokens: cfg.context_tokens,
             reply_tokens: cfg.reply_tokens(),

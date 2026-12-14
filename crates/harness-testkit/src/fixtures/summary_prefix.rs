@@ -6,9 +6,10 @@
 //! writes it. Two turns read the office clocks, whose long results are
 //! trimmed when the third turn passes the budget; the fourth passes it
 //! again, so a summary step runs on the conversation's own prefix and its
-//! summary carries the person's two messages word for word. The model
-//! server counts more tokens than the table, so its reported usage
-//! anchors the estimate.
+//! summary carries the person's two messages word for word. Two later
+//! summary replies are not kept (one cut at its token limit, one empty),
+//! so the guard turns summary steps off. The model server counts more
+//! tokens than the table, so its reported usage anchors the estimate.
 
 use super::build::*;
 use crate::recorder::{stream_for, Ctx, Recorder};
@@ -291,9 +292,32 @@ pub fn record() -> Vec<SessionEvent> {
     x.answer(
         None,
         "I cannot book calls; 19:00 in New York is 09:00 in Tokyo.",
-        usage(1_100, 18),
+        usage(1_990, 18),
     );
     x.end_turn();
     let _ = t3;
+
+    // Turn 5: over the budget; the summary reply reaches its token limit,
+    // so it is not kept, and the reply runs over the soft budget.
+    x.ask("Then draft the invitation for me to send.");
+    let began = x.step(Purpose::Summary, None);
+    let cut = "Goal: office times and a call with Tokyo. ".repeat(15);
+    x.reply(began, &cut, StopReason::MaxTokens, usage(2_030, 512));
+    x.end_step(began, StepOutcome::Complete, usage(2_030, 512));
+    x.answer(
+        None,
+        "Subject: Call at 19:00 New York, 09:00 Tokyo.",
+        usage(2_040, 16),
+    );
+    x.end_turn();
+
+    // Turn 6: the second summary reply is empty, so it is not kept
+    // either; two strikes, and summary steps are off from here on.
+    x.ask("Add the agenda.");
+    let began = x.step(Purpose::Summary, None);
+    x.reply(began, "", StopReason::End, usage(2_070, 0));
+    x.end_step(began, StepOutcome::Complete, usage(2_070, 0));
+    x.answer(None, "Agenda: times, then the booking.", usage(2_080, 12));
+    x.end_turn();
     x.r.finish()
 }
