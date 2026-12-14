@@ -5,10 +5,11 @@
 //! flush, a fault while a model stream is in flight, and a session that
 //! cannot be loaded at engine start.
 
-use harness_core::future::{BoxFuture, BoxStream, Stream};
+use harness_core::future::{BoxStream, Stream};
 use harness_core::*;
 use harness_host::*;
-use harness_log::{MemoryStore, ModelEvent, ModelRequest, SessionMeta, SessionStore, StoreError};
+use harness_log::faults::FaultyStore;
+use harness_log::{MemoryStore, ModelEvent, ModelRequest};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -55,99 +56,12 @@ impl ModelClient for Slow {
     }
 }
 
-/// What the store does with an append holding an event of one type.
-#[derive(Clone, Copy, PartialEq)]
-enum Trouble {
-    Refuse,
-    Panic,
-}
-
-/// A memory store that can fail appends and reads on request.
-#[derive(Default)]
-struct Flaky {
-    inner: MemoryStore,
-    /// The event type (`*` for any), how many more appends fail, and how.
-    appends: Mutex<Option<(&'static str, usize, Trouble)>>,
-    unreadable: Mutex<Option<SessionId>>,
-    append_calls: Mutex<usize>,
-}
-
-impl Flaky {
-    fn fail_appends(&self, event: &'static str, times: usize, how: Trouble) {
-        *self.appends.lock().unwrap() = Some((event, times, how));
-    }
-}
-
-impl SessionStore for Flaky {
-    fn append<'a>(
-        &'a self,
-        session: &'a SessionId,
-        events: &'a [SessionEvent],
-    ) -> BoxFuture<'a, Result<(), StoreError>> {
-        *self.append_calls.lock().unwrap() += 1;
-        let hit = {
-            let mut plan = self.appends.lock().unwrap();
-            match plan.as_mut() {
-                Some((name, left, how))
-                    if *left > 0
-                        && (*name == "*"
-                            || events.iter().any(|e| e.event.type_name() == *name)) =>
-                {
-                    *left -= 1;
-                    Some(*how)
-                }
-                _ => None,
-            }
-        };
-        match hit {
-            Some(Trouble::Panic) => panic!("the store fell over"),
-            Some(Trouble::Refuse) => {
-                Box::pin(async { Err(StoreError::Backend("disk full at /private/path".into())) })
-            }
-            None => self.inner.append(session, events),
-        }
-    }
-
-    fn read<'a>(
-        &'a self,
-        session: &'a SessionId,
-        after: Seq,
-        limit: usize,
-    ) -> BoxFuture<'a, Result<Vec<SessionEvent>, StoreError>> {
-        if self.unreadable.lock().unwrap().as_ref() == Some(session) {
-            return Box::pin(async { Err(StoreError::Backend("bad page".into())) });
-        }
-        self.inner.read(session, after, limit)
-    }
-
-    fn put_meta<'a>(&'a self, meta: &'a SessionMeta) -> BoxFuture<'a, Result<(), StoreError>> {
-        self.inner.put_meta(meta)
-    }
-
-    fn get_meta<'a>(
-        &'a self,
-        session: &'a SessionId,
-    ) -> BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
-        self.inner.get_meta(session)
-    }
-
-    fn list_meta<'a>(
-        &'a self,
-        owner: Option<&'a AppId>,
-        after: Option<&'a SessionId>,
-        limit: usize,
-    ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
-        self.inner.list_meta(owner, after, limit)
-    }
-
-    fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
-        self.inner.purge(sessions)
-    }
-}
+/// The session store every rig runs on: a memory store behind a fault plan.
+type Store = FaultyStore<MemoryStore>;
 
 struct Rig {
     host: Host,
-    store: Arc<Flaky>,
+    store: Arc<Store>,
     model: Arc<ScriptedModel>,
     slow: Arc<Slow>,
     spawner: Arc<MemorySpawner>,
@@ -156,10 +70,18 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
-        Self::over(Arc::new(Flaky::default()))
+        Self::narrowed(None)
     }
 
-    fn over(store: Arc<Flaky>) -> Self {
+    /// A rig whose store's append faults meet only batches holding an
+    /// event of type `only`.
+    fn narrowed(only: Option<&'static str>) -> Self {
+        let mut store = FaultyStore::new(MemoryStore::new());
+        store.only = only;
+        Self::over(Arc::new(store))
+    }
+
+    fn over(store: Arc<Store>) -> Self {
         let clock = Arc::new(ManualClock::new(1_794_646_800_000));
         let spawner = Arc::new(MemorySpawner::new(clock.clone()));
         let slow = Arc::new(Slow::default());
@@ -269,9 +191,9 @@ fn sealed_and_failed(r: &Rig, s: &SessionId, code: &str) {
 
 #[test]
 fn an_append_that_fails_once_is_tried_again() {
-    let r = Rig::new();
+    let r = Rig::narrowed(Some("assistant"));
     let s = r.create();
-    r.store.fail_appends("assistant", 2, Trouble::Refuse);
+    r.store.plan.fail_n("append", 2);
     r.model.text("Hello there.");
     r.model.text("Greeting");
     r.send(&s, "Hi").unwrap();
@@ -289,10 +211,10 @@ fn an_append_that_fails_once_is_tried_again() {
 
 #[test]
 fn an_append_the_store_keeps_refusing_seals_the_turn_and_fails_the_session() {
-    let r = Rig::new();
+    let r = Rig::narrowed(Some("assistant"));
     let s = r.create();
     let mut sub = r.block_on(r.host.subscribe(&r.app, &s, 0)).unwrap();
-    r.store.fail_appends("assistant", 3, Trouble::Refuse);
+    r.store.plan.fail_n("append", 3);
     r.model.text("Hello there.");
     r.send(&s, "Hi").unwrap();
     sealed_and_failed(&r, &s, "store.append");
@@ -310,10 +232,15 @@ fn an_append_the_store_keeps_refusing_seals_the_turn_and_fails_the_session() {
     ));
     // The person reads a plain sentence; the storage's words stay in the audit.
     let reason = r.turn_end(&s).unwrap().reason.unwrap();
-    assert!(!reason.contains("/private/path"), "{reason}");
+    assert!(!reason.contains("fault plan"), "{reason}");
     let faults = r.audit("session.fault");
     assert_eq!(faults.len(), 1);
     assert!(faults[0].detail.starts_with("store.append"));
+    assert!(
+        faults[0].detail.contains("fault plan"),
+        "{}",
+        faults[0].detail
+    );
     let snap = r
         .block_on(r.host.open_session(&Caller::shell(), &s))
         .unwrap();
@@ -326,20 +253,20 @@ fn a_store_that_stays_down_stops_the_session_without_spinning() {
     let r = Rig::new();
     let s = r.create();
     let before = r.log(&s);
-    r.store.fail_appends("*", usize::MAX, Trouble::Refuse);
+    r.store.plan.always_fail("append");
     r.model.text("Never asked for.");
     let _ = r.send(&s, "Hi");
     assert_eq!(r.log(&s), before, "nothing reached the log");
     assert_eq!(r.send(&s, "Again"), Err(HostError::SessionFailed));
     // One rebuild from the log, then the host gives up: the first append
     // three times, the sealing append three times, and no more.
-    let calls = *r.store.append_calls.lock().unwrap();
+    let calls = r.store.plan.calls("append");
     r.host.tick();
     r.spawner.run();
-    assert_eq!(*r.store.append_calls.lock().unwrap(), calls);
+    assert_eq!(r.store.plan.calls("append"), calls);
     assert_eq!(r.audit("session.fault").len(), 2);
     // Another session of the same app is untouched.
-    *r.store.appends.lock().unwrap() = None;
+    r.store.plan.clear();
     let other = r.create();
     r.model.text("Fine.");
     r.send(&other, "Hello?").unwrap();
@@ -348,9 +275,9 @@ fn a_store_that_stays_down_stops_the_session_without_spinning() {
 
 #[test]
 fn a_panic_inside_a_flush_fails_the_session_and_frees_the_next_flush() {
-    let r = Rig::new();
+    let r = Rig::narrowed(Some("assistant"));
     let s = r.create();
-    r.store.fail_appends("assistant", 1, Trouble::Panic);
+    r.store.plan.panic_once("append");
     r.model.text("Hello there.");
     let _ = r.send(&s, "Hi");
     // The seal reached the log through a later flush: the first one gave
@@ -365,7 +292,7 @@ fn a_panic_inside_a_flush_fails_the_session_and_frees_the_next_flush() {
 
 #[test]
 fn a_fault_cancels_the_model_stream_in_flight_and_starts_no_other() {
-    let r = Rig::new();
+    let r = Rig::narrowed(Some("title"));
     let s = r.create();
     // The reply is streaming: its first words came, the rest has not.
     r.slow.hold.store(true, SeqCst);
@@ -377,7 +304,7 @@ fn a_fault_cancels_the_model_stream_in_flight_and_starts_no_other() {
     assert_eq!(cancelled(&r), [false]);
     // The store stops taking appends, and the next thing to save is a
     // rename: the session fails while the stream is still open.
-    r.store.fail_appends("title", 3, Trouble::Refuse);
+    r.store.plan.fail_n("append", 3);
     let renamed = r.host.rename_session(&r.app, &s, "Notes".into());
     r.block_on(renamed).unwrap();
     assert_eq!(
@@ -421,4 +348,23 @@ fn recovery_goes_on_past_a_session_it_cannot_load() {
     *r2.store.unreadable.lock().unwrap() = None;
     r2.model.text("Me too.");
     r2.send(&bad, "And you?").unwrap();
+}
+
+// T-EVL-10-2
+#[test]
+fn append_failing_three_times_fails_the_session() {
+    let r = Rig::narrowed(Some("assistant"));
+    let s = r.create();
+    r.store.plan.always_fail("append");
+    r.model.text("Hello there.");
+    let before = r.store.plan.calls("append");
+    r.send(&s, "Hi").unwrap();
+    // The flush holding the reply was tried three times, then given up;
+    // the seal that followed holds no reply, so the plan let it through.
+    assert_eq!(r.store.plan.hits("append"), 3);
+    assert!(r.store.plan.calls("append") > before + 3);
+    sealed_and_failed(&r, &s, "store.append");
+    let snap = r.block_on(r.host.open_session(&Caller::shell(), &s));
+    assert_eq!(snap.unwrap().summary.status, Status::Failed);
+    assert_eq!(r.send(&s, "Again"), Err(HostError::SessionFailed));
 }
