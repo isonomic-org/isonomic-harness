@@ -100,3 +100,151 @@ fn a_planned_panic_names_the_operation() {
     assert_eq!(text.downcast_ref::<String>().unwrap(), "fault plan: read");
     assert_eq!(wait(store.read(&s, 0, 1)), Err(StoreError::NotFound));
 }
+
+#[test]
+fn the_memory_store_passes_the_contract() {
+    harness_log::store::contract::run(MemoryStore::new);
+    let t = harness_log::store::contract::tally(MemoryStore::new);
+    assert_eq!(t.ran, harness_log::store::contract::CASES);
+    assert!(t.skipped.is_empty());
+    // A faulty store with an empty plan is the store behind it.
+    harness_log::store::contract::run(|| FaultyStore::new(MemoryStore::new()));
+}
+
+/// The text of a suite's panic.
+fn failure(run: impl FnOnce()) -> String {
+    let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .expect_err("the canary passed the store contract");
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// A store whose reads give the first session's log, whichever is asked.
+struct Mixed(MemoryStore);
+
+impl SessionStore for Mixed {
+    fn append<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> future::BoxFuture<'a, Result<(), StoreError>> {
+        self.0.append(session, events)
+    }
+    fn read<'a>(
+        &'a self,
+        session: &'a SessionId,
+        after: Seq,
+        limit: usize,
+    ) -> future::BoxFuture<'a, Result<Vec<SessionEvent>, StoreError>> {
+        let Some(first) = self.0.sessions().into_iter().next() else {
+            return self.0.read(session, after, limit);
+        };
+        let log: Vec<SessionEvent> = self.0.events(&first);
+        let page = log.into_iter().filter(|e| e.seq > after).take(limit);
+        future::ready(Ok(page.collect()))
+    }
+    fn put_meta<'a>(&'a self, m: &'a SessionMeta) -> future::BoxFuture<'a, Result<(), StoreError>> {
+        self.0.put_meta(m)
+    }
+    fn get_meta<'a>(
+        &'a self,
+        s: &'a SessionId,
+    ) -> future::BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
+        self.0.get_meta(s)
+    }
+    fn list_meta<'a>(
+        &'a self,
+        owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
+    ) -> future::BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
+        self.0.list_meta(owner, after, limit)
+    }
+    fn purge<'a>(&'a self, s: &'a [SessionId]) -> future::BoxFuture<'a, Result<u64, StoreError>> {
+        self.0.purge(s)
+    }
+}
+
+#[test]
+fn a_store_that_mixes_sessions_fails_the_contract() {
+    let text = failure(|| harness_log::store::contract::run(|| Mixed(MemoryStore::new())));
+    assert!(
+        text.starts_with("sessions_do_not_see_each_other: "),
+        "{text}"
+    );
+}
+
+/// A store that keeps whatever it is given, gaps and all.
+#[derive(Default)]
+struct Lax {
+    logs: std::sync::Mutex<std::collections::BTreeMap<SessionId, Vec<SessionEvent>>>,
+    rows: MemoryStore,
+}
+
+impl Lax {
+    fn logs(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<SessionId, Vec<SessionEvent>>> {
+        self.logs.lock().unwrap()
+    }
+}
+
+impl SessionStore for Lax {
+    fn append<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> future::BoxFuture<'a, Result<(), StoreError>> {
+        self.logs()
+            .entry(session.clone())
+            .or_default()
+            .extend_from_slice(events);
+        future::ready(Ok(()))
+    }
+    fn read<'a>(
+        &'a self,
+        session: &'a SessionId,
+        after: Seq,
+        limit: usize,
+    ) -> future::BoxFuture<'a, Result<Vec<SessionEvent>, StoreError>> {
+        let log = self.logs().get(session).cloned().unwrap_or_default();
+        let page = log.into_iter().filter(|e| e.seq > after).take(limit);
+        future::ready(Ok(page.collect()))
+    }
+    fn put_meta<'a>(&'a self, m: &'a SessionMeta) -> future::BoxFuture<'a, Result<(), StoreError>> {
+        self.rows.put_meta(m)
+    }
+    fn get_meta<'a>(
+        &'a self,
+        s: &'a SessionId,
+    ) -> future::BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
+        self.rows.get_meta(s)
+    }
+    fn list_meta<'a>(
+        &'a self,
+        owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
+    ) -> future::BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
+        self.rows.list_meta(owner, after, limit)
+    }
+    fn purge<'a>(&'a self, s: &'a [SessionId]) -> future::BoxFuture<'a, Result<u64, StoreError>> {
+        let mut gone = 0;
+        for id in s {
+            gone += self.logs().remove(id).map_or(0, |l| l.len() as u64);
+        }
+        let _ = wait(self.rows.purge(s));
+        future::ready(Ok(gone))
+    }
+}
+
+#[test]
+fn a_store_that_accepts_a_gap_fails_the_contract() {
+    let text = failure(|| harness_log::store::contract::run(Lax::default));
+    assert!(
+        text.starts_with("append_refuses_a_gap_in_sequence_numbers: "),
+        "{text}"
+    );
+}

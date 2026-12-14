@@ -7,20 +7,17 @@
 //! them.
 
 use crate::*;
+use harness_core::contract::Tally;
 use harness_core::future::BoxFuture;
 
 /// Run a future to its end on this thread, by polling it again and
-/// again. The suite calls the store this way, so a store whose futures
-/// need a runtime to move on runs the suite through a wrapper that waits
-/// for each call on that runtime and answers with a ready future.
-pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
+/// again, at most [`harness_core::contract::POLLS_MAX`] times, then
+/// panicking with `did not finish`. The suite calls the store this way, so
+/// a store whose futures need a runtime to move on runs the suite through
+/// a wrapper that waits for each call on that runtime and answers with a
+/// ready future.
+pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
+    harness_core::contract::wait(f)
 }
 
 /// What the suite runs on: a store that resolves its own references.
@@ -38,10 +35,12 @@ pub fn run<S: Store>(make: impl Fn() -> S) {
     }
 }
 
-/// The whole suite, each check on a new store from `make`: the checks
-/// that failed, each with its reason.
-pub fn check<S: Store>(make: impl Fn() -> S) -> Result<(), Vec<String>> {
-    let checks: &[Check<S>] = &[
+/// The number of checks [`tally`] runs.
+pub const CASES: usize = 14;
+
+/// Every check, by name.
+fn checks<S: Store>() -> [Check<S>; CASES] {
+    [
         ("a write is created and resolves", created),
         ("a revision leaves the earlier one as it was", revised),
         ("a matching text is a new revision", dedup),
@@ -59,7 +58,23 @@ pub fn check<S: Store>(make: impl Fn() -> S) -> Result<(), Vec<String>> {
             described,
         ),
         ("a pin and the uses are of the memory", pin_and_uses),
-    ];
+    ]
+}
+
+/// The whole suite, each check on a new store from `make`, counted and
+/// named. Panics on the first check that fails, with its name first.
+pub fn tally<S: Store>(make: impl Fn() -> S) -> Tally {
+    let mut t = Tally::new();
+    for (name, f) in checks::<S>() {
+        t.case(name, || f(&make()).unwrap_or_else(|why| panic!("{why}")));
+    }
+    t
+}
+
+/// The whole suite, each check on a new store from `make`: the checks
+/// that failed, each with its reason.
+pub fn check<S: Store>(make: impl Fn() -> S) -> Result<(), Vec<String>> {
+    let checks = checks::<S>();
     let failed: Vec<String> = checks
         .iter()
         .filter_map(|(name, f)| f(&make()).err().map(|why| format!("{name}: {why}")))

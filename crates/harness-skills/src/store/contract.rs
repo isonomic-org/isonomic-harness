@@ -7,6 +7,7 @@
 
 use super::{Root, SkillAt, SkillStore, StoredSkill};
 use crate::{errors, MemorySkills};
+use harness_core::contract::{check_tally, Tally};
 use harness_core::future::BoxFuture;
 use harness_core::AppId;
 
@@ -45,15 +46,10 @@ impl Bench for MemorySkills {
     }
 }
 
-/// Run a future to its end on this thread.
-pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
+/// Run a future to its end on this thread. Panics with `did not finish`
+/// after [`harness_core::contract::POLLS_MAX`] polls.
+pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
+    harness_core::contract::wait(f)
 }
 
 /// A valid `SKILL.md` for `name`.
@@ -75,14 +71,44 @@ fn folders(skills: &[StoredSkill]) -> Vec<(Root, &str)> {
         .collect()
 }
 
-/// The whole suite. `make` gives an empty store each time.
+/// A case: its name and its check.
+type Case<B> = (&'static str, fn(&B));
+
+/// The number of cases [`tally`] runs.
+pub const CASES: usize = 6;
+
+/// Every case, each on a fresh store from `make`; panics on the first
+/// failure, with the case's name first, and when a case did not run.
 pub fn run<B: Bench>(make: impl Fn() -> B) {
-    enabled_is_what_is_switched_on(&make());
-    another_apps_skills_do_not_exist(&make());
-    files_stay_inside_the_skill(&make());
-    use_and_pins_are_reported(&make());
-    the_hash_follows_the_content(&make());
-    a_proposed_skill_is_off_until_approved(&make());
+    let t = tally(make);
+    check_tally(&t, CASES, &[]).unwrap_or_else(|e| panic!("skills contract: {e}"));
+}
+
+/// Every case, each on a fresh store from `make`, counted and named after
+/// its function. Panics on the first failure, with the case's name first.
+pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
+    let mut t = Tally::new();
+    let cases: [Case<B>; CASES] = [
+        (
+            "enabled_is_what_is_switched_on",
+            enabled_is_what_is_switched_on,
+        ),
+        (
+            "another_apps_skills_do_not_exist",
+            another_apps_skills_do_not_exist,
+        ),
+        ("files_stay_inside_the_skill", files_stay_inside_the_skill),
+        ("use_and_pins_are_reported", use_and_pins_are_reported),
+        ("the_hash_follows_the_content", the_hash_follows_the_content),
+        (
+            "a_proposed_skill_is_off_until_approved",
+            a_proposed_skill_is_off_until_approved,
+        ),
+    ];
+    for (name, case) in cases {
+        t.case(name, || case(&make()));
+    }
+    t
 }
 
 fn enabled_is_what_is_switched_on<B: Bench>(s: &B) {

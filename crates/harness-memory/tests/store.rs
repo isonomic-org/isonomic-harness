@@ -19,6 +19,22 @@ fn the_fake_store_passes_the_contract() {
     run(FakeMemoryStore::new);
 }
 
+#[test]
+fn the_fake_store_runs_every_check() {
+    let t = harness_memory::contract::tally(FakeMemoryStore::new);
+    assert_eq!(t.ran, harness_memory::contract::CASES);
+    assert!(t.skipped.is_empty());
+    // A canary fails on the first check it breaks, named first.
+    let first = check(Canary::default).expect_err("the canary must fail")[0].clone();
+    let caught = std::panic::catch_unwind(|| harness_memory::contract::tally(Canary::default));
+    let payload = caught.expect_err("the canary must fail");
+    let text = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(text, first);
+}
+
 /// A store that keeps every text it was given and resolves a reference
 /// to it even after the memory was deleted.
 #[derive(Default)]

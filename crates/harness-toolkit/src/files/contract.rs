@@ -10,11 +10,15 @@ mod changes;
 mod conflict;
 
 use super::{ChangeId, FileSystem, FsResult, MemoryFs, Place};
+use harness_core::contract::check_tally;
 use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;
 use harness_core::{AppId, CallId, SessionId};
 
 mod listing;
+mod tally;
+
+pub use tally::{tally, tally_reads, CASES, READ_CASES};
 
 /// What the suite needs beside the service: a way to arrange and inspect
 /// folders from outside the kit.
@@ -49,15 +53,11 @@ impl Bench for MemoryFs {
     }
 }
 
-/// Run a future to its end on this thread.
-pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
+/// Run a future to its end on this thread. Panics with `did not finish`
+/// after [`harness_core::contract::POLLS_MAX`] polls, so a case whose
+/// service never answers fails instead of hanging the suite.
+pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
+    harness_core::contract::wait(f)
 }
 
 fn at(app: &str, folder: &str, label: &str, path: &str) -> Place {
@@ -100,23 +100,11 @@ fn arranged<B: Bench>(make: &impl Fn() -> B) -> B {
     b
 }
 
-/// The whole suite. `make` gives an empty bench each time.
+/// The whole suite. `make` gives an empty bench each time. Panics on the
+/// first failure, with the row's name first, and when a row did not run.
 pub fn run<B: Bench>(make: impl Fn() -> B) {
-    links_are_per_app_and_checked_at_every_call(&make, Rows::All);
-    read_only_is_checked_when_the_call_runs(&make);
-    links_on_disk_never_lead_out(&make, Rows::All);
-    protected_places_are_never_changed(&make);
-    writes_are_whole_and_reads_are_text(&make, Rows::All);
-    moves_never_replace(&make);
-    search_finds_names_and_text(&make);
-    changes::every_change_can_be_undone(&make);
-    changes::a_write_that_expects_what_was_read(&make);
-    changes::changes_are_kept_per_session(&make);
-    changes::forgetting_a_session_drops_what_was_kept_for_its_undo(&make);
-    changes::an_undo_waits_for_a_later_change_on_its_places(&make);
-    conflict::an_undo_never_replaces_a_change_made_another_way(&make);
-    version_control_is_closed_through_a_link(&make);
-    listing::changes_are_listed_newest_first(&make);
+    let t = tally(make);
+    check_tally(&t, CASES, &[]).unwrap_or_else(|e| panic!("files contract: {e}"));
 }
 
 /// The rows a service that only reads must pass: links, links on disk,
@@ -126,14 +114,8 @@ pub fn run<B: Bench>(make: impl Fn() -> B) {
 /// to arrange and inspect folders, and a read from a folder linked for
 /// reading only is checked too.
 pub fn run_reads<B: Bench>(make: impl Fn() -> B) {
-    links_are_per_app_and_checked_at_every_call(&make, Rows::Reads);
-    let b = arranged(&make);
-    let old = at("chat", "f2", "Archive", "old.md");
-    assert_eq!(wait(b.read(&old, 1 << 20)).as_deref(), Ok("old\n"));
-    links_on_disk_never_lead_out(&make, Rows::Reads);
-    writes_are_whole_and_reads_are_text(&make, Rows::Reads);
-    search_finds_names_and_text(&make);
-    version_control_is_closed_through_a_link(&make);
+    let t = tally_reads(make);
+    check_tally(&t, READ_CASES, &[]).unwrap_or_else(|e| panic!("files contract: {e}"));
 }
 
 /// Which checks of a row run: all, or only those that read.

@@ -8,6 +8,8 @@
 
 use super::{Checked, Chosen, Egress, FakeEgress, SearchProvider, WebResult, PUBLIC};
 use crate::files::contract::wait;
+use crate::suite::step;
+use harness_core::contract::{check_tally, Tally};
 use harness_core::kits::web_errors as code;
 use harness_core::AppId;
 
@@ -121,129 +123,163 @@ fn read<B: Bench>(web: &B, url: &str, chosen: Chosen) -> WebResult<super::Page> 
     wait(web.read(&at, chosen))
 }
 
-/// Run the egress suite; panics on the first broken rule. `make` builds a
-/// service over an empty web.
+/// The number of cases [`tally`] runs.
+pub const EGRESS_CASES: usize = 8;
+
+/// Run the egress suite; panics on the first broken rule, with its case's
+/// name first, and when a case did not run. `make` builds a service over
+/// an empty web.
 pub fn egress<B: Bench>(make: impl Fn() -> B) {
-    // Secure addresses only.
-    let web = make();
-    web.serve("https://example.org/", "Example", "Hello.\n");
-    for url in ["http://example.org/", "ftp://example.org/", "example.org"] {
-        assert_eq!(code_of(check(&web, url)), code::INSECURE, "{url}");
-    }
-    assert!(web.connections().is_empty());
+    let t = tally(make);
+    check_tally(&t, EGRESS_CASES, &[]).unwrap_or_else(|e| panic!("egress contract: {e}"));
+}
 
-    // Private, loopback and link-local addresses, in every spelling.
-    for url in BLOCKED {
-        assert_eq!(code_of(check(&web, url)), code::BLOCKED_ADDRESS, "{url}");
-    }
-    // A name that answers with one.
-    web.point("inside.example", &["10.0.0.5"]);
-    web.point("six.example", &["fe80::1"]);
-    for url in ["https://inside.example/", "https://six.example/"] {
-        assert_eq!(code_of(check(&web, url)), code::BLOCKED_ADDRESS, "{url}");
-    }
-    assert!(web.connections().is_empty());
+/// Every case of the egress suite, counted; panics on the first broken
+/// rule, with its case's name first. `make` builds a service over an
+/// empty web.
+pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
+    let mut t = Tally::new();
+    let web = step(&mut t, "secure_addresses_only", || {
+        let web = make();
+        web.serve("https://example.org/", "Example", "Hello.\n");
+        for url in ["http://example.org/", "ftp://example.org/", "example.org"] {
+            assert_eq!(code_of(check(&web, url)), code::INSECURE, "{url}");
+        }
+        assert!(web.connections().is_empty());
+        web
+    });
 
-    // A public page is read whole, from the address that was checked.
-    let page = read(&web, "https://example.org/", Chosen::Model).expect("a public page");
-    assert_eq!(
-        (page.title.as_str(), page.text.as_str()),
-        ("Example", "Hello.\n")
-    );
-    assert_eq!(page.url, "https://example.org/");
-    let at = check(&web, "https://example.org/").expect("checked");
-    assert_eq!(web.connections(), [("example.org".to_owned(), at.pinned)]);
+    let name = "private_loopback_and_link_local_addresses_in_every_spelling";
+    t.case(name, || {
+        for url in BLOCKED {
+            assert_eq!(code_of(check(&web, url)), code::BLOCKED_ADDRESS, "{url}");
+        }
+        // A name that answers with one.
+        web.point("inside.example", &["10.0.0.5"]);
+        web.point("six.example", &["fe80::1"]);
+        for url in ["https://inside.example/", "https://six.example/"] {
+            assert_eq!(code_of(check(&web, url)), code::BLOCKED_ADDRESS, "{url}");
+        }
+        assert!(web.connections().is_empty());
+    });
 
-    // A name pointed elsewhere after the check: the read still goes to
-    // the address that was checked, and nothing reaches the new one.
-    let web = make();
-    web.serve("https://moved.example/", "Moved", "Still here.\n");
-    web.point("moved.example", &[PUBLIC, "10.0.0.5"]);
-    let at = check(&web, "https://moved.example/").expect("public at the check");
-    let page = wait(web.read(&at, Chosen::Model)).expect("read from the checked address");
-    assert_eq!(page.text, "Still here.\n");
-    let made = web.connections();
-    assert_eq!(made, [("moved.example".to_owned(), at.pinned.clone())]);
-    // The next check sees the new answer and refuses.
-    assert_eq!(
-        code_of(check(&web, "https://moved.example/")),
-        code::BLOCKED_ADDRESS
-    );
-
-    // Whatever a caller puts in a checked address, a private one is not
-    // reached.
-    for pinned in ["10.0.0.5", "127.0.0.1", "::1", "169.254.169.254"] {
-        let forged = Checked {
-            pinned: pinned.into(),
-            ..at.clone()
-        };
-        let refused = wait(web.read(&forged, Chosen::Model));
-        assert_eq!(code_of(refused), code::BLOCKED_ADDRESS, "{pinned}");
-    }
-    assert_eq!(web.connections().len(), 1);
-
-    // Redirects: five are followed, a sixth is not, and each is checked.
-    let web = make();
-    web.serve("https://example.org/end", "End", "Done.\n");
-    for i in 0..6 {
-        let to = match i {
-            0 => "https://example.org/end".to_owned(),
-            n => format!("https://example.org/r{}", n - 1),
-        };
-        web.redirect(&format!("https://example.org/r{i}"), &to);
-    }
-    let page = read(&web, "https://example.org/r4", Chosen::Model).expect("five redirects");
-    assert_eq!(page.url, "https://example.org/end");
-    assert_eq!(
-        code_of(read(&web, "https://example.org/r5", Chosen::Model)),
-        code::FAILED
-    );
-    web.redirect("https://example.org/in", "https://192.168.1.1/admin");
-    web.redirect("https://example.org/meta", "https://169.254.169.254/");
-    web.point("inside.example", &["10.0.0.5"]);
-    web.redirect("https://example.org/name", "https://inside.example/");
-    for from in ["in", "meta", "name"] {
-        let url = format!("https://example.org/{from}");
-        let before = web.connections().len();
+    let name = "a_public_page_is_read_whole_from_the_address_that_was";
+    t.case(name, || {
+        let page = read(&web, "https://example.org/", Chosen::Model).expect("a public page");
         assert_eq!(
-            code_of(read(&web, &url, Chosen::Model)),
-            code::BLOCKED_ADDRESS,
-            "{url}"
+            (page.title.as_str(), page.text.as_str()),
+            ("Example", "Hello.\n")
         );
-        // One connection, to the public first hop; none to the target.
+        assert_eq!(page.url, "https://example.org/");
+        let at = check(&web, "https://example.org/").expect("checked");
+        assert_eq!(web.connections(), [("example.org".to_owned(), at.pinned)]);
+    });
+
+    let name = "a_name_pointed_elsewhere_after_the_check_the_read_still_goes";
+    let (web, at) = step(&mut t, name, || {
+        // The read still goes to the address that was checked, and
+        // nothing reaches the new one.
+        let web = make();
+        web.serve("https://moved.example/", "Moved", "Still here.\n");
+        web.point("moved.example", &[PUBLIC, "10.0.0.5"]);
+        let at = check(&web, "https://moved.example/").expect("public at the check");
+        let page = wait(web.read(&at, Chosen::Model)).expect("read from the checked address");
+        assert_eq!(page.text, "Still here.\n");
         let made = web.connections();
-        assert_eq!(made.len(), before + 1, "{url}");
-        assert!(made.iter().all(|(host, _)| host == "example.org"));
-    }
-    web.redirect("https://example.org/plain", "http://example.org/end");
-    assert_eq!(
-        code_of(read(&web, "https://example.org/plain", Chosen::Model)),
-        code::INSECURE
+        assert_eq!(made, [("moved.example".to_owned(), at.pinned.clone())]);
+        // The next check sees the new answer and refuses.
+        assert_eq!(
+            code_of(check(&web, "https://moved.example/")),
+            code::BLOCKED_ADDRESS
+        );
+        (web, at)
+    });
+
+    let name = "whatever_a_caller_puts_in_a_checked_address_a_private_one_is";
+    t.case(name, || {
+        for pinned in ["10.0.0.5", "127.0.0.1", "::1", "169.254.169.254"] {
+            let forged = Checked {
+                pinned: pinned.into(),
+                ..at.clone()
+            };
+            let refused = wait(web.read(&forged, Chosen::Model));
+            assert_eq!(code_of(refused), code::BLOCKED_ADDRESS, "{pinned}");
+        }
+        assert_eq!(web.connections().len(), 1);
+    });
+
+    t.case(
+        "redirects_five_are_followed_a_sixth_is_not_and_each_is",
+        || {
+            let web = make();
+            web.serve("https://example.org/end", "End", "Done.\n");
+            for i in 0..6 {
+                let to = match i {
+                    0 => "https://example.org/end".to_owned(),
+                    n => format!("https://example.org/r{}", n - 1),
+                };
+                web.redirect(&format!("https://example.org/r{i}"), &to);
+            }
+            let page = read(&web, "https://example.org/r4", Chosen::Model).expect("five redirects");
+            assert_eq!(page.url, "https://example.org/end");
+            assert_eq!(
+                code_of(read(&web, "https://example.org/r5", Chosen::Model)),
+                code::FAILED
+            );
+            web.redirect("https://example.org/in", "https://192.168.1.1/admin");
+            web.redirect("https://example.org/meta", "https://169.254.169.254/");
+            web.point("inside.example", &["10.0.0.5"]);
+            web.redirect("https://example.org/name", "https://inside.example/");
+            for from in ["in", "meta", "name"] {
+                let url = format!("https://example.org/{from}");
+                let before = web.connections().len();
+                assert_eq!(
+                    code_of(read(&web, &url, Chosen::Model)),
+                    code::BLOCKED_ADDRESS,
+                    "{url}"
+                );
+                // One connection, to the public first hop; none to the target.
+                let made = web.connections();
+                assert_eq!(made.len(), before + 1, "{url}");
+                assert!(made.iter().all(|(host, _)| host == "example.org"));
+            }
+            web.redirect("https://example.org/plain", "http://example.org/end");
+            assert_eq!(
+                code_of(read(&web, "https://example.org/plain", Chosen::Model)),
+                code::INSECURE
+            );
+        },
     );
 
-    // Crawler rules hold for an address the model chose, and not for one
-    // the person chose.
-    let web = make();
-    web.serve("https://example.org/private", "Private", "Members only.\n");
-    web.disallow("https://example.org/private");
-    assert_eq!(
-        code_of(read(&web, "https://example.org/private", Chosen::Model)),
-        code::DISALLOWED
-    );
-    let page = read(&web, "https://example.org/private", Chosen::Person);
-    assert_eq!(page.map(|p| p.text).as_deref(), Ok("Members only.\n"));
+    let name = "crawler_rules_hold_for_an_address_the_model_chose_and_not";
+    let web = step(&mut t, name, || {
+        // ... for one the person chose.
+        let web = make();
+        web.serve("https://example.org/private", "Private", "Members only.\n");
+        web.disallow("https://example.org/private");
+        assert_eq!(
+            code_of(read(&web, "https://example.org/private", Chosen::Model)),
+            code::DISALLOWED
+        );
+        let page = read(&web, "https://example.org/private", Chosen::Person);
+        assert_eq!(page.map(|p| p.text).as_deref(), Ok("Members only.\n"));
+        web
+    });
 
-    // Bodies that are too large or not text, and a page that is not there.
-    web.oversized("https://example.org/big");
-    web.binary("https://example.org/logo.png");
-    for (path, want) in [
-        ("big", code::TOO_LARGE),
-        ("logo.png", code::NOT_TEXT),
-        ("nothing", code::FAILED),
-    ] {
-        let url = format!("https://example.org/{path}");
-        assert_eq!(code_of(read(&web, &url, Chosen::Person)), want, "{url}");
-    }
+    let name = "bodies_that_are_too_large_or_not_text_and_a_page_that_is_not";
+    t.case(name, || {
+        web.oversized("https://example.org/big");
+        web.binary("https://example.org/logo.png");
+        for (path, want) in [
+            ("big", code::TOO_LARGE),
+            ("logo.png", code::NOT_TEXT),
+            ("nothing", code::FAILED),
+        ] {
+            let url = format!("https://example.org/{path}");
+            assert_eq!(code_of(read(&web, &url, Chosen::Person)), want, "{url}");
+        }
+    });
+    t
 }
 
 /// Run the search suite over a provider that has at least one result for

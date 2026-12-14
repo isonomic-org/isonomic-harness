@@ -1,7 +1,10 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The storage trait and an in-memory implementation.
+//! The storage trait, an in-memory implementation, and [`contract`], the
+//! suite every implementation passes.
+
+pub mod contract;
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
