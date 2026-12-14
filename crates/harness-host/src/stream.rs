@@ -85,7 +85,10 @@ impl Inner {
             }
             settle(&s, &step, &token);
             if !token.is_cancelled() && s.gen.load(SeqCst) == gen {
-                let mut error = ErrorInfo::new("model.ended", "The model stream ended early.");
+                let mut error = ErrorInfo::new(
+                    runtime::errors::MODEL_ENDED,
+                    "The model stream ended early.",
+                );
                 error.transient = true;
                 me.apply(&s, LoopInput::ModelError { step, error }).await;
             }

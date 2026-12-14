@@ -1,0 +1,123 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A session's private state: the open turn, its phase and its step, and
+//! the blank and resumed sessions the constructors start from.
+
+use super::Session;
+use crate::tools::Calls;
+use crate::*;
+use harness_core::skills;
+use harness_log::ModelRequest;
+use harness_policy::{Flags, Meter};
+use harness_tools::ClientCalls;
+use std::collections::{BTreeMap, VecDeque};
+
+pub(crate) struct Turn {
+    pub(crate) id: TurnId,
+    pub(crate) started: Millis,
+    pub(crate) meter: Meter,
+    pub(crate) steps: u32,
+    pub(crate) usage: Usage,
+    pub(crate) continues: Option<Seq>,
+    pub(crate) summarized: bool,
+    pub(crate) closed: bool,
+    pub(crate) phase: Phase,
+}
+
+// One phase per session: the size difference does not matter.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Phase {
+    Between,
+    Model(Step),
+    Tools(Calls),
+}
+
+pub(crate) struct Step {
+    pub(crate) id: StepId,
+    pub(crate) purpose: Purpose,
+    pub(crate) started: Millis,
+    pub(crate) request: ModelRequest,
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) stream: Vec<Chunk>,
+    pub(crate) calls: Vec<(String, String)>,
+    pub(crate) refusal: Option<String>,
+    pub(crate) retry: u32,
+    pub(crate) usage: Usage,
+    pub(crate) summary: Option<(Vec<TurnId>, u64)>,
+    /// Ids minted at a call's first input fragment: its place in the step,
+    /// its tool, its id (`stream`).
+    pub(crate) early: Vec<(u32, String, CallId)>,
+}
+
+impl Session {
+    pub(super) fn blank(cfg: Config, id: SessionId, app: AppId, events: Vec<SessionEvent>) -> Self {
+        Session {
+            cfg,
+            id,
+            app,
+            events,
+            seq: 0,
+            now: 0,
+            links: Vec::new(),
+            flags: Flags::default(),
+            counters: BTreeMap::new(),
+            turn: None,
+            inbox: VecDeque::new(),
+            claiming: false,
+            claim_again: false,
+            titled: false,
+            failed: false,
+            client: ClientCalls::new(),
+            client_gone: false,
+            out: Vec::new(),
+        }
+    }
+
+    pub(super) fn resume_state(
+        cfg: Config,
+        id: SessionId,
+        app: AppId,
+        events: Vec<SessionEvent>,
+    ) -> Self {
+        let mut s = Self::blank(cfg, id, app, events);
+        let mut effects: BTreeMap<CallId, (String, Vec<Effect>)> = BTreeMap::new();
+        for e in &s.events {
+            if e.session == s.id {
+                s.seq = s.seq.max(e.seq);
+            }
+            let key = match &e.event {
+                Event::TurnStart(_) => "trn",
+                Event::StepStart(_) => "stp",
+                Event::ToolCall(c) => {
+                    effects.insert(c.call.clone(), (c.tool.clone(), c.effects.clone()));
+                    crate::stream::seen(&mut s.counters, &c.call);
+                    "cal"
+                }
+                Event::ApprovalRequest(_) => "apv",
+                Event::Question(_) => "qst",
+                Event::Title(_) => {
+                    s.titled = true;
+                    continue;
+                }
+                // A recorded duration is the mark of a call that ran.
+                Event::ToolResult(r)
+                    if crate::tools::notes_flags(&r.outcome, r.duration_ms.is_some()) =>
+                {
+                    if let Some((tool, fx)) = effects.get(&r.call) {
+                        s.flags.note(fx);
+                        s.flags.untrusted |= skills::personal_text(tool, r.meta.as_ref());
+                    }
+                    continue;
+                }
+                Event::SessionStatus(st) => {
+                    s.failed = st.status == Status::Failed;
+                    continue;
+                }
+                _ => continue,
+            };
+            *s.counters.entry(key).or_default() += 1;
+        }
+        s
+    }
+}

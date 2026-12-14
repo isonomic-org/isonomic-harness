@@ -193,7 +193,10 @@ impl Inner {
                         token.cancel();
                         let error = ErrorInfo {
                             transient: true,
-                            ..ErrorInfo::new("model.timeout", "The model stopped answering.")
+                            ..ErrorInfo::new(
+                                runtime::errors::MODEL_TIMEOUT,
+                                "The model stopped answering.",
+                            )
                         };
                         self.feed(s, LoopInput::ModelError { step, error });
                     }

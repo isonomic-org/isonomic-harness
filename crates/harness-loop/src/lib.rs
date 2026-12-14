@@ -26,6 +26,7 @@ mod context;
 mod decide;
 mod display;
 mod gates;
+mod io;
 mod machine;
 mod memory;
 mod resolve;
@@ -45,6 +46,7 @@ pub use widgets::{FIND_WIDGET, WIDGET_BYTES, WIDGET_UNKNOWN};
 
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
+pub use io::{Input, Output, Refusal};
 pub use machine::Session;
 pub use memory::{more_line, Placed};
 pub use subagent::{
@@ -52,7 +54,6 @@ pub use subagent::{
 };
 pub use tools::MAX_STEP_CALLS;
 
-use harness_core::access::{Access, GrantAnswer};
 use harness_core::components::{self, Components};
 use harness_core::*;
 use harness_log::ModelEvent;
@@ -270,142 +271,6 @@ impl Config {
         }
         self
     }
-}
-
-/// One input to the loop.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Input {
-    /// The person sent input. `context` is what the engine knows (local
-    /// date, time zone, language, and a location only when the person opted
-    /// in); the context link applies the preset's settings to it.
-    User {
-        /// The message.
-        content: Vec<Block>,
-        /// The request context.
-        context: Option<RequestContext>,
-        /// The memory the host placed for the turn, recorded on its
-        /// context record by reference; `None` for a session without
-        /// memory.
-        memory: Option<Placed>,
-    },
-    /// Continue the sealed partial reply of the last turn.
-    Continue,
-    /// Stop the current turn.
-    Cancel,
-    /// A budget kept by the host (per session or per app) ran out.
-    BudgetStop(BudgetHit),
-    /// The host's watchdog or executor found a fault: seal the turn as
-    /// failed, write `session.status(failed)`, take no more input.
-    Fail(ErrorInfo),
-    /// A streamed event for a step's request. One for a step that is no
-    /// longer the running one (a stream that outlived a cancel) is dropped.
-    Model {
-        /// The step whose request streamed it.
-        step: StepId,
-        /// The event.
-        event: ModelEvent,
-    },
-    /// A step's request failed. Dropped, as a streamed event is, when the
-    /// step is no longer the running one.
-    ModelError {
-        /// The step whose request failed.
-        step: StepId,
-        /// The failure.
-        error: ErrorInfo,
-    },
-    /// A tool finished, or asks the person.
-    Tool {
-        /// The call.
-        call: CallId,
-        /// Its output.
-        output: ToolOutput,
-    },
-    /// An approval was decided. The host has checked who decided and their
-    /// user-action token.
-    Decision(ApprovalDecision),
-    /// The host resolved a kit call ([`Output::Resolve`]): the access and
-    /// the grant check's answer, or the failure that is the call's result.
-    Resolved {
-        /// The call.
-        call: CallId,
-        /// What resolving and the grant check said.
-        result: Result<(Access, GrantAnswer), ToolDone>,
-    },
-    /// A question was answered.
-    Answer(Answer),
-    /// The owner app disconnected.
-    ClientGone,
-    /// The owner app reconnected.
-    ClientBack,
-    /// The tool set changed (a client registered tools).
-    Tools(Vec<ToolSpec>),
-    /// The person renamed the session.
-    Rename(String),
-    /// Check deadlines: approvals and client calls.
-    Tick,
-    /// Output of a running call so far, for the live channel only
-    /// (`tool_output` deltas); refused once the call is not running.
-    ToolProgress {
-        /// The call.
-        call: CallId,
-        /// The appended output.
-        text: String,
-    },
-}
-
-/// One output of the loop.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Output {
-    /// Persist, then publish.
-    Event(SessionEvent),
-    /// Publish on the lossy live channel; never stored.
-    Delta(LiveDelta),
-    /// Make this request; stream its events back as [`Input::Model`].
-    Request {
-        /// The step.
-        step: StepId,
-        /// The request, exactly as replay rebuilds it.
-        request: harness_log::ModelRequest,
-    },
-    /// Abandon the step's request.
-    CancelRequest(StepId),
-    /// Run this call: an engine tool in the host, a client tool in the app.
-    RunTool {
-        /// The call as recorded.
-        call: ToolCall,
-        /// Its tool.
-        spec: ToolSpec,
-    },
-    /// Resolve a kit call (its spec has a scope) before policy judges it:
-    /// ask the tool for its access and the grants for the tool's act on
-    /// that scope, then answer with [`Input::Resolved`].
-    Resolve {
-        /// The call as recorded.
-        call: ToolCall,
-        /// Its tool.
-        spec: ToolSpec,
-    },
-    /// Abandon a running call.
-    CancelTool(CallId),
-    /// An input could not be taken; nothing was written.
-    Refused(Refusal),
-    /// The turn closed and nothing more is owed.
-    Idle,
-}
-
-/// Why an input was not taken.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Refusal {
-    /// A turn is running.
-    Busy,
-    /// Nothing is running.
-    NotRunning,
-    /// Continue is not possible: the reason, for the person.
-    ContinueRefused(String),
-    /// The session failed and takes no more input.
-    SessionFailed,
-    /// No such approval, question or call is open.
-    NotOpen,
 }
 
 /// What a link sees before a step.

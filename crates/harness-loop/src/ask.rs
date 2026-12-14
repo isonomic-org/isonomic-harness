@@ -37,7 +37,7 @@ pub(crate) fn is_ask_call(call: &ToolCall) -> bool {
 /// step's call cap, an unknown tool, the guard, an ask's input and the
 /// turn's ask limit.
 const REFUSALS: [&str; 5] = [
-    "tool.too_many",
+    runtime::errors::TOOL_TOO_MANY,
     "tool.unknown",
     "tool.input",
     ASK_INVALID,

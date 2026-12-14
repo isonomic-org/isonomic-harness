@@ -3,7 +3,8 @@
 
 //! Tool calls inside a step: guards, policy and approvals, the pre_tool and
 //! post_tool links, questions, batches, client tools whose app is gone, and
-//! sealing on cancel. Every call gets exactly one recorded result.
+//! sealing on cancel. Every call gets exactly one recorded result. A
+//! running call's output is taken in `tools/output.rs`.
 
 use crate::decide::DenialKey;
 use crate::machine::{Phase, Session, Step};
@@ -12,6 +13,8 @@ use harness_core::access::Access;
 use harness_core::skills;
 use harness_tools::{guard, limit_output, plan_batches, QuestionSpec, ToolDone};
 use std::collections::BTreeMap;
+
+mod output;
 
 pub(crate) struct Calls {
     pub(crate) step: StepId,
@@ -215,7 +218,11 @@ impl Session {
                 "Only the first {most} tool calls of a step run. Make this call again, \
                  or fewer calls at a time."
             );
-            return self.finish(&id, ToolDone::error("tool.too_many", &msg), false);
+            return self.finish(
+                &id,
+                ToolDone::error(runtime::errors::TOOL_TOO_MANY, &msg),
+                false,
+            );
         }
         let Some(spec) = call.spec.clone() else {
             let msg = format!("There is no tool named {}.", rec.tool);
@@ -345,49 +352,6 @@ impl Session {
         );
         self.emit_memory(&step, memory.unwrap_or_default());
         self.drive();
-    }
-
-    pub(crate) fn tool_output(&mut self, id: CallId, output: ToolOutput) {
-        let running = self
-            .calls_mut()
-            .and_then(|c| c.calls.get(&id))
-            .is_some_and(|c| c.state == State::Running);
-        if !running {
-            self.out.push(Output::Refused(Refusal::NotOpen));
-            return;
-        }
-        let late = self
-            .calls_mut()
-            .and_then(|c| c.calls.get(&id))
-            .is_some_and(|c| c.record.kind == ToolKind::Client)
-            && !self.client.finish(&id);
-        if late {
-            self.out.push(Output::Refused(Refusal::NotOpen));
-            return;
-        }
-        // Answered while shown awaiting the app: say so before going on.
-        self.settle_awaiting();
-        match output {
-            ToolOutput::Done(done) => self.finish(&id, done, true),
-            ToolOutput::Ask(q) => {
-                let question = QuestionId::new(self.next_id("qst"));
-                let step = self.calls_mut().map(|c| c.step.clone());
-                self.emit(
-                    step,
-                    Event::Question(Question {
-                        question: question.clone(),
-                        call: Some(id.clone()),
-                        prompt: q.prompt.clone(),
-                        options: q.options.clone(),
-                        multiple: q.multiple,
-                        free_text: q.free_text,
-                    }),
-                );
-                if let Some(c) = self.calls_mut().and_then(|c| c.calls.get_mut(&id)) {
-                    c.state = State::Question(question, q);
-                }
-            }
-        }
     }
 
     pub(crate) fn answer(&mut self, a: Answer) {

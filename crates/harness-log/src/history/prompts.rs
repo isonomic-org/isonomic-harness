@@ -1,0 +1,43 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The fixed texts of model history, and the cut of a trimmed result.
+
+/// The system prompt of a title step.
+pub const TITLE_PROMPT: &str =
+    "Write a short title, at most six words, for the conversation below. Reply with the title only.";
+/// The system prompt of a summary step.
+pub const SUMMARY_PROMPT: &str =
+    "Summarize the conversation so far in a few sentences. Keep names, decisions and open questions.";
+/// The closing instruction of a summary step.
+pub const SUMMARY_ASK: &str = "Summarize the conversation above.";
+
+/// What stands in for turns left out of a request to fit the model's
+/// window: the text of a `compacted` summary that no model wrote.
+pub const NOT_SHOWN: &str = "Earlier messages are not shown to the model.";
+
+/// Keep the first `head` and last `tail` bytes of `text` (on character
+/// boundaries) with a marker between.
+pub fn trim_text(text: &str, head: u64, tail: u64) -> String {
+    let len = text.len();
+    // The sizes come from a stored `compacted` event: never trust them.
+    let head = usize::try_from(head).unwrap_or(usize::MAX);
+    let tail = usize::try_from(tail).unwrap_or(usize::MAX);
+    if head.saturating_add(tail) >= len {
+        return text.to_owned();
+    }
+    let mut h = head;
+    while !text.is_char_boundary(h) {
+        h -= 1;
+    }
+    let mut t = len - tail;
+    while !text.is_char_boundary(t) {
+        t += 1;
+    }
+    format!(
+        "{}\n[… {} bytes trimmed …]\n{}",
+        &text[..h],
+        t - h,
+        &text[t..]
+    )
+}

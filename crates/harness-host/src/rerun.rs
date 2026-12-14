@@ -290,7 +290,7 @@ impl Deriving {
                 let stop = ModelStop::End;
                 events.push(Ok(ModelEvent::Done { stop, usage }));
             }
-            (AttemptOutcome::Error, Some(err)) if err.code != "model.timeout" => {
+            (AttemptOutcome::Error, Some(err)) if err.code != runtime::errors::MODEL_TIMEOUT => {
                 events.push(Err(err.clone()));
             }
             // A stall the hang timer sealed, or a stop by the person.
@@ -355,7 +355,7 @@ impl Deriving {
             return Err(DeriveError::Order { line, what });
         };
         // Results the loop gives without running the tool.
-        let by_loop = ["tool.input", "tool.unknown", "tool.too_many"];
+        let by_loop = ["tool.input", "tool.unknown", runtime::errors::TOOL_TOO_MANY];
         let code = r.error.as_ref().map(|e| e.code.as_str());
         if r.outcome == ToolOutcome::Denied || code.is_some_and(|c| by_loop.contains(&c)) {
             open.replayed = false;
