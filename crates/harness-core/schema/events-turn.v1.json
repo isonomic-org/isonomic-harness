@@ -7,7 +7,12 @@
     "error": {
       "type": "object",
       "required": ["code", "message"],
-      "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "transient": { "type": "boolean" } }
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "transient": { "type": "boolean" },
+        "retry_after_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Revision 2: the wait the model server asked for, in ms." }
+      }
     },
     "usage": {
       "type": "object",

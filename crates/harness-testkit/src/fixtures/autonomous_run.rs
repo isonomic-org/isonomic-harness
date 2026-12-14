@@ -156,6 +156,7 @@ pub fn record() -> Vec<SessionEvent> {
             summary: Some(Summary {
                 text: "Day 1 (14 Nov): collected 14 supplier updates; lead times stable; two suppliers expect slower deliveries next week.".into(),
                 turns: vec![day1],
+                carry: Vec::new(),
             }),
             tokens_before: 7_400,
             tokens_after: 2_100,

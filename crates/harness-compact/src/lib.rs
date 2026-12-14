@@ -277,6 +277,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
             after.summary = Some(Summary {
                 text: "x".repeat(SUMMARY_BYTES),
                 turns: turns.clone(),
+                carry: Vec::new(),
             });
             if estimate(events, probe, Some(&after)) <= window {
                 return summarize(turns, c);
@@ -289,6 +290,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
         c.summary = Some(Summary {
             text: NOT_SHOWN.into(),
             turns: old[..n].to_vec(),
+            carry: Vec::new(),
         });
         c.tokens_after = estimate(events, probe, Some(&c));
         if c.tokens_after <= window {
@@ -336,7 +338,11 @@ pub fn summarized(
     let mut c = Compacted {
         through_seq: events.last().map(|e| e.seq).unwrap_or_default(),
         trimmed: Vec::new(),
-        summary: Some(Summary { text, turns }),
+        summary: Some(Summary {
+            text,
+            turns,
+            carry: Vec::new(),
+        }),
         tokens_before,
         tokens_after: 0,
     };

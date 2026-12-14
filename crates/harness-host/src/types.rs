@@ -76,8 +76,10 @@ impl Caller {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityToken(pub String);
 
-/// Why a call failed.
+/// Why a call failed. Later revisions add variants: a caller outside the
+/// host matches with a wildcard arm.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum HostError {
     /// No such thing in the caller's scope (also another app's ids).
     NotFound,
@@ -119,6 +121,10 @@ pub enum HostError {
         /// The sentence.
         message: String,
     },
+    /// A turn is running and the call needs the session idle.
+    Busy,
+    /// A compaction was asked for and there is nothing to gain.
+    NothingToCompact,
 }
 
 impl From<StoreError> for HostError {

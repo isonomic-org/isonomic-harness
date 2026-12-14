@@ -4,7 +4,8 @@
 //! Which schema revision an event needs.
 
 use crate::event::{Event, SessionEvent};
-use crate::SCHEMA_REVISION;
+use crate::payload::{Attempt, Compacted, TurnEnd};
+use crate::{ErrorInfo, SCHEMA_REVISION};
 
 /// The lowest schema revision whose readers understand a value in full.
 ///
@@ -25,10 +26,44 @@ impl Revised for SessionEvent {
 impl Revised for Event {
     fn revision(&self) -> u32 {
         match self {
+            Event::Compacted(p) => p.revision(),
+            Event::Attempt(p) => p.revision(),
+            Event::TurnEnd(p) => p.revision(),
             // A type this build does not know was written by a newer
             // revision; the file must say at least this build's.
             Event::Unknown(_) => SCHEMA_REVISION,
             _ => 1,
+        }
+    }
+}
+
+impl Revised for Compacted {
+    fn revision(&self) -> u32 {
+        match &self.summary {
+            Some(s) if !s.carry.is_empty() => 2,
+            _ => 1,
+        }
+    }
+}
+
+impl Revised for Attempt {
+    fn revision(&self) -> u32 {
+        self.error.as_ref().map_or(1, Revised::revision)
+    }
+}
+
+impl Revised for TurnEnd {
+    fn revision(&self) -> u32 {
+        self.error.as_ref().map_or(1, Revised::revision)
+    }
+}
+
+impl Revised for ErrorInfo {
+    fn revision(&self) -> u32 {
+        if self.retry_after_ms.is_some() {
+            2
+        } else {
+            1
         }
     }
 }

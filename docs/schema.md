@@ -287,3 +287,15 @@ unchanged byte for byte:
 The codes `widget.unknown` (a `find_widget` call for nothing it can
 find) and the new specs `show_cards`, `show_recommendation` and
 `ask_review` need no schema change. `docs/components.md` has the rules.
+
+## Revision 2
+
+A file's header says 2 only when one of its events holds an item below
+(`harness_core::Revised`); every other file keeps revision 1.
+
+- `carry?` on `compacted.summary`: the summarised turns whose typed user
+  text is shown word for word after the summary, in log order.
+- `retry_after_ms?` on the error object of `attempt` and `turn.end`: the
+  wait the model server asked for, in ms. Set by a model client only.
+- An event of a type this build does not know counts as this build's
+  revision.

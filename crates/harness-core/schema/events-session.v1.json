@@ -119,7 +119,11 @@
         "summary": {
           "type": "object",
           "required": ["text", "turns"],
-          "properties": { "text": { "type": "string" }, "turns": { "$ref": "session-event.v1.json#/$defs/ids" } }
+          "properties": {
+            "text": { "type": "string" },
+            "turns": { "$ref": "session-event.v1.json#/$defs/ids" },
+            "carry": { "$ref": "session-event.v1.json#/$defs/ids", "description": "Revision 2: turns whose typed user text is shown word for word after the summary." }
+          }
         },
         "tokens_before": { "$ref": "session-event.v1.json#/$defs/uint" },
         "tokens_after": { "$ref": "session-event.v1.json#/$defs/uint" }

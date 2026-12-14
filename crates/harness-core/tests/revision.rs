@@ -43,9 +43,38 @@ fn f1_header_revision_is_lowest_that_covers() {
         r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1}}"#,
     );
     assert_eq!(start.revision(), 1);
-    let mixed = [start, unknown];
+    let mixed = [start.clone(), unknown];
     assert_eq!(LogHeader::for_events(&mixed).revision, 2);
     assert_eq!(LogHeader::for_events(&mixed[..1]).revision, 1);
+    // One carried turn in a summary needs revision 2; a summary without
+    // one does not.
+    let summary = |carry: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":9,"at":1,"type":"compacted","through_seq":8,"summary":{{"text":"Earlier.","turns":["trn_1","trn_2"]{carry}}},"tokens_before":900,"tokens_after":300}}"#
+        ))
+    };
+    assert_eq!(summary("").revision(), 1);
+    let carried = summary(r#","carry":["trn_2"]"#);
+    assert_eq!(carried.revision(), 2);
+    assert_eq!(LogHeader::for_events(&[start.clone(), carried]).revision, 2);
+    // A wait the model server asked for, on an attempt or a turn end.
+    let attempt = |wait: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":5,"at":1,"turn":"trn_1","step":"stp_1","type":"attempt","outcome":"error","error":{{"code":"model.rate_limited","message":"Slow down.","transient":true{wait}}},"retry":1,"will_retry":true}}"#
+        ))
+    };
+    assert_eq!(attempt("").revision(), 1);
+    assert_eq!(attempt(r#","retry_after_ms":3000"#).revision(), 2);
+    let end = |wait: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":6,"at":1,"turn":"trn_1","type":"turn.end","stop":"failed","steps":1,"duration_ms":5,"usage":{{"input_tokens":0,"output_tokens":0}},"error":{{"code":"model.overloaded","message":"Busy."{wait}}}}}"#
+        ))
+    };
+    assert_eq!(end("").revision(), 1);
+    assert_eq!(end(r#","retry_after_ms":500"#).revision(), 2);
+    let info = ErrorInfo::transient("model.overloaded", "Busy.").retry_after(500);
+    assert_eq!((info.retry_after_ms, info.revision()), (Some(500), 2));
+    assert_eq!(ErrorInfo::new("x.y", "z").revision(), 1);
 }
 
 // Frame
@@ -116,6 +145,22 @@ fn f3_bundled_schema_accepts_every_fixture() {
         }
     }
     assert!(checked > 500, "{checked}");
+    // The revision-2 items validate, and are typed.
+    let lines = [
+        r#"{"session":"ses_1","seq":9,"at":1,"type":"compacted","through_seq":8,"summary":{"text":"Earlier.","turns":["trn_1"],"carry":["trn_1"]},"tokens_before":900,"tokens_after":300}"#,
+        r#"{"session":"ses_1","seq":5,"at":1,"type":"attempt","outcome":"error","error":{"code":"model.rate_limited","message":"Slow down.","transient":true,"retry_after_ms":3000},"will_retry":true}"#,
+    ];
+    for line in lines {
+        let value: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(schema_check::check(&schema, &value), Ok(()), "{line}");
+        let event: SessionEvent = serde_json::from_str(line).unwrap();
+        assert_eq!(serde_json::to_string(&event).unwrap(), line);
+        let wrong = line
+            .replace("3000", "\"soon\"")
+            .replace(r#"["trn_1"]}"#, "7}");
+        let value: serde_json::Value = serde_json::from_str(&wrong).unwrap();
+        assert!(schema_check::check(&schema, &value).is_err(), "{wrong}");
+    }
     // And it still refuses what the single file refused.
     let bad = r#"{"session":"ses_1","seq":1,"at":1,"type":"title","title":"x","source":"guess"}"#;
     let value: serde_json::Value = serde_json::from_str(bad).unwrap();

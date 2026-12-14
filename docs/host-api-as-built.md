@@ -194,3 +194,9 @@ from its first publication; every such change is also in `status.md`.
   `MemoryScopes::set_memory` give an app its `MemoryGrant`.
   `MemoryHost.memory` is a `FakeMemoryStore` under `MemoryKit`, which
   the host turns into the three memory tools; a purge keeps memory.
+- **`HostError` is `#[non_exhaustive]`**: a caller outside the host
+  matches it with a wildcard arm, and treats a kind it does not know as
+  a generic error. Two kinds are added for calls that need an idle
+  session: `Busy` (a turn is running) and `NothingToCompact` (a
+  compaction was asked for and there is nothing to gain). No call
+  answers either yet.
