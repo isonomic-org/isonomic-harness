@@ -16,6 +16,7 @@
 //! - [`check_request`], which says whether a request is well formed, for
 //!   tests to run on every request a model receives.
 //! - [`context_snapshot`], a request as readable lines for snapshots.
+//! - [`tokens`], the token estimate of a request, by character class.
 //! - [`faults::FaultyStore`], a store that follows a fault plan, for tests.
 
 pub mod check;
@@ -28,6 +29,7 @@ mod probe;
 pub mod recall;
 pub mod render;
 pub mod store;
+pub mod tokens;
 
 pub use check::check_request;
 pub use history::{heuristic_title, request_for, resolve_fork, HistoryError};

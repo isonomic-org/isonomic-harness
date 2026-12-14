@@ -24,9 +24,10 @@ fn chat(profile: Profile) -> Driver {
 /// The window: the context less the reply's 1,024 tokens.
 const WINDOW: u64 = 8192 - 1024;
 
-/// Text of about `tokens` tokens.
+/// Text of about `tokens` tokens: "word " is five plain characters, 15
+/// twelfths, so 11/8 of a token with the estimate's margin.
 fn text(tokens: usize) -> String {
-    "word ".repeat(tokens * 4 / 5)
+    "word ".repeat(tokens * 8 / 11)
 }
 
 fn last_step(d: &Driver) -> Option<(Purpose, bool)> {

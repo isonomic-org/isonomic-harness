@@ -134,7 +134,7 @@ fn fits_when_under_budget() {
     let (r, cx) = session(&[6_000, 6_000]);
     let p = probe(&cx);
     let tokens = estimate(&r.events, &p, None);
-    assert!(tokens > 3_000);
+    assert!(tokens > 3_300);
     assert_eq!(
         plan(&r.events, &p, &cfg(tokens, true)),
         Plan::Fits { tokens }
@@ -146,15 +146,15 @@ fn trims_oldest_first_and_replay_is_exact() {
     let (mut r, mut cx) = session(&[6_000, 500, 6_000]);
     let p = probe(&cx);
     let before = estimate(&r.events, &p, None);
-    // Trimming one result saves about 1,350 tokens; ask for half that.
-    let Plan::Compact(c) = plan(&r.events, &p, &cfg(before - 700, true)) else {
+    // Trimming one result saves about 1,475 tokens; ask for half that.
+    let Plan::Compact(c) = plan(&r.events, &p, &cfg(before - 740, true)) else {
         panic!("expected trims only");
     };
     assert_eq!(c.trimmed.len(), 1);
     assert_eq!(c.trimmed[0].call, CallId::from("cal_0000"));
     assert_eq!(c.trimmed[0].original_bytes, 5_995);
     assert_eq!(c.tokens_before, before);
-    assert!(c.tokens_after <= before - 700);
+    assert!(c.tokens_after <= before - 740);
     assert!(c.summary.is_none());
 
     r.emit(&cx, Event::Compacted(c.clone()));

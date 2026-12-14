@@ -51,9 +51,16 @@ impl ModelRequest {
         fnv1a64(&self.bytes())
     }
 
-    /// A rough token estimate (four bytes a token).
+    /// The token estimate of this request with no measured rate: each
+    /// character by its class, the overheads of messages and tools, and a
+    /// 10 percent margin (see [`crate::tokens`]).
     pub fn estimate_tokens(&self) -> u64 {
-        (self.bytes().len() as u64).div_ceil(4)
+        self.estimate_with(crate::tokens::Rate::default())
+    }
+
+    /// The token estimate with a model's measured rate.
+    pub fn estimate_with(&self, rate: crate::tokens::Rate) -> u64 {
+        crate::tokens::to_tokens(crate::tokens::request_twelfths(self, rate))
     }
 }
 

@@ -59,6 +59,11 @@ fn bench(profile: Profile, write: bool) -> Bench {
 
 impl Bench {
     fn calls(&self, calls: &[(&str, &str)]) {
+        // From the third turn on the requests pass the test preset's
+        // 2,000-token budget: a summary step takes its own reply, not the
+        // calls queued for the turn.
+        let summary = "The notes were changed, and an undo was asked for.";
+        self.m.model.text_on("summary", summary);
         self.m.model.calls(calls);
         let input = Input {
             content: vec![Block::text("Go on.")],
