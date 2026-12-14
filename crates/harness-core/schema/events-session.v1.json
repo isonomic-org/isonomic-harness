@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/events-session.v1.json",
+  "title": "Isonomic session event, schema v1: session events",
+  "description": "The payloads of the session events (session.start, session.status, forked, system, title, compacted, memory) and the memory reference they share.",
+  "$defs": {
+    "memory_ref": {
+      "type": "object",
+      "required": ["id", "revision", "hash"],
+      "properties": { "id": { "$ref": "session-event.v1.json#/$defs/id" }, "revision": { "type": "integer", "minimum": 1 }, "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+    },
+    "memory_policy": { "enum": ["used", "withheld", "off"] },
+    "session.start": {
+      "type": "object",
+      "required": ["type", "class", "app", "principal", "preset"],
+      "properties": {
+        "type": { "const": "session.start" },
+        "class": { "enum": ["interactive", "autonomous", "delegated"] },
+        "app": { "$ref": "session-event.v1.json#/$defs/id" },
+        "principal": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["user", "agent"] }, "id": { "type": "string" } }
+        },
+        "preset": {
+          "type": "object",
+          "required": ["id", "version"],
+          "properties": { "id": { "$ref": "session-event.v1.json#/$defs/id" }, "version": { "$ref": "session-event.v1.json#/$defs/uint" } }
+        },
+        "parent": {
+          "type": "object",
+          "required": ["session", "call"],
+          "properties": { "session": { "$ref": "session-event.v1.json#/$defs/id" }, "call": { "$ref": "session-event.v1.json#/$defs/id" } }
+        },
+        "profile": { "enum": ["intel", "low", "standard", "high"] },
+        "model": { "type": "string", "minLength": 1 },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "tokens": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "steps": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "wall_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "cost_micros": { "$ref": "session-event.v1.json#/$defs/uint" }
+          }
+        },
+        "components": {
+          "type": "object",
+          "properties": {
+            "show": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1 }, "description": "At most 5 core names; widgets of the tier do not count." },
+            "ask": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1 }, "description": "At most 5 core names; widgets of the tier do not count." },
+            "catalog": { "type": "string", "minLength": 1, "maxLength": 4096 },
+            "batch": { "type": "boolean", "description": "The app draws one approval over several calls." }
+          }
+        }
+      }
+    },
+    "session.status": {
+      "type": "object",
+      "required": ["type", "status"],
+      "properties": {
+        "type": { "const": "session.status" },
+        "status": { "enum": ["active", "awaiting_client", "failed"] },
+        "reason": { "type": "string" },
+        "calls": { "$ref": "session-event.v1.json#/$defs/ids" },
+        "deadline": { "$ref": "session-event.v1.json#/$defs/millis" }
+      }
+    },
+    "forked": {
+      "type": "object",
+      "required": ["type", "from", "at_seq", "reason"],
+      "properties": {
+        "type": { "const": "forked" },
+        "from": { "$ref": "session-event.v1.json#/$defs/id" },
+        "at_seq": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "after_turn": { "$ref": "session-event.v1.json#/$defs/id" },
+        "reason": { "enum": ["edit", "regenerate", "branch"] }
+      }
+    },
+    "system": {
+      "type": "object",
+      "required": ["type", "origin", "text"],
+      "properties": {
+        "type": { "const": "system" },
+        "origin": { "enum": ["preset", "context", "notice"] },
+        "text": { "$ref": "session-event.v1.json#/$defs/text" },
+        "context": {
+          "type": "object",
+          "required": ["date", "time_zone", "language"],
+          "properties": { "date": { "type": "string" }, "time_zone": { "type": "string" }, "language": { "type": "string" }, "location": { "type": "string" }, "folders": { "type": "array", "items": { "type": "string" } } }
+        },
+        "memory": { "type": "array", "items": { "$ref": "#/$defs/memory_ref" } },
+        "memory_policy": { "$ref": "#/$defs/memory_policy" }
+      }
+    },
+    "title": {
+      "type": "object",
+      "required": ["type", "title", "source"],
+      "properties": { "type": { "const": "title" }, "title": { "type": "string" }, "source": { "enum": ["model", "heuristic", "user"] } }
+    },
+    "compacted": {
+      "type": "object",
+      "required": ["type", "through_seq", "tokens_before", "tokens_after"],
+      "properties": {
+        "type": { "const": "compacted" },
+        "through_seq": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "trimmed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["call", "original_bytes", "head_bytes", "tail_bytes"],
+            "properties": {
+              "call": { "$ref": "session-event.v1.json#/$defs/id" },
+              "original_bytes": { "$ref": "session-event.v1.json#/$defs/uint" },
+              "head_bytes": { "$ref": "session-event.v1.json#/$defs/uint" },
+              "tail_bytes": { "$ref": "session-event.v1.json#/$defs/uint" }
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "required": ["text", "turns"],
+          "properties": { "text": { "type": "string" }, "turns": { "$ref": "session-event.v1.json#/$defs/ids" } }
+        },
+        "tokens_before": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "tokens_after": { "$ref": "session-event.v1.json#/$defs/uint" }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "required": ["type", "op", "ref", "scope"],
+      "properties": {
+        "type": { "const": "memory" },
+        "op": { "enum": ["created", "revised", "deleted"] },
+        "ref": { "$ref": "#/$defs/memory_ref" },
+        "scope": { "enum": ["user", "app", "agent"] },
+        "evidence_seq": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

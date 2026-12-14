@@ -3,10 +3,12 @@
 
 //! A small JSON Schema checker for the event schema.
 //!
-//! It supports exactly the keywords `session-event.v1.json` uses and fails on
-//! any other, so the schema can never quietly outgrow the checker.
+//! It supports exactly the keywords the event schema's files use and fails
+//! on any other, so the schema can never quietly outgrow the checker. The
+//! schema is a root and parts ([`harness_core::SCHEMA_PARTS`]); [`bundle`]
+//! joins them into the one document [`check`] reads.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 const ANNOTATIONS: &[&str] = &[
     "$schema",
@@ -16,6 +18,65 @@ const ANNOTATIONS: &[&str] = &[
     "description",
     "$comment",
 ];
+
+/// The event schema of this build, its parts joined into the root.
+pub fn event_schema() -> Value {
+    bundle(harness_core::JSON_SCHEMA, harness_core::SCHEMA_PARTS)
+        .unwrap_or_else(|e| panic!("the event schema does not bundle: {e}"))
+}
+
+/// `root` with every part's `$defs` copied into its own `$defs`, and every
+/// `$ref` of the form `<file>#/$defs/<name>`, where `<file>` is the root
+/// ([`harness_core::SCHEMA_ROOT`]) or one of `parts`, rewritten to
+/// `#/$defs/<name>`. Errors: a file that is not JSON or has no `$defs`
+/// object, and a name defined twice.
+pub fn bundle(root: &str, parts: &[(&str, &str)]) -> Result<Value, String> {
+    let parse = |file: &str, text: &str| -> Result<Value, String> {
+        serde_json::from_str(text).map_err(|e| format!("{file}: {e}"))
+    };
+    let defs_of = |file: &str, v: &mut Value| -> Result<Map<String, Value>, String> {
+        match v.get_mut("$defs").map(Value::take) {
+            Some(Value::Object(defs)) => Ok(defs),
+            _ => Err(format!("{file}: no $defs object")),
+        }
+    };
+    let mut out = parse(harness_core::SCHEMA_ROOT, root)?;
+    let mut defs = defs_of(harness_core::SCHEMA_ROOT, &mut out)?;
+    for (file, text) in parts {
+        for (name, def) in defs_of(file, &mut parse(file, text)?)? {
+            if defs.insert(name.clone(), def).is_some() {
+                return Err(format!("{file}: {name} is defined twice"));
+            }
+        }
+    }
+    out["$defs"] = Value::Object(defs);
+    let mut files: Vec<&str> = parts.iter().map(|(file, _)| *file).collect();
+    files.push(harness_core::SCHEMA_ROOT);
+    local_refs(&mut out, &files);
+    Ok(out)
+}
+
+/// Rewrite `<file>#...` references to `#...` for the files of a bundle.
+fn local_refs(v: &mut Value, files: &[&str]) {
+    match v {
+        Value::Object(map) => {
+            for (key, x) in map.iter_mut() {
+                match x {
+                    Value::String(r) if key == "$ref" => {
+                        if let Some((file, rest)) = r.split_once('#') {
+                            if files.contains(&file) {
+                                *r = format!("#{rest}");
+                            }
+                        }
+                    }
+                    _ => local_refs(x, files),
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|x| local_refs(x, files)),
+        _ => {}
+    }
+}
 
 /// Check `instance` against `schema`. Errors name the failing path.
 pub fn check(schema: &Value, instance: &Value) -> Result<(), Vec<String>> {
@@ -185,5 +246,18 @@ mod tests {
         assert!(check(&schema, &json!({})).is_err());
         let odd = json!({"pattern": "x"});
         assert!(check(&odd, &json!("x")).is_err());
+    }
+
+    #[test]
+    fn a_bundle_joins_parts_and_refuses_a_name_twice() {
+        let root = r##"{"$defs":{"n":{"type":"integer"}},"$ref":"p.v1.json#/$defs/pair"}"##;
+        let part = r##"{"$defs":{"pair":{"type":"array","items":{"$ref":"session-event.v1.json#/$defs/n"}}}}"##;
+        let joined = bundle(root, &[("p.v1.json", part)]).unwrap();
+        assert_eq!(joined["$ref"], "#/$defs/pair");
+        assert!(check(&joined, &json!([1, 2])).is_ok());
+        assert!(check(&joined, &json!(["x"])).is_err());
+        let twice = r#"{"$defs":{"n":{}}}"#;
+        assert!(bundle(root, &[("p.v1.json", twice)]).is_err());
+        assert!(bundle(root, &[("p.v1.json", "{}")]).is_err());
     }
 }

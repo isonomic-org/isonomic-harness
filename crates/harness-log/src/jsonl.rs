@@ -143,11 +143,14 @@ pub fn check_event(e: &SessionEvent) -> Result<(), LogError> {
     })
 }
 
-/// Write events as a generation at the current version. It writes what it
-/// is given: an event [`check_event`] refuses makes a generation
-/// [`decode`] refuses.
+/// Write events as a generation at the current version, under the header
+/// [`LogHeader::for_events`] gives them: its revision is the lowest that
+/// covers every event, so a log with no item of a later revision says 1.
+/// It writes what it is given: an event [`check_event`] refuses makes a
+/// generation [`decode`] refuses.
 pub fn encode(events: &[SessionEvent]) -> String {
-    let mut out = serde_json::to_string(&LogHeader::current()).expect("header serializes");
+    let header = LogHeader::for_events(events);
+    let mut out = serde_json::to_string(&header).expect("header serializes");
     out.push('\n');
     for e in events {
         out.push_str(&serde_json::to_string(e).expect("event serializes"));
@@ -156,7 +159,8 @@ pub fn encode(events: &[SessionEvent]) -> String {
     out
 }
 
-/// Read a generation, migrating it to the current version.
+/// Read a generation, migrating it to the current version. Any revision
+/// of a version this build reads is accepted.
 pub fn decode(text: &str) -> Result<Generation, LogError> {
     let mut lines = text
         .lines()

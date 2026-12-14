@@ -12,6 +12,8 @@ serde.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# Tests only: the schema checker and the fixtures.
+harness-testkit.workspace = true
 
 [lints]
 workspace = true

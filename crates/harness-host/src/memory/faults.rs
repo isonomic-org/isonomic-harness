@@ -37,7 +37,7 @@ pub enum ModelFault {
     RateLimit(u64),
     /// The stream fails with `model.server_error`.
     ServerError,
-    /// The stream fails with `model.context_overflow`.
+    /// The stream fails with `context.overflow`.
     Overflow,
     /// Text, then the final event with stop `MaxTokens`.
     MaxTokens(String),

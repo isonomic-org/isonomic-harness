@@ -231,13 +231,14 @@ fn every_error_code_has_a_snapshot_line() {
 #[test]
 fn every_errors_module_lists_each_of_its_codes_once() {
     use harness_core::kits::{files_errors, web_errors};
-    use harness_core::{components, shell};
-    let lists: [&[&str]; 5] = [
+    use harness_core::{components, runtime, shell};
+    let lists: [&[&str]; 6] = [
         files_errors::ALL,
         web_errors::ALL,
         harness_core::kits::browser_errors::ALL,
         shell::errors::ALL,
         components::CODES,
+        runtime::errors::ALL,
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");
@@ -246,4 +247,5 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(*files_errors::ALL.last().unwrap(), files_errors::CHANGED);
     assert_eq!(web_errors::ALL.len(), 6);
     assert_eq!(shell::errors::ALL.len(), 4);
+    assert_eq!(runtime::errors::ALL.len(), 17);
 }

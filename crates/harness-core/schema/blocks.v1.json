@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/blocks.v1.json",
+  "title": "Isonomic session event, schema v1: content blocks",
+  "description": "Content blocks: the parts of a message, a reply and a tool result.",
+  "$defs": {
+    "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+    "block": {
+      "oneOf": [
+        { "type": "object", "required": ["type", "text"], "properties": { "type": { "const": "text" }, "text": { "$ref": "session-event.v1.json#/$defs/text" } } },
+        {
+          "type": "object",
+          "required": ["type", "text"],
+          "properties": { "type": { "const": "reasoning" }, "text": { "$ref": "session-event.v1.json#/$defs/text" }, "elapsed_ms": { "$ref": "session-event.v1.json#/$defs/uint" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "blob", "name", "media_type", "bytes"],
+          "properties": {
+            "type": { "const": "attachment" },
+            "blob": { "$ref": "session-event.v1.json#/$defs/id" },
+            "name": { "type": "string" },
+            "media_type": { "type": "string" },
+            "bytes": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "text": { "$ref": "session-event.v1.json#/$defs/text" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "target", "id", "label"],
+          "properties": { "type": { "const": "mention" }, "target": { "type": "string" }, "id": { "type": "string" }, "label": { "type": "string" } }
+        },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "json" }, "value": { "$ref": "session-event.v1.json#/$defs/any" } } },
+        { "type": "object", "required": ["type", "id", "revision", "hash"], "properties": { "type": { "const": "memory_ref" }, "id": { "$ref": "session-event.v1.json#/$defs/id" }, "revision": { "type": "integer", "minimum": 1 }, "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } }
+      ]
+    }
+  }
+}

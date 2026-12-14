@@ -32,7 +32,7 @@ pub const SCRIPT_EXHAUSTED: &str = "model.script_exhausted";
 /// The code of a request that failed the request check.
 pub const BAD_REQUEST: &str = "test.bad_request";
 /// The code of a request larger than the reported context.
-pub const CONTEXT_OVERFLOW: &str = "model.context_overflow";
+pub const CONTEXT_OVERFLOW: &str = harness_core::runtime::errors::CONTEXT_OVERFLOW;
 /// The built-in lane names.
 pub const REPLY: &str = "reply";
 /// See [`REPLY`].

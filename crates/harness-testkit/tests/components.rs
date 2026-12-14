@@ -130,7 +130,7 @@ fn every_call_follows_the_turn_rule() {
 
 #[test]
 fn the_schema_holds_the_set_to_its_bounds() {
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = schema_check::event_schema();
     let line = |components: &str| -> serde_json::Value {
         serde_json::from_str(&format!(
             r#"{{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{{"kind":"user"}},"preset":{{"id":"chat","version":8}},"components":{components}}}"#

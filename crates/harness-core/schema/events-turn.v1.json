@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/events-turn.v1.json",
+  "title": "Isonomic session event, schema v1: turn and step events",
+  "description": "The payloads of the turn and step events (turn.start, user, step.start, assistant, attempt, step.end, turn.end) and the usage, error and stream chunk they share.",
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "transient": { "type": "boolean" } }
+    },
+    "usage": {
+      "type": "object",
+      "required": ["input_tokens", "output_tokens"],
+      "properties": {
+        "input_tokens": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "output_tokens": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "reasoning_tokens": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "cached_tokens": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "cost_micros": { "$ref": "session-event.v1.json#/$defs/uint" }
+      }
+    },
+    "chunk": {
+      "description": "[block, bytes, at_ms]: bytes of UTF-8 appended to content[block], at_ms after the step started.",
+      "type": "array",
+      "items": { "$ref": "session-event.v1.json#/$defs/uint" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "turn.start": {
+      "type": "object",
+      "required": ["type", "cause"],
+      "properties": {
+        "type": { "const": "turn.start" },
+        "cause": { "enum": ["user", "continue", "wake", "delegate"] },
+        "wake": {
+          "type": "object",
+          "required": ["source", "id"],
+          "properties": { "source": { "enum": ["schedule", "heartbeat", "channel", "webhook"] }, "id": { "type": "string" } }
+        }
+      }
+    },
+    "user": {
+      "type": "object",
+      "required": ["type", "content"],
+      "properties": { "type": { "const": "user" }, "content": { "$ref": "blocks.v1.json#/$defs/blocks" } }
+    },
+    "step.start": {
+      "type": "object",
+      "required": ["type", "purpose", "model", "params"],
+      "properties": {
+        "type": { "const": "step.start" },
+        "purpose": { "enum": ["reply", "title", "summary"] },
+        "model": { "type": "string" },
+        "params": {
+          "type": "object",
+          "required": ["max_output_tokens", "reasoning"],
+          "properties": {
+            "max_output_tokens": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "reasoning": { "enum": ["off", "low", "medium", "high"] },
+            "options": { "type": "object" }
+          }
+        },
+        "memory_policy": { "$ref": "events-session.v1.json#/$defs/memory_policy" },
+        "tools": { "type": "array", "items": { "$ref": "events-tool.v1.json#/$defs/tool_spec" } }
+      }
+    },
+    "assistant": {
+      "type": "object",
+      "required": ["type", "content", "stop", "stream"],
+      "properties": {
+        "type": { "const": "assistant" },
+        "content": { "$ref": "blocks.v1.json#/$defs/blocks" },
+        "stop": { "enum": ["end", "tool_use", "max_tokens", "cancelled"] },
+        "stream": { "type": "array", "items": { "$ref": "#/$defs/chunk" } },
+        "usage": { "$ref": "#/$defs/usage" },
+        "continues": { "$ref": "session-event.v1.json#/$defs/uint" }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "required": ["type", "outcome"],
+      "properties": {
+        "type": { "const": "attempt" },
+        "outcome": { "enum": ["error", "cancelled", "refused"] },
+        "error": { "$ref": "#/$defs/error" },
+        "content": { "$ref": "blocks.v1.json#/$defs/blocks" },
+        "usage": { "$ref": "#/$defs/usage" },
+        "retry": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "will_retry": { "type": "boolean" }
+      }
+    },
+    "step.end": {
+      "type": "object",
+      "required": ["type", "outcome", "duration_ms"],
+      "properties": {
+        "type": { "const": "step.end" },
+        "outcome": { "enum": ["complete", "tool_calls", "cancelled", "failed", "refused", "budget"] },
+        "duration_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "usage": { "$ref": "#/$defs/usage" }
+      }
+    },
+    "turn.end": {
+      "type": "object",
+      "required": ["type", "stop", "steps", "duration_ms", "usage"],
+      "properties": {
+        "type": { "const": "turn.end" },
+        "stop": { "enum": ["done", "cancelled", "failed", "budget", "rejected", "refused", "interrupted"] },
+        "steps": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "duration_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "usage": { "$ref": "#/$defs/usage" },
+        "reason": { "type": "string" },
+        "error": { "$ref": "#/$defs/error" },
+        "budget": {
+          "type": "object",
+          "required": ["kind", "limit", "used"],
+          "properties": { "kind": { "enum": ["tokens", "steps", "wall_time", "cost"] }, "limit": { "$ref": "session-event.v1.json#/$defs/uint" }, "used": { "$ref": "session-event.v1.json#/$defs/uint" } }
+        }
+      }
+    }
+  }
+}

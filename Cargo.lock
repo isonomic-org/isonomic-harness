@@ -87,6 +87,7 @@ dependencies = [
 name = "harness-core"
 version = "0.1.0"
 dependencies = [
+ "harness-testkit",
  "serde",
  "serde_json",
 ]
@@ -159,6 +160,10 @@ dependencies = [
  "serde",
  "toml",
 ]
+
+[[package]]
+name = "harness-senses"
+version = "0.1.0"
 
 [[package]]
 name = "harness-skills"

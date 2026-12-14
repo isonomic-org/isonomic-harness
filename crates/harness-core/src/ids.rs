@@ -79,6 +79,10 @@ id!(
     BlobId
 );
 id!(
+    /// A capture of the screen or of sound.
+    CaptureId
+);
+id!(
     /// An app, as resolved from its capability token.
     AppId
 );

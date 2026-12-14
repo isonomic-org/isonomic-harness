@@ -177,7 +177,7 @@ fn strict_mode_holds_a_request_to_the_reported_context() {
     let [Err(e)] = &out[..] else {
         panic!("one error: {out:?}")
     };
-    assert_eq!(e.code, "model.context_overflow");
+    assert_eq!(e.code, "context.overflow");
     assert_eq!(e.message, "The request is larger than the model's context.");
     // The reply is still there: the check consumed nothing.
     assert_eq!(model.finish(), Err("reply: 1 unused".to_owned()));

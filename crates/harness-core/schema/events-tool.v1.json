@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/events-tool.v1.json",
+  "title": "Isonomic session event, schema v1: tool events",
+  "description": "The payloads of the tool, approval, question and artifact events, and the tool spec, scope, decider and effects they share.",
+  "$defs": {
+    "effects": {
+      "type": "array",
+      "items": { "enum": ["reads_private_data", "ingests_untrusted_content", "acts_outward", "executes_code", "modifies_data"] }
+    },
+    "tool_kind": { "enum": ["engine", "client", "cell", "display"] },
+    "scope_kind": { "enum": ["folder", "web", "site", "skills"] },
+    "remember": { "enum": ["once", "session", "always"] },
+    "scope": {
+      "type": "object",
+      "required": ["kind", "id", "label"],
+      "properties": { "kind": { "$ref": "#/$defs/scope_kind" }, "id": { "type": "string" }, "label": { "type": "string" } }
+    },
+    "decider": {
+      "type": "object",
+      "required": ["scope"],
+      "properties": { "scope": { "enum": ["shell", "app", "host"] }, "app": { "$ref": "session-event.v1.json#/$defs/id" } }
+    },
+    "tool_spec": {
+      "type": "object",
+      "required": ["name", "description", "input_schema", "kind", "concurrency"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "input_schema": { "type": "object" },
+        "kind": { "$ref": "#/$defs/tool_kind" },
+        "effects": { "$ref": "#/$defs/effects" },
+        "concurrency": { "enum": ["parallel", "serial"] },
+        "scope": { "$ref": "#/$defs/scope_kind" }
+      }
+    },
+    "tool.call": {
+      "type": "object",
+      "required": ["type", "call", "tool", "kind", "input"],
+      "properties": {
+        "type": { "const": "tool.call" },
+        "call": { "$ref": "session-event.v1.json#/$defs/id" },
+        "tool": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/tool_kind" },
+        "input": { "$ref": "session-event.v1.json#/$defs/any" },
+        "input_raw": { "type": "string" },
+        "effects": { "$ref": "#/$defs/effects" },
+        "batch": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "child": { "$ref": "session-event.v1.json#/$defs/id" }
+      }
+    },
+    "tool.result": {
+      "type": "object",
+      "required": ["type", "call", "outcome"],
+      "properties": {
+        "type": { "const": "tool.result" },
+        "call": { "$ref": "session-event.v1.json#/$defs/id" },
+        "outcome": { "enum": ["ok", "error", "denied", "timeout", "cancelled"] },
+        "content": { "$ref": "blocks.v1.json#/$defs/blocks" },
+        "error": { "$ref": "events-turn.v1.json#/$defs/error" },
+        "truncated": {
+          "type": "object",
+          "required": ["original_bytes", "head_bytes", "tail_bytes"],
+          "properties": { "original_bytes": { "$ref": "session-event.v1.json#/$defs/uint" }, "head_bytes": { "$ref": "session-event.v1.json#/$defs/uint" }, "tail_bytes": { "$ref": "session-event.v1.json#/$defs/uint" } }
+        },
+        "duration_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "display": { "enum": ["shown", "retry", "fallback"] },
+        "meta": { "$ref": "session-event.v1.json#/$defs/any" }
+      }
+    },
+    "approval.request": {
+      "type": "object",
+      "required": ["type", "approval", "summary", "rule"],
+      "properties": {
+        "type": { "const": "approval.request" },
+        "approval": { "$ref": "session-event.v1.json#/$defs/id" },
+        "call": { "$ref": "session-event.v1.json#/$defs/id" },
+        "summary": { "type": "string" },
+        "rule": { "enum": ["acts_outward", "executes_code", "three_flag", "autonomy", "grant"] },
+        "effects": { "$ref": "#/$defs/effects" },
+        "expires_at": { "$ref": "session-event.v1.json#/$defs/millis" },
+        "scope": { "$ref": "#/$defs/scope" },
+        "preview": {
+          "type": "array",
+          "items": { "type": "object", "required": ["label", "value"], "properties": { "label": { "type": "string" }, "value": { "type": "string" } } }
+        },
+        "reversible": { "type": "boolean" },
+        "remember": { "$ref": "#/$defs/remember" },
+        "confirm": { "enum": ["click", "typed"], "description": "Absent means click." },
+        "calls": { "type": "array", "minItems": 2, "items": { "$ref": "session-event.v1.json#/$defs/id" }, "description": "A batch: every call the decision covers, call first." }
+      }
+    },
+    "approval.decision": {
+      "type": "object",
+      "required": ["type", "approval", "decision", "basis", "by"],
+      "properties": {
+        "type": { "const": "approval.decision" },
+        "approval": { "$ref": "session-event.v1.json#/$defs/id" },
+        "decision": { "enum": ["allow", "deny"] },
+        "basis": { "enum": ["user", "ambiguous", "timeout", "policy", "cancelled"] },
+        "by": { "$ref": "#/$defs/decider" },
+        "answer": { "type": "string" },
+        "reason": { "type": "string" },
+        "remember": { "$ref": "#/$defs/remember" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "required": ["type", "question", "prompt"],
+      "properties": {
+        "type": { "const": "question" },
+        "question": { "$ref": "session-event.v1.json#/$defs/id" },
+        "call": { "$ref": "session-event.v1.json#/$defs/id" },
+        "prompt": { "type": "string" },
+        "options": {
+          "type": "array",
+          "items": { "type": "object", "required": ["id", "label"], "properties": { "id": { "type": "string" }, "label": { "type": "string" } } }
+        },
+        "multiple": { "type": "boolean" },
+        "free_text": { "type": "boolean" }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "required": ["type", "question", "by"],
+      "properties": {
+        "type": { "const": "answer" },
+        "question": { "$ref": "session-event.v1.json#/$defs/id" },
+        "selected": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "string" },
+        "skipped": { "type": "boolean" },
+        "by": { "$ref": "#/$defs/decider" }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["type", "artifact", "version", "op", "title", "media_type", "blob", "bytes"],
+      "properties": {
+        "type": { "const": "artifact" },
+        "artifact": { "$ref": "session-event.v1.json#/$defs/id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "op": { "enum": ["create", "update"] },
+        "title": { "type": "string" },
+        "media_type": { "type": "string" },
+        "blob": { "$ref": "session-event.v1.json#/$defs/id" },
+        "bytes": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "call": { "$ref": "session-event.v1.json#/$defs/id" }
+      }
+    }
+  }
+}

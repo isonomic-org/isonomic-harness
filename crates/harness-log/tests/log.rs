@@ -91,7 +91,7 @@ fn a_v0_generation_migrates_to_v1() {
     let g = decode(text).unwrap();
     assert_eq!(g.written_version, 0);
     assert_eq!(g.events.len(), 8);
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = schema_check::event_schema();
     for e in &g.events {
         assert!(!matches!(e.event, Event::Unknown(_)), "{e:?}");
         let json = serde_json::to_value(e).unwrap();

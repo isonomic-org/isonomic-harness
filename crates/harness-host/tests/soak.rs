@@ -159,7 +159,7 @@ fn soak_500_steps_under_the_fault_mix() {
         "model.timeout",
         "model.rate_limited",
         "model.server_error",
-        "model.context_overflow",
+        "context.overflow",
     ] {
         assert!(codes.contains(code), "{code}: {codes:?}");
     }

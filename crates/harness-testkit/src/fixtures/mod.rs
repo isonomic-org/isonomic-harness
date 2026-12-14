@@ -264,9 +264,11 @@ pub fn client_gone() -> Fixture {
     }
 }
 
-/// Events as a JSONL generation.
+/// Events as a JSONL generation, under the header
+/// [`LogHeader::for_events`] gives them.
 pub fn to_jsonl(events: &[SessionEvent]) -> String {
-    let mut out = serde_json::to_string(&LogHeader::current()).expect("header serializes");
+    let header = LogHeader::for_events(events);
+    let mut out = serde_json::to_string(&header).expect("header serializes");
     out.push('\n');
     for event in events {
         out.push_str(&serde_json::to_string(event).expect("event serializes"));
@@ -292,10 +294,15 @@ pub fn manifest(fixtures: &[Fixture]) -> String {
             })
         })
         .collect();
+    // The highest revision a fixture's header names, not the build's.
+    let revision = (fixtures.iter())
+        .map(|f| LogHeader::for_events(&f.events).revision)
+        .max()
+        .unwrap_or(1);
     let doc = serde_json::json!({
         "format": LOG_FORMAT,
         "version": SCHEMA_VERSION,
-        "revision": SCHEMA_REVISION,
+        "revision": revision,
         "generator": "cargo xtask fixtures",
         "fixtures": entries,
     });

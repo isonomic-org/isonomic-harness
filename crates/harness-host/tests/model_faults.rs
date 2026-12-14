@@ -254,12 +254,12 @@ fn fault_overflow_is_logged_as_expected() {
     let tries = attempts(&m, &s);
     assert_eq!(tries.len(), 1, "{tries:?}");
     let error = tries[0].error.clone().unwrap();
-    assert_eq!(error.code, "model.context_overflow");
+    assert_eq!(error.code, "context.overflow");
     assert!(!error.transient);
     assert!(!tries[0].will_retry);
     let end = turn_end(&m, &s).unwrap();
     assert_eq!(end.stop, TurnStop::Failed);
-    assert_eq!(end.error.unwrap().code, "model.context_overflow");
+    assert_eq!(end.error.unwrap().code, "context.overflow");
 }
 
 #[test]

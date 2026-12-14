@@ -21,7 +21,7 @@ request takes the next reply of its lane.
   the next reply of the reply lane, as one queue did before lanes, and
   with that empty too is answered "OK.". `strict()` turns this off: an
   empty lane is an error (`model.script_exhausted`), a request larger than
-  the reported context fails with `model.context_overflow`, and
+  the reported context fails with `context.overflow`, and
   `finish()` says which lanes have replies left, so a test can end by
   asserting `finish() == Ok(())`. New tests use strict mode.
 - **The request record.** Every request is kept with its lane:
@@ -77,7 +77,7 @@ queues one on the reply lane.
 | `Malformed { tool, raw }` | a call whose input is not JSON |
 | `RateLimit(ms)` | `model.rate_limited`, the wait in the message |
 | `ServerError` | `model.server_error` |
-| `Overflow` | `model.context_overflow` |
+| `Overflow` | `context.overflow` |
 | `MaxTokens(text)` | text, then a final event with stop `MaxTokens` |
 | `Slow { ms, text }` | the reply, held until the clock has moved `ms` |
 
