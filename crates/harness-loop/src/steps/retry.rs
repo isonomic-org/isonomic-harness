@@ -40,7 +40,7 @@ impl Session {
         if will_retry {
             // The same request again: the log has not changed for it.
             match self.step_request(&id) {
-                Ok(request) => return self.out.push(Output::Request { step: id, request }),
+                Ok(request) => return self.send_request(id, &purpose, request),
                 Err(e) => err = e,
             }
         }

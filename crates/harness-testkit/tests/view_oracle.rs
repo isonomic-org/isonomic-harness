@@ -146,3 +146,132 @@ fn plan_view_all_fixtures() {
     }
     assert!(checked > 300, "{checked} plans checked");
 }
+
+/// What lies between two reply steps that may change the earlier
+/// request's leading parts.
+#[derive(Default)]
+struct Between {
+    compacted: bool,
+    system: bool,
+    /// A turn left history, or a newer memory block took an older one's
+    /// place.
+    reach_back: bool,
+}
+
+fn withholds(s: &StepStart) -> bool {
+    matches!(
+        s.memory_policy,
+        Some(MemoryPolicy::Withheld | MemoryPolicy::Off)
+    )
+}
+
+/// Whether `b` is `a` grown at its end, as a continued reply grows.
+fn extends(a: &harness_log::Message, b: &harness_log::Message) -> bool {
+    use harness_log::Part;
+    let Some((last, head)) = a.content.split_last() else {
+        return a.role == b.role;
+    };
+    if a.role != b.role || b.content.len() < a.content.len() {
+        return false;
+    }
+    let grown = match (last, &b.content[head.len()]) {
+        (Part::Text { text: x }, Part::Text { text: y }) => y.starts_with(x.as_str()),
+        (x, y) => x == y,
+    };
+    head == &b.content[..head.len()] && grown
+}
+
+// T-RUN-07-4
+#[test]
+fn fixtures_keep_prefix() {
+    let (mut pairs, mut strict) = (0, 0);
+    for f in harness_testkit::fixtures::all() {
+        for (id, events) in sessions(&f.events) {
+            let mut view = HistoryView::new(id.clone(), ViewOptions::default());
+            let mut prev: Option<(harness_log::ModelRequest, bool)> = None;
+            let mut between = Between::default();
+            for e in &events {
+                view.apply(e);
+                match &e.event {
+                    Event::Compacted(_) => between.compacted = true,
+                    Event::System(s) if s.origin == SystemOrigin::Preset => between.system = true,
+                    Event::System(s) if !s.memory.is_empty() => between.reach_back = true,
+                    Event::TurnEnd(t)
+                        if matches!(t.stop, TurnStop::Rejected | TurnStop::Refused) =>
+                    {
+                        between.reach_back = true
+                    }
+                    _ => {}
+                }
+                let (Event::StepStart(s), Some(step)) = (&e.event, &e.step) else {
+                    continue;
+                };
+                if s.purpose != Purpose::Reply {
+                    continue;
+                }
+                let b = view.request(step).unwrap();
+                let at = format!("{}: {id}, step {step}", f.name);
+                if let Some((a, held)) = prev.take().filter(|_| !between.compacted) {
+                    if !between.system {
+                        assert_eq!(a.system, b.system, "{at}");
+                    }
+                    if s.tools.is_none() {
+                        assert_eq!(a.tools, b.tools, "{at}");
+                    }
+                    if !between.reach_back && held == withholds(s) {
+                        let n = a.messages.len();
+                        assert!(b.messages.len() >= n, "{at}");
+                        let head = n.saturating_sub(1);
+                        assert_eq!(a.messages[..head], b.messages[..head], "{at}");
+                        if n > 0 && a.messages[head] != b.messages[head] {
+                            assert!(a.prefill, "{at}");
+                            assert!(extends(&a.messages[head], &b.messages[head]), "{at}");
+                        }
+                        strict += 1;
+                    }
+                    pairs += 1;
+                }
+                prev = Some((b, withholds(s)));
+                between = Between::default();
+            }
+        }
+    }
+    assert!(
+        pairs > 100 && strict > 100,
+        "{pairs} pairs, {strict} checked whole"
+    );
+}
+
+// T-RUN-09-3
+#[test]
+fn no_fixture_step_reports_unknown() {
+    use harness_log::view::PrefixReason;
+    let mut reports = 0;
+    for f in harness_testkit::fixtures::all() {
+        for (id, events) in sessions(&f.events) {
+            let mut view = HistoryView::new(id.clone(), ViewOptions::default());
+            for e in &events {
+                view.apply(e);
+                let (Event::StepStart(s), Some(step)) = (&e.event, &e.step) else {
+                    continue;
+                };
+                if s.purpose == Purpose::Title {
+                    continue;
+                }
+                view.request(step).unwrap();
+                let Some(report) = view.last_report().filter(|r| &r.step == step) else {
+                    continue;
+                };
+                let at = format!("{}: {id}, step {step}: {report:?}", f.name);
+                assert!(!report.reasons.contains(&PrefixReason::Unknown), "{at}");
+                assert_eq!(
+                    report.prefix_changed,
+                    !report.reasons.is_empty() && report.reasons != [PrefixReason::ContinueEdit],
+                    "{at}"
+                );
+                reports += 1;
+            }
+        }
+    }
+    assert!(reports > 100, "{reports} reports");
+}

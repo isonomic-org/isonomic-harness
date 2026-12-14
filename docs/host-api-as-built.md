@@ -200,3 +200,24 @@ from its first publication; every such change is also in `status.md`.
   session: `Busy` (a turn is running) and `NothingToCompact` (a
   compaction was asked for and there is nothing to gain). No call
   answers either yet.
+- **Reuse hints** (`ModelRequest.hints`, `RequestHints`): every request
+  carries `cache_key` (the session id; a fork with no compaction of its
+  own keeps its parent's; a title request `<id>:title`; a summary on
+  another model than the replies `<key>:summary`; a key over 80 bytes
+  becomes its hash) and `stable_prefix` (how many leading parts, the
+  system text, each tool and each message, equal the session's previous
+  reply or summary request; absent on the first after a load). Neither
+  is in the request's bytes or digest. A model client may map the key
+  to the server's slot or cache.
+- **`ModelCaps.tokens_per_kchar`**: tokens per 1,000 ASCII letters,
+  measured by the engine with the model's tokenizer; `None` keeps the
+  estimate's 250. The host hands it to the session's estimate.
+- **`Host::step_reports(caller, id)`**, shell only: the last 64 step
+  reports of a session (`harness_loop::StepReport`, one per reply or
+  summary step): the comparison with the previous request (whether its
+  leading part changed, why, and how many messages it carried) and the
+  input and cached tokens the model server reported. Live; nothing is
+  stored.
+- **Tool lists change between turns**: tools registered while a turn
+  runs are offered from the next turn on, so a turn's steps all send the
+  same tools and system text.

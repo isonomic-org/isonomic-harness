@@ -16,7 +16,17 @@ impl HistoryView {
     /// newest event history reads is built from the kept messages; any
     /// other step (a title or summary step, or a reply step with history
     /// events after its start) from the view's own log.
+    ///
+    /// Fills `hints`. For a reply or summary step it also compares the
+    /// request with the last one built (`last_report`); asked again for
+    /// the same step, it gives the same hints and report.
     pub fn request(&mut self, step: &StepId) -> Result<ModelRequest, HistoryError> {
+        let mut req = self.build(step)?;
+        self.hint(step, &mut req);
+        Ok(req)
+    }
+
+    fn build(&mut self, step: &StepId) -> Result<ModelRequest, HistoryError> {
         let live = self
             .start
             .as_ref()
@@ -41,6 +51,7 @@ impl HistoryView {
             privacy: Vec::new(),
             redacted: Vec::new(),
             as_of: e.at,
+            hints: Default::default(),
         };
         hold_memory(&mut req, ss.memory_policy.as_ref());
         Ok(req)

@@ -74,6 +74,7 @@ impl Session {
             client: ClientCalls::new(),
             client_gone: false,
             out: Vec::new(),
+            pending_tools: None,
         }
     }
 

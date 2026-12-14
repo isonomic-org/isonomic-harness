@@ -19,12 +19,14 @@ use live::{Globals, Live};
 
 pub use anchor::Anchor;
 pub use numbers::{TrimCandidate, Weigh};
+pub use prefix::{PrefixReason, PrefixReport, CACHE_KEY_MAX};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod anchor;
 mod apply;
 pub(crate) mod live;
 mod numbers;
+mod prefix;
 mod request;
 
 /// Settings of a view.
@@ -65,6 +67,17 @@ pub struct HistoryView {
     damaged: bool,
     held: Option<anchor::Held>,
     pending: Option<anchor::Pending>,
+    /// The session the view was made for.
+    session: SessionId,
+    /// The session of the newest event, and whether it compacted.
+    own: Option<SessionId>,
+    compacted_here: bool,
+    /// The cache key's session: the first, until a session compacts.
+    key: Option<SessionId>,
+    /// The model of the newest reply step.
+    reply_model: Option<String>,
+    marks: prefix::Marks,
+    built: Option<prefix::Built>,
 }
 
 /// Where the newest `step.start` stands.
@@ -79,7 +92,6 @@ struct Mark {
 impl HistoryView {
     /// An empty view for a session with no events yet.
     pub fn new(session: SessionId, options: ViewOptions) -> Self {
-        let _ = session;
         let rate = options.rate;
         HistoryView {
             options,
@@ -102,6 +114,13 @@ impl HistoryView {
             damaged: false,
             held: None,
             pending: None,
+            session,
+            own: None,
+            compacted_here: false,
+            key: None,
+            reply_model: None,
+            marks: prefix::Marks::default(),
+            built: None,
         }
     }
 

@@ -103,6 +103,8 @@ pub struct ScriptedModel {
     context: AtomicU64,
     /// Models that do not call tools, by name.
     no_tools: Mutex<Vec<String>>,
+    /// The tokens per 1,000 letters it reports.
+    rate: Mutex<Option<u32>>,
     /// The clock a slow reply waits on.
     pub(crate) clock: Mutex<Option<Arc<dyn Clock>>>,
 }
@@ -132,6 +134,12 @@ impl ScriptedModel {
     /// The context size, in tokens, it reports for every model from now on.
     pub fn set_context(&self, tokens: u64) {
         self.context.store(tokens, SeqCst);
+    }
+
+    /// The tokens per 1,000 letters it reports for every model from now
+    /// on (`ModelCaps::tokens_per_kchar`).
+    pub fn set_rate(&self, per_kchar: Option<u32>) {
+        *lock(&self.rate) = per_kchar;
     }
 
     /// Report `model` as one that does not call tools from now on.
@@ -314,6 +322,7 @@ impl ModelClient for ScriptedModel {
                 0 => 32_768,
                 n => n,
             },
+            tokens_per_kchar: *lock(&self.rate),
         }
     }
 

@@ -364,6 +364,7 @@ impl Inner {
                     .client_calls
                     .remove(&(slot.id.clone(), call));
             }
+            Output::Report(r) => crate::wake::report(slot, r),
             Output::Event(_) | Output::Refused(_) | Output::Idle => {}
         }
     }

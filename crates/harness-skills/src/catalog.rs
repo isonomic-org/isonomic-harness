@@ -154,17 +154,14 @@ impl Selection<'_> {
     }
 
     /// The offer order: skills the preset names, in its order; then
-    /// pinned ones; then the most recently used; then by name.
-    fn rank(&self, skill: &Skill) -> (usize, bool, std::cmp::Reverse<Option<Millis>>) {
+    /// pinned ones; then by name (byte order). Use does not move a skill,
+    /// so the section is the same each time the session loads.
+    fn rank(&self, skill: &Skill) -> (usize, bool) {
         let named = self
             .sources
             .iter()
             .position(|s| Root::parse(s).is_none() && *s == skill.name);
-        (
-            named.unwrap_or(usize::MAX),
-            !skill.pinned,
-            std::cmp::Reverse(skill.last_used),
-        )
+        (named.unwrap_or(usize::MAX), !skill.pinned)
     }
 }
 

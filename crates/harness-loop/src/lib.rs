@@ -31,6 +31,7 @@ mod gates;
 mod io;
 mod machine;
 mod memory;
+mod report;
 mod resolve;
 mod steps;
 mod stop;
@@ -51,6 +52,7 @@ pub use harness_policy::memory::MemoryAccess;
 pub use io::{Input, Output, Refusal};
 pub use machine::{Session, VIEW_IDLE_MS};
 pub use memory::{more_line, Placed};
+pub use report::{Report, StepReport};
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
 };
@@ -242,6 +244,13 @@ impl Config {
     /// The config with the model's context size (0 means unknown).
     pub fn with_context(mut self, tokens: u64) -> Self {
         self.context_tokens = (tokens > 0).then_some(tokens);
+        self
+    }
+
+    /// The measured tokens per 1,000 plain characters of the model, if
+    /// any (`tokens_per_kchar`).
+    pub fn with_rate(mut self, per_kchar: Option<u32>) -> Self {
+        self.tokens_per_kchar = per_kchar;
         self
     }
 

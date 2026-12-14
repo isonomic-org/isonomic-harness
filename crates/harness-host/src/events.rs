@@ -39,10 +39,11 @@ impl Feed {
     }
 }
 
-/// The subscribers of one session.
+/// The subscribers of one session, and the session's last step reports.
 #[derive(Default)]
 pub(crate) struct Hub {
     feeds: Mutex<Vec<Weak<Feed>>>,
+    pub(crate) steps: Mutex<VecDeque<harness_loop::StepReport>>,
 }
 
 impl Hub {

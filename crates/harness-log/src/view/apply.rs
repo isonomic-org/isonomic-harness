@@ -37,6 +37,7 @@ impl HistoryView {
             }
         }
         self.last = Some((event.session.clone(), event.seq));
+        self.track_session(event);
         if !read_by_history(&event.event) {
             return;
         }
@@ -72,6 +73,7 @@ impl HistoryView {
                     if let Some(tools) = &s.tools {
                         self.set_tools(tools);
                     }
+                    self.reply_model = Some(s.model.clone());
                 }
                 let prefill = match &mut self.newest_turn {
                     Some((turn, cont, replied)) if event.turn.as_ref() == Some(turn) => {
@@ -108,10 +110,12 @@ impl HistoryView {
             Event::System(_) if self.globals.memory_block(event, &self.purposes) => {
                 // The older block's memory leaves the messages.
                 let older = self.globals.newest_memory.replace(event.seq);
+                self.marks.memory += u64::from(older.is_some());
                 older.is_some()
             }
             Event::TurnEnd(t) if ends_dropped(t) => {
                 self.globals.dropped.extend(event.turn.clone());
+                self.marks.dropped += 1;
                 true
             }
             Event::TurnEnd(_) => {
@@ -124,6 +128,7 @@ impl HistoryView {
             }
             Event::Compacted(c) => {
                 self.globals.compacted(c);
+                self.marks.compactions += 1;
                 true
             }
             _ => false,

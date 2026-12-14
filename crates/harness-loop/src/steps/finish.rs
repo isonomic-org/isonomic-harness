@@ -24,6 +24,12 @@ impl Session {
             None
         };
         let id = step.id.clone();
+        if step.purpose != Purpose::Title {
+            let prefix = self.view.last_report().filter(|r| r.step == id).cloned();
+            let report = StepReport::done(id.clone(), prefix, &step.usage);
+            self.out.push(Output::Report(Report::Step(report)));
+        }
+        let Some(t) = self.turn.as_mut() else { return };
         // Keep the step's start time for step.end.
         t.phase = Phase::Model(Step {
             blocks: Vec::new(),

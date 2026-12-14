@@ -14,6 +14,7 @@ use harness_preset::TitlePath;
 use harness_tools::ClientCalls;
 use std::collections::{BTreeMap, VecDeque};
 
+mod pending;
 mod state;
 
 pub(crate) use state::{view_options, Phase, Step, Turn};
@@ -49,6 +50,8 @@ pub struct Session {
     pub(crate) client: ClientCalls,
     pub(crate) client_gone: bool,
     pub(crate) out: Vec<Output>,
+    /// A tool list taken while a turn was open, for the next turn.
+    pub(crate) pending_tools: Option<Vec<ToolSpec>>,
 }
 
 impl Session {
@@ -78,7 +81,7 @@ impl Session {
     /// The preset's system prompt for the tools offered now, then the
     /// app's component catalog while a display or ask tool is offered,
     /// then the skill catalog when the session has one.
-    fn preset_prompt(&self) -> String {
+    pub(crate) fn preset_prompt(&self) -> String {
         let cfg = &self.cfg;
         let mut text = cfg.preset.system_prompt_for(!cfg.tools.is_empty());
         for section in [cfg.catalog(), cfg.skills.as_deref()].into_iter().flatten() {
@@ -88,7 +91,7 @@ impl Session {
         text
     }
 
-    fn emit_preset_prompt(&mut self, text: String) {
+    pub(crate) fn emit_preset_prompt(&mut self, text: String) {
         self.emit(
             None,
             Event::System(System {
@@ -99,21 +102,6 @@ impl Session {
                 context: None,
             }),
         );
-    }
-
-    /// The offered tools changed. When that changes the preset's system
-    /// prompt (its tools section comes or goes), record the new one; later
-    /// requests use the latest `system(preset)`.
-    fn set_tools(&mut self, specs: Vec<ToolSpec>) {
-        self.cfg.set_tools(specs);
-        let current = self.events.iter().rev().find_map(|e| match &e.event {
-            Event::System(s) if s.origin == SystemOrigin::Preset => Some(&s.text),
-            _ => None,
-        });
-        let text = self.preset_prompt();
-        if current.is_some_and(|c| c != &text) {
-            self.emit_preset_prompt(text);
-        }
     }
 
     /// A fork: `parent` is the parent's resolved history through the fork
@@ -243,7 +231,7 @@ impl Session {
             Input::Answer(a) => self.answer(a),
             Input::ClientGone => self.client_gone(),
             Input::ClientBack => self.client_back(),
-            Input::Tools(specs) => self.set_tools(specs),
+            Input::Tools(specs) => self.take_tools(specs),
             Input::Rename(title) => {
                 self.titled = true;
                 self.emit(
@@ -338,6 +326,7 @@ impl Session {
     /// claim is taken here, in a loop, not from inside the one before, so
     /// the stack does not grow with the messages waiting.
     pub(crate) fn claim(&mut self) {
+        self.apply_pending_tools();
         if self.claiming {
             self.claim_again = true;
             return;

@@ -57,6 +57,8 @@ pub struct Shape {
     pub memory: bool,
     /// End inside an open turn whose next step is a reply step.
     pub open: bool,
+    /// A later reply step may offer another tool list.
+    pub tool_changes: bool,
 }
 
 impl Default for Shape {
@@ -68,6 +70,7 @@ impl Default for Shape {
             continues: true,
             memory: true,
             open: true,
+            tool_changes: true,
         }
     }
 }
@@ -215,7 +218,7 @@ impl Gen {
     fn step(&mut self, shape: &Shape, calls: bool) {
         let tools = match (self.tools_sent, self.lcg.chance(5)) {
             (false, _) => Some(vec![tools::read_note(), tools::search_notes()]),
-            (true, true) => Some(vec![tools::read_note()]),
+            (true, true) if shape.tool_changes => Some(vec![tools::read_note()]),
             _ => None,
         };
         self.tools_sent = true;

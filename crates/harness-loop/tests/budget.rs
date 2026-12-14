@@ -5,6 +5,7 @@
 
 mod common;
 use common::*;
+use harness_core::*;
 use harness_log::history::request_for;
 use harness_loop::*;
 
@@ -111,5 +112,60 @@ fn too_large_turn_sends_nothing() {
     assert_eq!(err.code, harness_core::runtime::errors::CONTEXT_TOO_LARGE);
     assert!(err.message.contains("about 2500 tokens"), "{}", err.message);
     assert!(err.message.contains("takes 2000"), "{}", err.message);
+    d.check();
+}
+
+/// The `step.start` of the request `step` made.
+fn start_of(d: &Driver, step: &StepId) -> StepStart {
+    let start = d.s.events().iter().find_map(|e| match &e.event {
+        Event::StepStart(s) if e.step.as_ref() == Some(step) => Some(s.clone()),
+        _ => None,
+    });
+    start.expect("a step.start")
+}
+
+// T-RUN-07-3
+#[test]
+fn tool_list_changes_only_at_turn_start() {
+    let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);
+    let note = spec("note", ToolKind::Client, &[], Concurrency::Parallel);
+    let mut d = Driver::with(Config::new(preset("test"), None, vec![now.clone()]));
+    d.user("What time is it?");
+    let first = d.step();
+    assert!(start_of(&d, &first).tools.is_some());
+    d.call_tools(&[("now", "{}")]);
+    let call = d.runs[0].0.call.clone();
+    d.tool_ok(&call, "10:00");
+    // Step 2 runs; a client tool is registered while it does.
+    let second = d.step();
+    assert_ne!(first, second);
+    let tools = d.last_request().tools.clone();
+    let system = d.last_request().system.clone();
+    d.send(Input::Tools(vec![now.clone(), note.clone()]));
+    d.call_tools(&[("now", "{}")]);
+    let call = d.runs[1].0.call.clone();
+    d.tool_ok(&call, "10:01");
+    // Step 3 keeps the turn's tool list and system text.
+    let third = d.step();
+    assert_ne!(second, third);
+    assert!(start_of(&d, &second).tools.is_none());
+    assert!(start_of(&d, &third).tools.is_none());
+    assert_eq!(d.last_request().tools, tools);
+    assert_eq!(d.last_request().system, system);
+    d.reply("It is ten.");
+    while d.s.running() {
+        d.reply("Time");
+    }
+    // The next turn's first step lists the new set.
+    d.user("And now?");
+    let next = d.step();
+    let listed: Vec<String> = start_of(&d, &next)
+        .tools
+        .expect("the new list")
+        .iter()
+        .map(|t| t.name.clone())
+        .collect();
+    assert!(listed.contains(&"note".to_string()), "{listed:?}");
+    assert_eq!(d.last_request().tools.len(), listed.len());
     d.check();
 }

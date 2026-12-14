@@ -57,8 +57,10 @@ chooses for one session:
    an entry that is a root's name is the root, never a skill;
 2. a skill is offered only when every kit it needs has a tool in the
    session;
-3. the order is: skills the preset names, in its order; pinned skills; the
-   most recently used; then by name;
+3. the order is: skills the preset names, in its order; pinned skills;
+   then by name (byte order). When a skill was last used does not move
+   it, so the section, and the system text that holds it, is the same
+   each time the session loads;
 4. the first `skill_entries` are put on lines, `- name: summary`, in at
    most `skill_bytes` for the whole section (`harness_core::offer`: Intel
    8 and 600, standard 24 and 2 KiB, high 48 and 4 KiB; low, no profile,

@@ -38,7 +38,32 @@ pub struct ModelRequest {
     /// ages count from it, so a replay gives the same ages. Not encoded.
     #[serde(skip)]
     pub as_of: Millis,
+    /// Advice for the model client; never serialised.
+    #[serde(skip)]
+    pub hints: RequestHints,
 }
+
+/// Advice for the model client. Not part of the request's canonical bytes
+/// or digest, and not compared by `PartialEq` on purpose: two requests
+/// with equal bytes are the same request.
+#[derive(Clone, Debug, Default)]
+pub struct RequestHints {
+    /// How many leading parts (the system text counts 1 when not empty,
+    /// each tool 1, each message 1) equal the session's previous reply
+    /// request. `None` on the first request built after a load.
+    pub stable_prefix: Option<u32>,
+    /// Names the server-side cache or slot this request belongs to. At
+    /// most 80 bytes of ASCII.
+    pub cache_key: Option<String>,
+}
+
+impl PartialEq for RequestHints {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for RequestHints {}
 
 impl ModelRequest {
     /// The canonical encoding.

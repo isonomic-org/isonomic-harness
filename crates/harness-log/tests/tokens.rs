@@ -43,6 +43,7 @@ fn one_message(text: &str) -> ModelRequest {
         privacy: vec![],
         redacted: vec![],
         as_of: 0,
+        hints: Default::default(),
     }
 }
 

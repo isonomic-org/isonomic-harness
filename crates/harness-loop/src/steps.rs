@@ -123,10 +123,7 @@ impl Session {
                 return self.fail_step(id, purpose, err);
             }
         }
-        self.out.push(Output::Request {
-            step: id.clone(),
-            request: request.clone(),
-        });
+        self.send_request(id.clone(), &purpose, request);
         if let Some(t) = self.turn.as_mut() {
             t.phase = Phase::Model(Step {
                 id,
@@ -144,9 +141,26 @@ impl Session {
         }
     }
 
+    /// Asks for `request`: a reply or summary step reports its prefix
+    /// first.
+    pub(crate) fn send_request(&mut self, step: StepId, purpose: &Purpose, request: ModelRequest) {
+        if purpose != &Purpose::Title {
+            let prefix = self.view.last_report().filter(|r| r.step == step);
+            let report = StepReport {
+                step: step.clone(),
+                prefix: prefix.cloned(),
+                input_tokens: None,
+                cached_tokens: None,
+            };
+            self.out.push(Output::Report(Report::Step(report)));
+        }
+        self.out.push(Output::Request { step, request });
+    }
+
     /// The request of `id`, whose `step.start` is written, from the view.
     /// Debug builds rebuild it from the log as well and fail the step when
-    /// the two differ.
+    /// the two differ, or when its leading part changed for no known
+    /// reason.
     pub(crate) fn step_request(&mut self, id: &StepId) -> Result<ModelRequest, ErrorInfo> {
         let code = runtime::errors::LOOP_HISTORY;
         let request = self
@@ -156,6 +170,12 @@ impl Session {
         #[cfg(debug_assertions)]
         {
             use harness_log::history::request_for;
+            use harness_log::view::PrefixReason;
+            let report = self.view.last_report().filter(|r| &r.step == id);
+            if report.is_some_and(|r| r.reasons.contains(&PrefixReason::Unknown)) {
+                let text = "The request's leading part changed for no known reason.";
+                return Err(ErrorInfo::new(code, text));
+            }
             let want =
                 request_for(&self.events, id).map_err(|e| ErrorInfo::new(code, e.to_string()))?;
             if want != request && want.bytes() != request.bytes() {
