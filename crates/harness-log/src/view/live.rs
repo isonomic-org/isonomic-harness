@@ -12,7 +12,7 @@
 //! the same `Globals`, both give the same messages, so a request from the
 //! view equals the one `request_for` rebuilds.
 
-use crate::history::{trim_text, NOT_SHOWN};
+use crate::history::{summary_text, trim_text, NOT_SHOWN};
 use crate::model::*;
 use crate::tokens::{message_twelfths, part_twelfths, Rate, MESSAGE_TWELFTHS};
 use harness_core::*;
@@ -100,9 +100,7 @@ impl Live {
             }
             if g.summarized.contains(t) {
                 if !self.summary_placed {
-                    let texts = g.summary.iter().cloned();
-                    let texts = texts.chain(g.note.then(|| NOT_SHOWN.to_owned()));
-                    let content: Vec<Part> = texts.map(|text| Part::Summary { text }).collect();
+                    let content = g.summary_parts();
                     if !content.is_empty() {
                         self.summary_msg = Some(self.add(Role::User, content, None));
                     }

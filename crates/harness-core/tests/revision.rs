@@ -30,12 +30,17 @@ fn f1_header_revision_is_lowest_that_covers() {
     // files at 1.
     assert_eq!(SCHEMA_REVISION, 2);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
-    // Events of revision 1 alone give 1.
+    // Events of revision 1 alone give 1; a fixture holding a revision-2
+    // item (a summary's carried turns) gives 2.
+    let mut old = 0;
     for (name, text) in common::committed() {
         let all = events(&text);
-        assert!(all.iter().all(|e| e.revision() == 1), "{name}");
-        assert_eq!(LogHeader::for_events(&all).revision, 1, "{name}");
+        let newer = all.iter().any(|e| e.revision() == 2);
+        let want = if newer { 2 } else { 1 };
+        assert_eq!(LogHeader::for_events(&all).revision, want, "{name}");
+        old += usize::from(!newer);
     }
+    assert!(old >= 17, "{old} fixtures of revision 1");
     // A type this build does not know was written by a newer revision.
     let unknown = line(r#"{"session":"ses_1","seq":2,"at":1,"type":"future.thing","n":1}"#);
     assert_eq!(unknown.revision(), SCHEMA_REVISION);
@@ -174,7 +179,9 @@ fn f5_old_logs_decode() {
         let first = text.lines().next().unwrap();
         let header: LogHeader = serde_json::from_str(first).unwrap();
         assert_eq!(header.check(), Ok(()), "{name}");
-        assert_eq!(header.revision, 1, "{name}");
+        // Fixtures written after revision 2 began may carry it.
+        let newer = ["summary-prefix"].iter().any(|n| name.contains(n));
+        assert_eq!(header.revision, if newer { 2 } else { 1 }, "{name}");
         let all = events(&text);
         assert!(!all.iter().any(|e| matches!(e.event, Event::Unknown(_))));
         // Written again by the header rule, the file is the same bytes.

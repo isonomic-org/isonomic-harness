@@ -22,6 +22,7 @@
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
+//! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
 
 mod approval;
@@ -43,6 +44,7 @@ pub mod kits_web;
 mod long_thread;
 pub mod memory;
 pub mod skills_basic;
+mod summary_prefix;
 mod tool_heavy;
 
 use harness_core::*;
@@ -94,6 +96,7 @@ pub fn all() -> Vec<Fixture> {
         kits_browser(),
         memory(),
         faults_model(),
+        summary_prefix(),
     ]
 }
 
@@ -225,6 +228,15 @@ pub fn faults_model() -> Fixture {
         name: "faults-model",
         committed: true,
         events: faults_model::record(),
+    }
+}
+
+/// summary-prefix.
+pub fn summary_prefix() -> Fixture {
+    Fixture {
+        name: "summary-prefix",
+        committed: true,
+        events: summary_prefix::record(),
     }
 }
 

@@ -4,10 +4,12 @@
 //! The scripted model: each request takes the next reply of its lane.
 //!
 //! A request's lane is the first added [`Lane`] that picks it, else
-//! [`TITLE`] or [`SUMMARY`] when its system text is that step's prompt,
-//! else [`REPLY`]. Every request is recorded with its lane and held to the
-//! request check (`harness_log::check::check_request`) unless the test
-//! called [`ScriptedModel::unchecked`]. In strict mode an empty lane is an
+//! [`TITLE`] when its system text is the title prompt, [`SUMMARY`] when
+//! its last message is the summary instruction alone (or, as before, its
+//! system text is that instruction), else [`REPLY`]. Every request is
+//! recorded with its lane and held to the request check
+//! (`harness_log::check::check_request`) unless the test called
+//! [`ScriptedModel::unchecked`]. In strict mode an empty lane is an
 //! error and a request larger than the reported context fails; lenient (the
 //! default), a request whose lane is empty takes the next reply of the
 //! reply lane, as one queue did before lanes, and with that empty too it is
@@ -19,7 +21,7 @@ use crate::traits::{CancelToken, ModelCaps, ModelClient};
 use harness_core::future::{iter, BoxStream, Stream};
 use harness_core::{Clock, ErrorInfo, Usage};
 use harness_log::check::check_request;
-use harness_log::history::{SUMMARY_PROMPT, TITLE_PROMPT};
+use harness_log::history::{is_summary_ask, SUMMARY_PROMPT, TITLE_PROMPT};
 use harness_log::{ModelEvent, ModelRequest, ModelStop};
 use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
@@ -270,6 +272,7 @@ impl ScriptedModel {
         let lane = match request.system.as_str() {
             TITLE_PROMPT => TITLE,
             SUMMARY_PROMPT => SUMMARY,
+            _ if is_summary_ask(&request.messages) => SUMMARY,
             _ => REPLY,
         };
         lane.to_owned()

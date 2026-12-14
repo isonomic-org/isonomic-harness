@@ -95,8 +95,8 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
                 }
                 let summary = Summary {
                     text: "x".repeat(SUMMARY_BYTES),
-                    turns: turns.to_vec(),
-                    carry: Vec::new(),
+                    carry: view.carry_for(&turns, cfg.keep_user_tokens),
+                    turns: turns.clone(),
                 };
                 if reply(&chosen, Some(&summary)) <= window {
                     return summarize(turns);

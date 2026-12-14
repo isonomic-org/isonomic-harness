@@ -6,7 +6,7 @@
 
 use harness_compact::*;
 use harness_core::*;
-use harness_log::history::request_for;
+use harness_log::history::{request_for, SUMMARY_PROMPT};
 use harness_log::tokens::{request_twelfths, Rate};
 use harness_testkit::tools::read_note;
 use harness_testkit::{Ctx, Recorder};
@@ -171,4 +171,51 @@ fn plan_compacts_to_low_water() {
         plan(&r.events, &probe, &roomy),
         Plan::Fits { tokens: 6_100 }
     );
+}
+
+/// The instruction of a summary step, as committed.
+const SUMMARY_SNAPSHOT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/summary_prompt.txt"
+);
+
+// T-RUN-12-1
+#[test]
+fn summary_prompt_snapshot() {
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        std::fs::write(SUMMARY_SNAPSHOT, format!("{SUMMARY_PROMPT}\n")).unwrap();
+    }
+    let saved = std::fs::read_to_string(SUMMARY_SNAPSHOT).unwrap_or_default();
+    assert_eq!(
+        saved.trim_end(),
+        SUMMARY_PROMPT,
+        "rerun with UPDATE_SNAPSHOTS=1"
+    );
+    let opening = "Summarise the conversation so far for yourself. Use exactly these headings.";
+    assert!(SUMMARY_PROMPT.starts_with(opening));
+    let heads = ["Goal:", "Done:", "State:", "Decisions:", "Open:"];
+    let at: Vec<usize> = heads
+        .iter()
+        .map(|h| SUMMARY_PROMPT.find(h).unwrap_or_else(|| panic!("{h}")))
+        .collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "{at:?}");
+    assert!(SUMMARY_PROMPT.contains("Do not call a tool."));
+}
+
+// T-RUN-12-3
+#[test]
+fn summary_keeps_newest_turns() {
+    // Six closed turns; with the newest of them left out, five before the
+    // current one, of which the four newest stay.
+    let (r, cx) = session(10);
+    let done: Vec<TurnId> = r
+        .events
+        .iter()
+        .filter(|e| matches!(e.event, Event::TurnEnd(_)))
+        .filter_map(|e| e.turn.clone())
+        .collect();
+    let current = done[5].clone();
+    assert_eq!(summarizable(&r.events, &current, 4), done[..1].to_vec());
+    let open = cx.turn.clone().unwrap();
+    assert_eq!(summarizable(&r.events, &open, 4), done[..2].to_vec());
 }

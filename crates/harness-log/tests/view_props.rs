@@ -6,7 +6,7 @@
 
 use harness_core::*;
 use harness_log::history::request_for;
-use harness_log::model::{Message, Part};
+use harness_log::model::{Message, Part, Role};
 use harness_log::view::{HistoryView, ViewOptions};
 use harness_testkit::gen::{log, Shape};
 
@@ -112,4 +112,49 @@ fn requests_extend_previous_without_compaction() {
         }
     }
     assert!(pairs > 200, "{pairs} pairs compared");
+}
+
+// T-RUN-14-3
+#[test]
+fn calls_and_results_stay_paired() {
+    let shape = Shape {
+        turns: 10,
+        compactions: 3,
+        ..Shape::default()
+    };
+    let mut summaries = 0;
+    for seed in 1..=CASES {
+        let events = log(seed, &shape);
+        summaries += events
+            .iter()
+            .filter(|e| matches!(&e.event, Event::Compacted(c) if c.summary.is_some()))
+            .count();
+        for (i, step) in reply_starts(&events) {
+            let req = request_for(&events[..=i], &step).unwrap();
+            let mut calls: Vec<&CallId> = Vec::new();
+            let mut results: Vec<&CallId> = Vec::new();
+            for p in req.messages.iter().flat_map(|m| &m.content) {
+                match p {
+                    Part::ToolCall { call, .. } => calls.push(call),
+                    Part::ToolResult { call, .. } => {
+                        let at = format!("seed {seed}, step {step}: result {call}");
+                        assert!(calls.contains(&call), "{at} has no call before it");
+                        assert!(!results.contains(&call), "{at} twice");
+                        results.push(call);
+                    }
+                    _ => {}
+                }
+            }
+            // A call of the open step may still wait for its result.
+            let open = req
+                .messages
+                .last()
+                .is_some_and(|m| m.role == Role::Assistant);
+            for c in calls {
+                let at = format!("seed {seed}, step {step}: call {c}");
+                assert!(results.contains(&c) || open, "{at} has no result");
+            }
+        }
+    }
+    assert!(summaries > 50, "{summaries} summaries");
 }

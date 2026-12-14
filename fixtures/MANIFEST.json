@@ -161,10 +161,19 @@
       "fnv1a64": "22dce42639189672",
       "name": "faults-model",
       "sessions": 1
+    },
+    {
+      "bytes": 13250,
+      "committed": true,
+      "events": 49,
+      "file": "summary-prefix.jsonl",
+      "fnv1a64": "e3c0fbca67bf9ce0",
+      "name": "summary-prefix",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 1,
+  "revision": 2,
   "version": 1
 }

@@ -16,6 +16,7 @@
     {"fixture": "kits-web", "digest": "72f1774d3488a52f", "release": "0.1.0", "reason": "committed before the ledger began"},
     {"fixture": "kits-browser", "digest": "e14113da013585db", "release": "0.1.0", "reason": "committed before the ledger began"},
     {"fixture": "memory", "digest": "45c6d0d3b5d86c69", "release": "0.1.0", "reason": "committed before the ledger began"},
-    {"fixture": "faults-model", "digest": "22dce42639189672", "release": "0.1.0", "reason": "new: model faults as the loop logs them, re-run from its own log"}
+    {"fixture": "faults-model", "digest": "22dce42639189672", "release": "0.1.0", "reason": "new: model faults as the loop logs them, re-run from its own log"},
+    {"fixture": "summary-prefix", "digest": "e3c0fbca67bf9ce0", "release": "0.1.0", "reason": "new: results trimmed over the budget and a summary on the conversation's prefix carrying the person's messages, re-run from its own log"}
   ]
 }

@@ -8,6 +8,7 @@ use super::{step_shell, text_of};
 use crate::machine::{Phase, Session, Step};
 use crate::*;
 use harness_compact::Probe;
+use harness_log::history::carry_for;
 use harness_log::ModelStop;
 
 impl Session {
@@ -52,12 +53,19 @@ impl Session {
                 }),
             );
             self.end_step(id, StepOutcome::Refused, Some(step.usage));
-            if step.purpose == Purpose::Title {
-                self.heuristic_title();
-                self.turn = None;
-                return self.claim();
+            match step.purpose {
+                Purpose::Title => {
+                    self.heuristic_title();
+                    self.turn = None;
+                    return self.claim();
+                }
+                // A refused summary is not kept; the reply step runs.
+                Purpose::Summary => return self.reply_step(),
+                _ => return self.end_turn(TurnStop::Refused, None, None, None),
             }
-            return self.end_turn(TurnStop::Refused, None, None, None);
+        }
+        if step.purpose == Purpose::Summary && !step.calls.is_empty() {
+            return self.summary_called(&step);
         }
         let stop = match stop {
             ModelStop::End => StopReason::End,
@@ -90,28 +98,7 @@ impl Session {
             }
             Purpose::Summary => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                let (turns, before) = step.summary.clone().unwrap_or_default();
-                let probe = Probe {
-                    session: self.id.clone(),
-                    turn: self
-                        .turn
-                        .as_ref()
-                        .map(|t| t.id.clone())
-                        .unwrap_or_else(|| TurnId::from("")),
-                    start: self.reply_start(),
-                };
-                let mut c = harness_compact::summarized(
-                    &self.events,
-                    &probe,
-                    turns,
-                    text_of(&step.blocks),
-                    before,
-                );
-                // Like the plan's numbers, the estimate after carries the
-                // view's bias.
-                c.tokens_after += self.view.bias(&probe.turn, &probe.start);
-                self.emit(None, Event::Compacted(c));
-                self.reply_step();
+                self.summary_done(&step);
             }
             _ if !step.calls.is_empty() => self.begin_calls(step),
             _ => {
@@ -127,5 +114,59 @@ impl Session {
                 self.end_turn(TurnStop::Done, None, None, None);
             }
         }
+    }
+}
+
+impl Session {
+    /// A summary reply that called a tool: nothing is run or recorded as
+    /// a call. The step is one failed attempt, and the reply step runs
+    /// without the summary.
+    fn summary_called(&mut self, step: &Step) {
+        let id = step.id.clone();
+        let err = ErrorInfo::new(runtime::errors::TOOL_NOT_NOW, runtime::NO_CALL_NOW);
+        self.emit(
+            Some(id.clone()),
+            Event::Attempt(Attempt {
+                outcome: AttemptOutcome::Error,
+                error: Some(err),
+                content: step.blocks.clone(),
+                usage: Some(step.usage),
+                retry: step.retry,
+                will_retry: false,
+            }),
+        );
+        self.end_step(id, StepOutcome::Failed, Some(step.usage));
+        self.reply_step();
+    }
+
+    /// A summary step's reply is written: record the summary, standing for
+    /// every turn summarised so far and carrying the person's recent
+    /// typed text, then run the reply step.
+    fn summary_done(&mut self, step: &Step) {
+        let (new, before) = step.summary.clone().unwrap_or_default();
+        let turn = self.turn.as_ref().map(|t| t.id.clone());
+        let probe = Probe {
+            session: self.id.clone(),
+            turn: turn.unwrap_or_else(|| TurnId::from("")),
+            start: self.reply_start(),
+        };
+        let view = &self.view;
+        let turns: Vec<TurnId> = view
+            .done_turns()
+            .iter()
+            .filter(|t| view.is_summarized(t) || new.contains(t))
+            .cloned()
+            .collect();
+        let cfg = self.compaction_config(&probe.turn, &probe.start, true);
+        let rate = view.options().rate;
+        let carry = carry_for(&self.events, &turns, cfg.keep_user_tokens, rate);
+        let text = text_of(&step.blocks);
+        let mut c =
+            harness_compact::summarized_carrying(&self.events, &probe, turns, carry, text, before);
+        // Like the plan's numbers, the estimate after carries the view's
+        // bias.
+        c.tokens_after += cfg.bias;
+        self.emit(None, Event::Compacted(c));
+        self.reply_step();
     }
 }

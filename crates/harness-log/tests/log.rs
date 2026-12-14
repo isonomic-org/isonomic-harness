@@ -227,7 +227,7 @@ fn compaction_trims_and_summarizes_from_its_position_on() {
     let reqs = all_requests(&f.events);
     let summary_step = reqs
         .iter()
-        .position(|(_, r)| r.system == history::SUMMARY_PROMPT)
+        .position(|(_, r)| history::is_summary_ask(&r.messages))
         .unwrap();
     let before = text_of(&reqs[summary_step - 1].1);
     assert!(!before.contains("bytes trimmed"));

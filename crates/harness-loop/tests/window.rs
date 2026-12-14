@@ -9,6 +9,7 @@ mod common;
 use common::*;
 use harness_compact::NOT_SHOWN;
 use harness_core::*;
+use harness_log::history::{carried_text, summary_text};
 use harness_log::{Part, Role};
 use harness_loop::*;
 
@@ -76,6 +77,15 @@ fn notes(d: &Driver) -> Vec<Compacted> {
             _ => None,
         })
         .collect()
+}
+
+/// The turns the model-written summary carries.
+fn summary_carry(d: &Driver) -> Vec<TurnId> {
+    let carry = d.last_of(|e| match e {
+        Event::Compacted(c) => c.summary.clone().filter(|s| s.text != NOT_SHOWN),
+        _ => None,
+    });
+    carry.map(|s| s.carry).unwrap_or_default()
 }
 
 fn texts_of(parts: &[Part]) -> String {
@@ -168,8 +178,11 @@ fn kept_turns_are_given_up_one_at_a_time_to_a_summary() {
             _ => None,
         })
         .unwrap();
-    // One turn gave way; the three after it stayed whole.
-    assert_eq!(summary.turns.len(), 1);
+    // The summary carries the newest summarised turn's typed text word for
+    // word, so two turns gave way; the newest of them is carried, the
+    // three after it stayed whole.
+    assert_eq!(summary.turns.len(), 2);
+    assert_eq!(summary.carry, summary.turns[1..]);
     let req = d.last_request();
     let all: String = req.messages.iter().map(|m| texts_of(&m.content)).collect();
     assert!(all.contains("They talked about several things."));
@@ -259,10 +272,13 @@ fn a_note_stands_beside_a_summary_and_never_replaces_it() {
         first.content,
         [
             Part::Summary {
-                text: "They talked about several things.".into()
+                text: summary_text("They talked about several things.")
             },
             Part::Summary {
                 text: NOT_SHOWN.into()
+            },
+            Part::Summary {
+                text: carried_text(d.s.events(), &summary_carry(&d)).unwrap()
             },
         ]
     );

@@ -31,10 +31,15 @@
 //!    pass the window, the plan is [`Plan::TooLarge`] and nothing is sent.
 
 use harness_core::*;
-use harness_log::history::request_for;
+use harness_log::history::{carry_for, request_for};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod summary;
 pub mod view_plan;
+#[allow(deprecated)]
+pub use summary::summarized;
+pub use summary::summarized_carrying;
+use summary::summary_request;
 pub use view_plan::plan_view;
 
 /// Compaction settings (from the preset, with the profile applied).
@@ -369,7 +374,8 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
                 return summarize(turns, c);
             }
         } else {
-            // Against the window, give up kept turns one at a time.
+            // Against the window, give up kept turns one at a time, with
+            // the text the summary would carry in place.
             let window = cfg.window().unwrap_or_default();
             for keep in (0..=cfg.keep_turns).rev() {
                 let turns = summarizable(events, &probe.turn, keep);
@@ -377,10 +383,12 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
                     continue;
                 }
                 let mut after = c.clone();
+                let rate = harness_log::tokens::Rate::default();
+                let carry = carry_for(events, &turns, cfg.keep_user_tokens, rate);
                 after.summary = Some(Summary {
                     text: "x".repeat(SUMMARY_BYTES),
                     turns: turns.clone(),
-                    carry: Vec::new(),
+                    carry,
                 });
                 if estimate(Some(&after)) <= window {
                     return summarize(turns, c);
@@ -436,44 +444,3 @@ pub(crate) fn trims_or_fits(c: Compacted, before: u64) -> Plan {
 pub const SUMMARY_TOKENS: u32 = 512;
 /// The bytes a summary of that many tokens comes to, for the estimate.
 pub(crate) const SUMMARY_BYTES: usize = 2048;
-
-/// The estimate for the summary step's own request, after `trims`.
-fn summary_request(events: &[SessionEvent], probe: &Probe, trims: &Compacted) -> u64 {
-    let step = StepId::from("probe");
-    let start = StepStart {
-        purpose: Purpose::Summary,
-        ..probe.start.clone()
-    };
-    let mut extra = Vec::new();
-    if !trims.trimmed.is_empty() {
-        extra.push((None, Event::Compacted(trims.clone())));
-    }
-    extra.push((Some(step.clone()), Event::StepStart(start)));
-    request_for(&with(events, probe, extra), &step)
-        .map(|r| r.estimate_tokens())
-        .unwrap_or(u64::MAX)
-}
-
-/// The `compacted` event that records a finished summary step. `events`
-/// includes the summary step; `tokens_before` comes from the plan.
-pub fn summarized(
-    events: &[SessionEvent],
-    probe: &Probe,
-    turns: Vec<TurnId>,
-    text: String,
-    tokens_before: u64,
-) -> Compacted {
-    let mut c = Compacted {
-        through_seq: events.last().map(|e| e.seq).unwrap_or_default(),
-        trimmed: Vec::new(),
-        summary: Some(Summary {
-            text,
-            turns,
-            carry: Vec::new(),
-        }),
-        tokens_before,
-        tokens_after: 0,
-    };
-    c.tokens_after = estimate(events, probe, Some(&c));
-    c
-}

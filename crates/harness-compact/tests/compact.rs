@@ -218,7 +218,14 @@ fn summarizes_after_trimming_when_allowed() {
     let text = "Notes 0 and 1 were read.";
     r.reply(&mut cx, vec![Block::text(text)], StopReason::End, None);
     r.end_step(&mut cx, StepOutcome::Complete);
-    let c = summarized(&r.events, &p, turns.clone(), text.into(), tokens_before);
+    let c = summarized_carrying(
+        &r.events,
+        &p,
+        turns.clone(),
+        vec![],
+        text.into(),
+        tokens_before,
+    );
     assert!(c.tokens_after < tokens_before);
     r.emit(&cx, Event::Compacted(c.clone()));
     assert_eq!(real_estimate(&mut r, &mut cx), c.tokens_after);

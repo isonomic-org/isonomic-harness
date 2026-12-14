@@ -34,6 +34,9 @@ pub enum PrefixReason {
     Memory,
     /// A turn that ended rejected or refused left the history.
     Dropped,
+    /// A summary request leaves out the open turn's messages, which the
+    /// previous request held.
+    OpenTurn,
     /// A continued reply extended the previous last assistant message.
     ContinueEdit,
     /// None of the above. A defect.
@@ -78,6 +81,8 @@ pub(super) struct Built {
     last: Option<Message>,
     prefill: bool,
     withheld: bool,
+    /// The request of a summary step.
+    summary: bool,
     marks: Marks,
     hints: RequestHints,
     report: Option<PrefixReport>,
@@ -237,6 +242,7 @@ impl HistoryView {
             last: req.messages.last().cloned(),
             prefill: req.prefill,
             withheld,
+            summary: purpose == Purpose::Summary,
             marks: self.marks,
             hints: RequestHints::default(),
             report: None,
@@ -252,6 +258,14 @@ impl HistoryView {
             cache_key,
         };
         req.hints = built.hints.clone();
+        // The next request shares a summary request's conversation, not
+        // the instruction at its end.
+        if purpose == Purpose::Summary && crate::history::is_summary_ask(&req.messages) {
+            built.chain.pop();
+            built.messages.pop();
+            let n = req.messages.len();
+            built.last = n.checked_sub(2).map(|i| req.messages[i].clone());
+        }
         self.built = Some(built);
     }
 
@@ -311,6 +325,10 @@ fn compare(a: &Built, b: &Built, req: &ModelRequest) -> PrefixReport {
                 PrefixReason::Memory,
             ),
             (a.marks.dropped != b.marks.dropped, PrefixReason::Dropped),
+            (
+                b.summary && carried < a.messages.len(),
+                PrefixReason::OpenTurn,
+            ),
         ];
         reasons.extend(pairs.iter().filter(|(on, _)| *on).map(|(_, r)| *r));
         if reasons.is_empty() {

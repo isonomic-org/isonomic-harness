@@ -137,6 +137,20 @@ fn scripted_model_routes_by_lane() {
     assert_eq!(model.seen()[1].request.system, SUMMARY_PROMPT);
 }
 
+// RUN-13: a summary request is the conversation with the instruction as
+// its last user message, and still takes the summary lane.
+#[test]
+fn summary_shaped_request_takes_the_summary_lane() {
+    let model = ScriptedModel::default();
+    model.text_on(REPLY, "t1");
+    model.text_on(SUMMARY, "s1");
+    let mut req = request("You help.");
+    req.messages.push(harness_log::history::summary_ask());
+    assert_eq!(texts(&drain(model.stream(req, CancelToken::new()))), ["s1"]);
+    assert_eq!(texts(&ask(&model, "You help.")), ["t1"]);
+    assert_eq!(model.lanes(), ["summary", "reply"]);
+}
+
 #[test]
 fn an_added_lane_is_tried_first_and_an_unknown_lane_panics() {
     let model = ScriptedModel::default();

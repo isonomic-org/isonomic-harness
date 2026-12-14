@@ -17,7 +17,10 @@
 //!   without a step id goes with its call's step while that step is open,
 //!   and otherwise stands where it is in the log, before the next message;
 //! - `compacted` trims results to head and tail and replaces summarized
-//!   turns with one summary message.
+//!   turns with one summary message (`history/summary.rs`);
+//! - a summary step asks on the conversation's own prefix: the reply's
+//!   system text and tools, the history without its turn, then the
+//!   instruction as the last user message.
 
 use crate::model::*;
 use crate::view::live::{has_memory, Globals, Live};
@@ -25,9 +28,15 @@ pub(crate) use crate::view::live::{in_reply, purposes, texts};
 use harness_core::*;
 
 mod prompts;
+mod summary;
 mod title;
 
-pub use prompts::{trim_text, NOT_SHOWN, SUMMARY_ASK, SUMMARY_PROMPT, TITLE_PROMPT};
+#[allow(deprecated)]
+pub use prompts::SUMMARY_ASK;
+pub use prompts::{trim_text, NOT_SHOWN, SUMMARY_PROMPT, TITLE_PROMPT};
+pub use summary::{
+    carried_text, carry_for, is_summary_ask, summary_ask, summary_text, CARRIED_HEAD, SUMMARY_LEAD,
+};
 pub use title::heuristic_title;
 use title::title_messages;
 
@@ -114,24 +123,14 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         Purpose::Title => base(TITLE_PROMPT.into(), title_messages(prefix)),
         Purpose::Summary => {
             let mut messages = history(prefix, turn);
-            messages.push(Message {
-                role: Role::User,
-                content: vec![Part::Text {
-                    text: SUMMARY_ASK.into(),
-                }],
-            });
-            base(SUMMARY_PROMPT.into(), messages)
+            messages.push(summary_ask());
+            let mut req = base(system_prompt(prefix), messages);
+            req.tools = reply_tools(&events[..=idx]);
+            req
         }
         _ => {
             let mut req = base(system_prompt(prefix), history(prefix, None));
-            req.tools = events[..=idx]
-                .iter()
-                .rev()
-                .find_map(|e| match &e.event {
-                    Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
-                    _ => None,
-                })
-                .unwrap_or_default();
+            req.tools = reply_tools(&events[..=idx]);
             req.prefill = is_continue_start(prefix, turn);
             req
         }
@@ -151,6 +150,19 @@ pub(crate) fn hold_memory(req: &mut ModelRequest, policy: Option<&MemoryPolicy>)
     } else if req.messages.iter().any(|m| has_memory(&m.content)) {
         req.privacy.push(PrivacyTag::ContainsMemory);
     }
+}
+
+/// The tool list of the last reply `step.start` of `events` that carried
+/// one.
+fn reply_tools(events: &[SessionEvent]) -> Vec<ToolSpec> {
+    events
+        .iter()
+        .rev()
+        .find_map(|e| match &e.event {
+            Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 fn system_prompt(prefix: &[SessionEvent]) -> String {

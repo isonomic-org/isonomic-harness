@@ -17,6 +17,10 @@ pub(crate) struct Globals {
     pub summary: Option<String>,
     /// Turns were left out behind the fixed note since that summary.
     pub note: bool,
+    /// The turns whose typed text that summary carries.
+    pub carry: Vec<TurnId>,
+    /// The carried part's text, set by [`Globals::carried_from`].
+    pub carried: Option<String>,
     /// Trimmed results, by call: head and tail bytes.
     pub trims: BTreeMap<CallId, (u64, u64)>,
     /// The `system(context)` whose memory goes to the model.
@@ -38,7 +42,24 @@ impl Globals {
             g.dropped.insert(t.clone());
         }
         g.newest_memory = g.newest(events, purposes);
+        g.carried_from(events);
         g
+    }
+
+    /// Sets the carried part's text from the `user` events of `events`.
+    pub fn carried_from(&mut self, events: &[SessionEvent]) {
+        self.carried = crate::history::carried_text(events, &self.carry);
+    }
+
+    /// The parts of the summary message: the newest model-written summary
+    /// behind its lead, the fixed note, the carried text.
+    pub fn summary_parts(&self) -> Vec<Part> {
+        let lead = self.summary.as_deref().map(summary_text);
+        let texts = lead
+            .into_iter()
+            .chain(self.note.then(|| NOT_SHOWN.to_owned()));
+        let texts = texts.chain(self.carried.clone());
+        texts.map(|text| Part::Summary { text }).collect()
     }
 
     /// Takes one event of the first pass (not the memory block).
@@ -63,6 +84,7 @@ impl Globals {
             self.note = s.text == NOT_SHOWN;
             if !self.note {
                 self.summary = Some(s.text.clone());
+                self.carry = s.carry.clone();
             }
         }
     }

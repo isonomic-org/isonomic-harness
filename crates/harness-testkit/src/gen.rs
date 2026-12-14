@@ -313,11 +313,13 @@ impl Gen {
                     text
                 }
             };
-            Summary {
-                text,
-                turns,
-                carry: Vec::new(),
-            }
+            // A model's summary carries its newest turn's typed text on
+            // every other take.
+            let carry = match text != NOTE && take % 2 == 0 {
+                true => turns.last().cloned().into_iter().collect(),
+                false => Vec::new(),
+            };
+            Summary { text, turns, carry }
         });
         let c = Compacted {
             through_seq: through,

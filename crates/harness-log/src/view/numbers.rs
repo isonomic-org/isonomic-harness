@@ -15,9 +15,9 @@
 use super::anchor::withholds;
 use super::live::{part_cost, texts_of, Cost, Globals, Live};
 use super::HistoryView;
-use crate::history::{trim_text, NOT_SHOWN, SUMMARY_ASK, SUMMARY_PROMPT};
-use crate::model::{Message, Part, Role};
-use crate::tokens::{message_twelfths, part_twelfths, system_twelfths, text_twelfths, to_tokens};
+use crate::history::{carried_text, summary_ask, summary_text, trim_text, NOT_SHOWN};
+use crate::model::Part;
+use crate::tokens::{message_twelfths, part_twelfths, text_twelfths, to_tokens};
 use harness_core::offer::TrimRule;
 use harness_core::*;
 
@@ -136,6 +136,12 @@ impl HistoryView {
             .collect()
     }
 
+    /// Which of `turns` a summary of them would carry the typed text of,
+    /// within `allowance` tokens (`history::carry_for` on the view's log).
+    pub fn carry_for(&self, turns: &[TurnId], allowance: u64) -> Vec<TurnId> {
+        crate::history::carry_for(&self.log, turns, allowance, self.options.rate)
+    }
+
     /// Twelfths of the summary message as it stands (0 with none).
     pub fn summary_twelfths(&self) -> u64 {
         self.live.summary_msg.map_or(0, |i| self.live.cost[i].0)
@@ -172,9 +178,7 @@ impl HistoryView {
         };
         let messages = pick(self.live.total, held) - saved(None);
         if w.summary_step {
-            let rate = self.options.rate;
-            let ask = message_twelfths(&ask_message(), rate);
-            return system_twelfths(SUMMARY_PROMPT, rate) + messages - turn_cost(w.turn) + ask;
+            return self.summary_frame() + messages - turn_cost(w.turn);
         }
         let base = self.reply_twelfths(w.start) - pick(self.live.total, held) + messages;
         let Some(s) = w.summary else { return base };
@@ -182,14 +186,25 @@ impl HistoryView {
         base - removed - self.summary_twelfths() + self.summary_message(s)
     }
 
+    /// Twelfths of a summary step's request but its messages: the reply's
+    /// system text and tools, and the instruction.
+    fn summary_frame(&self) -> u64 {
+        let ask = message_twelfths(&summary_ask(), self.options.rate);
+        self.system_twelfths + self.tools_twelfths + ask
+    }
+
     /// Twelfths of the summary message once `s` is written.
     fn summary_message(&self, s: &Summary) -> u64 {
         let rate = self.options.rate;
         let mut parts = Vec::new();
         if s.text == NOT_SHOWN {
-            parts.extend(self.globals.summary.clone());
+            parts.extend(self.globals.summary.as_deref().map(summary_text));
+            parts.push(s.text.clone());
+            parts.extend(self.globals.carried.clone());
+        } else {
+            parts.push(summary_text(&s.text));
+            parts.extend(carried_text(&self.log, &s.carry));
         }
-        parts.push(s.text.clone());
         let content = parts.into_iter().map(|text| Part::Summary { text });
         let parts: u64 = content.map(|p| part_twelfths(&p, rate)).sum();
         parts + crate::tokens::MESSAGE_TWELFTHS
@@ -217,6 +232,7 @@ impl HistoryView {
             g.dropped.insert(w.turn.clone());
         }
         g.newest_memory = g.newest(&self.log, &self.purposes);
+        g.carried_from(&self.log);
         let rate = self.options.rate;
         let mut live = Live::new(Some(rate));
         for e in &self.log {
@@ -225,19 +241,8 @@ impl HistoryView {
         let held = withholds(w.start.memory_policy.as_ref());
         let messages = pick(live.total, held);
         if w.summary_step {
-            let ask = message_twelfths(&ask_message(), rate);
-            return system_twelfths(SUMMARY_PROMPT, rate) + messages + ask;
+            return self.summary_frame() + messages;
         }
         self.reply_twelfths(w.start) - pick(self.live.total, held) + messages
-    }
-}
-
-/// The closing message of a summary step's request.
-fn ask_message() -> Message {
-    Message {
-        role: Role::User,
-        content: vec![Part::Text {
-            text: SUMMARY_ASK.into(),
-        }],
     }
 }
