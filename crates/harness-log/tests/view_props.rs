@@ -158,3 +158,36 @@ fn calls_and_results_stay_paired() {
     }
     assert!(summaries > 50, "{summaries} summaries");
 }
+
+// T-RUN-21-1
+#[test]
+fn no_request_holds_reasoning() {
+    let mut reasoned = 0;
+    for seed in 1..=CASES {
+        let mut events = log(seed, &Shape::default());
+        // Each reasoning block gets a text no other part holds.
+        for e in &mut events {
+            if let Event::Assistant(a) = &mut e.event {
+                for b in &mut a.content {
+                    if let Block::Reasoning { text, .. } = b {
+                        *text = format!("hidden-reasoning-{}", e.seq);
+                        reasoned += 1;
+                    }
+                }
+            }
+        }
+        for (i, step) in reply_starts(&events) {
+            let request = request_for(&events[..=i], &step).unwrap();
+            let bytes = String::from_utf8(request.bytes()).unwrap();
+            assert!(
+                !bytes.contains("hidden-reasoning"),
+                "seed {seed}, step {step}"
+            );
+            assert!(
+                !bytes.contains(r#""type":"reasoning""#),
+                "seed {seed}, step {step}"
+            );
+        }
+    }
+    assert!(reasoned > 0, "the logs hold reasoning");
+}

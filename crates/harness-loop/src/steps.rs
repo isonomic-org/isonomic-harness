@@ -7,7 +7,7 @@
 //! `steps/cut.rs`, a failed request in `steps/retry.rs`, the compaction
 //! settings in `steps/budget.rs`.
 
-use crate::machine::{Phase, Session, Step};
+use crate::machine::{view_options, Phase, Session, Step};
 use crate::*;
 use harness_compact::{Plan, Probe};
 use harness_log::ModelRequest;
@@ -118,11 +118,15 @@ impl Session {
             None if offered.is_empty() => None,
             _ => Some(offered.clone()),
         };
+        let mut params = self.cfg.preset.model.params();
+        if !self.cfg.reasons {
+            params.reasoning = Reasoning::Off;
+        }
         StepStart {
             purpose: Purpose::Reply,
             memory_policy: self.memory_policy(),
             model: self.cfg.preset.model.id.clone(),
-            params: self.cfg.preset.model.params(),
+            params,
             tools,
         }
     }
@@ -141,6 +145,7 @@ impl Session {
                 return self.fail_step(id, purpose, err);
             }
         }
+        let estimate = request.estimate_with(view_options(&self.cfg).rate);
         self.send_request(id.clone(), &purpose, request);
         if let Some(t) = self.turn.as_mut() {
             t.phase = Phase::Model(Step {
@@ -156,6 +161,8 @@ impl Session {
                 summary,
                 early: Vec::new(),
                 empties: 0,
+                reported: None,
+                estimate,
             });
         }
     }
@@ -310,9 +317,11 @@ impl Session {
                 self.tool_fragment(index, tool, text);
             }
             ModelEvent::Refusal(text) => step.refusal = Some(text),
+            ModelEvent::Usage(usage) => step.reported = Some(usage),
             ModelEvent::Done { stop, usage } => {
+                step.reported = None;
                 step.usage = step.usage.plus(usage);
-                self.finish_model_step(stop);
+                self.finish_model_step(stop, usage);
             }
         }
     }
@@ -333,6 +342,8 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         summary: None,
         early: Vec::new(),
         empties: step.empties,
+        reported: None,
+        estimate: step.estimate,
     }
 }
 

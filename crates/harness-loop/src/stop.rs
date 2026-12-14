@@ -75,9 +75,15 @@ impl Session {
                 }
                 self.end_step(step.id.clone(), outcome, Some(step.usage));
             }
-            Phase::Model(step) => {
+            Phase::Model(mut step) => {
                 self.out.push(Output::CancelRequest(step.id.clone()));
                 let id = step.id.clone();
+                // What the cancelled request reported counts (rule 25.2).
+                let reported = step.reported.take();
+                if let Some(u) = &reported {
+                    step.usage = step.usage.plus(*u);
+                    self.meter_attempt(u);
+                }
                 if step.purpose == Purpose::Reply && !step.blocks.is_empty() {
                     let continues = self.turn.as_mut().and_then(|t| t.continues.take());
                     self.emit(
@@ -97,7 +103,7 @@ impl Session {
                         outcome: AttemptOutcome::Cancelled,
                         error: None,
                         content: Vec::new(),
-                        usage: None,
+                        usage: reported,
                         retry: step.retry,
                         will_retry: false,
                     }),

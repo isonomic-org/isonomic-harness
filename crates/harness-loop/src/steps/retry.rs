@@ -47,11 +47,13 @@ impl Session {
         let retries = err.transient && step.purpose != Purpose::Title && step.retry < max;
         let wait = retries.then(|| retry_wait(step.retry + 1, &err)).flatten();
         let will_retry = wait.is_some();
+        let reported = step.reported.take();
+        step.usage = step.usage.plus(reported.unwrap_or_default());
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(err.clone()),
             content: std::mem::take(&mut step.blocks),
-            usage: None,
+            usage: reported,
             retry: step.retry,
             will_retry,
         };
@@ -62,6 +64,9 @@ impl Session {
             step.calls.clear();
             step.early.clear();
             step.refusal = None;
+        }
+        if let Some(u) = &reported {
+            self.meter_attempt(u);
         }
         self.emit(Some(id.clone()), Event::Attempt(attempt));
         match wait {
@@ -89,15 +94,20 @@ impl Session {
             return;
         };
         let again = known && t.overflow_retries < 2;
+        let reported = step.reported.take();
+        step.usage = step.usage.plus(reported.unwrap_or_default());
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(err),
             content: std::mem::take(&mut step.blocks),
-            usage: None,
+            usage: reported,
             retry: step.retry,
             will_retry: again,
         };
         let id = step.id.clone();
+        if let Some(u) = &reported {
+            self.meter_attempt(u);
+        }
         self.emit(Some(id.clone()), Event::Attempt(attempt));
         if !again {
             let err = ErrorInfo::new(runtime::errors::CONTEXT_OVERFLOW, OVERFLOW_STOP);

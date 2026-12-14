@@ -56,7 +56,11 @@ fn purpose(d: &Driver) -> Purpose {
 /// injection, a short turn, then a third turn of `open` tokens: the third
 /// starts with a summary step.
 fn to_summary(context: Option<u64>, open: usize) -> Driver {
-    let mut d = driver(context);
+    to_summary_on(driver(context), open)
+}
+
+/// [`to_summary`] on the driver `d`.
+fn to_summary_on(mut d: Driver, open: usize) -> Driver {
     d.user(&format!(
         "{} Read note n1 and fetch the page.",
         words(2_200)
@@ -215,4 +219,41 @@ fn summary_at_output_limit_is_discarded() {
     assert!(holding(d.last_request(), "Goal: send").is_empty());
     d.reply("Not yet.");
     d.check();
+}
+
+/// The params of every step of `purpose` started so far.
+fn params_of(d: &Driver, purpose: Purpose) -> Vec<Params> {
+    let found = d.own().into_iter().filter_map(|e| match &e.event {
+        Event::StepStart(s) if s.purpose == purpose => Some(s.params.clone()),
+        _ => None,
+    });
+    found.collect()
+}
+
+// T-RUN-21-3
+#[test]
+fn side_steps_run_without_reasoning() {
+    let mut cfg = Config::new(preset("test"), Some(Profile::Standard), kit());
+    cfg.preset.model.reasoning = Reasoning::High;
+    let d = to_summary_on(Driver::with(cfg), 800);
+    let replies = params_of(&d, Purpose::Reply);
+    assert!(replies.iter().all(|p| p.reasoning == Reasoning::High));
+    let side = [Purpose::Summary, Purpose::Title].map(|p| params_of(&d, p));
+    for params in side {
+        assert!(!params.is_empty(), "the step ran");
+        assert!(params.iter().all(|p| p.reasoning == Reasoning::Off));
+    }
+}
+
+// RUN-21
+#[test]
+fn reply_steps_reason_only_where_the_model_can() {
+    let mut cfg = Config::new(preset("test"), Some(Profile::Standard), vec![]);
+    cfg.preset.model.reasoning = Reasoning::High;
+    let mut d = Driver::with(cfg.with_reasoning(false));
+    d.user("Hello.");
+    d.reply("Hi.");
+    let replies = params_of(&d, Purpose::Reply);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0].reasoning, Reasoning::Off);
 }

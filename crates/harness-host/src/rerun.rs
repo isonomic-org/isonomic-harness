@@ -297,12 +297,15 @@ impl Deriving {
                 events.push(Ok(ModelEvent::Done { stop, usage }));
             }
             (AttemptOutcome::Error, Some(err)) if err.code != runtime::errors::MODEL_TIMEOUT => {
+                events.extend(a.usage.map(|u| Ok(ModelEvent::Usage(u))));
                 events.push(Err(err.clone()));
             }
             // A stall the hang timer sealed, or a stop by the person.
             _ => hang = true,
         }
         if hang {
+            // What the request reported before it was stopped.
+            events.extend(a.usage.map(|u| Ok(ModelEvent::Usage(u))));
             events.push(Err(ErrorInfo::new(drive::HANG, "held until sealed")));
         }
         if let Some(reply) = self.reply_of(e) {

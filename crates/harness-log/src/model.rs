@@ -211,6 +211,10 @@ pub enum ModelEvent {
     },
     /// The model refused; the text explains.
     Refusal(String),
+    /// Tokens used so far by the running request. It may come at any
+    /// point of a stream, a failed one included; a later `Usage` or the
+    /// `Done` replaces it.
+    Usage(Usage),
     /// The reply is complete.
     Done {
         /// Why it stopped.

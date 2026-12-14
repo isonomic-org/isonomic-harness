@@ -26,15 +26,15 @@ pub(super) fn is_empty(step: &Step) -> bool {
 
 impl Session {
     /// The first empty reply of a step: one attempt, and the same request
-    /// at once. Its usage stays with the step and is metered with the
-    /// step's next reply.
-    pub(super) fn empty_again(&mut self, mut step: Step) {
+    /// at once. Its usage is metered now and counts in the step's.
+    pub(super) fn empty_again(&mut self, mut step: Step, usage: Usage) {
+        self.meter_reply(&step, &usage);
         let id = step.id.clone();
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(ErrorInfo::new(runtime::errors::MODEL_EMPTY, EMPTY)),
             content: std::mem::take(&mut step.blocks),
-            usage: Some(step.usage),
+            usage: Some(usage),
             retry: step.retry,
             will_retry: true,
         };

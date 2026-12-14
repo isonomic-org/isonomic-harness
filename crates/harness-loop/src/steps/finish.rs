@@ -7,26 +7,26 @@
 
 use super::cut::is_empty;
 use super::{step_shell, text_of};
-use crate::machine::{Phase, Session, Step};
+use crate::machine::{view_options, Phase, Session, Step};
 use crate::*;
 use harness_compact::guard::{judge_summary, SummaryReply, Verdict};
 use harness_compact::Probe;
 use harness_log::history::carry_for;
+use harness_log::tokens::text_twelfths;
 use harness_log::ModelStop;
 
 impl Session {
-    pub(super) fn finish_model_step(&mut self, stop: ModelStop) {
+    pub(super) fn finish_model_step(&mut self, stop: ModelStop, usage: Usage) {
         let Some(t) = self.turn.as_mut() else { return };
         let Phase::Model(step) = std::mem::replace(&mut t.phase, Phase::Between) else {
             return;
         };
         let empty = step.purpose == Purpose::Reply && is_empty(&step);
         if empty && step.empties == 0 {
-            return self.empty_again(step);
+            return self.empty_again(step, usage);
         }
+        self.meter_reply(&step, &usage);
         let Some(t) = self.turn.as_mut() else { return };
-        t.usage = t.usage.plus(step.usage);
-        t.meter.add(&step.usage);
         let continues = if step.purpose == Purpose::Reply {
             t.overflow_retries = 0;
             t.continues.take()
@@ -36,7 +36,7 @@ impl Session {
         let id = step.id.clone();
         if step.purpose != Purpose::Title {
             let prefix = self.view.last_report().filter(|r| r.step == id).cloned();
-            let report = StepReport::done(id.clone(), prefix, &step.usage);
+            let report = StepReport::done(id.clone(), prefix, &usage);
             self.out.push(Output::Report(Report::Step(report)));
         }
         let Some(t) = self.turn.as_mut() else { return };
@@ -56,7 +56,7 @@ impl Session {
                     outcome: AttemptOutcome::Refused,
                     error: None,
                     content,
-                    usage: Some(step.usage),
+                    usage: Some(usage),
                     retry: step.retry,
                     will_retry: false,
                 }),
@@ -74,7 +74,7 @@ impl Session {
             }
         }
         if step.purpose == Purpose::Summary && !step.calls.is_empty() {
-            return self.summary_called(&step);
+            return self.summary_called(&step, usage);
         }
         let stop = match stop {
             ModelStop::End => StopReason::End,
@@ -99,7 +99,7 @@ impl Session {
                 content: step.blocks.clone(),
                 stop,
                 stream: step.stream.clone(),
-                usage: Some(step.usage),
+                usage: Some(usage),
                 continues,
             }),
         );
@@ -144,7 +144,7 @@ impl Session {
     /// A summary reply that called a tool: nothing is run or recorded as
     /// a call. The step is one failed attempt, and the reply step runs
     /// without the summary.
-    fn summary_called(&mut self, step: &Step) {
+    fn summary_called(&mut self, step: &Step, usage: Usage) {
         let id = step.id.clone();
         let err = ErrorInfo::new(runtime::errors::TOOL_NOT_NOW, runtime::NO_CALL_NOW);
         self.emit(
@@ -153,7 +153,7 @@ impl Session {
                 outcome: AttemptOutcome::Error,
                 error: Some(err),
                 content: step.blocks.clone(),
-                usage: Some(step.usage),
+                usage: Some(usage),
                 retry: step.retry,
                 will_retry: false,
             }),
@@ -207,5 +207,40 @@ impl Session {
             self.emit(None, Event::Compacted(c));
         }
         self.reply_step();
+    }
+}
+
+impl Session {
+    /// Adds the usage of one attempt of the running step to the turn's
+    /// usage and meter (rule 25.2).
+    pub(crate) fn meter_attempt(&mut self, usage: &Usage) {
+        if let Some(t) = self.turn.as_mut() {
+            t.usage = t.usage.plus(*usage);
+            t.meter.add(usage);
+        }
+    }
+
+    /// A done reply's usage. One that reports none is recorded as none,
+    /// and the meter counts the estimate of its request and of its text
+    /// instead (rule 25.5); reasoning counts as output (rule 21.1).
+    pub(super) fn meter_reply(&mut self, step: &Step, usage: &Usage) {
+        if *usage != Usage::default() {
+            return self.meter_attempt(usage);
+        }
+        let rate = view_options(&self.cfg).rate;
+        let said: u64 = (step.blocks.iter())
+            .map(|b| match b {
+                Block::Text { text } | Block::Reasoning { text, .. } => text_twelfths(text, rate),
+                _ => 0,
+            })
+            .sum();
+        let guess = Usage {
+            input_tokens: step.estimate,
+            output_tokens: said.div_ceil(12),
+            ..Usage::default()
+        };
+        if let Some(t) = self.turn.as_mut() {
+            t.meter.add(&guess);
+        }
     }
 }

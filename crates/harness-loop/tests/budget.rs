@@ -169,3 +169,54 @@ fn tool_list_changes_only_at_turn_start() {
     assert_eq!(d.last_request().tools.len(), listed.len());
     d.check();
 }
+
+fn turn_end(d: &Driver) -> TurnEnd {
+    let end = d.last_of(|e| match e {
+        Event::TurnEnd(t) => Some(t.clone()),
+        _ => None,
+    });
+    end.expect("the turn ended")
+}
+
+// T-RUN-01-2
+#[test]
+fn tool_use_without_calls_ends_turn() {
+    let mut d = Driver::new(vec![]);
+    d.user("Say ok.");
+    d.model(harness_log::ModelEvent::Text("ok".into()));
+    d.done(harness_log::ModelStop::ToolUse);
+    let assistant = d.last_of(|e| match e {
+        Event::Assistant(a) => Some(a.clone()),
+        _ => None,
+    });
+    assert_eq!(assistant.expect("the reply").stop, StopReason::End);
+    let outcome = d.last_of(|e| match e {
+        Event::StepEnd(s) => Some(s.outcome.clone()),
+        _ => None,
+    });
+    // The last step.end is the reply's, or the title's after it: both
+    // complete.
+    assert_eq!(outcome, Some(StepOutcome::Complete));
+    assert_eq!(turn_end(&d).stop, TurnStop::Done);
+    d.check();
+}
+
+// T-RUN-01-3
+#[test]
+fn steps_budget_stops_before_next_request() {
+    let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);
+    let mut cfg = Config::new(preset("test"), None, vec![now]);
+    cfg.limits.steps = Some(2);
+    let mut d = Driver::with(cfg);
+    d.user("What time is it?");
+    for n in 0..2 {
+        d.call_tools(&[("now", "{}")]);
+        let call = d.runs[n].0.call.clone();
+        d.tool_ok(&call, "10:00");
+    }
+    assert_eq!(d.requests.len(), 2, "no third request");
+    let end = turn_end(&d);
+    assert_eq!(end.stop, TurnStop::Budget);
+    assert_eq!(end.budget.expect("the hit").kind, BudgetKind::Steps);
+    d.check();
+}

@@ -92,6 +92,11 @@ pub(crate) struct Step {
     pub(crate) early: Vec<(u32, String, CallId)>,
     /// Empty replies of this step so far (rule 19.6).
     pub(crate) empties: u32,
+    /// The usage the running attempt reported so far (`ModelEvent::Usage`).
+    pub(crate) reported: Option<Usage>,
+    /// The table estimate of the step's request, which meters a reply
+    /// that reports no usage (rule 25.5).
+    pub(crate) estimate: u64,
 }
 
 impl Session {
