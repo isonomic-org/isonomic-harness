@@ -176,7 +176,9 @@ pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
         }
         if unpark.woken.swap(false, Ordering::Acquire) {
             // The wake also left the thread a park token: take it now, so
-            // the next nap is not cut short by a wake already counted.
+            // the next nap is not cut short by a wake already counted. An
+            // unpark that lands just after this leaves one token behind,
+            // which costs at most one nap: the bound comes early, not late.
             thread::park_timeout(Duration::ZERO);
         } else {
             if slept >= limit {

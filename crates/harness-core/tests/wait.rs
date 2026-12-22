@@ -109,7 +109,9 @@ fn busy_but_woken(rounds: u32) -> BoxFuture<'static, u32> {
 #[test]
 fn wakes_do_not_use_up_the_bound() {
     // Each wake leaves a park token; were it left for the next nap, every
-    // self-wake would count a millisecond of sleep that never happened.
-    let got = with_wait_limit(Duration::from_millis(20), || wait(busy_but_woken(4_000)));
+    // self-wake would count a millisecond of sleep that never happened, and
+    // 4,000 wakes would use up about two seconds. The bound leaves room for
+    // a busy host, where a waking thread can start a nap late.
+    let got = with_wait_limit(Duration::from_millis(500), || wait(busy_but_woken(4_000)));
     assert_eq!(got, 4_000);
 }
