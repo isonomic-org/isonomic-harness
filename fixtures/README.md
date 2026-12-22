@@ -20,6 +20,7 @@ file or `MANIFEST.json` differs from the generator.
 | `components` | 1 | An app that offers three show components, two ask components and its catalog (`docs/components.md`): the set on `session.start`, the catalog as the system prompt's last section, only those components offered; four display calls in one turn, the fourth over the turn's limit (`display.limit`) and shown as its text; two asks answered and a third refused (`ask.limit`, "Ask in words instead."), so the model asks in words |
 | `skills-basic` | 1 | Intel profile, with skills offered: the catalog as the system prompt's last section (eight lines, three skills left to search); a skill loaded; a long one loaded in two parts and one of its files shown; a skill whose kit is not offered refused as a result; a search, and the skill it found loaded; a save that asks with the whole text, offers once only and is denied, so nothing is saved |
 | `client-gone` | 1 | A client tool whose app is gone: awaiting client, a 30-second timeout as a readable failure, then active again on reconnect |
+| `faults-model` | 1 | Intel profile on the built-in `test` preset, so the title is the heuristic one: a stream closed after partial text and retried (the partial text stays in the attempt); a server that cannot be reached, then one that is busy, then a call to `now`; a call whose input is not JSON, answered by the loop; three server errors that fail the step and the turn; a reply cut at its token limit. Written exactly as the loop writes it, and re-run from its own log |
 | `memory` | 2 | A memory saved on the person's words (a `memory_ref` result and a `memory` event), carried by a later session's context record, then forgotten with a `memory` delete; replayed, the later request has the memory redacted |
 
 `display` and `asks` each hold a turn over the per-turn limits (four
@@ -34,5 +35,27 @@ recorder in exactly the order the loop will produce. When it lands,
 `cargo xtask fixtures` records them from scripted runs of the real loop;
 any difference is reviewed in that pull request, and the shapes stay
 within schema v1.
+
+`CHANGES.json` is the change ledger, append-only: one entry
+`{fixture, digest, release, reason}` per change to a committed fixture's
+bytes, the last entry naming a fixture carrying the digest `MANIFEST.json`
+has for it (`harness_testkit::ledger`). A change that rewrites a fixture
+appends one entry per fixture it changed, saying why.
+
+`REQUESTS.json` holds each fixture's combined request digest: `fnv1a64`
+of its request digests joined by line breaks, sessions in id order and
+steps in log order. `cargo xtask replay` fails on a fixture whose requests
+no longer rebuild to it and names both digests; `cargo xtask replay
+--write` rewrites the file. A change that adds a fixture or changes how
+requests are built runs it and says why.
+
+`RERUN.json` lists the fixtures `cargo xtask replay --rerun` does not run
+again, each with its reason: `{"skip":[{fixture, reason}]}`. The re-run
+drives a fresh in-memory host from the fixture's own log, with the person's
+inputs, the model's replies and the engine tools' results as logged, and
+compares the two logs line by line without times and ids. A log names its
+preset only by id and version, so only a session on a built-in preset at a
+version the harness ships can run again. A listed fixture that re-runs
+cleanly fails the command, and a new fixture is never listed.
 
 From Rust, use `harness_testkit::fixtures::{all, by_name, long_thread}`.

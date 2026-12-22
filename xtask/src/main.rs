@@ -10,6 +10,7 @@ mod deps;
 mod fixtures;
 mod replay;
 mod report;
+mod rerun;
 mod scan;
 mod smoke;
 
@@ -18,9 +19,11 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: cargo xtask <command>
 
 commands:
-  deps       check the no-I/O dependency allow-list and source scan for every library crate
+  deps       check the no-I/O dependency allow-list and the source and test scans of every library crate
   fixtures   regenerate fixtures/ (the six recorded fixtures and MANIFEST.json)
-  replay     rebuild every model request of every fixture from its log [fixture]
+  replay     rebuild every model request of every fixture from its log and compare
+             the digests with fixtures/REQUESTS.json [fixture] [--write]; with --rerun,
+             run each fixture again through the loop and compare the logs
   report     the gate's performance budgets (overhead per step, replay time, memory block)
   smoke      a two-step turn with a tool call against a local model server";
 
@@ -29,7 +32,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("deps") => deps::run(),
         Some("fixtures") => fixtures::run(),
-        Some("replay") => replay::run(args.get(1).map(String::as_str)),
+        Some("replay") => return ExitCode::from(replay::command(&workspace_root(), &args[1..])),
         Some("report") => report::run(),
         Some("smoke") => smoke::run(),
         _ => {

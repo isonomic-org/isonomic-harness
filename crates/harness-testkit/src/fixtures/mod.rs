@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The sixteen recorded session fixtures.
+//! The recorded session fixtures.
 //!
 //! | Fixture | Contents |
 //! | --- | --- |
@@ -22,6 +22,7 @@
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
+//! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
 
 mod approval;
 mod asks;
@@ -31,6 +32,7 @@ mod chat_basic;
 mod client_gone;
 mod components;
 mod display;
+mod faults_model;
 mod kits_browser;
 pub mod kits_files;
 mod kits_files_read;
@@ -91,6 +93,7 @@ pub fn all() -> Vec<Fixture> {
         kits_web(),
         kits_browser(),
         memory(),
+        faults_model(),
     ]
 }
 
@@ -213,6 +216,15 @@ pub fn memory() -> Fixture {
         name: "memory",
         committed: true,
         events: memory::record(),
+    }
+}
+
+/// faults-model.
+pub fn faults_model() -> Fixture {
+    Fixture {
+        name: "faults-model",
+        committed: true,
+        events: faults_model::record(),
     }
 }
 

@@ -181,6 +181,15 @@ pub mod web_errors {
     pub const NOT_TEXT: &str = "web.not_text";
     /// The request failed, timed out, or redirected too often.
     pub const FAILED: &str = "web.failed";
+    /// Every code of this module.
+    pub const ALL: &[&str] = &[
+        BLOCKED_ADDRESS,
+        DISALLOWED,
+        INSECURE,
+        TOO_LARGE,
+        NOT_TEXT,
+        FAILED,
+    ];
 }
 
 /// The browser kit's error codes.
@@ -197,6 +206,15 @@ pub mod browser_errors {
     pub const SECRET_FIELD: &str = "browser.secret_field";
     /// The page did not load, or the element cannot take that action.
     pub const FAILED: &str = "browser.failed";
+    /// Every code of this module.
+    pub const ALL: &[&str] = &[
+        UNKNOWN_PAGE,
+        STALE_REF,
+        TOO_MANY,
+        BLOCKED_ADDRESS,
+        SECRET_FIELD,
+        FAILED,
+    ];
 }
 
 #[cfg(test)]

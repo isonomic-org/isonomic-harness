@@ -1,0 +1,371 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The scripted model: each request takes the next reply of its lane.
+//!
+//! A request's lane is the first added [`Lane`] that picks it, else
+//! [`TITLE`] or [`SUMMARY`] when its system text is that step's prompt,
+//! else [`REPLY`]. Every request is recorded with its lane and held to the
+//! request check (`harness_log::check::check_request`) unless the test
+//! called [`ScriptedModel::unchecked`]. In strict mode an empty lane is an
+//! error and a request larger than the reported context fails; lenient (the
+//! default), a request whose lane is empty takes the next reply of the
+//! reply lane, as one queue did before lanes, and with that empty too it is
+//! answered "OK.".
+
+use super::faults::ModelFault;
+use crate::exec::lock;
+use crate::traits::{CancelToken, ModelCaps, ModelClient};
+use harness_core::future::{iter, BoxStream, Stream};
+use harness_core::{Clock, ErrorInfo, Usage};
+use harness_log::check::check_request;
+use harness_log::history::{SUMMARY_PROMPT, TITLE_PROMPT};
+use harness_log::{ModelEvent, ModelRequest, ModelStop};
+use std::collections::{BTreeMap, VecDeque};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+
+/// The code of a request no scripted reply is left for.
+pub const SCRIPT_EXHAUSTED: &str = "model.script_exhausted";
+/// The code of a request that failed the request check.
+pub const BAD_REQUEST: &str = "test.bad_request";
+/// The code of a request larger than the reported context.
+pub const CONTEXT_OVERFLOW: &str = "model.context_overflow";
+/// The built-in lane names.
+pub const REPLY: &str = "reply";
+/// See [`REPLY`].
+pub const TITLE: &str = "title";
+/// See [`REPLY`].
+pub const SUMMARY: &str = "summary";
+
+/// The violation the request check reports for a request with no system
+/// text, which [`ScriptedModel::allow_empty_system`] lets through.
+const EMPTY_SYSTEM: &str = "empty system text";
+
+/// A scripted reply's events.
+pub type Events = Vec<Result<ModelEvent, ErrorInfo>>;
+
+/// One scripted reply.
+pub enum Reply {
+    /// Yield these events and end.
+    Events(Events),
+    /// Yield these events, then never yield again nor end.
+    Hang(Events),
+    /// Build the events from the request.
+    From(Box<dyn FnOnce(&ModelRequest) -> Events + Send>),
+    /// Yield what this stream yields, when it yields it.
+    Stream(BoxStream<'static, Result<ModelEvent, ErrorInfo>>),
+}
+
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Reply::Events(v) => f.debug_tuple("Events").field(v).finish(),
+            Reply::Hang(v) => f.debug_tuple("Hang").field(v).finish(),
+            Reply::From(_) => f.write_str("From(..)"),
+            Reply::Stream(_) => f.write_str("Stream(..)"),
+        }
+    }
+}
+
+/// A request the model received.
+#[derive(Clone, Debug)]
+pub struct Seen {
+    /// The lane the request belongs to.
+    pub lane: String,
+    /// The request.
+    pub request: ModelRequest,
+}
+
+/// A lane a test adds: its name and which requests it takes.
+#[derive(Clone, Copy, Debug)]
+pub struct Lane {
+    /// The name, unique in the model.
+    pub name: &'static str,
+    /// Whether a request belongs to this lane.
+    pub pick: fn(&ModelRequest) -> bool,
+}
+
+/// A scripted model: each request takes the next reply of its lane.
+#[derive(Default)]
+pub struct ScriptedModel {
+    /// Every request received, in order (kept for existing tests).
+    pub requests: Mutex<Vec<ModelRequest>>,
+    lanes: Mutex<Vec<Lane>>,
+    queues: Mutex<BTreeMap<String, VecDeque<Reply>>>,
+    seen: Mutex<Vec<Seen>>,
+    strict: AtomicBool,
+    unchecked: AtomicBool,
+    empty_system: AtomicBool,
+    /// The context size it reports; 0 stands for the default, 32,768.
+    context: AtomicU64,
+    /// Models that do not call tools, by name.
+    no_tools: Mutex<Vec<String>>,
+    /// The clock a slow reply waits on.
+    pub(crate) clock: Mutex<Option<Arc<dyn Clock>>>,
+}
+
+impl std::fmt::Debug for ScriptedModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScriptedModel")
+            .field("queues", &*lock(&self.queues))
+            .field("seen", &lock(&self.seen).len())
+            .field("strict", &self.strict.load(SeqCst))
+            .finish_non_exhaustive()
+    }
+}
+
+impl ScriptedModel {
+    /// Queue a reply.
+    pub fn push(&self, events: Vec<Result<ModelEvent, ErrorInfo>>) {
+        self.push_on(REPLY, Reply::Events(events));
+    }
+
+    /// Queue a reply whose stream yields `events` and then never yields
+    /// again nor ends, whatever its cancel token says.
+    pub fn hang(&self, events: Vec<Result<ModelEvent, ErrorInfo>>) {
+        self.push_on(REPLY, Reply::Hang(events));
+    }
+
+    /// The context size, in tokens, it reports for every model from now on.
+    pub fn set_context(&self, tokens: u64) {
+        self.context.store(tokens, SeqCst);
+    }
+
+    /// Report `model` as one that does not call tools from now on.
+    pub fn without_tools(&self, model: &str) {
+        lock(&self.no_tools).push(model.to_owned());
+    }
+
+    /// Queue a text reply.
+    pub fn text(&self, text: &str) {
+        self.text_on(REPLY, text);
+    }
+
+    /// Queue tool calls.
+    pub fn calls(&self, calls: &[(&str, &str)]) {
+        let mut v: Events = calls
+            .iter()
+            .map(|(t, i)| {
+                Ok(ModelEvent::ToolCall {
+                    tool: (*t).into(),
+                    input: (*i).into(),
+                })
+            })
+            .collect();
+        v.push(Ok(done(ModelStop::ToolUse)));
+        self.push(v);
+    }
+
+    /// From now on an empty lane is an error and [`ScriptedModel::finish`]
+    /// counts what is left; requests are also held to the reported context
+    /// size.
+    pub fn strict(&self) {
+        self.strict.store(true, SeqCst);
+    }
+
+    /// Turn the request check off for a test that sends a bad request on
+    /// purpose. It is on by default.
+    pub fn unchecked(&self) {
+        self.unchecked.store(true, SeqCst);
+    }
+
+    /// Let requests with an empty system text through the request check,
+    /// every other rule still applying: for sessions on presets that set
+    /// no persona text, as some committed fixtures were scripted.
+    pub fn allow_empty_system(&self) {
+        self.empty_system.store(true, SeqCst);
+    }
+
+    /// Add a lane. Added lanes are tried before the built-in ones, in the
+    /// order added.
+    pub fn lane(&self, lane: Lane) {
+        let mut lanes = lock(&self.lanes);
+        let builtin = [REPLY, TITLE, SUMMARY].contains(&lane.name);
+        if builtin || lanes.iter().any(|l| l.name == lane.name) {
+            panic!("lane {} is already there", lane.name);
+        }
+        lanes.push(lane);
+    }
+
+    /// Queue a reply on a lane (a built-in name or an added one).
+    pub fn push_on(&self, lane: &str, reply: Reply) {
+        let known = [REPLY, TITLE, SUMMARY].contains(&lane)
+            || lock(&self.lanes).iter().any(|l| l.name == lane);
+        if !known {
+            panic!("no lane {lane}");
+        }
+        let mut queues = lock(&self.queues);
+        queues.entry(lane.to_owned()).or_default().push_back(reply);
+    }
+
+    /// Queue a text reply on a lane.
+    pub fn text_on(&self, lane: &str, text: &str) {
+        let events = vec![Ok(ModelEvent::Text(text.into())), Ok(done(ModelStop::End))];
+        self.push_on(lane, Reply::Events(events));
+    }
+
+    /// Queue a reply that fails with this code and message.
+    pub fn fail(&self, code: &str, message: &str) {
+        self.push(vec![Err(ErrorInfo::new(code, message))]);
+    }
+
+    /// Queue a model fault on the reply lane. A `Slow` fault waits on the
+    /// clock of [`ScriptedModel::use_clock`], which a `MemoryHost` sets.
+    pub fn fault(&self, fault: ModelFault) {
+        let clock = lock(&self.clock).clone();
+        let clock = clock.unwrap_or_else(|| Arc::new(harness_core::clock::FixedClock(0)));
+        self.push_on(REPLY, fault.reply(&clock));
+    }
+
+    /// How many replies are queued on a lane.
+    pub fn left(&self, lane: &str) -> usize {
+        lock(&self.queues).get(lane).map_or(0, VecDeque::len)
+    }
+
+    /// Every request received, with its lane.
+    pub fn seen(&self) -> Vec<Seen> {
+        lock(&self.seen).clone()
+    }
+
+    /// The lane of every request received, in order.
+    pub fn lanes(&self) -> Vec<String> {
+        lock(&self.seen).iter().map(|s| s.lane.clone()).collect()
+    }
+
+    /// `Ok` when no reply is left on any lane; else the lanes with what is
+    /// left, sorted by name and joined by ", ": `"summary: 1 unused"`.
+    pub fn finish(&self) -> Result<(), String> {
+        let left: Vec<String> = lock(&self.queues)
+            .iter()
+            .filter(|(_, q)| !q.is_empty())
+            .map(|(lane, q)| format!("{lane}: {} unused", q.len()))
+            .collect();
+        match left.is_empty() {
+            true => Ok(()),
+            false => Err(left.join(", ")),
+        }
+    }
+
+    /// The clock a slow reply waits on; a `MemoryHost` gives its own.
+    pub fn use_clock(&self, clock: Arc<dyn Clock>) {
+        *lock(&self.clock) = Some(clock);
+    }
+
+    /// The lane a request belongs to.
+    fn lane_of(&self, request: &ModelRequest) -> String {
+        if let Some(l) = lock(&self.lanes).iter().find(|l| (l.pick)(request)) {
+            return l.name.to_owned();
+        }
+        let lane = match request.system.as_str() {
+            TITLE_PROMPT => TITLE,
+            SUMMARY_PROMPT => SUMMARY,
+            _ => REPLY,
+        };
+        lane.to_owned()
+    }
+
+    /// What the request check says of a request, joined; `None` when it
+    /// passes or the check is off.
+    fn violations(&self, request: &ModelRequest) -> Option<String> {
+        if self.unchecked.load(SeqCst) {
+            return None;
+        }
+        let mut found = check_request(request, false);
+        if self.empty_system.load(SeqCst) {
+            found.retain(|v| v != EMPTY_SYSTEM);
+        }
+        (!found.is_empty()).then(|| found.join("; "))
+    }
+
+    /// The next reply for a request of `lane`.
+    fn take(&self, lane: &str, strict: bool) -> Option<Reply> {
+        let mut queues = lock(&self.queues);
+        let own = queues.get_mut(lane).and_then(VecDeque::pop_front);
+        match (own, strict) {
+            (Some(r), _) => Some(r),
+            (None, false) => queues.get_mut(REPLY).and_then(VecDeque::pop_front),
+            (None, true) => None,
+        }
+    }
+}
+
+/// The event that ends a reply, with usage 100 in and 10 out.
+pub fn done(stop: ModelStop) -> ModelEvent {
+    ModelEvent::Done {
+        stop,
+        usage: Usage {
+            input_tokens: 100,
+            output_tokens: 10,
+            ..Usage::default()
+        },
+    }
+}
+
+impl ModelClient for ScriptedModel {
+    fn caps(&self, model: &str) -> ModelCaps {
+        ModelCaps {
+            prefill: true,
+            reasoning: true,
+            tools: !lock(&self.no_tools).iter().any(|m| m == model),
+            context_tokens: match self.context.load(SeqCst) {
+                0 => 32_768,
+                n => n,
+            },
+        }
+    }
+
+    fn stream(
+        &self,
+        req: ModelRequest,
+        _cancel: CancelToken,
+    ) -> BoxStream<'static, Result<ModelEvent, ErrorInfo>> {
+        let lane = self.lane_of(&req);
+        lock(&self.requests).push(req.clone());
+        lock(&self.seen).push(Seen {
+            lane: lane.clone(),
+            request: req.clone(),
+        });
+        if let Some(found) = self.violations(&req) {
+            return iter(vec![Err(ErrorInfo::new(BAD_REQUEST, found))]);
+        }
+        let strict = self.strict.load(SeqCst);
+        if strict && req.estimate_tokens() > self.caps(&req.model).context_tokens {
+            let message = "The request is larger than the model's context.";
+            return iter(vec![Err(ErrorInfo::new(CONTEXT_OVERFLOW, message))]);
+        }
+        match self.take(&lane, strict) {
+            Some(Reply::Events(v)) => iter(v),
+            Some(Reply::Hang(v)) => Box::pin(Hangs(v.into())),
+            Some(Reply::From(f)) => iter(f(&req)),
+            Some(Reply::Stream(s)) => s,
+            None if strict => {
+                let message = format!("No scripted reply is left on lane {lane}.");
+                iter(vec![Err(ErrorInfo::new(SCRIPT_EXHAUSTED, message))])
+            }
+            None => iter(vec![
+                Ok(ModelEvent::Text("OK.".into())),
+                Ok(done(ModelStop::End)),
+            ]),
+        }
+    }
+}
+
+/// A stream that yields its items, then stays pending for good. It never
+/// wakes its waker, on purpose: nothing will ever be ready.
+struct Hangs<T>(VecDeque<T>);
+
+impl<T> Stream for Hangs<T> {
+    type Item = T;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<T>> {
+        match self.get_mut().0.pop_front() {
+            Some(item) => Poll::Ready(Some(item)),
+            None => Poll::Pending,
+        }
+    }
+}
+
+impl<T> Unpin for Hangs<T> {}

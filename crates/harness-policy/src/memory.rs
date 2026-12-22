@@ -56,6 +56,8 @@ pub mod codes {
     pub const SENSITIVE: &str = "memory.sensitive";
     /// The session read memory it may not change: it writes none.
     pub const READ_SHARED: &str = "memory.read_shared";
+    /// Every code of this module.
+    pub const ALL: &[&str] = &[OFF, INPUT, SCOPE, NO_EVIDENCE, SENSITIVE, READ_SHARED];
 }
 
 /// What one session may do with memory, set by the host when the session

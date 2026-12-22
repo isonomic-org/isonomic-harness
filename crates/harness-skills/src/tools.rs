@@ -37,6 +37,8 @@ pub mod errors {
     pub const UNAVAILABLE: &str = "skills.unavailable";
     /// A skill of that name is already there: a save replaces nothing.
     pub const EXISTS: &str = "skills.exists";
+    /// Every code of this module.
+    pub const ALL: &[&str] = &[NOT_FOUND, FILE, NO_FILE, PART, INVALID, UNAVAILABLE, EXISTS];
 }
 
 /// The result cap when the capability table gives none.

@@ -319,6 +319,17 @@ pub mod errors {
     pub const HASH_MISMATCH: &str = "memory.hash_mismatch";
     /// The store itself failed.
     pub const BACKEND: &str = "memory.backend";
+    /// Every code of this module.
+    pub const ALL: &[&str] = &[
+        EMPTY,
+        TOO_LONG,
+        SCOPE_FULL,
+        NOT_FOUND,
+        OTHER_PLACE,
+        BAD_PLACE,
+        HASH_MISMATCH,
+        BACKEND,
+    ];
 }
 
 /// The memory store. The engine implements it over its database; the

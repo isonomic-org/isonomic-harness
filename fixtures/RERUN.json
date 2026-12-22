@@ -1,0 +1,21 @@
+{
+  "skip": [
+    {"fixture": "chat-basic", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "tool-heavy", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "approval", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "autonomous-run", "reason": "its sessions are an autonomous run and a delegated child; the host creates only interactive sessions"},
+    {"fixture": "long-thread", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "client-gone", "reason": "recorded on an earlier persona text of the built-in assistant-panel preset at the same version; a re-run writes the text the harness ships today"},
+    {"fixture": "display", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "asks", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "components", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "kits-offer", "reason": "its sessions run on the app's own preset notes, which is not a built-in; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "kits-files-read", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "kits-files-write", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "skills-basic", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "kits-shell", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "kits-web", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "kits-browser", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "memory", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"}
+  ]
+}

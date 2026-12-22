@@ -11,3 +11,11 @@ use harness_skills::MemorySkills;
 fn the_fake_store_passes_the_contract() {
     contract::run(MemorySkills::new);
 }
+
+#[test]
+fn the_fake_store_runs_every_case() {
+    let t = contract::tally(MemorySkills::new);
+    assert_eq!(t.ran, contract::CASES);
+    assert!(t.skipped.is_empty());
+    harness_core::contract::check_tally(&t, contract::CASES, &[]).unwrap();
+}

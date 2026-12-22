@@ -36,7 +36,8 @@ cargo fmt --all
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 cargo xtask deps
-cargo xtask replay    # every fixture's requests, rebuilt from the log
+cargo xtask replay    # every fixture's requests, rebuilt from the log, against fixtures/REQUESTS.json
+cargo xtask replay --rerun   # every fixture run again through the loop, logs compared
 cargo xtask report    # overhead per step and replay time against the budgets
 ```
 

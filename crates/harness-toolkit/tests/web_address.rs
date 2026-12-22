@@ -325,5 +325,11 @@ impl Bench for LooksUpAgain {
 #[test]
 fn a_fetcher_that_looks_the_name_up_again_fails_the_contract() {
     let broken = std::panic::catch_unwind(|| contract::egress(|| LooksUpAgain(FakeEgress::new())));
-    assert!(broken.is_err(), "the canary passed the egress contract");
+    let payload = broken.expect_err("the canary passed the egress contract");
+    let text = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default();
+    let case = "a_name_pointed_elsewhere_after_the_check_the_read_still_goes";
+    assert!(text.starts_with(case), "{text}");
 }

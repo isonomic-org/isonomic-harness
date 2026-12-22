@@ -118,6 +118,9 @@ impl Bench for Scopes {
 #[test]
 fn memory_scopes_pass_the_contract() {
     run(Scopes::new);
+    let t = super::contract::tally(Scopes::new);
+    assert_eq!(t.ran, super::contract::CASES);
+    assert!(t.skipped.is_empty());
 }
 
 #[test]

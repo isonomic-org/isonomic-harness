@@ -12,6 +12,7 @@
 //! fixtures` records them from scripted runs and any difference is reviewed.
 
 pub mod fixtures;
+pub mod ledger;
 pub mod recorder;
 pub mod schema_check;
 pub mod tools;

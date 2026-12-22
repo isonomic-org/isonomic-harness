@@ -11,6 +11,7 @@
 //! way to drive its futures.
 
 use super::{Command, Confinement, ExecBackend, ExecResult, Output, Ran, ScriptedExec, Step};
+use harness_core::contract::{check_tally, Tally};
 use harness_core::future::BoxFuture;
 use harness_core::shell::{errors as code, PROCESS_MAX};
 use harness_core::{AppId, CallId, SessionId};
@@ -56,15 +57,12 @@ pub trait Bench {
     }
 }
 
-/// Run a future to its end on this thread.
-pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
+/// Run a future to its end on this thread. Panics with `did not finish`
+/// after [`harness_core::contract::WAIT_MAX`]; a backend whose
+/// futures need a runtime or wall time to move on gives its own
+/// [`Bench::wait`].
+pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
+    harness_core::contract::wait(f)
 }
 
 /// Tell a scripted backend what the suite's commands do.
@@ -315,15 +313,43 @@ pub fn ending_sessions_ends_their_processes<B: Bench>(bench: &B) {
     bench.wait(x.end(&[s1]));
 }
 
-/// Every case, in order.
+/// The number of cases [`tally`] runs.
+pub const CASES: usize = 7;
+
+/// Every case over `bench`, counted, each named after its function.
+/// Panics on the first failure, with the case's name first.
+pub fn tally<B: Bench>(bench: &B) -> Tally {
+    let mut t = Tally::new();
+    t.case("a_command_that_ends_gives_its_code_and_output", || {
+        a_command_that_ends_gives_its_code_and_output(bench)
+    });
+    t.case(
+        "a_command_past_its_wait_is_a_process_that_is_read_and_stopped",
+        || a_command_past_its_wait_is_a_process_that_is_read_and_stopped(bench),
+    );
+    t.case("reads_cover_the_output_once_and_report_the_end", || {
+        reads_cover_the_output_once_and_report_the_end(bench)
+    });
+    t.case("one_more_process_than_the_limit_is_refused", || {
+        one_more_process_than_the_limit_is_refused(bench)
+    });
+    t.case("a_process_belongs_to_its_session", || {
+        a_process_belongs_to_its_session(bench)
+    });
+    t.case("a_stop_request_ends_the_waiting_command", || {
+        a_stop_request_ends_the_waiting_command(bench)
+    });
+    t.case("ending_sessions_ends_their_processes", || {
+        ending_sessions_ends_their_processes(bench)
+    });
+    t
+}
+
+/// Every case, in order; panics on the first failure, with the case's
+/// name first, and when a case did not run.
 pub fn run<B: Bench>(bench: &B) {
-    a_command_that_ends_gives_its_code_and_output(bench);
-    a_command_past_its_wait_is_a_process_that_is_read_and_stopped(bench);
-    reads_cover_the_output_once_and_report_the_end(bench);
-    one_more_process_than_the_limit_is_refused(bench);
-    a_process_belongs_to_its_session(bench);
-    a_stop_request_ends_the_waiting_command(bench);
-    ending_sessions_ends_their_processes(bench);
+    let t = tally(bench);
+    check_tally(&t, CASES, &[]).unwrap_or_else(|e| panic!("shell contract: {e}"));
 }
 
 #[cfg(test)]
@@ -337,26 +363,21 @@ mod tests {
 
     /// The suite bites: a backend that forgets the limit fails it.
     #[test]
-    #[should_panic(expected = "the backend must refuse this")]
+    #[should_panic(
+        expected = "one_more_process_than_the_limit_is_refused: the backend must refuse this"
+    )]
     fn a_backend_without_the_limit_fails_the_contract() {
         struct NoLimit;
         impl Bench for NoLimit {
             type Backend = ScriptedExec;
             fn backend(&self) -> ScriptedExec {
-                // Every command ends at once, so nothing is ever counted.
-                let fake = ScriptedExec::host();
-                fake.on(
-                    STAYS,
-                    Step::Stay {
-                        first: "one\n".into(),
-                        later: Vec::new(),
-                        exit: None,
-                    },
-                );
+                // Every command does what the suite expects, but any
+                // number of processes may run.
+                let fake = scripted(ScriptedExec::host());
                 fake.limit(usize::MAX);
                 fake
             }
         }
-        one_more_process_than_the_limit_is_refused(&NoLimit);
+        tally(&NoLimit);
     }
 }

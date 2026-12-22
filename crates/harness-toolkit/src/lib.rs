@@ -23,6 +23,7 @@
 
 pub mod browser;
 mod connected;
+pub mod faults;
 pub mod files;
 pub mod grants;
 mod kits;
@@ -30,6 +31,7 @@ mod now;
 pub mod services;
 pub mod shell;
 mod state;
+mod suite;
 pub mod web;
 
 pub use browser::BrowserKit;

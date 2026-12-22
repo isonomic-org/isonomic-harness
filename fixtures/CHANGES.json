@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {"fixture": "chat-basic", "digest": "f1049515eb3a9b47", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "tool-heavy", "digest": "0a2fb30e3bc44dc7", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "approval", "digest": "bd50c1776106430e", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "autonomous-run", "digest": "7d2471952d949e15", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "client-gone", "digest": "5dd7945be2cb67ca", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "display", "digest": "a68cf9c11a4a66f3", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "asks", "digest": "d5f8cbac45c39769", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "components", "digest": "cc4ddd7ecf265881", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "kits-offer", "digest": "df453f512bc6e9cc", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "kits-files-read", "digest": "ad328c697c9c9340", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "kits-files-write", "digest": "7c172d9ad9344029", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "skills-basic", "digest": "b391ad4301e7930a", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "kits-shell", "digest": "8663c82efaaff0a9", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "kits-web", "digest": "72f1774d3488a52f", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "kits-browser", "digest": "e14113da013585db", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "memory", "digest": "45c6d0d3b5d86c69", "release": "0.1.0", "reason": "committed before the ledger began"},
+    {"fixture": "faults-model", "digest": "22dce42639189672", "release": "0.1.0", "reason": "new: model faults as the loop logs them, re-run from its own log"}
+  ]
+}
