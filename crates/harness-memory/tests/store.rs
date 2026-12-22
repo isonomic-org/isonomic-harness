@@ -32,7 +32,8 @@ fn the_fake_store_runs_every_check() {
         .downcast_ref::<String>()
         .cloned()
         .unwrap_or_default();
-    assert_eq!(text, first);
+    // The suite raises it again with the place it first panicked.
+    assert!(text.starts_with(&format!("{first}, at ")), "{text}");
 }
 
 /// A store that keeps every text it was given and resolves a reference

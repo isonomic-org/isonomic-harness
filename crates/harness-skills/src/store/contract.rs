@@ -47,7 +47,7 @@ impl Bench for MemorySkills {
 }
 
 /// Run a future to its end on this thread. Panics with `did not finish`
-/// after [`harness_core::contract::POLLS_MAX`] polls.
+/// after [`harness_core::contract::WAIT_MAX`].
 pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
     harness_core::contract::wait(f)
 }

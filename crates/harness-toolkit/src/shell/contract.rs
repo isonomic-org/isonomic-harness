@@ -58,7 +58,7 @@ pub trait Bench {
 }
 
 /// Run a future to its end on this thread. Panics with `did not finish`
-/// after [`harness_core::contract::POLLS_MAX`] polls; a backend whose
+/// after [`harness_core::contract::WAIT_MAX`]; a backend whose
 /// futures need a runtime or wall time to move on gives its own
 /// [`Bench::wait`].
 pub fn wait<T>(f: BoxFuture<'_, T>) -> T {

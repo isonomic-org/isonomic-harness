@@ -3,9 +3,9 @@
 
 //! Run accounting of the toolkit's contract suites: every suite counts
 //! its cases on its fake, a case that fails is named, and a case whose
-//! service never answers fails after a bounded number of polls.
+//! service never answers fails after a bounded time.
 
-use harness_core::contract::{check_tally, Tally};
+use harness_core::contract::{check_tally, with_wait_limit, Tally};
 use harness_core::fault::FaultPlan;
 use harness_toolkit::browser::{contract as browser, ScriptedSurface};
 use harness_toolkit::faults::FaultyFiles;
@@ -17,6 +17,7 @@ use harness_toolkit::web::{contract as web, FakeEgress};
 use harness_toolkit::MemoryGrants;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The text of a suite's panic.
 fn failure(run: impl FnOnce() -> Tally) -> String {
@@ -34,7 +35,6 @@ fn complete(t: &Tally, cases: usize, suite: &str) {
     check_tally(t, cases, &[]).unwrap_or_else(|e| panic!("{suite}: {e}"));
 }
 
-// T-EVL-09-1
 #[test]
 fn files_contract_tally_on_the_fake() {
     let t = files::tally(MemoryFs::new);
@@ -54,7 +54,6 @@ impl Bench for NoLimit {
     }
 }
 
-// T-EVL-09-2
 #[test]
 fn shell_contract_fails_on_the_no_limit_canary() {
     let text = failure(|| shell::tally(&NoLimit));
@@ -64,21 +63,19 @@ fn shell_contract_fails_on_the_no_limit_canary() {
     );
 }
 
-// T-EVL-09-4
 #[test]
-fn contract_case_times_out_in_bounded_polls() {
+fn contract_case_times_out_in_bounded_time() {
     let plan = Arc::new(FaultPlan::new());
     plan.hang("read");
     let make = || FaultyFiles {
         inner: MemoryFs::new(),
         plan: plan.clone(),
     };
-    let text = failure(|| files::tally(make));
+    let limit = Duration::from_millis(200);
+    let text = with_wait_limit(limit, || failure(|| files::tally(make)));
     // The first case reads through a link: it is the one that fails.
-    assert_eq!(
-        text,
-        "links_are_per_app_and_checked_at_every_call: did not finish"
-    );
+    let want = "links_are_per_app_and_checked_at_every_call: did not finish, at ";
+    assert!(text.starts_with(want), "{text}");
     assert_eq!(plan.hits("read"), 1, "one read hung, and the suite stopped");
 }
 

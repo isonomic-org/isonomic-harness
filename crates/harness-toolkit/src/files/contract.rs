@@ -54,7 +54,7 @@ impl Bench for MemoryFs {
 }
 
 /// Run a future to its end on this thread. Panics with `did not finish`
-/// after [`harness_core::contract::POLLS_MAX`] polls, so a case whose
+/// after [`harness_core::contract::WAIT_MAX`], so a case whose
 /// service never answers fails instead of hanging the suite.
 pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
     harness_core::contract::wait(f)

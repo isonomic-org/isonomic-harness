@@ -10,8 +10,8 @@ use crate::*;
 use harness_core::contract::Tally;
 use harness_core::future::BoxFuture;
 
-/// Run a future to its end on this thread, by polling it again and
-/// again, at most [`harness_core::contract::POLLS_MAX`] times, then
+/// Run a future to its end on this thread, polling it again whenever it
+/// wakes, for at most [`harness_core::contract::WAIT_MAX`], then
 /// panicking with `did not finish`. The suite calls the store this way, so
 /// a store whose futures need a runtime to move on runs the suite through
 /// a wrapper that waits for each call on that runtime and answers with a

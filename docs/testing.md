@@ -143,16 +143,23 @@ repository; the engine runs it over its real backend.
   suite takes a `Bench`), which runs every case over a fresh service and
   returns a `harness_core::contract::Tally`: `ran` and `skipped`.
 - A case runs through `Tally::case(name, ...)`. A panic in a case is
-  raised again with the case's name first, so the failure says which
-  case broke.
+  raised again as `<name>: <message>, at <file>:<line>:<column>`, with
+  the place the case first panicked, so the failure says which case broke
+  and where. A payload that is not text reads `panicked with a non-text
+  payload`.
 - `check_tally(&tally, CASES, &absent)` fails when no case ran, when a
   case was skipped without a capability or for one the backend has, or
   when ran plus skipped is not `CASES`. A backend passes the capabilities
   it lacks as `absent`; a case is skipped with `Tally::skip(name,
   capability)`. `run` is `tally` plus `check_tally` with nothing absent.
 - `harness_core::contract::wait` polls a future to its end without a
-  runtime and panics with `did not finish` after `POLLS_MAX` (100,000)
-  polls, so a service that never answers fails the case. The shell
+  runtime. Between polls the thread sleeps until the future's waker is
+  woken, from any thread, or for at most a millisecond, so a future that
+  waits on I/O or another thread is waited for. It panics with `did not
+  finish` once it has slept `WAIT_MAX` (10 seconds) without being woken,
+  or has been woken `WAKES_MAX` times, so a service that never answers
+  fails the case; `with_wait_limit` sets a shorter bound for a test.
+  `crates/harness-core/tests/wait.rs` covers futures that take real time. The shell
   suite's `Bench::wait` defaults to it; a real backend whose futures need
   a runtime or wall time overrides `Bench::wait`.
 - A canary is a deliberately broken service, kept in the tests to show

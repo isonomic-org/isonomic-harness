@@ -78,7 +78,7 @@ schema revision stays 1 and no fixture's bytes changed except the new one.
   `FaultyExec` and `FaultyEgress`; the host's store fault tests and a
   crash and restart test use them.
 - **Suites.** Every contract suite has `CASES` and `tally`, counts its
-  cases, names the case that fails and waits a bounded number of polls
+  cases, names the case that fails and waits a bounded time
   (`harness_core::contract`). New suites: the session store
   (`harness_log::store::contract`, eight cases, two canaries) and, split
   out of their modules, the grants and user-action suites.
@@ -115,7 +115,7 @@ API changes other repositories must follow:
    `harness_core::contract::check_tally(&t, CASES, &absent)`, with the
    capabilities the backend lacks as `absent`.
 2. **Bounded wait.** A suite fails a future that does not finish in
-   100,000 polls. A real backend whose futures take wall time overrides
+   10 seconds (`WAIT_MAX`); the wait sleeps until the future is woken. A real backend whose futures take wall time overrides
    `Bench::wait` (shell suite).
 3. **Fault tests.** Use `harness_core::fault::FaultPlan` and the wrappers
    (`harness_log::faults::FaultyStore`, `harness_toolkit::faults::*`)
