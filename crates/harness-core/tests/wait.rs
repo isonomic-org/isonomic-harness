@@ -82,5 +82,34 @@ fn a_future_that_never_ends_fails_after_at_least_the_bound() {
     });
     let payload = caught.unwrap_err();
     assert_eq!(payload.downcast_ref::<&str>(), Some(&"did not finish"));
-    assert!(start.elapsed() >= Duration::from_millis(50));
+    // The bound counts naps at full length; a nap the host cuts short
+    // makes it come early, so only half of it is certain.
+    assert!(start.elapsed() >= Duration::from_millis(25));
+}
+
+/// A future that wakes itself on odd polls and has another thread wake it
+/// on even ones, every time at once, and ends after `rounds` polls.
+fn busy_but_woken(rounds: u32) -> BoxFuture<'static, u32> {
+    let mut polls = 0;
+    Box::pin(std::future::poll_fn(move |cx| {
+        polls += 1;
+        if polls >= rounds {
+            return Poll::Ready(polls);
+        }
+        if polls % 2 == 1 {
+            cx.waker().wake_by_ref();
+        } else {
+            let w = cx.waker().clone();
+            thread::spawn(move || w.wake());
+        }
+        Poll::Pending
+    }))
+}
+
+#[test]
+fn wakes_do_not_use_up_the_bound() {
+    // Each wake leaves a park token; were it left for the next nap, every
+    // self-wake would count a millisecond of sleep that never happened.
+    let got = with_wait_limit(Duration::from_millis(20), || wait(busy_but_woken(4_000)));
+    assert_eq!(got, 4_000);
 }

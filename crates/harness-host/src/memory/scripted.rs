@@ -353,7 +353,8 @@ impl ModelClient for ScriptedModel {
     }
 }
 
-/// A stream that yields its items, then stays pending for good.
+/// A stream that yields its items, then stays pending for good. It never
+/// wakes its waker, on purpose: nothing will ever be ready.
 struct Hangs<T>(VecDeque<T>);
 
 impl<T> Stream for Hangs<T> {

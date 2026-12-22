@@ -55,9 +55,13 @@ impl Tally {
     /// Run one case and count it. A panic inside `case` is raised again
     /// with the case name first and the place it was first raised last:
     /// `"<name>: <message>, at <file>:<line>:<column>"`. A payload that is
-    /// not text reads `panicked with a non-text payload`. The place is left
-    /// out when a panic hook set after the first case replaced the one
-    /// that records it.
+    /// not text reads `panicked with a non-text payload`; the case is
+    /// always raised again with a `String` payload, so the original
+    /// payload cannot be downcast from it. The place is that of the last
+    /// panic on this thread inside the case: it is left out when a panic
+    /// hook set after the first case replaced the one that records it,
+    /// and a case that ends with `resume_unwind`, which skips the hook,
+    /// shows the place of an earlier panic it caught, if any.
     pub fn case(&mut self, name: &'static str, case: impl FnOnce()) {
         record_panic_places();
         PANICKED_AT.with(|at| at.set(None));
@@ -153,7 +157,7 @@ impl Wake for Unpark {
 /// Poll a future to its end on this thread, without a runtime. Between
 /// polls the thread sleeps until the future's waker is woken, from any
 /// thread, or for at most a millisecond. Panics with `"did not finish"`
-/// once it has slept this thread's limit without being woken, which is
+/// once it has slept about this thread's limit without being woken, which is
 /// [`WAIT_MAX`] unless [`with_wait_limit`] sets another, or once it has
 /// been woken [`WAKES_MAX`] times. Time spent woken is not counted, so a
 /// future that a slow host or another thread wakes is waited for.
@@ -170,13 +174,19 @@ pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
         if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
             return v;
         }
-        if !unpark.woken.swap(false, Ordering::Acquire) {
+        if unpark.woken.swap(false, Ordering::Acquire) {
+            // The wake also left the thread a park token: take it now, so
+            // the next nap is not cut short by a wake already counted.
+            thread::park_timeout(Duration::ZERO);
+        } else {
             if slept >= limit {
                 panic!("did not finish");
             }
             let nap = NAP.min(limit - slept);
             thread::park_timeout(nap);
             if !unpark.woken.swap(false, Ordering::Acquire) {
+                // Counted at full length, so a nap cut short without a
+                // wake makes the bound come a little early, never late.
                 slept += nap;
                 continue;
             }
