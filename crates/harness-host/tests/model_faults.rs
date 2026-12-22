@@ -89,7 +89,6 @@ fn retried_once(m: &MemoryHost, s: &SessionId, code: &str) -> Attempt {
     t
 }
 
-// T-EVL-02-1
 #[test]
 fn fault_disconnect_after_partial_keeps_no_text() {
     let half = ModelFault::DisconnectAfterPartial("half".into());
@@ -126,7 +125,6 @@ fn names(mix: &[MixEntry]) -> Vec<&'static str> {
         .collect()
 }
 
-// T-EVL-02-2
 #[test]
 fn fault_mix_is_deterministic() {
     assert_eq!(mix(7, 500), mix(7, 500));

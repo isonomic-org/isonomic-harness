@@ -41,7 +41,6 @@ fn machine_paths(text: &str) -> Vec<(usize, &'static str)> {
     found
 }
 
-// T-EVL-04-3
 #[test]
 fn fixtures_hold_no_machine_paths() {
     let root = root();

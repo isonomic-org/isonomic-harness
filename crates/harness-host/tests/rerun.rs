@@ -30,7 +30,6 @@ fn count(events: &[SessionEvent], name: &str) -> usize {
         .count()
 }
 
-// T-EVL-07-1
 #[test]
 fn derive_script_from_tool_heavy() {
     let logged = harness_testkit::fixtures::tool_heavy().events;
@@ -80,7 +79,6 @@ fn derive_script_from_tool_heavy() {
     assert_eq!(script.results[2].1.outcome, ToolOutcome::Error);
 }
 
-// T-EVL-07-3
 #[test]
 fn derive_rejects_result_before_call() {
     let logged = harness_testkit::fixtures::tool_heavy().events;

@@ -103,7 +103,6 @@ fn turn_end(m: &MemoryHost, s: &SessionId) -> TurnEnd {
         .expect("the turn ended")
 }
 
-// T-EVL-01-1
 #[test]
 fn scripted_model_strict_exhaustion_is_an_error() {
     let model = ScriptedModel::default();
@@ -122,7 +121,6 @@ fn scripted_model_strict_exhaustion_is_an_error() {
     assert!(!e.transient);
 }
 
-// T-EVL-01-2
 #[test]
 fn scripted_model_routes_by_lane() {
     let model = ScriptedModel::default();
@@ -153,7 +151,6 @@ fn an_added_lane_is_tried_first_and_an_unknown_lane_panics() {
     assert_eq!(message, "no lane nowhere");
 }
 
-// T-EVL-01-3
 #[test]
 fn scripted_model_finish_reports_unused() {
     let model = ScriptedModel::default();
@@ -183,7 +180,6 @@ fn strict_mode_holds_a_request_to_the_reported_context() {
     assert_eq!(model.finish(), Err("reply: 1 unused".to_owned()));
 }
 
-// T-EVL-01-4
 #[test]
 fn a_hung_reply_is_sealed_by_the_hang_timer() {
     let m = MemoryHost::new();
@@ -217,7 +213,6 @@ fn a_hung_reply_is_sealed_by_the_hang_timer() {
     assert_eq!(streams, 3);
 }
 
-// T-EVL-06-3
 #[test]
 fn every_sent_request_equals_the_rebuilt_one() {
     let m = MemoryHost::new();

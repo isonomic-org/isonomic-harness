@@ -33,7 +33,6 @@ fn status(session: &SessionId, seq: Seq) -> SessionEvent {
     }
 }
 
-// T-EVL-10-4
 #[test]
 fn fail_n_wrapper_counts() {
     let store = FaultyStore::new(MemoryStore::new());

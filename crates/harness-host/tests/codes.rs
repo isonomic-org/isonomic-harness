@@ -26,7 +26,7 @@ fn crate_codes() -> Vec<&'static str> {
     codes
 }
 
-// T-EVL-08-3, for the crates above harness-core.
+// The same snapshot check as harness-core, for the crates above it.
 #[test]
 fn every_crate_error_code_has_a_snapshot_line() {
     let codes = crate_codes();

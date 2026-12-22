@@ -34,7 +34,6 @@ fn manifest(rows: &[(&str, &str, bool)]) -> serde_json::Value {
     json!({ "fixtures": rows })
 }
 
-// T-EVL-05-1
 #[test]
 fn unrecorded_fixture_change_fails() {
     let manifest = manifest(&[("approval", "bd50c1776106430e", true)]);
@@ -140,7 +139,6 @@ fn the_rerun_list_is_well_formed() {
     assert_eq!(listed.len(), names.len() - 1);
 }
 
-// T-EVL-05-2
 #[test]
 fn the_faults_fixture_validates_and_round_trips() {
     let fixture = fixtures::by_name("faults-model").expect("the fixture");

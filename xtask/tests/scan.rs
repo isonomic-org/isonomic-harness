@@ -10,7 +10,6 @@ mod scan;
 
 use scan::{files, forbidden, FORBIDDEN_PATHS, TEST_FORBIDDEN};
 
-// T-EVL-04-1
 #[test]
 fn deps_scan_covers_test_folders() {
     let crate_files = [
@@ -34,7 +33,6 @@ fn deps_scan_covers_test_folders() {
     assert!(forbidden(snapshot, TEST_FORBIDDEN).is_empty());
 }
 
-// T-EVL-04-2
 #[test]
 fn library_source_may_not_name_the_system_clock() {
     let line = "let t = std::time::SystemTime::now();";

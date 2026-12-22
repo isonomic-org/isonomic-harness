@@ -53,7 +53,6 @@ fn requests(events: &[SessionEvent]) -> Vec<(StepId, ModelRequest)> {
     out
 }
 
-// T-EVL-05-3
 #[test]
 fn revision_one_fixtures_still_decode() {
     for (name, text, count) in REVISION_ONE {
@@ -71,7 +70,6 @@ fn revision_one_fixtures_still_decode() {
     }
 }
 
-// T-EVL-05-4
 #[test]
 fn truncated_fixture_line_is_a_decode_error() {
     let text = REVISION_ONE[0].1;

@@ -171,7 +171,6 @@ fn check_text(path: &str, now: &str) {
     );
 }
 
-// T-EVL-08-1
 #[test]
 fn spec_snapshot_holds_byte_counts() {
     use serde_json::{json, Map, Value};
@@ -204,7 +203,6 @@ fn spec_snapshot_holds_byte_counts() {
     }
 }
 
-// T-EVL-08-3
 #[test]
 fn every_error_code_has_a_snapshot_line() {
     let codes = harness_core::all_codes();

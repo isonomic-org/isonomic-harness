@@ -54,7 +54,6 @@ fn queue(model: &ScriptedModel, i: usize, entry: Option<ModelFault>) {
     }
 }
 
-// T-EVL-02-3
 #[test]
 fn soak_500_steps_under_the_fault_mix() {
     let m = MemoryHost::new();
