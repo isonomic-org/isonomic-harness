@@ -163,6 +163,7 @@ impl Session {
                 empties: 0,
                 reported: None,
                 estimate,
+                text_watch: Default::default(),
             });
         }
     }
@@ -283,6 +284,11 @@ impl Session {
             ModelEvent::Text(text) => {
                 let i = append(&mut step.blocks, &text, false);
                 step.stream.push(chunk(i, &text, now, step.started));
+                if step.purpose == Purpose::Reply {
+                    if let Some(keep) = step.text_watch.push(&text) {
+                        return self.repeated_text(keep);
+                    }
+                }
                 let d = LiveDelta {
                     session,
                     turn,
@@ -344,6 +350,7 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         empties: step.empties,
         reported: None,
         estimate: step.estimate,
+        text_watch: Default::default(),
     }
 }
 

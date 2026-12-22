@@ -35,6 +35,8 @@ pub(crate) struct Turn {
     pub(crate) free_step: bool,
     /// Replies cut at the output limit with calls, in a row.
     pub(crate) cut_calls: u32,
+    /// The turn's finished calls (rule 22.1).
+    pub(crate) repeats: crate::repeat::Record,
 }
 
 impl Turn {
@@ -56,6 +58,7 @@ impl Turn {
             recover: false,
             free_step: false,
             cut_calls: 0,
+            repeats: Default::default(),
         }
     }
 }
@@ -97,6 +100,8 @@ pub(crate) struct Step {
     /// The table estimate of the step's request, which meters a reply
     /// that reports no usage (rule 25.5).
     pub(crate) estimate: u64,
+    /// The watch on the answer text of a reply step (rule 23.1).
+    pub(crate) text_watch: crate::repeat_text::Watch,
 }
 
 impl Session {

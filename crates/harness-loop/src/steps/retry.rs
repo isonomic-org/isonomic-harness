@@ -64,6 +64,7 @@ impl Session {
             step.calls.clear();
             step.early.clear();
             step.refusal = None;
+            step.text_watch = Default::default();
         }
         if let Some(u) = &reported {
             self.meter_attempt(u);

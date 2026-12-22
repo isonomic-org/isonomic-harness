@@ -1,11 +1,13 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A running call's output: its result, or a question for the person.
+//! A running call's output: its result, or a question for the person;
+//! the person's answer and an approval decision.
 
 use super::State;
 use crate::machine::Session;
 use crate::*;
+use harness_tools::ToolDone;
 
 impl Session {
     pub(crate) fn tool_output(&mut self, id: CallId, output: ToolOutput) {
@@ -49,5 +51,51 @@ impl Session {
                 }
             }
         }
+    }
+
+    pub(crate) fn answer(&mut self, a: Answer) {
+        let found = self.calls_mut().and_then(|c| {
+            c.calls.iter().find_map(|(id, x)| match &x.state {
+                State::Question(q, spec) if q == &a.question => Some((id.clone(), spec.clone())),
+                _ => None,
+            })
+        });
+        let Some((id, spec)) = found else {
+            self.out.push(Output::Refused(Refusal::NotOpen));
+            return;
+        };
+        let step = self.calls_mut().map(|c| c.step.clone());
+        self.emit(step, Event::Answer(a.clone()));
+        let text = if a.skipped {
+            "The person skipped this question.".to_string()
+        } else {
+            let mut parts: Vec<String> = a
+                .selected
+                .iter()
+                .map(|s| {
+                    spec.options
+                        .iter()
+                        .find(|o| &o.id == s)
+                        .map_or(s.clone(), |o| o.label.clone())
+                })
+                .collect();
+            parts.extend(a.text.clone().filter(|t| !t.trim().is_empty()));
+            parts.join(", ")
+        };
+        self.finish(&id, ToolDone::ok(text), true);
+    }
+
+    pub(crate) fn decision(&mut self, d: ApprovalDecision) {
+        let found = self.calls_mut().and_then(|c| {
+            c.calls.iter().find_map(|(id, x)| match &x.state {
+                State::Approval(a, _) if a == &d.approval => Some(id.clone()),
+                _ => None,
+            })
+        });
+        let Some(id) = found else {
+            self.out.push(Output::Refused(Refusal::NotOpen));
+            return;
+        };
+        self.decide(id, d);
     }
 }

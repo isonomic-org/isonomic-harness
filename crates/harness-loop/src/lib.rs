@@ -31,6 +31,8 @@ mod gates;
 mod io;
 mod machine;
 mod memory;
+pub mod repeat;
+pub mod repeat_text;
 mod report;
 mod resolve;
 mod steps;

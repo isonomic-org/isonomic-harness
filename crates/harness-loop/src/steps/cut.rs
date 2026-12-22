@@ -39,6 +39,7 @@ impl Session {
             will_retry: true,
         };
         step.empties += 1;
+        step.text_watch = Default::default();
         step.stream.clear();
         step.early.clear();
         let purpose = step.purpose.clone();
@@ -91,5 +92,83 @@ impl Session {
             return self.end_turn(TurnStop::Failed, Some(CUT_TWICE.into()), Some(err), None);
         }
         self.reply_step();
+    }
+}
+
+/// `blocks` with their answer text cut to its first `keep` bytes, later
+/// blocks dropped, and `stream` cut to match.
+fn cut_text(blocks: &mut Vec<Block>, stream: &mut Vec<Chunk>, keep: usize) {
+    let mut left = keep;
+    let mut kept = Vec::new();
+    for b in blocks.drain(..) {
+        if left == 0 {
+            break;
+        }
+        match b {
+            Block::Text { mut text } => {
+                let mut end = left.min(text.len());
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                text.truncate(end);
+                left -= end;
+                kept.push(Block::Text { text });
+            }
+            other => kept.push(other),
+        }
+    }
+    let lens: Vec<usize> = (kept.iter())
+        .map(|b| match b {
+            Block::Text { text } | Block::Reasoning { text, .. } => text.len(),
+            _ => 0,
+        })
+        .collect();
+    let mut used = vec![0usize; lens.len()];
+    stream.retain_mut(|Chunk(block, len, _)| {
+        let b = *block as usize;
+        let room = lens.get(b).map_or(0, |l| l - used[b]);
+        *len = (*len as usize).min(room) as u32;
+        if let Some(u) = used.get_mut(b) {
+            *u += *len as usize;
+        }
+        *len > 0
+    });
+    *blocks = kept;
+}
+
+impl Session {
+    /// The reply step's answer text repeated itself while it streamed: the
+    /// request is cancelled, the reply is written cut to its first `keep`
+    /// bytes of answer, and the turn fails.
+    pub(super) fn repeated_text(&mut self, keep: usize) {
+        let Some(t) = self.turn.as_mut() else { return };
+        let continues = t.continues.take();
+        let Phase::Model(mut step) = std::mem::replace(&mut t.phase, Phase::Between) else {
+            return;
+        };
+        self.out.push(Output::CancelRequest(step.id.clone()));
+        if let Some(u) = step.reported.take() {
+            step.usage = step.usage.plus(u);
+            self.meter_attempt(&u);
+        }
+        cut_text(&mut step.blocks, &mut step.stream, keep);
+        let id = step.id.clone();
+        if let Some(t) = self.turn.as_mut() {
+            t.phase = Phase::Model(super::step_shell(&step));
+        }
+        self.emit(
+            Some(id.clone()),
+            Event::Assistant(Assistant {
+                content: step.blocks,
+                stop: StopReason::Cancelled,
+                stream: step.stream,
+                usage: None,
+                continues,
+            }),
+        );
+        self.end_step(id, StepOutcome::Cancelled, Some(step.usage));
+        let message = runtime::REPEATED_TEXT;
+        let err = ErrorInfo::new(runtime::errors::LOOP_REPEATED_TEXT, message);
+        self.end_turn(TurnStop::Failed, Some(message.into()), Some(err), None);
     }
 }
