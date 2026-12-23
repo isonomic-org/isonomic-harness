@@ -321,3 +321,25 @@ fn the_lists_do_not_meet() {
         assert!(words.iter().all(|w| !real.contains(w)), "{language}");
     }
 }
+
+#[test]
+fn what_was_meant_stays() {
+    english(&[
+        ("I sent this this morning", "I sent this this morning. "),
+        ("what it was was a mistake", "What it was was a mistake. "),
+        ("an A, a B and a C", "An A, a B and a C. "),
+        (
+            "Will you come? No. Scratch that. Yes.",
+            "Will you come? Yes. ",
+        ),
+        (
+            "She said, \"Scratch that.\" Then she left.",
+            "She said, \"Scratch that.\" Then she left. ",
+        ),
+        (
+            "How long is the queue? No wait. Come now.",
+            "How long is the queue? No wait. Come now. ",
+        ),
+    ]);
+    check(Style::Literal, "en", &[("add . , um b", "add . , b")]);
+}
