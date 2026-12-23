@@ -67,6 +67,22 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-23 — Dictation: the text rules
+
+`harness-senses` has its first code, two modules of pure functions. The
+rules are in the new `docs/dictation.md`. No schema change.
+
+- `transcript`: `Assembler::take` turns what a recogniser returned into
+  numbered segments. It drops empty text, stock phrases and repeats, and
+  writes the person's own words as they write them.
+- `dictate`: `join` and `polish` turn a dictation's segments into the
+  text to type, in three styles. `deliverable` is the last check on any
+  text that is typed.
+
+Not here yet: the capture itself (types, events, state machine,
+delivery) and the microphone's echo of the computer's own sound, which
+only a recording of both needs.
+
 ## 2026-12-23 — Runtime: steps cost the same on long threads, and the model recovers from full context, cut replies and repeats [nm]
 
 The rules are in the new `docs/runtime.md`. The schema is at revision 2;

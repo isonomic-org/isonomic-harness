@@ -4,4 +4,33 @@
 //! Isonomic senses: what the assistant may see and hear of the device the
 //! person uses (the screen, other apps, sound), as traits the engine
 //! implements, with in-memory fakes for tests. No I/O: every reading of
-//! the device goes through a trait. Nothing is defined here yet.
+//! the device goes through a trait.
+//!
+//! So far it holds the text side of speech, as pure functions:
+//!
+//! - [`transcript`]: from what a recogniser returned to numbered segments;
+//! - [`dictate`]: from a dictation's segments to the text that is typed.
+//!
+//! ```
+//! use harness_senses::dictate::{self, Style};
+//! use harness_senses::transcript::{Assembler, HeardSegment, Source, Term};
+//!
+//! let mut assembler = Assembler::new(vec![Term::from("Maya")]);
+//! let heard = HeardSegment {
+//!     source: Source::Mic,
+//!     start_ms: 200,
+//!     end_ms: 3_400,
+//!     text: "hi mayya, um, the twelfth works".into(),
+//!     language: Some("en".into()),
+//! };
+//! let segments: Vec<_> = assembler.take(heard).into_iter().collect();
+//! let said = dictate::join(&segments);
+//! assert_eq!(
+//!     dictate::polish(&said, Style::Sentences, "en"),
+//!     "Hi Maya the twelfth works. "
+//! );
+//! ```
+
+pub mod dictate;
+pub mod transcript;
+mod words;

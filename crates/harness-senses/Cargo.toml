@@ -14,5 +14,8 @@ publish.workspace = true
 # (`cargo xtask deps`); each is added with the first code that uses it.
 [dependencies]
 
+[dev-dependencies]
+harness-testkit.workspace = true
+
 [lints]
 workspace = true

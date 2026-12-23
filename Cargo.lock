@@ -164,6 +164,9 @@ dependencies = [
 [[package]]
 name = "harness-senses"
 version = "0.1.0"
+dependencies = [
+ "harness-testkit",
+]
 
 [[package]]
 name = "harness-skills"
