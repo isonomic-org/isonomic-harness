@@ -138,6 +138,7 @@ impl Session {
 
     pub(crate) fn tick(&mut self) {
         let now = self.now;
+        self.title_late();
         let expired: Vec<(CallId, ApprovalId)> = self
             .calls_mut()
             .map(|c| {

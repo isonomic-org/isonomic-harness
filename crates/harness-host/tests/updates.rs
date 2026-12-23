@@ -70,6 +70,7 @@ fn deltas_and_events_arrive_in_order_from_one_call() {
     let mut replies: Vec<(StepId, String)> = Vec::new();
     while sub.last_seq() < total {
         match m.block_on(sub.next_update()).unwrap() {
+            Update::Context(_) => {}
             Update::Delta(d) => {
                 // Every event before the delta is already delivered, and
                 // the reply it belongs to is not.

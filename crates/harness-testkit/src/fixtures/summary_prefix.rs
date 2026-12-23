@@ -108,7 +108,7 @@ impl Script {
         self.s.step = Some(StepId::new(self.r.id("stp")));
         let (max_output_tokens, model) = match purpose {
             Purpose::Summary => (512, MODEL),
-            Purpose::Title => (64, MODEL),
+            Purpose::Title => (runtime::TITLE_TOKENS, MODEL),
             _ => (256, MODEL),
         };
         if purpose == Purpose::Reply {

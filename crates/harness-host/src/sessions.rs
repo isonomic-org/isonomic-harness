@@ -203,9 +203,8 @@ pub(crate) fn refused(outs: &[Output]) -> Option<HostError> {
     outs.iter().find_map(|o| match o {
         Output::Refused(Refusal::SessionFailed) => Some(HostError::SessionFailed),
         Output::Refused(Refusal::ContinueRefused(r)) => Some(HostError::ContinueRefused(r.clone())),
-        Output::Refused(Refusal::Busy) => {
-            Some(HostError::ContinueRefused("A turn is running.".into()))
-        }
+        Output::Refused(Refusal::Busy) => Some(HostError::Busy),
+        Output::Refused(Refusal::NothingToCompact) => Some(HostError::NothingToCompact),
         _ => None,
     })
 }

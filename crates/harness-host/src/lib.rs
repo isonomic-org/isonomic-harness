@@ -33,6 +33,7 @@ mod calls;
 #[cfg(test)]
 mod calls_tests;
 mod cancel;
+mod compact;
 mod create_at;
 mod early;
 mod events;

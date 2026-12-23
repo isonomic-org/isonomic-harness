@@ -44,8 +44,9 @@ pub(crate) fn wake(inner: &Arc<Inner>, slot: &Arc<Slot>, at: Millis) {
     }));
 }
 
-/// Takes one report of `slot`'s loop.
-pub(crate) fn report(slot: &Slot, r: Report) {
+/// Takes one report of `slot`'s loop. `after`: the seq of the event it
+/// follows, when that is not published yet.
+pub(crate) fn report(slot: &Slot, r: Report, after: Option<Seq>) {
     match r {
         Report::Step(s) => {
             let mut steps = lock(&slot.hub.steps);
@@ -59,6 +60,9 @@ pub(crate) fn report(slot: &Slot, r: Report) {
             }
             steps.push_back(s);
         }
+        Report::Context(c) => slot.hub.context(c, after),
+        // The caller of `compact_session` reads it from the outputs.
+        Report::CompactAccepted { .. } => {}
     }
 }
 

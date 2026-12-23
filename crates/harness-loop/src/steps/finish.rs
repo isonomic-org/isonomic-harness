@@ -6,7 +6,7 @@
 //! the turn's end).
 
 use super::cut::is_empty;
-use super::{step_shell, text_of};
+use super::{step_shell, text_of, Force};
 use crate::machine::{view_options, Phase, Session, Step};
 use crate::*;
 use harness_compact::guard::{judge_summary, SummaryReply, Verdict};
@@ -63,11 +63,7 @@ impl Session {
             );
             self.end_step(id, StepOutcome::Refused, Some(step.usage));
             match step.purpose {
-                Purpose::Title => {
-                    self.heuristic_title();
-                    self.turn = None;
-                    return self.claim();
-                }
+                Purpose::Title => return self.finish_title(None),
                 // A refused summary is not kept; the reply step runs.
                 Purpose::Summary => return self.reply_step(),
                 _ => return self.end_turn(TurnStop::Refused, None, None, None),
@@ -103,23 +99,19 @@ impl Session {
                 continues,
             }),
         );
+        if step.purpose == Purpose::Reply {
+            self.report_reply(&id, &usage);
+        }
         match step.purpose {
             Purpose::Title => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                match crate::title::from_reply(&text_of(&step.blocks)) {
-                    None => self.heuristic_title(),
-                    Some(title) => {
-                        let source = TitleSource::Model;
-                        self.emit(None, Event::Title(Title { title, source }));
-                    }
-                }
-                self.turn = None;
-                self.claim();
+                self.finish_title(crate::title::from_reply(&text_of(&step.blocks)));
             }
             Purpose::Summary => {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
                 self.summary_done(&step, cut);
             }
+            _ if !step.calls.is_empty() && self.wrapping_up() => self.wrap_up_calls(step),
             _ if cut_calls => self.cut_calls(step),
             _ if !step.calls.is_empty() => self.begin_calls(step),
             _ => {
@@ -181,7 +173,7 @@ impl Session {
             .filter(|t| view.is_summarized(t) || new.contains(t))
             .cloned()
             .collect();
-        let cfg = self.compaction_config(&probe.turn, &probe.start, true, false);
+        let cfg = self.compaction_config(&probe.turn, &probe.start, true, Force::No);
         let rate = view.options().rate;
         let carry = carry_for(&self.events, &turns, cfg.keep_user_tokens, rate);
         let text = text_of(&step.blocks);
@@ -204,7 +196,7 @@ impl Session {
             tokens_with: c.tokens_after,
         };
         if judge_summary(&reply) == Verdict::Keep {
-            self.emit(None, Event::Compacted(c));
+            self.compacted(c);
         }
         self.reply_step();
     }

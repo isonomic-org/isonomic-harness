@@ -52,6 +52,9 @@ pub struct Session {
     pub(crate) out: Vec<Output>,
     /// A tool list taken while a turn was open, for the next turn.
     pub(crate) pending_tools: Option<Vec<ToolSpec>>,
+    /// The person asked for a compaction: the next reply step's plan makes
+    /// it and clears the mark.
+    pub(crate) compact_mark: bool,
 }
 
 impl Session {
@@ -218,6 +221,10 @@ impl Session {
                 context,
                 memory,
             } => {
+                if self.turn.is_some() && self.inbox.len() >= runtime::INBOX_MAX {
+                    self.out.push(Output::Refused(Refusal::Busy));
+                    return std::mem::take(&mut self.out);
+                }
                 self.inbox.push_back((content, context, memory));
                 if self.turn.is_none() {
                     self.claim();
@@ -246,6 +253,7 @@ impl Session {
                     }),
                 );
             }
+            Input::Compact => self.compact(),
             Input::Tick => {
                 self.tick();
                 self.idle_view();
@@ -459,6 +467,14 @@ impl Session {
         budget: Option<BudgetHit>,
     ) {
         let Some(t) = self.turn.as_mut() else { return };
+        // However the wrap-up reply went, the turn ends with its budget.
+        let (stop, reason, error, budget) = match t.wrap_up.take() {
+            Some(hit) => {
+                let reason = crate::wrap_up::budget_reason(&hit);
+                (TurnStop::Budget, Some(reason), None, Some(hit))
+            }
+            None => (stop, reason, error, budget),
+        };
         t.closed = true;
         t.phase = Phase::Between;
         let end = TurnEnd {
@@ -482,7 +498,7 @@ impl Session {
                         memory_policy: None,
                         model,
                         params: Params {
-                            max_output_tokens: 64,
+                            max_output_tokens: runtime::TITLE_TOKENS,
                             reasoning: Reasoning::Off,
                             options: Default::default(),
                         },

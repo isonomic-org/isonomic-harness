@@ -33,7 +33,7 @@ mod title;
 
 #[allow(deprecated)]
 pub use prompts::SUMMARY_ASK;
-pub use prompts::{trim_text, NOT_SHOWN, SUMMARY_PROMPT, TITLE_PROMPT};
+pub use prompts::{clip, trim_text, NOT_SHOWN, SUMMARY_PROMPT, TITLE_PROMPT};
 pub use summary::{
     carried_text, carry_for, is_summary_ask, summary_ask, summary_text, CARRIED_HEAD, SUMMARY_LEAD,
 };

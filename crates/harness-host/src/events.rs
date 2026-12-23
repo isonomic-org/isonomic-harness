@@ -11,14 +11,17 @@ use crate::exec::lock;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_log::SessionStore;
+use harness_loop::ContextReport;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, Weak};
 use std::task::{Poll, Waker};
 
 #[derive(Default)]
 struct Live {
     events: VecDeque<SessionEvent>,
-    deltas: VecDeque<LiveDelta>,
+    /// Live updates, each with the seq of the event it follows.
+    deltas: VecDeque<(Seq, Update)>,
     lagging: bool,
     closed: bool,
     waker: Option<Waker>,
@@ -39,11 +42,14 @@ impl Feed {
     }
 }
 
-/// The subscribers of one session, and the session's last step reports.
+/// The subscribers of one session, and the session's last reports.
 #[derive(Default)]
 pub(crate) struct Hub {
     feeds: Mutex<Vec<Weak<Feed>>>,
     pub(crate) steps: Mutex<VecDeque<harness_loop::StepReport>>,
+    pub(crate) context: Mutex<Option<ContextReport>>,
+    /// The seq of the last event published.
+    last: AtomicU64,
 }
 
 impl Hub {
@@ -59,6 +65,7 @@ impl Hub {
 
     /// Publish a persisted event. Never blocks.
     pub(crate) fn event(&self, e: &SessionEvent) {
+        self.last.store(e.seq, SeqCst);
         let mut feeds = lock(&self.feeds);
         feeds.retain(|f| f.strong_count() > 0);
         for f in feeds.iter().filter_map(Weak::upgrade) {
@@ -76,10 +83,22 @@ impl Hub {
     /// Publish a live delta; dropped when a subscriber's delta queue is full.
     /// A queued delta wakes the subscriber, as a durable event does.
     pub(crate) fn delta(&self, d: &LiveDelta) {
+        self.live(d.after_seq, &Update::Delta(d.clone()));
+    }
+
+    /// Keep and publish a context report, on the queue of the deltas. It
+    /// follows the event `after`, else the last one published.
+    pub(crate) fn context(&self, r: ContextReport, after: Option<Seq>) {
+        *lock(&self.context) = Some(r.clone());
+        let after = after.unwrap_or_else(|| self.last.load(SeqCst));
+        self.live(after, &Update::Context(r));
+    }
+
+    fn live(&self, after: Seq, update: &Update) {
         for f in lock(&self.feeds).iter().filter_map(Weak::upgrade) {
             let mut l = lock(&f.live);
             if l.deltas.len() < f.delta_cap {
-                l.deltas.push_back(d.clone());
+                l.deltas.push_back((after, update.clone()));
                 Feed::wake(&mut l);
             }
         }
@@ -95,7 +114,7 @@ impl Hub {
     }
 }
 
-/// What a subscriber receives next: a durable event or a live delta.
+/// What a subscriber receives next: a durable event or a live update.
 // Events are the common case; boxing them would cost every subscriber an
 // allocation to save bytes on the rarer deltas.
 #[allow(clippy::large_enum_variant)]
@@ -105,21 +124,24 @@ pub enum Update {
     Event(SessionEvent),
     /// A live delta (lossy; never stored).
     Delta(LiveDelta),
+    /// How full the model's context is (lossy, on the deltas' queue; never
+    /// stored).
+    Context(ContextReport),
 }
 
 /// What the live queues hold for a waiting subscriber.
 #[allow(clippy::large_enum_variant)]
 enum Ready {
-    Delta(LiveDelta),
+    Live(Update),
     Event(SessionEvent),
     Lagging,
     Closed,
 }
 
-/// The front delta, if every event before it has been delivered.
-fn due_delta(l: &mut Live, last: Seq) -> Option<LiveDelta> {
-    if l.deltas.front()?.after_seq <= last {
-        l.deltas.pop_front()
+/// The front live update, if every event before it has been delivered.
+fn due_delta(l: &mut Live, last: Seq) -> Option<Update> {
+    if l.deltas.front()?.0 <= last {
+        l.deltas.pop_front().map(|(_, u)| u)
     } else {
         None
     }
@@ -175,7 +197,7 @@ impl Subscription {
         })
     }
 
-    /// The next durable event or live delta, whichever comes first; `None`
+    /// The next durable event or live update, whichever comes first; `None`
     /// once the session is purged and every event is delivered.
     ///
     /// Durable events keep their order with no gaps or duplicates. Deltas
@@ -190,7 +212,7 @@ impl Subscription {
         loop {
             if deltas {
                 if let Some(d) = due_delta(&mut lock(&self.feed.live), self.last) {
-                    return Some(Update::Delta(d));
+                    return Some(d);
                 }
             }
             if let Some(e) = self.buffer.pop_front() {
@@ -218,7 +240,7 @@ impl Subscription {
                 let mut l = lock(&feed.live);
                 if deltas {
                     if let Some(d) = due_delta(&mut l, last) {
-                        return Poll::Ready(Ready::Delta(d));
+                        return Poll::Ready(Ready::Live(d));
                     }
                 }
                 if let Some(e) = l.events.pop_front() {
@@ -236,7 +258,7 @@ impl Subscription {
             })
             .await;
             match got {
-                Ready::Delta(d) => return Some(Update::Delta(d)),
+                Ready::Live(d) => return Some(d),
                 Ready::Event(e) => self.buffer.push_back(e),
                 Ready::Lagging => self.backfill = true,
                 Ready::Closed => {
@@ -253,9 +275,16 @@ impl Subscription {
         }
     }
 
-    /// Live deltas received so far (lossy; never stored).
+    /// Live deltas received so far (lossy; never stored). Context reports
+    /// on the same queue are dropped; [`Subscription::next_update`] gives
+    /// them.
     pub fn deltas(&mut self) -> Vec<LiveDelta> {
-        lock(&self.feed.live).deltas.drain(..).collect()
+        let mut live = lock(&self.feed.live);
+        let deltas = live.deltas.drain(..).filter_map(|(_, u)| match u {
+            Update::Delta(d) => Some(d),
+            _ => None,
+        });
+        deltas.collect()
     }
 }
 

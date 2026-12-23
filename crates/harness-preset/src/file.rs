@@ -160,6 +160,7 @@ pub struct LimitsFile {
     pub steps: Option<i64>,
     pub wall_ms: Option<i64>,
     pub cost_micros: Option<i64>,
+    pub wrap_up: bool,
 }
 
 /// `[policy]`.

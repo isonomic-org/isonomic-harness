@@ -35,7 +35,10 @@ pub(crate) struct Turn {
     pub(crate) free_step: bool,
     /// Replies cut at the output limit with calls, in a row.
     pub(crate) cut_calls: u32,
-    /// The turn's finished calls (rule 22.1).
+    /// The step limit this turn reached, once it is on its wrap-up reply:
+    /// whatever that reply does, the turn ends with this budget.
+    pub(crate) wrap_up: Option<BudgetHit>,
+    /// The turn's finished calls.
     pub(crate) repeats: crate::repeat::Record,
 }
 
@@ -58,6 +61,7 @@ impl Turn {
             recover: false,
             free_step: false,
             cut_calls: 0,
+            wrap_up: None,
             repeats: Default::default(),
         }
     }
@@ -130,6 +134,7 @@ impl Session {
             client_gone: false,
             out: Vec::new(),
             pending_tools: None,
+            compact_mark: false,
         }
     }
 

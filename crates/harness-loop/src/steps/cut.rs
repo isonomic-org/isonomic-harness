@@ -66,12 +66,26 @@ impl Session {
     /// no approval and no run. The next reply step follows, unless this is
     /// the second such reply in a row.
     pub(super) fn cut_calls(&mut self, step: Step) {
-        let (_, list) = self.call_records(&step);
+        let refused = ToolDone::error(runtime::errors::TOOL_CUT_OFF, runtime::CUT_CALL);
+        self.refuse_calls(&step, &refused);
         let id = step.id.clone();
+        self.end_step(id, StepOutcome::Complete, Some(step.usage));
+        let Some(t) = self.turn.as_mut() else { return };
+        t.cut_calls += 1;
+        if t.cut_calls >= 2 {
+            let err = ErrorInfo::new(runtime::errors::MODEL_OUTPUT_LIMIT, CUT_TWICE);
+            return self.end_turn(TurnStop::Failed, Some(CUT_TWICE.into()), Some(err), None);
+        }
+        self.reply_step();
+    }
+
+    /// Records each call of `step` and answers it with `refused` at once.
+    pub(crate) fn refuse_calls(&mut self, step: &Step, refused: &ToolDone) {
+        let (_, list) = self.call_records(step);
         for rec in list {
             let call = rec.call.clone();
-            self.emit(Some(id.clone()), Event::ToolCall(rec));
-            let done = ToolDone::error(runtime::errors::TOOL_CUT_OFF, runtime::CUT_CALL);
+            self.emit(Some(step.id.clone()), Event::ToolCall(rec));
+            let done = refused.clone();
             let result = ToolResult {
                 call,
                 outcome: done.outcome,
@@ -82,16 +96,8 @@ impl Session {
                 display: None,
                 meta: None,
             };
-            self.emit(Some(id.clone()), Event::ToolResult(result));
+            self.emit(Some(step.id.clone()), Event::ToolResult(result));
         }
-        self.end_step(id, StepOutcome::Complete, Some(step.usage));
-        let Some(t) = self.turn.as_mut() else { return };
-        t.cut_calls += 1;
-        if t.cut_calls >= 2 {
-            let err = ErrorInfo::new(runtime::errors::MODEL_OUTPUT_LIMIT, CUT_TWICE);
-            return self.end_turn(TurnStop::Failed, Some(CUT_TWICE.into()), Some(err), None);
-        }
-        self.reply_step();
     }
 }
 

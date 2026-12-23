@@ -8,6 +8,7 @@
 mod common;
 use common::*;
 use harness_core::*;
+use harness_loop::*;
 use harness_tools::{limit_output, ToolDone};
 
 const CAP: usize = 65_536;
@@ -124,4 +125,92 @@ fn result_at_cap_is_whole() {
     let got = recorded(&text);
     assert_eq!(got, text);
     assert!(!got.contains("omitted"));
+}
+
+/// The log so far loaded again, as after a crash.
+fn reload(d: &Driver, cfg: Config) -> Session {
+    let id = d.s.id().clone();
+    let (s, outs) = Session::resume(cfg, id, d.s.events().to_vec(), d.now + 1_000);
+    let quiet = |o: &Output| matches!(o, Output::Event(_) | Output::Idle);
+    assert!(outs.iter().all(quiet), "no tool runs: {outs:?}");
+    s
+}
+
+/// The text of each call's result, in log order.
+fn sealed(s: &Session) -> Vec<(ToolOutcome, String)> {
+    let results = s.events().iter().filter_map(|e| match &e.event {
+        Event::ToolResult(r) => match &r.content[..] {
+            [Block::Text { text }] => Some((r.outcome.clone(), text.clone())),
+            other => panic!("{other:?}"),
+        },
+        _ => None,
+    });
+    results.collect()
+}
+
+/// What the sealed result of a call says is what the log can tell: a call
+/// that waited for the person did not start; one that ran may have done
+/// its work.
+#[test]
+fn unfinished_call_gets_unknown_outcome_result() {
+    let cfg = || {
+        let engine = |name: &str, effects: &[Effect]| {
+            spec(name, ToolKind::Engine, effects, Concurrency::Parallel)
+        };
+        let tools = vec![
+            engine("look", &[]),
+            engine("send_email", &[Effect::ActsOutward]),
+        ];
+        Config::new(preset("test"), None, tools)
+    };
+    let mut d = Driver::with(cfg());
+    d.user("Look, and send two.");
+    d.call_tools(&[
+        ("look", "{}"),
+        ("send_email", r#"{"to":"a"}"#),
+        ("send_email", r#"{"to":"b"}"#),
+    ]);
+    let open: Vec<ApprovalId> = (d.own().iter())
+        .filter_map(|e| match &e.event {
+            Event::ApprovalRequest(r) => Some(r.approval.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(open.len(), 2, "each send asks");
+    // The first is allowed, and runs; the second is never answered.
+    d.send(Input::Decision(ApprovalDecision {
+        approval: open[0].clone(),
+        decision: Decision::Allow,
+        basis: Basis::User,
+        by: Decider {
+            scope: DeciderScope::Shell,
+            app: None,
+        },
+        answer: None,
+        reason: None,
+        remember: None,
+    }));
+    assert_eq!(d.runs.len(), 2);
+    let s = reload(&d, cfg());
+    let cancelled = |t: &str| (ToolOutcome::Cancelled, t.to_owned());
+    assert_eq!(
+        sealed(&s),
+        [
+            cancelled(runtime::OUTCOME_UNKNOWN),
+            cancelled(runtime::OUTCOME_UNKNOWN),
+            cancelled(runtime::NOT_STARTED),
+        ]
+    );
+    let closed: Vec<ApprovalId> = (s.events().iter())
+        .filter_map(|e| match &e.event {
+            Event::ApprovalDecision(d) if d.basis == Basis::Cancelled => Some(d.approval.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(closed, [open[1].clone()], "the open approval is closed once");
+    let end = s.events().iter().rev().find_map(|e| match &e.event {
+        Event::TurnEnd(t) => Some(t.stop.clone()),
+        _ => None,
+    });
+    assert_eq!(end, Some(TurnStop::Interrupted));
 }

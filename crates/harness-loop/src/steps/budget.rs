@@ -12,11 +12,22 @@ use crate::*;
 use harness_compact::guard::summaries_off;
 use harness_core::offer::offer;
 
+/// Why a plan compacts down to the low-water mark whatever the budget
+/// says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Force {
+    /// It does not.
+    No,
+    /// The model server found the last request too long.
+    Overflow,
+    /// The person asked for it, so a summary may run even after two that
+    /// were not kept.
+    Asked,
+}
+
 impl Session {
     /// The settings `harness_compact` plans the next reply step with.
-    /// `summarized`: a summary step already ran in this turn. `force`:
-    /// the model server found the last request too long, so the plan
-    /// compacts down to the low-water mark. The window, budget and
+    /// `summarized`: a summary step already ran in this turn. The window, budget and
     /// low-water mark shrink with the overflows of the resolved history:
     /// to 85 percent after one, to 70 after two.
     pub(crate) fn compaction_config(
@@ -24,7 +35,7 @@ impl Session {
         turn: &TurnId,
         start: &StepStart,
         summarized: bool,
-        force: bool,
+        force: Force,
     ) -> harness_compact::Config {
         let cfg = &self.cfg;
         let overflows = self.view.overflows();
@@ -41,13 +52,13 @@ impl Session {
             // strikes (the plan checks the strikes again from the view).
             summaries: preset.summaries_allowed(profile)
                 && !summarized
-                && !summaries_off(self.view.summary_strikes()),
+                && (force == Force::Asked || !summaries_off(self.view.summary_strikes())),
             keep_turns: preset.keep_turns,
             context_tokens: cfg.context_tokens,
             reply_tokens: cfg.reply_tokens(),
             low_water: cfg.low_water_after(overflows),
             keep_user_tokens: offered.keep_user_tokens,
-            force,
+            force: force != Force::No,
             window_percent: window_percent(overflows),
             bias: self.view.bias(turn, start),
         }

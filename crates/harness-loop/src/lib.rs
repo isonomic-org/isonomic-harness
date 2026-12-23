@@ -24,6 +24,7 @@
 
 mod ask;
 mod client_status;
+mod compact;
 mod context;
 mod decide;
 mod display;
@@ -35,6 +36,7 @@ pub mod repeat;
 pub mod repeat_text;
 mod report;
 mod resolve;
+mod seal;
 mod steps;
 mod stop;
 mod stream;
@@ -42,6 +44,7 @@ mod subagent;
 mod title;
 mod tools;
 mod widgets;
+mod wrap_up;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
@@ -54,7 +57,7 @@ pub use harness_policy::memory::MemoryAccess;
 pub use io::{Input, Output, Refusal};
 pub use machine::{Session, VIEW_IDLE_MS};
 pub use memory::{more_line, Placed};
-pub use report::{Report, StepReport};
+pub use report::{ContextKind, ContextReport, Report, StepReport};
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
 };

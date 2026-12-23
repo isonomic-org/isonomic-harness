@@ -8,6 +8,7 @@
 //! settings in `steps/budget.rs`.
 
 use crate::machine::{view_options, Phase, Session, Step};
+use crate::wrap_up::budget_reason;
 use crate::*;
 use harness_compact::{Plan, Probe};
 use harness_log::ModelRequest;
@@ -17,16 +18,26 @@ mod cut;
 mod finish;
 mod retry;
 
-pub(crate) use budget::window_percent;
+pub(crate) use budget::{window_percent, Force};
 
 impl Session {
     /// Start the next reply step: budget, links, compaction, then the request.
     pub(crate) fn reply_step(&mut self) {
         let Some(t) = self.turn.as_ref() else { return };
-        if let Some(hit) = t.meter.check(&self.cfg.limits, self.now) {
-            let reason = format!("The turn reached its {:?} budget.", hit.kind).to_lowercase();
-            return self.end_turn(TurnStop::Budget, Some(reason), None, Some(hit));
+        // A step that asks again after an overflow, and the wrap-up, are
+        // not held to the step limit.
+        let mut limits = self.cfg.limits;
+        if t.recover || t.free_step || t.wrap_up.is_some() {
+            limits.steps = None;
         }
+        if let Some(hit) = t.meter.check(&limits, self.now) {
+            if !self.wraps_up(&hit) {
+                let reason = budget_reason(&hit);
+                return self.end_turn(TurnStop::Budget, Some(reason), None, Some(hit));
+            }
+            self.begin_wrap_up(hit);
+        }
+        let Some(t) = self.turn.as_ref() else { return };
         let (turn_id, steps, summarized, recover) =
             (t.id.clone(), t.steps, t.summarized, t.recover);
         if steps > 0 {
@@ -50,7 +61,12 @@ impl Session {
             // After an overflow the step that asks again is not counted.
             t.free_step |= std::mem::take(&mut t.recover);
         }
-        let cfg = self.compaction_config(&probe.turn, &start, summarized, recover);
+        let force = match (recover, std::mem::take(&mut self.compact_mark)) {
+            (_, true) => Force::Asked,
+            (true, _) => Force::Overflow,
+            _ => Force::No,
+        };
+        let cfg = self.compaction_config(&probe.turn, &start, summarized, force);
         let plan = harness_compact::plan_view(&self.view, &probe, &cfg);
         // Debug builds check the plan against the one made from the log.
         debug_assert_eq!(plan, harness_compact::plan(&self.events, &probe, &cfg));
@@ -61,9 +77,7 @@ impl Session {
                 return self.too_large(tokens, cfg.window().unwrap_or(0));
             }
             Plan::Fits { .. } => {}
-            Plan::Compact(c) => {
-                self.emit(None, Event::Compacted(c));
-            }
+            Plan::Compact(c) => self.compacted(c),
             // Nothing older is left to leave out: do not send it.
             Plan::TooLarge { tokens, window } => return self.too_large(tokens, window),
             Plan::Summarize {
@@ -72,7 +86,7 @@ impl Session {
                 tokens_before,
             } => {
                 if let Some(c) = trim {
-                    self.emit(None, Event::Compacted(c));
+                    self.compacted(c);
                 }
                 if let Some(t) = self.turn.as_mut() {
                     t.summarized = true;
@@ -92,7 +106,7 @@ impl Session {
             }
         }
         if let Some(t) = self.turn.as_mut() {
-            if !std::mem::take(&mut t.free_step) {
+            if !std::mem::take(&mut t.free_step) && t.wrap_up.is_none() {
                 t.steps += 1;
                 t.meter.step();
             }
@@ -122,6 +136,10 @@ impl Session {
         if !self.cfg.reasons {
             params.reasoning = Reasoning::Off;
         }
+        if self.wrapping_up() {
+            params.reasoning = Reasoning::Off;
+            params.max_output_tokens = params.max_output_tokens.min(runtime::WRAP_UP_TOKENS);
+        }
         StepStart {
             purpose: Purpose::Reply,
             memory_policy: self.memory_policy(),
@@ -134,7 +152,10 @@ impl Session {
     pub(crate) fn start_step(&mut self, start: StepStart, summary: Option<(Vec<TurnId>, u64)>) {
         let id = StepId::new(self.next_id("stp"));
         let purpose = start.purpose.clone();
-        self.emit(Some(id.clone()), Event::StepStart(start));
+        self.emit(Some(id.clone()), Event::StepStart(start.clone()));
+        if purpose != Purpose::Title {
+            self.report_step(&id, &start);
+        }
         let request = match self.step_request(&id) {
             Ok(r) => r,
             Err(err) => return self.fail_step(id, purpose, err),
@@ -232,9 +253,7 @@ impl Session {
 
     fn after_failed_step(&mut self, purpose: Purpose, err: ErrorInfo) {
         if purpose == Purpose::Title {
-            self.heuristic_title();
-            self.turn = None;
-            return self.claim();
+            return self.finish_title(None);
         }
         // A summary only saves room: without one the thread is trimmed, as
         // when summaries are off, and the reply step runs. The turn is

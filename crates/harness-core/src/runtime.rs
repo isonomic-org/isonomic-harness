@@ -91,5 +91,15 @@ pub const WRAP_UP_TOKENS: u32 = 256;
 pub const RETRY_WAIT_MAX_MS: u64 = 10_000;
 /// Wait before the first retry, ms. Doubles for each later retry.
 pub const RETRY_WAIT_FIRST_MS: u64 = 500;
+/// Bytes of the first message a title request holds, at most.
+pub const TITLE_USER_BYTES: usize = 600;
+/// Bytes of the first reply a title request holds, at most.
+pub const TITLE_REPLY_BYTES: usize = 300;
+/// Output limit of a title step, tokens.
+pub const TITLE_TOKENS: u32 = 24;
+/// A model's title is cut to this many characters, at a word.
+pub const TITLE_CHARS: usize = 80;
+/// How long a title step may take, ms, before the heuristic title is used.
+pub const TITLE_WAIT_MS: u64 = 30_000;
 /// Messages that may wait in a session's inbox.
 pub const INBOX_MAX: usize = 16;

@@ -41,7 +41,7 @@ pub mod view_plan;
 pub use summary::summarized;
 pub use summary::summarized_carrying;
 use summary::summary_request;
-pub use view_plan::plan_view;
+pub use view_plan::{expected_after, plan_view};
 
 /// Compaction settings (from the preset, with the profile applied).
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -78,6 +78,11 @@ pub enum Input {
     Tools(Vec<ToolSpec>),
     /// The person renamed the session.
     Rename(String),
+    /// The person asked for a compaction. Refused in a turn (`Busy`) and
+    /// when there is nothing to gain (`NothingToCompact`); otherwise the
+    /// next reply step compacts first, and the answer is
+    /// [`Report::CompactAccepted`](crate::Report::CompactAccepted).
+    Compact,
     /// Check deadlines: approvals and client calls; a retry whose wait
     /// is over sends its request.
     Tick,
@@ -144,7 +149,7 @@ pub enum Output {
 /// Why an input was not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// A turn is running.
+    /// A turn is running; for a message, as many as may wait already do.
     Busy,
     /// Nothing is running.
     NotRunning,
@@ -154,4 +159,6 @@ pub enum Refusal {
     SessionFailed,
     /// No such approval, question or call is open.
     NotOpen,
+    /// A compaction was asked for and there is nothing to gain.
+    NothingToCompact,
 }

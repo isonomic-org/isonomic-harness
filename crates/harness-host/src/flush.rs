@@ -100,7 +100,7 @@ impl Inner {
                 match o {
                     Output::Event(e) => events.push(e),
                     // Live and lossy: nothing to persist first.
-                    Output::Report(r) => crate::wake::report(slot, r),
+                    Output::Report(r) => crate::wake::report(slot, r, events.last().map(|e| e.seq)),
                     other => {
                         if let Err(e) = self.persist(slot, std::mem::take(&mut events)).await {
                             self.faulted(slot, unsaved(), e.to_string()).await;

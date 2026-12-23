@@ -86,6 +86,15 @@ impl HistoryView {
         to_tokens(self.start_twelfths(turn, start))
     }
 
+    /// The table estimates, in tokens, of the system text and of the tool
+    /// list a request holds now.
+    pub fn head_tokens(&self) -> (u64, u64) {
+        (
+            to_tokens(self.system_twelfths),
+            to_tokens(self.tools_twelfths),
+        )
+    }
+
     /// The estimate the plan uses: anchored when an anchor is valid for
     /// `start` (a reply step on the anchor's model with no new tool
     /// list), else `table_estimate`.

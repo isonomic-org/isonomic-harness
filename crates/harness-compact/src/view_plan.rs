@@ -139,6 +139,38 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
     }
 }
 
+/// The estimate expected after the compaction [`plan_view`] plans, in
+/// tokens, with nothing written: the plan's own number, or for a summary
+/// the estimate with one of the full length in place.
+pub fn expected_after(view: &HistoryView, probe: &Probe, cfg: &Config) -> u64 {
+    let (trims, turns) = match plan_view(view, probe, cfg) {
+        Plan::Fits { tokens } | Plan::TooLarge { tokens, .. } => return tokens,
+        Plan::Compact(c) => return c.tokens_after,
+        Plan::Summarize { trim, turns, .. } => (trim.map_or(Vec::new(), |c| c.trimmed), turns),
+    };
+    let rule = TrimRule {
+        over_bytes: cfg.trim_over_bytes,
+        head_bytes: cfg.head_bytes,
+        tail_bytes: cfg.tail_bytes,
+    };
+    let (mut chosen, _) = view.candidates(rule, &probe.turn);
+    chosen.retain(|c| trims.iter().any(|t| t.call == c.call));
+    let summary = Summary {
+        text: "x".repeat(SUMMARY_BYTES),
+        carry: view.carry_for(&turns, cfg.keep_user_tokens),
+        turns,
+    };
+    let w = Weigh {
+        turn: &probe.turn,
+        start: &probe.start,
+        rule,
+        trims: &chosen,
+        summary: Some(&summary),
+        summary_step: false,
+    };
+    view.weigh(&w) + cfg.bias
+}
+
 fn trim(t: &TrimCandidate, rule: TrimRule) -> Trim {
     Trim {
         call: t.call.to_owned(),

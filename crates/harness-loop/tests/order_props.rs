@@ -273,3 +273,39 @@ fn assistant_content_equals_joined_deltas() {
         }
     }
 }
+
+/// A log cut anywhere loads to a valid one: what was open is sealed with
+/// nothing run, and loading the sealed log writes nothing.
+#[test]
+fn cut_log_seals_to_valid_log() {
+    for seed in 1..=CASES / 8 {
+        let whole = drive(&script(&mut Lcg(seed)), None).d;
+        let events = whole.s.events().to_vec();
+        for cut in 1..=events.len() {
+            let what = format!("seed {seed}, cut at {cut}");
+            let load = |log: &[SessionEvent]| {
+                let cfg = Config::new(preset("test"), None, kit());
+                let id = whole.s.id().clone();
+                Session::resume(cfg, id, log.to_vec(), whole.now + 1)
+            };
+            let (s, outs) = load(&events[..cut]);
+            assert!(!s.running(), "{what}");
+            for o in &outs {
+                assert!(matches!(o, Output::Event(_) | Output::Idle), "{what}: {o:?}");
+            }
+            assert_eq!(s.events()[..cut], events[..cut], "{what}");
+            let sealed = s.events().to_vec();
+            let d = Driver {
+                s,
+                now: whole.now,
+                requests: Vec::new(),
+                runs: Vec::new(),
+                outs,
+            };
+            closed(&d, &what);
+            let (again, outs) = load(&sealed);
+            assert_eq!(outs, [], "{what}: loaded again");
+            assert_eq!(again.events(), &sealed[..], "{what}");
+        }
+    }
+}

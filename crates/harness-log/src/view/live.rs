@@ -113,7 +113,7 @@ impl Live {
             return;
         }
         let pushes = match &e.event {
-            Event::System(s) => s.origin == SystemOrigin::Context,
+            Event::System(s) => s.origin == SystemOrigin::Context || wrap_up_notice(e, s),
             ev => matches!(
                 ev,
                 Event::User(_) | Event::Assistant(_) | Event::ToolCall(_)
@@ -130,6 +130,10 @@ impl Live {
                 }
             }
             Event::System(s) if s.origin == SystemOrigin::Context => self.context(e, s, g),
+            Event::System(s) if wrap_up_notice(e, s) => {
+                let text = s.text.clone();
+                self.add(Role::User, vec![Part::Context { text }], e.turn.clone());
+            }
             Event::Assistant(a) => {
                 let new = parts(&a.content);
                 let last = self.msgs.iter().rposition(|m| m.role == Role::Assistant);
@@ -381,6 +385,14 @@ impl Live {
             apply(self.turns.entry(t.clone()).or_default());
         }
     }
+}
+
+/// The notice that asks for a wrap-up reply: the one notice the model
+/// reads, where it stands in the log.
+fn wrap_up_notice(e: &SessionEvent, s: &System) -> bool {
+    s.origin == SystemOrigin::Notice
+        && e.turn.is_some()
+        && s.text == harness_core::runtime::WRAP_UP_NOTICE
 }
 
 /// Twelfths of one part as sent, and with its memory withheld.
