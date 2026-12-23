@@ -6,7 +6,13 @@
 //! implements, with in-memory fakes for tests. No I/O: every reading of
 //! the device goes through a trait.
 //!
-//! So far it holds the text side of speech, as pure functions:
+//! Two services an engine implements, each with a fake and a contract
+//! suite:
+//!
+//! - [`listener`]: speech from the microphone or the computer, as text;
+//! - [`sink`]: text put where the person is typing.
+//!
+//! And the text side of speech, as pure functions:
 //!
 //! - [`transcript`]: from what a recogniser returned to numbered segments;
 //! - [`dictate`]: from a dictation's segments to the text that is typed.
@@ -32,5 +38,12 @@
 //! ```
 
 pub mod dictate;
+mod error;
+pub mod listener;
+pub mod sink;
 pub mod transcript;
 mod words;
+
+pub use error::{SenseError, SenseResult};
+pub use listener::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole};
+pub use sink::{AppRef, Focus, InsertMethod, Inserted, ScriptedSink, TextSink};

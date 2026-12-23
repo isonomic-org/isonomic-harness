@@ -23,6 +23,15 @@ pub enum Source {
     System,
 }
 
+impl From<Source> for harness_core::capture::CaptureSource {
+    fn from(source: Source) -> Self {
+        match source {
+            Source::Mic => Self::Mic,
+            Source::System => Self::System,
+        }
+    }
+}
+
 /// One finished stretch of speech, as the recogniser returned it. Times
 /// count from the start of the capture.
 #[derive(Clone, Debug, PartialEq, Eq)]
