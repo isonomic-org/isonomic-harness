@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A loaded session's meter is the sum of every `step.end` usage of its
-//! log (RUN-25).
+//! log.
 
 use harness_core::*;
 use harness_host::*;
@@ -46,7 +46,6 @@ fn row(events: &[SessionEvent]) -> SessionMeta {
     }
 }
 
-// T-RUN-25-3
 #[test]
 fn meters_rebuild_from_log() {
     let events = on_chat(harness_testkit::fixtures::tool_heavy().events);

@@ -57,7 +57,6 @@ fn call_now(d: &mut Driver, done: Usage) {
     d.tool_ok(&call, "10:00");
 }
 
-// T-RUN-25-1
 #[test]
 fn failed_attempt_usage_is_metered() {
     let mut d = metered();
@@ -93,7 +92,6 @@ fn failed_attempt_usage_is_metered() {
     d.check();
 }
 
-// T-RUN-25-2
 #[test]
 fn missing_usage_falls_back_to_estimate() {
     let mut d = metered();

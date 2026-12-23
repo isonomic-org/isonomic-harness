@@ -29,7 +29,6 @@ fn config(bias: u64) -> Config {
     }
 }
 
-// T-RUN-15-4
 #[test]
 fn summary_guard_survives_restart() {
     let f = fixtures::summary_prefix();

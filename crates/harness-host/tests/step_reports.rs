@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Reuse hints reach the model client, and the host keeps each loaded
-//! session's last step reports for the shell (RUN-08, RUN-09).
+//! session's last step reports for the shell.
 
 use harness_core::*;
 use harness_host::scripted::{REPLY, TITLE};

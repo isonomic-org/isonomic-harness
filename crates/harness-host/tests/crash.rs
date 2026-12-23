@@ -63,8 +63,8 @@ fn last_stop(m: &MemoryHost, s: &SessionId) -> Option<TurnStop> {
     })
 }
 
-/// The one result, cancelled by the restart, of the one call.
-fn interrupted(m: &MemoryHost, s: &SessionId) {
+/// The one result, cancelled by the restart, of the one call, says `said`.
+fn interrupted(m: &MemoryHost, s: &SessionId, said: &str) {
     let (calls, results) = calls_and_results(m, s);
     assert_eq!(calls.len(), 1);
     assert_eq!(results.len(), 1, "one result for the open call");
@@ -75,7 +75,7 @@ fn interrupted(m: &MemoryHost, s: &SessionId) {
         Some(Block::Text { text }) => text.as_str(),
         other => panic!("{other:?}"),
     };
-    assert!(text.starts_with("Interrupted:"), "{text}");
+    assert_eq!(text, said);
     assert_eq!(last_stop(m, s), Some(TurnStop::Interrupted));
 }
 
@@ -120,7 +120,8 @@ fn crash_between_call_and_result_does_not_rerun_the_tool() {
     assert_eq!(fs.inner.get("f1", "a.md"), None, "nothing was written");
 
     let m = restart(m, kit());
-    interrupted(&m, &s);
+    // It had started: nobody knows how far it came.
+    interrupted(&m, &s, runtime::OUTCOME_UNKNOWN);
     assert_eq!(plan.calls("write"), 1, "the tool did not run again");
     assert_eq!(fs.inner.get("f1", "a.md"), None);
     m.spawner.run();
@@ -153,13 +154,14 @@ fn pending_approval_is_expired_by_restart() {
 
     let m = restart(m, Vec::new());
     let shell = m.caller(&m.shell_token());
+    // Loading the session closed the approval, so it is decided.
     let allow = m
         .host
         .decide_approval(&shell, &s, &id, DecisionInput::Allow, None, Some(token));
-    assert_eq!(m.block_on(allow), Err(HostError::NotFound));
+    assert_eq!(m.block_on(allow), Err(HostError::AlreadyDecided));
     assert!(m
         .block_on(m.host.list_approvals(&shell))
         .unwrap()
         .is_empty());
-    interrupted(&m, &s);
+    interrupted(&m, &s, runtime::NOT_STARTED);
 }

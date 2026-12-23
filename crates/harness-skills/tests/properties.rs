@@ -177,7 +177,7 @@ fn the_offer_order_is_named_then_pinned_then_by_name() {
                 (Some(_), None) => {}
                 (None, Some(_)) => panic!("a named skill comes after one that is not"),
                 (None, None) => {
-                    // When a skill was last used does not move it (RUN-07).
+                    // When a skill was last used does not move it.
                     let key = |s: &harness_skills::catalog::Skill| (!s.pinned, s.name.clone());
                     assert!(key(a) < key(b));
                 }

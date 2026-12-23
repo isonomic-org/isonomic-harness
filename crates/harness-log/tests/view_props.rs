@@ -24,7 +24,6 @@ fn reply_starts(events: &[SessionEvent]) -> Vec<(usize, StepId)> {
     starts.collect()
 }
 
-// T-RUN-02-1
 #[test]
 fn view_request_equals_oracle() {
     for seed in 1..=CASES {
@@ -66,7 +65,6 @@ fn extends(a: &Message, b: &Message) -> bool {
     head == &b.content[..head.len()] && grown
 }
 
-// T-RUN-07-1
 #[test]
 fn requests_extend_previous_without_compaction() {
     let shape = Shape {
@@ -114,7 +112,6 @@ fn requests_extend_previous_without_compaction() {
     assert!(pairs > 200, "{pairs} pairs compared");
 }
 
-// T-RUN-14-3
 #[test]
 fn calls_and_results_stay_paired() {
     let shape = Shape {
@@ -159,7 +156,6 @@ fn calls_and_results_stay_paired() {
     assert!(summaries > 50, "{summaries} summaries");
 }
 
-// T-RUN-21-1
 #[test]
 fn no_request_holds_reasoning() {
     let mut reasoned = 0;

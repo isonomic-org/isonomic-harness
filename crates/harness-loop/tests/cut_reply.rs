@@ -56,7 +56,6 @@ fn starts(outs: &[Output]) -> usize {
     n.count()
 }
 
-// T-RUN-19-1
 #[test]
 fn cut_reply_calls_are_not_run() {
     let mut d = Driver::new(kit());
@@ -90,7 +89,6 @@ fn cut_reply_calls_are_not_run() {
     d.check();
 }
 
-// T-RUN-19-2
 #[test]
 fn empty_reply_retried_once() {
     let mut d = Driver::new(vec![]);
@@ -126,7 +124,6 @@ fn empty_reply_retried_once() {
     d.check();
 }
 
-// T-RUN-19-3
 #[test]
 fn two_cut_replies_with_calls_fail_turn() {
     let mut d = Driver::new(kit());
@@ -155,7 +152,6 @@ fn two_cut_replies_with_calls_fail_turn() {
     d.check();
 }
 
-// T-RUN-19-4
 #[test]
 fn cut_reply_opens_no_approval() {
     let mut d = Driver::new(kit());

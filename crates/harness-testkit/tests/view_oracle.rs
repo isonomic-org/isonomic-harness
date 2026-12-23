@@ -35,7 +35,6 @@ fn sessions(events: &[SessionEvent]) -> Vec<(SessionId, Vec<SessionEvent>)> {
         .collect()
 }
 
-// T-RUN-02-2
 #[test]
 fn view_oracle_all_fixtures() {
     let mut checked = 0;
@@ -65,7 +64,6 @@ fn view_oracle_all_fixtures() {
     assert!(checked > 100, "{checked} steps checked");
 }
 
-// T-RUN-05-4
 #[test]
 fn anchored_estimate_from_log_equals_view() {
     let mut checked = 0;
@@ -95,7 +93,6 @@ fn anchored_estimate_from_log_equals_view() {
     assert!(checked > 100, "{checked} steps checked");
 }
 
-// T-RUN-03-3
 #[test]
 fn plan_view_all_fixtures() {
     use harness_compact::{plan, plan_view, Config, Probe};
@@ -181,7 +178,6 @@ fn extends(a: &harness_log::Message, b: &harness_log::Message) -> bool {
     head == &b.content[..head.len()] && grown
 }
 
-// T-RUN-07-4
 #[test]
 fn fixtures_keep_prefix() {
     let (mut pairs, mut strict) = (0, 0);
@@ -242,7 +238,6 @@ fn fixtures_keep_prefix() {
     );
 }
 
-// T-RUN-09-3
 #[test]
 fn no_fixture_step_reports_unknown() {
     use harness_log::view::PrefixReason;

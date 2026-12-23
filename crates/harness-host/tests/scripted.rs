@@ -135,7 +135,7 @@ fn scripted_model_routes_by_lane() {
     assert_eq!(model.seen()[1].request.system, SUMMARY_PROMPT);
 }
 
-// RUN-13: a summary request is the conversation with the instruction as
+// A summary request is the conversation with the instruction as
 // its last user message, and still takes the summary lane.
 #[test]
 fn summary_shaped_request_takes_the_summary_lane() {

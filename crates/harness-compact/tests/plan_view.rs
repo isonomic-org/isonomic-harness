@@ -86,7 +86,6 @@ fn view(events: &[SessionEvent]) -> HistoryView {
     HistoryView::from_log(events, ViewOptions::default()).unwrap()
 }
 
-// T-RUN-03-1
 #[test]
 fn plan_view_equals_plan() {
     for seed in 1..=CASES {
@@ -113,7 +112,6 @@ fn after(events: &[SessionEvent], probe: &Probe, extra: &[Compacted], bias: u64)
     estimate(&events, probe, None) + bias
 }
 
-// T-RUN-16-1
 #[test]
 fn plan_never_exceeds_window() {
     for seed in 1..=CASES {
@@ -263,7 +261,6 @@ fn twelfths(events: &[SessionEvent], probe: &Probe) -> u64 {
     request_twelfths(&req, Rate::default())
 }
 
-// T-RUN-03-2
 #[test]
 fn too_large_names_both_numbers() {
     // A system text of about 4,000 tokens and a message of about 5,000,
@@ -291,7 +288,6 @@ fn too_large_names_both_numbers() {
     assert_eq!(plan(&events, &probe, &cfg), want);
 }
 
-// T-RUN-11-1
 #[test]
 fn trim_candidates_oldest_first_over_threshold() {
     let (r, cx) = closed(&[9_000, 3_000, 12_000]);
@@ -327,7 +323,6 @@ fn trim_candidates_oldest_first_over_threshold() {
     assert_eq!(plan(&r.events, &probe, &cfg), Plan::Compact(c));
 }
 
-// T-RUN-11-2
 #[test]
 fn open_tool_round_is_not_trimmed() {
     let (mut r, mut cx) = closed(&[]);
@@ -345,7 +340,6 @@ fn open_tool_round_is_not_trimmed() {
     assert_eq!(plan(&r.events, &probe, &cfg), p);
 }
 
-// RUN-03
 #[test]
 fn generated_plans_take_every_path() {
     let mut kinds = std::collections::BTreeMap::new();

@@ -109,7 +109,6 @@ fn two_requests() -> (HistoryView, ModelRequest, ModelRequest, StepId) {
     (view, first, second, step)
 }
 
-// T-RUN-08-1
 #[test]
 fn stable_prefix_counts_equal_parts() {
     let (_, first, second, _) = two_requests();
@@ -118,7 +117,6 @@ fn stable_prefix_counts_equal_parts() {
     assert_eq!(second.hints.stable_prefix, Some(8));
 }
 
-// T-RUN-08-2
 #[test]
 fn first_request_has_no_stable_prefix() {
     let mut r = Recorder::new();
@@ -139,7 +137,6 @@ fn first_request_has_no_stable_prefix() {
     assert!(!bytes.contains("null"), "{bytes}");
 }
 
-// T-RUN-08-3
 #[test]
 fn fork_and_title_cache_keys() {
     let mut r = Recorder::new();
@@ -192,7 +189,6 @@ fn fork_and_title_cache_keys() {
     );
 }
 
-// T-RUN-09-1
 #[test]
 fn prefix_report_names_compaction() {
     let mut r = Recorder::new();
@@ -237,7 +233,6 @@ fn prefix_report_names_compaction() {
     assert_eq!(second.hints.stable_prefix, Some(1 + 4 + 4));
 }
 
-// T-RUN-09-2
 #[test]
 fn prefix_report_unchanged_after_tool_step() {
     let (mut view, _, second, step) = two_requests();

@@ -41,7 +41,6 @@ fn recorded(text: &str) -> String {
     texts[0].to_owned()
 }
 
-// T-RUN-10-1
 #[test]
 fn result_cut_keeps_head_and_tail() {
     let text: String = (0..100_000u32)
@@ -68,7 +67,6 @@ impl Lcg {
     }
 }
 
-// T-RUN-10-2
 #[test]
 fn result_cut_is_valid_utf8() {
     const CHARS: [&str; 6] = ["a", " ", "\n", "é", "日本", "😀"];
@@ -117,7 +115,6 @@ fn result_cut_is_valid_utf8() {
     }
 }
 
-// T-RUN-10-3
 #[test]
 fn result_at_cap_is_whole() {
     let text = "0123456789abcdef".repeat(CAP / 16);

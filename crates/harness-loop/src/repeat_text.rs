@@ -60,7 +60,7 @@ fn kind(line: &str) -> Kind {
     }
 }
 
-/// Watches one step's answer text (rules 23.1 to 23.6).
+/// Watches one step's answer text.
 #[derive(Clone, Debug, Default)]
 pub struct Watch {
     /// The last characters tracked, at most `WINDOW`.

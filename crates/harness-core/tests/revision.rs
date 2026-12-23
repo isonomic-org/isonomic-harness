@@ -17,7 +17,6 @@ fn line(json: &str) -> SessionEvent {
     serde_json::from_str(json).unwrap()
 }
 
-// Frame
 #[test]
 fn f1_header_revision_is_lowest_that_covers() {
     // No event: revision 1, this build's version and format.
@@ -82,7 +81,6 @@ fn f1_header_revision_is_lowest_that_covers() {
     assert_eq!(ErrorInfo::new("x.y", "z").revision(), 1);
 }
 
-// Frame
 #[test]
 fn f2_schema_parts_bundle_without_duplicates() {
     let files: Vec<&str> = SCHEMA_PARTS.iter().map(|(file, _)| *file).collect();
@@ -135,7 +133,6 @@ fn f2_schema_parts_bundle_without_duplicates() {
     assert_eq!(schema_check::event_schema(), schema);
 }
 
-// Frame
 #[test]
 fn f3_bundled_schema_accepts_every_fixture() {
     let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
@@ -172,7 +169,6 @@ fn f3_bundled_schema_accepts_every_fixture() {
     assert!(schema_check::check(&schema, &value).is_err());
 }
 
-// Frame
 #[test]
 fn f5_old_logs_decode() {
     for (name, text) in common::committed() {

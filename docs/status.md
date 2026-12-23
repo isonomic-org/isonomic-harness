@@ -38,9 +38,8 @@ session event schema or the SDK wire.
 5. **The component catalog in the system text** (#69) [nm]: the harness
    takes it as `components` on creation (13 December, below); isonomic-sdk
    must carry it on `sessions.create`, and the app must send it.
-6. **Cost per step**: planning without cloning the log
-   (P2), incremental indexes and history (P1), a better token estimate
-   (C1), a stable prefix (C2).
+6. **Runtime, what other repositories owe**: `docs/requests.md`, first
+   entry. The built-in `chat` preset keeps `limits.wrap_up` off.
 7. **Faults and untrusted content, still open**: a personal skill's
    name, in the catalog section or in a refusal that lists the offered
    skills, does not set the untrusted flag; loading it does. To check:
@@ -63,6 +62,58 @@ session event schema or the SDK wire.
     searching past sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-23 — Runtime: steps cost the same on long threads, and the model recovers from full context, cut replies and repeats [nm]
+
+The rules are in the new `docs/runtime.md`. The schema is at revision 2;
+every fixture that existed keeps its bytes, header included.
+
+- **Requests** come from a view kept in step with the log, equal to the
+  log walk on every step. They keep the prefix of the request before, and
+  a report says when they do not.
+- **Compaction** plans on an estimate anchored on the server's own count,
+  at 85 percent of the window, down to a low-water mark, with summaries
+  on the conversation's prefix, a guard against useless ones, and a call
+  to ask for one.
+- **Recovery**: retries that wait, overflow, cut and empty replies,
+  repeated calls and text, a wrap-up reply, a queue of 16, sealed results
+  that say what is known.
+- **Tests**: four fixtures (`summary-prefix`, `retry-overflow`, `wrap-up`,
+  `compact-request`), the model client contract, and
+  `cargo xtask report` rows. In a sandbox, release build:
+  `step_overhead: 0.170 ms at 50 turns, 0.420 ms at 400 turns, ratio 2.5
+  (<= 12)`. Of 1,784 replies in the fixtures 7 changed their prefix: 6
+  after a compaction, 1 on a continue; none unknown.
+- **Request digests** changed for chat-basic and long-thread (a title
+  request holds less of the conversation) and autonomous-run (the summary
+  request).
+
+Choices where the design left room:
+
+- Equal calls with equal results in one step count once toward a repeat.
+- Drawn lines (rules, separators) do not count as repeated text.
+- `NothingToCompact` is also the answer when a plan exists but would not
+  make the request smaller.
+- A session's log does not carry its preset's text yet, so a session still
+  needs its preset kept to load.
+
+**API changes other repositories must follow**
+
+- `HostError` is `#[non_exhaustive]`, with `Busy` and `NothingToCompact`;
+  `send` answers `Busy` for a 17th waiting message.
+- `ModelCaps.tokens_per_kchar` and `ModelRequest.hints` are new fields;
+  `ModelEvent::Usage` and `Update::Context` new variants.
+- `ErrorInfo.retry_after_ms` and `Summary.carry` are new fields.
+- The compaction budget is at most 85 percent of the window.
+- A summary request is the conversation with the instruction as its last
+  user message; its system text is the session's own.
+- Retries wait: the host sleeps through `Spawner::sleep`.
+- The full context's code is `context.overflow` (was
+  `model.context_overflow` in the scripted model).
+- For users of `harness-loop`: `Input::Compact`, `Refusal::Busy` and
+  `NothingToCompact`, `Output::Wake` and `Output::Report`.
+- `JSON_SCHEMA` is the root of a schema in six files; bundle it with
+  `SCHEMA_PARTS`.
 
 ## 2026-12-14 — Tests: fixtures re-run from their own logs, model faults by name, request checks on every model request
 

@@ -18,7 +18,6 @@ fn steps(events: &[SessionEvent]) -> Vec<StepId> {
     ids.collect()
 }
 
-// T-RUN-02-3
 #[test]
 fn view_apply_matches_from_log() {
     let shape = Shape {
@@ -143,7 +142,6 @@ fn anchor_table(r: &Recorder) -> u64 {
         .estimate_tokens()
 }
 
-// T-RUN-05-1
 #[test]
 fn anchored_estimate_adds_delta() {
     let (r, view, turn, start) = anchored(1_300);
@@ -159,7 +157,6 @@ fn anchored_estimate_adds_delta() {
     assert_eq!(view.bias(&turn, &start), 1_600 - table);
 }
 
-// T-RUN-05-2
 #[test]
 fn anchor_below_table_is_ignored() {
     let (r, view, turn, start) = anchored(900);
@@ -172,7 +169,6 @@ fn anchor_below_table_is_ignored() {
     assert_eq!(view.bias(&turn, &start), 0);
 }
 
-// T-RUN-05-3
 #[test]
 fn compaction_drops_anchor() {
     let (r, mut view, turn, start) = anchored(1_300);
@@ -201,7 +197,6 @@ fn compaction_drops_anchor() {
     );
 }
 
-// T-RUN-11-3
 #[test]
 fn trimmed_result_renders_head_marker_tail() {
     let mut r = Recorder::new();

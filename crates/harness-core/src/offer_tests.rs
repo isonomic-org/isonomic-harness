@@ -90,7 +90,6 @@ fn the_table_reads_as_the_design() {
     }
 }
 
-// T-RUN-06-3
 #[test]
 fn intel_trim_threshold_follows_result_cap() {
     let rule = |p: Profile| offer(Some(&p), "local:default", true).trim(8_192, 2_048, 1_024);

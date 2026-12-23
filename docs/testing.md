@@ -178,6 +178,19 @@ repository; the engine runs it over its real backend.
   that or an empty log. `crates/harness-log/tests/store_contract.rs`
   holds a canary that keeps gaps.
 
+- **The model client**: `harness_host::model_contract::run(&bench)`
+  gives a `Report` of twelve cases: text and usage, cancel, prefix reuse
+  (two), the error classes (seven) and the reported capabilities.
+  `Report::assert_complete(may_skip)` fails unless every case ran in
+  order or is named. An engine may name the two cache cases when its
+  server keeps no prefix, and `unreachable_is_transient`,
+  `timeout_is_transient`, `overloaded_is_transient` and
+  `rate_limit_carries_retry_after` when it has no way to cause them. The
+  scripted model runs all twelve, with `cached(true)`, which reports the
+  prefix a request shares with the last one of its cache key.
+  `usage(Usage)` fixes what every finish reports and `seen_hints()` lists
+  the hints received.
+
 ## Snapshots
 
 A snapshot is a committed file a test compares with what the code makes

@@ -132,7 +132,7 @@ fn drive(script: &[(u32, u32)], at: Option<usize>) -> Run {
     r
 }
 
-/// Rule 1.6: every step.start has one step.end, every call one result,
+/// Every step.start has one step.end, every call one result,
 /// every turn.start one turn.end, and seq is dense from 1.
 fn closed(d: &Driver, what: &str) {
     let own = d.own();
@@ -166,7 +166,6 @@ fn last_stop(d: &Driver) -> Option<TurnStop> {
     })
 }
 
-// T-RUN-01-1
 #[test]
 fn loop_events_keep_schema_order() {
     for seed in 1..=CASES {
@@ -180,7 +179,6 @@ fn loop_events_keep_schema_order() {
     }
 }
 
-// T-RUN-01-4
 #[test]
 fn cancel_at_every_point_seals_calls() {
     // Three parallel calls, one finished: the other two are sealed.
@@ -224,7 +222,6 @@ fn cancel_at_every_point_seals_calls() {
     }
 }
 
-// T-RUN-20-1
 #[test]
 fn assistant_content_equals_joined_deltas() {
     for seed in 1..=CASES {

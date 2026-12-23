@@ -26,6 +26,7 @@ keys are errors.
 | `[skills] use, save` | `[]`, `false` | Skills offered (`docs/skills.md`): roots (`bundled`, `app`, `personal`) and skill names; named skills are listed first. `save = true` offers `skill_save`, which always asks and saves a skill that is off. A `[[prompt]]` section may not use the id `skills`. |
 | `[memory] enabled, tools` | `false`, all three | Memory across sessions (`docs/memory.md`). `enabled` places the memory block in each turn's context and offers the memory tools the app's grant allows; `tools` narrows them to some of `memory_search`, `memory_write`, `memory_forget` (an unknown name is an error at `memory.tools[i]`). They are not listed in `tools.allow`. |
 | `[limits] tokens, steps, wall_ms, cost_micros` | unlimited | Per turn. An app's preset may only tighten the host's ceiling. |
+| `[limits] wrap_up` | `false` | One last reply, with no tool call, when the step limit ends a turn whose last reply asked for tools (`docs/runtime.md`). |
 | `[policy] autonomy` | `supervised` | `strict` (any effect asks), `supervised`, `trusted` (outward runs unless the three-flag rule applies; code still asks). May only tighten the ceiling. |
 | `[policy] allow_outward` | `[]` | Outward tools pre-approved; each must be in `tools.allow`. Never overrides the three-flag rule. An app's preset may set it only where the host's ceiling is `trusted`. |
 | `[policy] approval_timeout_ms, hang_ms, max_delegation_depth` | 600000, 300000, 1 | Approval expiry (a denial), the watchdog's hang limit, delegation depth (0 to 4). |

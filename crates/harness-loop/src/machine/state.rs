@@ -23,7 +23,7 @@ pub(crate) struct Turn {
     pub(crate) summarized: bool,
     pub(crate) closed: bool,
     pub(crate) phase: Phase,
-    /// A retry waiting for its time (rule 18.3).
+    /// A retry waiting for its time.
     pub(crate) waiting: Option<Waiting>,
     /// Context overflows of reply steps since the last reply was done.
     pub(crate) overflow_retries: u32,
@@ -97,14 +97,14 @@ pub(crate) struct Step {
     /// Ids minted at a call's first input fragment: its place in the step,
     /// its tool, its id (`stream`).
     pub(crate) early: Vec<(u32, String, CallId)>,
-    /// Empty replies of this step so far (rule 19.6).
+    /// Empty replies of this step so far.
     pub(crate) empties: u32,
     /// The usage the running attempt reported so far (`ModelEvent::Usage`).
     pub(crate) reported: Option<Usage>,
     /// The table estimate of the step's request, which meters a reply
-    /// that reports no usage (rule 25.5).
+    /// that reports no usage.
     pub(crate) estimate: u64,
-    /// The watch on the answer text of a reply step (rule 23.1).
+    /// The watch on the answer text of a reply step.
     pub(crate) text_watch: crate::repeat_text::Watch,
 }
 

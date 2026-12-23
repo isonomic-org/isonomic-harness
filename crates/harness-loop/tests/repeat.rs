@@ -52,7 +52,6 @@ fn turn(d: &Driver) -> TurnId {
     id.expect("a turn")
 }
 
-// T-RUN-22-1
 #[test]
 fn third_identical_call_gets_note() {
     let mut d = Driver::new(kit());
@@ -72,7 +71,6 @@ fn third_identical_call_gets_note() {
     d.check();
 }
 
-// T-RUN-22-2
 #[test]
 fn fifth_identical_call_ends_turn() {
     let mut d = Driver::new(kit());
@@ -92,7 +90,6 @@ fn fifth_identical_call_ends_turn() {
     d.check();
 }
 
-// T-RUN-22-3
 #[test]
 fn changing_results_do_not_count() {
     let mut d = Driver::new(kit());
@@ -123,7 +120,6 @@ impl Lcg {
     }
 }
 
-// T-RUN-22-4
 #[test]
 fn call_signature_ignores_key_order() {
     for seed in 1..=200u64 {
@@ -152,7 +148,6 @@ fn call_signature_ignores_key_order() {
     assert_ne!(signature("t", &one), signature("u", &one));
 }
 
-// RUN-22
 #[test]
 fn two_call_cycle_gets_note_on_sixth() {
     let mut d = Driver::new(kit());
@@ -186,7 +181,6 @@ fn equal_calls_of_one_step_count_once() {
     d.check();
 }
 
-// RUN-22
 #[test]
 fn record_from_log_matches_live() {
     let mut d = Driver::new(kit());

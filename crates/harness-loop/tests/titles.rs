@@ -121,7 +121,6 @@ fn a_rename_during_the_title_step_wins() {
     }
 }
 
-// T-RUN-21-2
 #[test]
 fn title_ignores_thinking_block() {
     let mut d = Driver::new(vec![]);

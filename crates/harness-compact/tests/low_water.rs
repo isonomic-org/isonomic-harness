@@ -146,7 +146,6 @@ fn at_6100() -> (Recorder, Ctx, Probe) {
     (r, cx, probe)
 }
 
-// T-RUN-06-2
 #[test]
 fn plan_compacts_to_low_water() {
     let (r, _cx, probe) = at_6100();
@@ -179,7 +178,6 @@ const SUMMARY_SNAPSHOT: &str = concat!(
     "/tests/snapshots/summary_prompt.txt"
 );
 
-// T-RUN-12-1
 #[test]
 fn summary_prompt_snapshot() {
     if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
@@ -202,7 +200,6 @@ fn summary_prompt_snapshot() {
     assert!(SUMMARY_PROMPT.contains("Do not call a tool."));
 }
 
-// T-RUN-12-3
 #[test]
 fn summary_keeps_newest_turns() {
     // Six closed turns; with the newest of them left out, five before the

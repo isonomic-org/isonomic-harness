@@ -10,7 +10,6 @@ use harness_core::*;
 use harness_log::ModelEvent;
 use harness_loop::*;
 
-// T-RUN-20-2
 #[test]
 fn cancel_seals_partial_text() {
     let mut d = Driver::new(vec![]);
@@ -34,7 +33,6 @@ fn cancel_seals_partial_text() {
     d.check();
 }
 
-// T-RUN-20-3
 #[test]
 fn late_stream_event_is_dropped() {
     let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);

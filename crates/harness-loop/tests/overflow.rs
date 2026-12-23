@@ -69,7 +69,6 @@ fn types_after(d: &Driver, n: usize) -> Vec<String> {
     d.types().split_off(n)
 }
 
-// T-RUN-17-1
 #[test]
 fn overflow_compacts_and_resends() {
     let mut d = driver(Some(8192));
@@ -110,7 +109,6 @@ fn overflow_compacts_and_resends() {
     d.check();
 }
 
-// T-RUN-17-2
 #[test]
 fn third_overflow_fails_turn() {
     let mut d = driver(Some(8192));
@@ -132,7 +130,6 @@ fn third_overflow_fails_turn() {
     d.check();
 }
 
-// T-RUN-17-3
 #[test]
 fn overflow_factor_derives_from_log() {
     // Two overflows in earlier turns; with nothing to leave out, each

@@ -85,7 +85,7 @@ impl Session {
             Phase::Model(mut step) => {
                 self.out.push(Output::CancelRequest(step.id.clone()));
                 let id = step.id.clone();
-                // What the cancelled request reported counts (rule 25.2).
+                // What the cancelled request reported counts.
                 let reported = step.reported.take();
                 if let Some(u) = &reported {
                     step.usage = step.usage.plus(*u);

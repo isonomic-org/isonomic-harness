@@ -9,7 +9,6 @@ use harness_log::store::contract;
 use harness_log::*;
 use std::sync::Mutex;
 
-// T-RUN-28-2
 #[test]
 fn store_rejects_seq_gap() {
     contract::run_case("gap_is_refused_and_nothing_is_written", &MemoryStore::new());
@@ -47,7 +46,6 @@ fn contract_wait<T>(f: future::BoxFuture<'_, T>) -> T {
     harness_core::contract::wait(f)
 }
 
-// RUN-28
 #[test]
 fn memory_store_passes_the_suite() {
     contract::run(MemoryStore::new);
@@ -132,7 +130,6 @@ impl SessionStore for Lax {
     }
 }
 
-// RUN-28
 #[test]
 fn store_suite_catches_a_store_that_accepts_gaps() {
     let failed = contract::failures(Lax::default);

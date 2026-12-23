@@ -72,7 +72,6 @@ fn compacted_carrying(
     r.emit(cx, Event::Compacted(c));
 }
 
-// T-RUN-16-3
 #[test]
 fn note_stands_beside_summary() {
     let mut r = Recorder::new();
@@ -131,7 +130,6 @@ fn next_first(r: &mut Recorder, cx: &mut Ctx) -> Message {
     req.messages[0].clone()
 }
 
-// T-RUN-12-2
 #[test]
 fn summary_part_carries_fixed_lead() {
     let mut r = Recorder::new();
@@ -151,7 +149,6 @@ fn summary_part_carries_fixed_lead() {
     );
 }
 
-// T-RUN-13-1
 #[test]
 fn summary_request_shares_reply_prefix() {
     let mut r = Recorder::new();
@@ -232,7 +229,6 @@ fn result_of(call: &str, text: &str) -> ToolResult {
     }
 }
 
-// T-RUN-14-1
 #[test]
 fn carried_user_text_fits_allowance() {
     let mut r = Recorder::new();
@@ -259,7 +255,6 @@ fn carried_user_text_fits_allowance() {
     assert_eq!(first.content, want);
 }
 
-// T-RUN-14-2
 #[test]
 fn oversize_newest_message_carries_nothing() {
     let mut r = Recorder::new();

@@ -68,7 +68,6 @@ fn line(g: &mut Lcg, seq: Seq) -> String {
     format!("{{{head},{body}}}")
 }
 
-// T-RUN-28-1
 #[test]
 fn jsonl_round_trip() {
     let mut g = Lcg(1);
@@ -88,7 +87,6 @@ fn jsonl_round_trip() {
     }
 }
 
-// RUN-28
 #[test]
 fn the_header_names_the_lowest_revision_that_covers() {
     let plain: SessionEvent = serde_json::from_str(
@@ -109,7 +107,6 @@ fn the_header_names_the_lowest_revision_that_covers() {
     }
 }
 
-// T-RUN-28-3
 #[test]
 fn bad_line_names_its_number() {
     let mut g = Lcg(1);

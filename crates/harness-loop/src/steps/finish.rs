@@ -204,7 +204,7 @@ impl Session {
 
 impl Session {
     /// Adds the usage of one attempt of the running step to the turn's
-    /// usage and meter (rule 25.2).
+    /// usage and meter.
     pub(crate) fn meter_attempt(&mut self, usage: &Usage) {
         if let Some(t) = self.turn.as_mut() {
             t.usage = t.usage.plus(*usage);
@@ -214,7 +214,7 @@ impl Session {
 
     /// A done reply's usage. One that reports none is recorded as none,
     /// and the meter counts the estimate of its request and of its text
-    /// instead (rule 25.5); reasoning counts as output (rule 21.1).
+    /// instead; reasoning counts as output.
     pub(super) fn meter_reply(&mut self, step: &Step, usage: &Usage) {
         if *usage != Usage::default() {
             return self.meter_attempt(usage);

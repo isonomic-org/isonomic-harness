@@ -41,7 +41,6 @@ fn watch(text: &str, seed: u64) -> Option<usize> {
     None
 }
 
-// T-RUN-23-1
 #[test]
 fn repeated_sentence_stops_stream() {
     let mut d = Driver::new(vec![]);
@@ -71,7 +70,7 @@ fn repeated_sentence_stops_stream() {
     let err = end.error.expect("an error");
     assert_eq!(err.code, runtime::errors::LOOP_REPEATED_TEXT);
     assert_eq!(err.message, runtime::REPEATED_TEXT);
-    // RUN-23: such a reply is not continued.
+    // Such a reply is not continued.
     let outs = d.send(Input::Continue);
     let why = "The reply was stopped because it repeated itself.";
     assert_eq!(
@@ -81,7 +80,6 @@ fn repeated_sentence_stops_stream() {
     d.check();
 }
 
-// T-RUN-23-2
 #[test]
 fn code_block_repetition_is_allowed() {
     let mut d = Driver::new(vec![]);
@@ -101,7 +99,6 @@ fn code_block_repetition_is_allowed() {
     d.check();
 }
 
-// T-RUN-23-3
 #[test]
 fn non_repeating_text_never_stops() {
     const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz      ,.";
@@ -124,7 +121,6 @@ fn non_repeating_text_never_stops() {
     }
 }
 
-// RUN-23
 #[test]
 fn tables_and_spread_text_are_not_stopped() {
     // Thirty rows sharing a long cell.

@@ -299,3 +299,20 @@ A file's header says 2 only when one of its events holds an item below
   wait the model server asked for, in ms. Set by a model client only.
 - An event of a type this build does not know counts as this build's
   revision.
+
+Error codes the runtime starts to write (codes are open strings and do
+not raise a file's revision): `context.overflow`, `model.empty`,
+`model.output_limit`, `model.unreachable`, `model.overloaded`,
+`model.rate_limited`, `model.bad_request`, `model.unknown`,
+`loop.repeated_calls` and `loop.repeated_text` on `attempt` and
+`turn.end`; `tool.cut_off` and `tool.not_now` on `tool.result`.
+
+Rules that add no item:
+
+- A `system` event with origin `notice`, a turn id and the wrap-up text is
+  part of model history.
+- A summary step may be followed in its turn by no `compacted` event: its
+  summary was not kept.
+- A reply step may end `failed` and be followed by a `compacted` event and
+  another reply step in the same turn.
+- A `user` event appears only right after `turn.start`.

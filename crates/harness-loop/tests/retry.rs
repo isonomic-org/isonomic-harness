@@ -42,7 +42,6 @@ fn failed_at(at: Millis, err: ErrorInfo) -> (Driver, Vec<Output>) {
     (d, outs)
 }
 
-// T-RUN-18-1
 #[test]
 fn transient_error_waits_then_retries() {
     let err = ErrorInfo::transient("model.overloaded", "Busy, try again.");
@@ -70,7 +69,6 @@ fn transient_error_waits_then_retries() {
     d.check();
 }
 
-// T-RUN-18-2
 #[test]
 fn retry_after_over_cap_ends_retrying() {
     let err = ErrorInfo::transient("model.rate_limited", "Slow down.").retry_after(60_000);
@@ -90,7 +88,6 @@ fn retry_after_over_cap_ends_retrying() {
     d.check();
 }
 
-// T-RUN-18-3
 #[test]
 fn cancel_during_wait_sends_nothing() {
     let err = ErrorInfo::transient("model.overloaded", "Busy, try again.");
@@ -143,5 +140,24 @@ fn title_step_is_not_retried() {
     });
     assert_eq!(title, Some(TitleSource::Heuristic));
     assert!(!d.s.running());
+    d.check();
+}
+
+/// The time a retry waits is time of the turn: past the wall limit the
+/// retried reply is the turn's last.
+#[test]
+fn waiting_counts_toward_the_wall_limit() {
+    let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);
+    let mut cfg = Config::new(preset("test"), None, vec![now]);
+    cfg.limits.wall_ms = Some(9_000);
+    let mut d = Driver::with(cfg);
+    d.user("What time is it?");
+    d.model_error(ErrorInfo::transient("model.overloaded", "Busy.").retry_after(9_000));
+    d.wait_out();
+    d.call_tools(&[("now", "{}")]);
+    d.tool_ok(&CallId::from("cal_0001"), "10:00");
+    let end = turn_end(&d);
+    assert_eq!(end.stop, TurnStop::Budget);
+    assert_eq!(end.budget.unwrap().kind, BudgetKind::WallTime);
     d.check();
 }

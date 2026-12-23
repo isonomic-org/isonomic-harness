@@ -20,7 +20,6 @@ fn caller(m: &MemoryHost) -> Caller {
     m.caller(&m.app_token("notes", AppKind::FirstParty))
 }
 
-// Frame
 #[test]
 fn f6_session_loads_without_its_preset() {
     let first = MemoryHost::new();

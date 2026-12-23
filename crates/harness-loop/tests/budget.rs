@@ -9,7 +9,6 @@ use harness_core::*;
 use harness_log::history::request_for;
 use harness_loop::*;
 
-// RUN-02
 #[test]
 fn idle_view_is_dropped_and_rebuilt() {
     let mut d = Driver::new(vec![]);
@@ -53,7 +52,6 @@ fn sized(context: u64, output: u32, budget: u64) -> Config {
     Config::new(p, None, vec![]).with_context(context)
 }
 
-// T-RUN-06-1
 #[test]
 fn budget_numbers_small_window() {
     let cfg = sized(8_192, 1_024, 24_000);
@@ -87,7 +85,6 @@ fn small(context: u64) -> Driver {
     Driver::with(Config::new(p, None, vec![]).with_context(context))
 }
 
-// T-RUN-16-2
 #[test]
 fn too_large_turn_sends_nothing() {
     use harness_log::tokens::{request_twelfths, Rate};
@@ -124,7 +121,6 @@ fn start_of(d: &Driver, step: &StepId) -> StepStart {
     start.expect("a step.start")
 }
 
-// T-RUN-07-3
 #[test]
 fn tool_list_changes_only_at_turn_start() {
     let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);
@@ -178,7 +174,6 @@ fn turn_end(d: &Driver) -> TurnEnd {
     end.expect("the turn ended")
 }
 
-// T-RUN-01-2
 #[test]
 fn tool_use_without_calls_ends_turn() {
     let mut d = Driver::new(vec![]);
@@ -201,7 +196,6 @@ fn tool_use_without_calls_ends_turn() {
     d.check();
 }
 
-// T-RUN-01-3
 #[test]
 fn steps_budget_stops_before_next_request() {
     let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);

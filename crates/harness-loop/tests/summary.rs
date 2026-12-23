@@ -128,7 +128,6 @@ fn holding(request: &harness_log::ModelRequest, needle: &str) -> Vec<(bool, Stri
     out
 }
 
-// T-RUN-12-4
 #[test]
 fn summarised_injection_stays_reference() {
     let mut d = to_summary(None, 50);
@@ -158,7 +157,6 @@ fn summarised_injection_stays_reference() {
     assert_eq!(d.runs.len(), runs);
 }
 
-// T-RUN-13-2
 #[test]
 fn tool_call_in_summary_reply_is_not_run() {
     let mut d = to_summary(Some(tight()), 800);
@@ -199,7 +197,6 @@ fn tool_call_in_summary_reply_is_not_run() {
     d.check();
 }
 
-// T-RUN-15-1
 #[test]
 fn summary_at_output_limit_is_discarded() {
     let mut d = to_summary(Some(tight()), 800);
@@ -230,7 +227,6 @@ fn params_of(d: &Driver, purpose: Purpose) -> Vec<Params> {
     found.collect()
 }
 
-// T-RUN-21-3
 #[test]
 fn side_steps_run_without_reasoning() {
     let mut cfg = Config::new(preset("test"), Some(Profile::Standard), kit());
@@ -245,7 +241,6 @@ fn side_steps_run_without_reasoning() {
     }
 }
 
-// RUN-21
 #[test]
 fn reply_steps_reason_only_where_the_model_can() {
     let mut cfg = Config::new(preset("test"), Some(Profile::Standard), vec![]);

@@ -51,7 +51,6 @@ fn text(used: [Option<Millis>; 5]) -> (Option<String>, Vec<String>) {
     (c.text, c.listed)
 }
 
-// T-RUN-07-2
 #[test]
 fn catalog_text_ignores_last_use() {
     let (first, listed) = text([None, Some(5), None, Some(1), Some(9)]);

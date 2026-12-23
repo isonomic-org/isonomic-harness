@@ -15,6 +15,37 @@ Template:
 - Status: open | accepted | done (<PR>) | declined (<reason>)
 ```
 
+## What the runtime of schema revision 2 needs from other repositories
+- From: Harness (isonomic-harness), to the engine, inference, desktop and
+  SDK sessions
+- Date: 2026-12-23
+- Need:
+  1. Engine: a `SessionStore` that passes
+     `harness_log::store::contract::run`, and a `ModelClient` that passes
+     `harness_host::model_contract::run`, each in its own tests. Map
+     `hints.cache_key` to the server's slot or cache, never a title's to
+     the conversation's. Report `context.overflow` as not transient, set
+     `retry_after_ms` when the server names a wait, and send
+     `ModelEvent::Usage` before an error when usage is known. Wait for a
+     model that is still loading. Measure `tokens_per_kchar` per model over
+     1,000 letters of ordinary prose. Keep inline reasoning out of the
+     answer text.
+  2. Inference: a slot or cache name per request, reused prompt tokens in
+     the usage, a full context as its own error with the counted tokens
+     and the limit, and a token count call.
+  3. Desktop: a context meter from `Update::Context` (no bar when the
+     window is absent), a "Make room" command on `compact_session`, words
+     for `busy` and `nothing_to_compact`, "trying again in N seconds" from
+     an attempt with `will_retry`, and the messages of the new turn ends.
+  4. SDK: `session.compact`, `session.context`, the live update `context`,
+     the error `busy` and `error.retry_after_ms` on the wire; a
+     `HostError` it does not know is a generic error; the event schema is
+     bundled from a root and five parts; revision 1 and 2 both read.
+- Why: the runtime now reuses prefixes, waits before a retry and recovers
+  from a full context, and each needs one thing from its neighbour.
+  `docs/runtime.md` has the rules.
+- Status: open
+
 ## Agents as principals with their own grants
 - From: Identity (isonomic-id)
 - Date: 2026-11-15

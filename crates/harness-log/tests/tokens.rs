@@ -47,7 +47,6 @@ fn one_message(text: &str) -> ModelRequest {
     }
 }
 
-// T-RUN-04-1
 #[test]
 fn estimate_table_samples() {
     let none = Rate::default();
@@ -64,7 +63,6 @@ fn estimate_table_samples() {
     assert_eq!(tokens::class('\u{2603}'), Class::Half);
 }
 
-// T-RUN-04-2
 #[test]
 fn estimate_request_adds_overheads_and_margin() {
     let request = one_message("hello world");
@@ -87,7 +85,6 @@ fn estimate_request_adds_overheads_and_margin() {
     assert_eq!(tokens::to_tokens(120), 11);
 }
 
-// T-RUN-04-3
 #[test]
 fn estimate_never_below_ascii_floor() {
     const CHARS: &[char] = &[
@@ -137,7 +134,6 @@ fn estimate_never_below_ascii_floor() {
     }
 }
 
-// T-RUN-04-4
 #[test]
 fn estimate_uses_measured_rate() {
     let letters = "abcdefghij".repeat(100);

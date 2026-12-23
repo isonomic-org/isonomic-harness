@@ -56,7 +56,7 @@ fn context_report_sums_to_used() {
         after: None,
     };
     assert!(system > 0 && tools > 0 && want.messages > 2_000);
-    assert_eq!(d.contexts(), [want.clone()]);
+    assert_eq!(d.contexts(), std::slice::from_ref(&want));
     // It comes after the step's start and before its request.
     let at = |f: &dyn Fn(&Output) -> bool| d.outs.iter().position(f).unwrap();
     let start = at(&|o| matches!(o, Output::Event(e) if matches!(e.event, Event::StepStart(_))));

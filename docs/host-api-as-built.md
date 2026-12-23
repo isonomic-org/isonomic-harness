@@ -196,10 +196,28 @@ from its first publication; every such change is also in `status.md`.
   the host turns into the three memory tools; a purge keeps memory.
 - **`HostError` is `#[non_exhaustive]`**: a caller outside the host
   matches it with a wildcard arm, and treats a kind it does not know as
-  a generic error. Two kinds are added for calls that need an idle
-  session: `Busy` (a turn is running) and `NothingToCompact` (a
-  compaction was asked for and there is nothing to gain). No call
-  answers either yet.
+  a generic error. Two kinds are new: `Busy` (a turn is running and the
+  call needs an idle session; also `send`'s answer to a 17th waiting
+  message) and `NothingToCompact` (a compaction was asked for and there
+  is nothing to gain).
+- **`Host::compact_session(caller, id)`**, for the shell and a
+  first-party app on its own session: marks the session for a compaction
+  before its next reply and answers `CompactReport { tokens_now,
+  tokens_expected }`, two estimates. `Busy` while a turn runs. The mark
+  is not stored: it goes when the session is unloaded.
+- **`Host::context_report(caller, id)`** and **`Update::Context`**: how
+  full the model's context is (`harness_loop::ContextReport`): used,
+  window, budget, the parts, and the tokens the model server counted.
+  The update comes on the session's subscription, live and lossy like
+  the deltas, never stored; `deltas()` leaves it out. The call answers
+  the latest one, `None` until the first step after a load.
+- **Retries wait.** After a transient model error the host wakes the
+  session at the time it asked for, through `Spawner::sleep`. An engine
+  has nothing to add.
+- **`ModelEvent::Usage`**: usage so far of a running request. Sent
+  before an error, it lets a failed request be metered.
+- **The model client contract**: `harness_host::model_contract::run`
+  over a `Bench` runs twelve cases (`docs/testing.md`).
 - **Reuse hints** (`ModelRequest.hints`, `RequestHints`): every request
   carries `cache_key` (the session id; a fork with no compaction of its
   own keeps its parent's; a title request `<id>:title`; a summary on

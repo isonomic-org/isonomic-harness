@@ -115,7 +115,6 @@ fn reply(text: &str, cut: bool, called: bool, with: u64) -> SummaryReply<'_> {
     }
 }
 
-// RUN-15
 #[test]
 fn judge_order_is_cut_call_empty_not_smaller() {
     let d = |x| Verdict::Discard(x);
@@ -141,7 +140,6 @@ fn judge_order_is_cut_call_empty_not_smaller() {
     );
 }
 
-// T-RUN-15-2
 #[test]
 fn summary_that_does_not_shrink_is_discarded() {
     // Two turns of about 950 tokens each are summarised by a text of
@@ -170,7 +168,6 @@ fn summary_that_does_not_shrink_is_discarded() {
     assert_eq!(verdict, Verdict::Discard(Discard::NotSmaller));
 }
 
-// T-RUN-15-3
 #[test]
 fn two_strikes_turn_summaries_off() {
     // Five turns over the budget; summary steps in turns 3 and 4 left no
@@ -249,7 +246,6 @@ fn check(events: &[SessionEvent], at: &str) -> u32 {
     most
 }
 
-// RUN-15
 #[test]
 fn strikes_match_view() {
     let mut most = 0;
