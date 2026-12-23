@@ -99,10 +99,10 @@ fn the_header_names_the_lowest_revision_that_covers() {
     assert_eq!(header(std::slice::from_ref(&plain)), one);
     let later: SessionEvent =
         serde_json::from_str(r#"{"session":"ses_1","seq":2,"at":1,"type":"future.kind"}"#).unwrap();
-    let two = r#"{"format":"isonomic.session-log","version":1,"revision":2}"#;
-    assert_eq!(header(&[plain, later]), two);
+    let ours = r#"{"format":"isonomic.session-log","version":1,"revision":3}"#;
+    assert_eq!(header(&[plain, later]), ours);
     // A reader takes either revision.
-    for h in [one, two] {
+    for h in [one, ours] {
         assert_eq!(decode(&format!("{h}\n")).unwrap().events, Vec::new());
     }
 }
