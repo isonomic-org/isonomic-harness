@@ -22,6 +22,7 @@
     {"fixture": "retry-overflow", "digest": "5036ab5707c513c3", "release": "0.1.0", "reason": "new: a retry that waits the time the model server asked for, and two requests too long for the context, each answered by a trim on a shrunk window and a new reply step, re-run from its own log"},
     {"fixture": "summary-prefix", "digest": "944f7e612ed63c8d", "release": "0.1.0", "reason": "its title step asks for at most 24 tokens"},
     {"fixture": "wrap-up", "digest": "82405e9ce983bcd9", "release": "0.1.0", "reason": "new: a turn its step limit ends with a closing answer that runs no tool, driven through the loop by a test"},
-    {"fixture": "compact-request", "digest": "9e967f8be8b4d066", "release": "0.1.0", "reason": "new: a compaction the person asked for under the budget, driven through the loop by a test"}
+    {"fixture": "compact-request", "digest": "9e967f8be8b4d066", "release": "0.1.0", "reason": "new: a compaction the person asked for under the budget, driven through the loop by a test"},
+    {"fixture": "dictation", "digest": "8269c927812cf719", "release": "0.1.0", "reason": "new: the capture events of schema revision 3, for dictations and for a spoken message inside a chat's turn"}
   ]
 }

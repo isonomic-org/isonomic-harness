@@ -25,19 +25,18 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 2; only the header rule keeps old
+    // The writer's own revision is 3; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 2);
+    assert_eq!(SCHEMA_REVISION, 3);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
-    // Events of revision 1 alone give 1; a fixture holding a revision-2
-    // item (a summary's carried turns) gives 2.
+    // Events of revision 1 alone give 1; a fixture holding a later item
+    // (a summary's carried turns, a capture) gives that item's.
     let mut old = 0;
     for (name, text) in common::committed() {
         let all = events(&text);
-        let newer = all.iter().any(|e| e.revision() == 2);
-        let want = if newer { 2 } else { 1 };
+        let want = all.iter().map(Revised::revision).max().unwrap();
         assert_eq!(LogHeader::for_events(&all).revision, want, "{name}");
-        old += usize::from(!newer);
+        old += usize::from(want == 1);
     }
     assert!(old >= 17, "{old} fixtures of revision 1");
     // A type this build does not know was written by a newer revision.
@@ -48,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 2);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 3);
     assert_eq!(LogHeader::for_events(&mixed[..1]).revision, 1);
     // One carried turn in a summary needs revision 2; a summary without
     // one does not.
@@ -79,6 +78,45 @@ fn f1_header_revision_is_lowest_that_covers() {
     let info = ErrorInfo::transient("model.overloaded", "Busy.").retry_after(500);
     assert_eq!((info.retry_after_ms, info.revision()), (Some(500), 2));
     assert_eq!(ErrorInfo::new("x.y", "z").revision(), 1);
+}
+
+#[test]
+fn a_capture_or_its_scopes_need_revision_3() {
+    let text = common::committed();
+    let (_, text) = text.iter().find(|(n, _)| n == "dictation.jsonl").unwrap();
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
+    let mut seen = std::collections::BTreeSet::new();
+    for (e, l) in events(text).iter().zip(text.lines().skip(1)) {
+        let name = e.event.type_name();
+        let capture = name.starts_with("capture.") || name == "transcript";
+        assert_eq!(e.revision(), if capture { 3 } else { 1 }, "{name}");
+        if capture {
+            assert_eq!((&e.turn, &e.step), (&None, &None), "{l}");
+            seen.insert(name.to_owned());
+            // An older reader keeps it as an unknown event, whole.
+            let older = l.replacen(name, "later.type", 1);
+            let kept = line(&older);
+            assert!(matches!(kept.event, Event::Unknown(_)));
+            assert_eq!(kept.seq, e.seq);
+        }
+    }
+    assert_eq!(seen.len(), 4);
+    let ask = |kind: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":9,"at":1,"type":"approval.request","approval":"apv_1","summary":"x","rule":"grant","scope":{{"kind":"{kind}","id":"mic","label":"The microphone"}}}}"#
+        ))
+    };
+    assert_eq!(ask("folder").revision(), 1);
+    assert_eq!((ask("audio").revision(), ask("typing").revision()), (3, 3));
+    // Open values are typed; the schema names what producers write.
+    let end = r#"{"session":"ses_1","seq":9,"at":1,"type":"capture.end","capture":"cap_1","reason":"REASON","duration_ms":9,"speech_ms":0,"segments":0}"#;
+    let check = |l: &str| schema_check::check(&schema, &serde_json::from_str(l).unwrap());
+    assert_eq!(check(&end.replace("REASON", "limit")), Ok(()));
+    assert!(check(&end.replace("REASON", "bored")).is_err());
+    match line(&end.replace("REASON", "bored")).event {
+        Event::CaptureEnd(e) => assert_eq!(e.reason, capture::CaptureStop::Other("bored".into())),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -175,11 +213,13 @@ fn f5_old_logs_decode() {
         let first = text.lines().next().unwrap();
         let header: LogHeader = serde_json::from_str(first).unwrap();
         assert_eq!(header.check(), Ok(()), "{name}");
-        // Fixtures written after revision 2 began may carry it.
-        let newer = ["summary-prefix", "retry-overflow"]
-            .iter()
-            .any(|n| name.contains(n));
-        assert_eq!(header.revision, if newer { 2 } else { 1 }, "{name}");
+        // Fixtures written after a later revision began may carry it.
+        let want = match name.as_str() {
+            "summary-prefix.jsonl" | "retry-overflow.jsonl" => 2,
+            "dictation.jsonl" => 3,
+            _ => 1,
+        };
+        assert_eq!(header.revision, want, "{name}");
         let all = events(&text);
         assert!(!all.iter().any(|e| matches!(e.event, Event::Unknown(_))));
         // Written again by the header rule, the file is the same bytes.

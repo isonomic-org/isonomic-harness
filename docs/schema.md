@@ -5,12 +5,12 @@ The platform's main contract. Defined in `harness-core` (`SessionEvent`,
 `session-event.v1.json` (`harness_core::JSON_SCHEMA`: the envelope and the
 shared scalars) and five parts (`harness_core::SCHEMA_PARTS`):
 `events-session.v1.json`, `events-turn.v1.json`, `events-tool.v1.json`,
-`blocks.v1.json` and `capture.v1.json` (empty so far). A `$ref` into
+`blocks.v1.json` and `capture.v1.json`. A `$ref` into
 another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 2.
+single file did. Version 1, revision 3.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -20,13 +20,13 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (2) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (3) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
   it (`LogHeader::for_events`), not the writer's: a file with no item of
-  revision 2 says 1, so every log written before revision 2 keeps its
-  bytes, header included. An event of a type this build does not know
+  a later revision says 1, so every log written before keeps its bytes,
+  header included. An event of a type this build does not know
   counts as this build's revision.
 - **Every consumer must render what it does not know generically:** an
   unknown event as a generic, collapsible block; an unknown block likewise;
@@ -87,6 +87,10 @@ Ids are opaque strings. Compare them; never parse them.
 | `turn.end` | `stop` (`done`, `cancelled`, `failed`, `budget`, `rejected`, `refused`, `interrupted`), `steps`, `duration_ms`, `usage`, `reason?`, `error?`, `budget? {kind, limit, used}` | |
 | `compacted` | `through_seq`, `trimmed? [{call, original_bytes, head_bytes, tail_bytes}]`, `summary? {text, turns}`, `tokens_before`, `tokens_after` | `summary.text` is a summary step's text, or the fixed note "Earlier messages are not shown to the model." when turns were left out to fit the model's window with no model step. |
 | `memory` | `op` (`created`, `revised`, `deleted`), `ref {id, revision, hash}`, `scope` (`user`, `app`, `agent`), `evidence_seq?` | One per change a session makes to the memory store. A reference, never the text. For `deleted`, `ref` is the revision that was current. |
+| `capture.start` | `capture`, `kind` (`dictation`, `voice_input`, `meeting`, `screen_watch`), `sources` (`mic`, `system`, `screen`), `role?`, `language?`, `title?`, `by {scope, app?}` | Revision 3, as the three below. A person started a capture. |
+| `transcript` | `capture`, `n`, `source`, `start_ms`, `end_ms`, `text`, `said?`, `language?` | One finished stretch of speech; `n` is 1, 2, 3, … per capture. `said` is what the recogniser first wrote, where `text` differs. |
+| `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?, cut?}`, `error?` | Exactly one per `capture.start`. |
+| `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars`, `outcome` (`ok`, `empty`, `refused`, `failed`), `polish` (`rules`, `model`, `rules_fallback`), `text`, `error?` | Where a dictation's text went. |
 
 ### Blocks
 
@@ -316,3 +320,9 @@ Rules that add no item:
 - A reply step may end `failed` and be followed by a `compacted` event and
   another reply step in the same turn.
 - A `user` event appears only right after `turn.start`.
+
+## Revision 3
+
+Captures: the events `capture.start`, `transcript`, `capture.end` and
+`capture.delivered`, and the scope kinds `audio` and `typing`. The rules
+are in `docs/captures.md`.
