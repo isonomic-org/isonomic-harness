@@ -92,6 +92,7 @@ impl Inner {
             result_cap,
             tools: Default::default(),
             calls: Mutex::default(),
+            captures: Mutex::default(),
         })
     }
 
@@ -495,6 +496,7 @@ impl Host {
                 return Err(HostError::NotFound);
             }
             if archived {
+                me.interrupt_captures(&slot).await;
                 me.end_processes(std::slice::from_ref(&id)).await;
             }
             Ok(())

@@ -121,6 +121,14 @@ pub enum HostError {
         /// The sentence.
         message: String,
     },
+    /// A capture did not start, or is not running: a stable code
+    /// (`harness_core::senses::errors`) and a sentence for the person.
+    Capture {
+        /// The code.
+        code: String,
+        /// The sentence.
+        message: String,
+    },
     /// A turn is running and the call needs the session idle, or as many
     /// messages wait for it as may.
     Busy,

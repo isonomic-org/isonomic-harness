@@ -159,6 +159,8 @@ pub(crate) struct Slot {
     pub(crate) tools: crate::running::Running,
     /// The engine tool calls still running, to stop them by.
     pub(crate) calls: Mutex<BTreeMap<CallId, crate::calls::Open>>,
+    /// The captures that listen, to end them by.
+    pub(crate) captures: Mutex<BTreeMap<CaptureId, CancelToken>>,
 }
 
 pub(crate) struct Inner {
@@ -173,6 +175,8 @@ pub(crate) struct Inner {
     pub(crate) kits: Vec<Arc<dyn harness_tools::Kit>>,
     /// Memory, when one of the kits is the memory kit.
     pub(crate) recall: Option<Arc<crate::recall::Recall>>,
+    /// Hearing and typing, when one of the kits is the senses kit.
+    pub(crate) senses: Option<Arc<crate::captures::Senses>>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -231,6 +235,7 @@ impl Host {
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
             recall: crate::recall::Recall::find(&kits),
+            senses: crate::captures::Senses::find(&kits),
             kits,
         });
         let watch = Arc::downgrade(&inner);
@@ -277,7 +282,11 @@ impl Inner {
             return vec![Output::Refused(harness_loop::Refusal::SessionFailed)];
         }
         let now = self.now();
-        slot.last_progress.store(now, SeqCst);
+        // A capture runs beside a turn: what it hears is no sign that the
+        // turn goes on.
+        if !matches!(input, LoopInput::Capture(_)) {
+            slot.last_progress.store(now, SeqCst);
+        }
         let boom = slot.inject_panic.swap(false, SeqCst);
         let res = {
             let mut lp = lock(&slot.lp);
@@ -347,7 +356,10 @@ impl Inner {
         // the fault is given up with it.
         let starts = matches!(
             o,
-            Output::Request { .. } | Output::RunTool { .. } | Output::Resolve { .. }
+            Output::Request { .. }
+                | Output::RunTool { .. }
+                | Output::Resolve { .. }
+                | Output::Deliver { .. }
         );
         if starts && slot.failed.load(SeqCst) {
             return;
@@ -368,6 +380,13 @@ impl Inner {
                     .client_calls
                     .remove(&(slot.id.clone(), call));
             }
+            Output::Capture(d) => slot.hub.capture(d),
+            Output::StopListening {
+                capture,
+                cancel,
+                focus,
+            } => self.stop_listening(slot, capture, cancel, focus),
+            Output::Deliver { capture, text, at } => self.deliver(slot, capture, text, at),
             Output::Report(r) => crate::wake::report(slot, r, None),
             Output::Wake { at } => crate::wake::wake(self, slot, at),
             Output::Event(_) | Output::Refused(_) | Output::Idle => {}

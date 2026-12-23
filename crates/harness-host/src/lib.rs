@@ -33,6 +33,7 @@ mod calls;
 #[cfg(test)]
 mod calls_tests;
 mod cancel;
+mod captures;
 mod compact;
 mod create_at;
 mod early;
@@ -75,6 +76,7 @@ mod web_tests;
 pub use builder::MemoryHostBuilder;
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
+pub use harness_loop::{CaptureDelta, CaptureInfo, CapturePhase, CaptureSpec};
 pub use host::{Deps, Host};
 pub use memory::scripted;
 pub use memory::{

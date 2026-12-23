@@ -10,6 +10,10 @@ harness only ever sees text: sound never crosses these traits.
 | `Listener` | Speech from the microphone or the computer, as text | `ScriptedListener` | `listener::contract` |
 | `TextSink` | Text put where the person is typing | `ScriptedSink` | `sink::contract` |
 
+The engine registers both with the host as one kit,
+`SensesKit::new(listener, sink)`. `docs/captures.md` says what the host
+does with them.
+
 An engine's own test gives the suite a `Bench` and calls `run`.
 
 ## A listener promises

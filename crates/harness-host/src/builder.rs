@@ -202,6 +202,7 @@ impl MemoryHostBuilder {
         model.use_clock(clock.clone());
         let clients = Arc::new(MemoryClients::default());
         let scopes = Arc::new(MemoryScopes::default());
+        scopes.use_clock(clock.clone());
         let blobs = Arc::new(MemoryBlobs::default());
         let presets = self.presets.unwrap_or_default();
         let grants = self.grants;

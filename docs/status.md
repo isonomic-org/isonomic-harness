@@ -67,12 +67,24 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-23 — Captures: the loop and the host
+
+A person can start, stop and throw away a capture, and a dictation is
+typed where they are (`docs/captures.md`): `harness_loop::capture` holds
+the states, `harness_host::captures` the calls and the listener's task,
+`harness_policy::capture::judge` who may start one. New preset
+`dictation`. Everything runs on the fakes; no engine implements the
+traits yet.
+
+Not here yet: clean-up by a model, a meeting's notes and its end after
+long silence, watching the screen, and the microphone's echo.
+
 ## 2026-12-23 — Captures: the events [nm]
 
 Schema revision 3: `capture.start`, `transcript`, `capture.end`,
 `capture.delivered`, and the scope kinds `audio` and `typing`
 (`docs/captures.md`). All additive; every fixture that existed keeps its
-bytes. The new fixture `dictation` holds them. Nothing writes them yet.
+bytes. The new fixture `dictation` holds them.
 
 ## 2026-12-23 — Senses: listening and typing, as traits
 
@@ -95,10 +107,6 @@ rules are in the new `docs/dictation.md`. No schema change.
 - `dictate`: `join` and `polish` turn a dictation's segments into the
   text to type, in three styles. `deliverable` is the last check on any
   text that is typed.
-
-Not here yet: the capture itself (types, events, state machine,
-delivery) and the microphone's echo of the computer's own sound, which
-only a recording of both needs.
 
 ## 2026-12-23 — Runtime: steps cost the same on long threads, and the model recovers from full context, cut replies and repeats [nm]
 

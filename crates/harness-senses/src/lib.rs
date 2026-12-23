@@ -39,11 +39,13 @@
 
 pub mod dictate;
 mod error;
+mod kit;
 pub mod listener;
 pub mod sink;
 pub mod transcript;
 mod words;
 
 pub use error::{SenseError, SenseResult};
+pub use kit::SensesKit;
 pub use listener::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole};
 pub use sink::{AppRef, Focus, InsertMethod, Inserted, ScriptedSink, TextSink};

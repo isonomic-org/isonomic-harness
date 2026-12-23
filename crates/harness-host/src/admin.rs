@@ -141,6 +141,7 @@ impl Host {
                 if lock(&s.lp).running() {
                     me.apply(s, LoopInput::Cancel).await;
                 }
+                me.interrupt_captures(s).await;
             }
             // No process outlives the engine, also one of an idle session.
             let ids: Vec<SessionId> = slots.iter().map(|s| s.id.clone()).collect();

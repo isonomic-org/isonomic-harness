@@ -12,6 +12,7 @@
 //! its [`Diagnostic`]s and no [`Preset`], so the host can keep it listed.
 
 mod builtin;
+mod captures;
 mod file;
 mod validate;
 
@@ -161,6 +162,20 @@ pub struct MemorySettings {
     pub tools: Vec<String>,
 }
 
+/// What the preset's sessions may record (`docs/captures.md`): nothing by
+/// default.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CaptureSettings {
+    /// `[capture] kinds`: `dictation`, `voice_input`, `meeting`.
+    pub kinds: Vec<harness_core::capture::CaptureKind>,
+    /// `[capture] roles`: the speech models to use, best first; the first
+    /// one the machine has is taken.
+    pub roles: Vec<String>,
+    /// `[capture] max_ms`: a shorter longest time than the kind's own
+    /// (`harness_policy::capture::longest`).
+    pub max_ms: Option<u64>,
+}
+
 /// The policy profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicySettings {
@@ -300,6 +315,8 @@ pub struct Preset {
     pub skills: SkillSettings,
     /// Memory (`docs/presets.md`).
     pub memory: MemorySettings,
+    /// Captures (`docs/captures.md`).
+    pub capture: CaptureSettings,
     /// Budget limits.
     pub limits: Limits,
     /// Run one last reply that calls no tool when the step limit ends a

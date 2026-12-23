@@ -13,6 +13,7 @@
 use crate::exec::lock;
 use crate::traits::ScopeResolver;
 use crate::types::*;
+use harness_core::capture::{CaptureKind, CaptureSource};
 use harness_core::*;
 use harness_policy::may_answer;
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +33,19 @@ pub enum Target {
     /// An action on a shown component (a display call that lists
     /// actions), before one was sent for it.
     Action(CallId),
+    /// Starting one capture of this kind from exactly these sources. It
+    /// can be minted while the session is loaded and good, and a resolver
+    /// lets it expire [`CAPTURE_TOKEN_MS`] after it was.
+    Capture {
+        /// What it is for.
+        kind: CaptureKind,
+        /// What it listens to.
+        sources: Vec<CaptureSource>,
+    },
 }
+
+/// How long a token for a capture is good: the person asked for it now.
+pub const CAPTURE_TOKEN_MS: u64 = 10_000;
 
 /// A pending approval or open question as the token store sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +66,8 @@ struct Bound {
     session: SessionId,
     target: Target,
     requested_at: Millis,
+    /// When it expires, if it does.
+    until: Option<Millis>,
 }
 
 /// The live user-action tokens, and where to look up what is pending.
@@ -62,6 +77,7 @@ pub(crate) struct UserActions {
     seed: RandomState,
     live: Mutex<BTreeMap<UserActionToken, Bound>>,
     pending: Mutex<Option<Arc<PendingLookup>>>,
+    clock: Mutex<Option<Arc<dyn Clock>>>,
 }
 
 impl std::fmt::Debug for UserActions {
@@ -82,6 +98,10 @@ impl UserActions {
         *lock(&self.pending) = Some(pending);
     }
 
+    fn now(&self) -> Option<Millis> {
+        lock(&self.clock).as_ref().map(|c| c.now_ms())
+    }
+
     fn lookup(&self, session: &SessionId, target: &Target) -> Option<Open> {
         let f = lock(&self.pending).clone()?;
         f(session, target)
@@ -90,6 +110,8 @@ impl UserActions {
     /// Keep only the tokens whose approval or question is still the
     /// pending one.
     fn prune(&self, live: &mut BTreeMap<UserActionToken, Bound>) {
+        let now = self.now();
+        live.retain(|_, b| b.until.is_none() || (now.is_some() && b.until > now));
         live.retain(|_, b| {
             self.lookup(&b.session, &b.target)
                 .is_some_and(|o| o.requested_at == b.requested_at)
@@ -111,7 +133,12 @@ impl UserActions {
         let mut live = lock(&self.live);
         self.prune(&mut live);
         if let Some(o) = open {
+            let until = match target {
+                Target::Capture { .. } => Some(self.now().unwrap_or(0) + CAPTURE_TOKEN_MS),
+                _ => None,
+            };
             let b = Bound {
+                until,
                 decider: decider(caller),
                 session: session.clone(),
                 target,
@@ -189,6 +216,12 @@ impl MemoryScopes {
         pending: impl Fn(&SessionId, &Target) -> Option<Open> + Send + Sync + 'static,
     ) {
         self.actions.watch(Arc::new(pending));
+    }
+
+    /// The clock tokens expire by. With none a token for a capture is
+    /// good for nothing. `MemoryHost` gives its own.
+    pub fn use_clock(&self, clock: Arc<dyn Clock>) {
+        *lock(&self.actions.clock) = Some(clock);
     }
 
     /// Mint a user-action token, as the window does when a person acts:

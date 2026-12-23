@@ -94,6 +94,8 @@ pub enum Input {
         /// The appended output.
         text: String,
     },
+    /// A capture started, heard something, was stopped or was delivered.
+    Capture(crate::CaptureInput),
 }
 
 /// One output of the loop.
@@ -138,6 +140,29 @@ pub enum Output {
         /// The time to come back.
         at: Millis,
     },
+    /// Live news of a capture; never stored.
+    Capture(crate::CaptureDelta),
+    /// Stop a capture's listener.
+    StopListening {
+        /// The capture.
+        capture: CaptureId,
+        /// Drop what is not yet written down; the capture has ended.
+        cancel: bool,
+        /// Then read where text would go now, for
+        /// [`CaptureInput::Focused`](crate::CaptureInput::Focused).
+        focus: bool,
+    },
+    /// Type a dictation's text there, if the person is still there, and
+    /// answer with
+    /// [`CaptureInput::Delivered`](crate::CaptureInput::Delivered).
+    Deliver {
+        /// The capture.
+        capture: CaptureId,
+        /// The text, cleaned up for the app.
+        text: String,
+        /// Where.
+        at: harness_senses::Focus,
+    },
     /// Live information for the host. Never stored, never replayed.
     Report(crate::Report),
     /// An input could not be taken; nothing was written.
@@ -157,7 +182,7 @@ pub enum Refusal {
     ContinueRefused(String),
     /// The session failed and takes no more input.
     SessionFailed,
-    /// No such approval, question or call is open.
+    /// No such approval, question, call or capture is open.
     NotOpen,
     /// A compaction was asked for and there is nothing to gain.
     NothingToCompact,

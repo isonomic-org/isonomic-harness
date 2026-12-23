@@ -10,12 +10,12 @@ use std::collections::BTreeSet;
 #[path = "tier.rs"]
 mod tier;
 
-struct Check {
+pub(crate) struct Check {
     out: Vec<Diagnostic>,
 }
 
 impl Check {
-    fn error(&mut self, path: &str, message: impl Into<String>) {
+    pub(crate) fn error(&mut self, path: &str, message: impl Into<String>) {
         self.out.push(Diagnostic {
             severity: Severity::Error,
             path: path.into(),
@@ -23,7 +23,7 @@ impl Check {
         });
     }
 
-    fn warn(&mut self, path: &str, message: impl Into<String>) {
+    pub(crate) fn warn(&mut self, path: &str, message: impl Into<String>) {
         self.out.push(Diagnostic {
             severity: Severity::Warning,
             path: path.into(),
@@ -31,7 +31,12 @@ impl Check {
         });
     }
 
-    fn pick<T: Clone>(&mut self, path: &str, value: &str, options: &[(&str, T)]) -> Option<T> {
+    pub(crate) fn pick<T: Clone>(
+        &mut self,
+        path: &str,
+        value: &str,
+        options: &[(&str, T)],
+    ) -> Option<T> {
         if let Some((_, v)) = options.iter().find(|(k, _)| *k == value) {
             return Some(v.clone());
         }
@@ -55,7 +60,7 @@ impl Check {
         }
     }
 
-    fn limit(&mut self, path: &str, v: Option<i64>) -> Option<u64> {
+    pub(crate) fn limit(&mut self, path: &str, v: Option<i64>) -> Option<u64> {
         v.map(|v| self.positive(path, v))
     }
 }
@@ -218,6 +223,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     let kits = kit_settings(c, &f.kits.kits);
     let skills = skill_settings(c, &f.skills);
     let memory = memory_settings(c, &f.memory);
+    let capture = crate::captures::settings(c, &f.capture, &class);
 
     let limits = Limits {
         tokens: c.limit("limits.tokens", f.limits.tokens),
@@ -374,6 +380,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         kits,
         skills,
         memory,
+        capture,
         limits,
         wrap_up: f.limits.wrap_up,
         policy,

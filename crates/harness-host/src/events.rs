@@ -11,7 +11,7 @@ use crate::exec::lock;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_log::SessionStore;
-use harness_loop::ContextReport;
+use harness_loop::{CaptureDelta, ContextReport};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, Weak};
@@ -86,6 +86,11 @@ impl Hub {
         self.live(d.after_seq, &Update::Delta(d.clone()));
     }
 
+    /// Publish live news of a capture, on the queue of the deltas.
+    pub(crate) fn capture(&self, d: CaptureDelta) {
+        self.live(d.after_seq, &Update::Capture(d));
+    }
+
     /// Keep and publish a context report, on the queue of the deltas. It
     /// follows the event `after`, else the last one published.
     pub(crate) fn context(&self, r: ContextReport, after: Option<Seq>) {
@@ -127,6 +132,8 @@ pub enum Update {
     /// How full the model's context is (lossy, on the deltas' queue; never
     /// stored).
     Context(ContextReport),
+    /// Live news of a capture (lossy, on the deltas' queue; never stored).
+    Capture(CaptureDelta),
 }
 
 /// What the live queues hold for a waiting subscriber.
@@ -275,7 +282,7 @@ impl Subscription {
         }
     }
 
-    /// Live deltas received so far (lossy; never stored). Context reports
+    /// Live deltas received so far (lossy; never stored). Other updates
     /// on the same queue are dropped; [`Subscription::next_update`] gives
     /// them.
     pub fn deltas(&mut self) -> Vec<LiveDelta> {
