@@ -128,6 +128,27 @@ fn a_stop_while_the_listener_begins_is_heard() {
 }
 
 #[test]
+fn a_stop_that_breaks_as_the_listener_begins_is_survived() {
+    let b = bench();
+    b.faults.start.shut();
+    let answer = b.starting();
+    let id = b.m.host.list_captures(&b.app)[0].capture.clone();
+    b.m.advance(1_000);
+    b.faults.stop_panics.store(true, SeqCst);
+    b.stop(&id, false).unwrap();
+    b.faults.start.open();
+    b.m.run();
+    assert!(matches!(*answer.lock().unwrap(), Some(Ok(_))));
+    // What it says is still read.
+    b.hear(final_(0, 900, "still here"));
+    assert_eq!(b.types(), ["capture.start", "transcript"]);
+    b.m.advance(121_000);
+    assert_eq!(b.ends()[0].reason, CaptureStop::Failed);
+    b.faults.stop_panics.store(false, SeqCst);
+    b.free();
+}
+
+#[test]
 fn a_listener_that_never_begins_is_given_up() {
     let b = bench();
     b.faults.start.shut();
@@ -167,7 +188,12 @@ fn a_stop_that_is_not_heard_does_not_hold_the_microphone() {
         };
         fault.store(true, SeqCst);
         b.stop(&id, false).unwrap();
-        b.m.advance(119_000);
+        // It still hears, and that does not keep it.
+        for _ in 0..119 {
+            b.m.advance(1_000);
+            let source = harness_senses::transcript::Source::Mic;
+            b.hear(harness_senses::Heard::Level { source, level: 3 });
+        }
         assert!(b.ends().is_empty());
         b.m.advance(2_000);
         let end = &b.ends()[0];

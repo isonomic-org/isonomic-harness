@@ -28,9 +28,10 @@ pub use types::*;
 /// A dictation stopped sooner than this after its start was a slip of the
 /// finger: it is thrown away.
 pub const TAP_MS: Millis = 300;
-/// How long a stopped capture may take to write down the rest, from the last
-/// thing it did; or as long as it listened, when that is longer.
-pub const DRAIN_WAIT_MS: Millis = 120_000;
+/// How long after its stop a capture may take to write down the rest: as
+/// long as it listened, within these. Nothing it still hears extends that,
+/// so a listener that missed the stop is let go too.
+pub const DRAIN_WAIT_MS: std::ops::RangeInclusive<Millis> = 120_000..=1_200_000;
 /// How long the answer to "where would text go" is waited for.
 pub const FOCUS_WAIT_MS: Millis = 5_000;
 /// How long typing may take before it counts as broken off.
@@ -67,8 +68,6 @@ pub(crate) struct Capture {
     state: State,
     /// Why it was stopped, and when.
     stopped: Option<(CaptureStop, Millis)>,
-    /// When it last did anything.
-    stirred: Millis,
     assembler: Assembler,
     /// A dictation's segments, for its text.
     said: Vec<Segment>,
@@ -218,7 +217,6 @@ impl Session {
             max_ms,
             state: State::Listening,
             stopped: None,
-            stirred: self.now,
             assembler: Assembler::new(spec.vocabulary),
             said: Vec::new(),
             segments: 0,
@@ -253,9 +251,7 @@ impl Session {
     }
 
     fn heard(&mut self, i: usize, heard: Heard) {
-        let now = self.now;
         let c = &mut self.captures[i];
-        c.stirred = now;
         let id = c.id.clone();
         match heard {
             Heard::Level { source, level } => {
@@ -353,7 +349,6 @@ impl Session {
         let c = &mut self.captures[i];
         c.state = State::Draining;
         c.stopped = Some((why, now));
-        c.stirred = now;
         let (id, focus) = (c.id.clone(), c.kind == CaptureKind::Dictation);
         self.out.push(Output::StopListening {
             capture: id.clone(),
@@ -497,8 +492,10 @@ impl Session {
             match c.state {
                 State::Listening if past(c.started, c.max_ms) => self.drain(i, CaptureStop::Limit),
                 State::Draining => {
-                    let listened = c.stopped.as_ref().map_or(0, |(_, at)| at - c.started);
-                    if past(c.stirred, DRAIN_WAIT_MS.max(listened)) {
+                    let stopped = c.stopped.as_ref().map_or(c.started, |(_, at)| *at);
+                    let listened = stopped.saturating_sub(c.started);
+                    let wait = listened.clamp(*DRAIN_WAIT_MS.start(), *DRAIN_WAIT_MS.end());
+                    if past(stopped, wait) {
                         let why = "The rest of what was said was not written down in time.";
                         let error = ErrorInfo::new(errors::SPEECH_FAILED, why);
                         self.cut(i, CaptureStop::Failed, Some(error));

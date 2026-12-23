@@ -19,6 +19,10 @@ fn capture(d: &mut Driver, input: CaptureInput) -> Vec<Output> {
 }
 
 fn start(d: &mut Driver, kind: CaptureKind) -> CaptureId {
+    start_for(d, kind, 60_000)
+}
+
+fn start_for(d: &mut Driver, kind: CaptureKind, max_ms: u64) -> CaptureId {
     let spec = CaptureSpec {
         kind,
         sources: vec![CaptureSource::Mic],
@@ -34,7 +38,7 @@ fn start(d: &mut Driver, kind: CaptureKind) -> CaptureId {
     let start = CaptureInput::Start {
         spec,
         role: SpeechRole::Accurate,
-        max_ms: 60_000,
+        max_ms,
         by,
     };
     let outs = capture(d, start);
@@ -375,19 +379,28 @@ fn escape_works_until_the_text_is_typed() {
 
 #[test]
 fn a_listener_that_never_finishes_is_cut_off() {
-    let mut d = driver();
-    let id = dictated(&mut d, "the first half");
-    d.tick_at(d.now + DRAIN_WAIT_MS - 1);
-    // Still at work: the time starts again.
-    said(&mut d, &id, (2_000, 2_900), "the second half");
-    d.tick_at(d.now + DRAIN_WAIT_MS - 1);
-    assert!(ends(d.s.events()).is_empty());
-    assert_eq!(stops(&d.tick_at(d.now + 1)), [(true, false)]);
-    let end = &ends(d.s.events())[0];
-    assert_eq!(end.reason, CaptureStop::Failed);
-    assert_eq!(end.error.as_ref().unwrap().code, errors::SPEECH_FAILED);
-    assert!(deliveries(d.s.events()).is_empty());
-    assert!(d.s.captures().is_empty());
+    let (min, max) = (*DRAIN_WAIT_MS.start(), *DRAIN_WAIT_MS.end());
+    for (listened, wait) in [(3_000, min), (300_000, 300_000), (4_000_000, max)] {
+        let mut d = driver();
+        let id = start_for(&mut d, CaptureKind::Dictation, 5_000_000);
+        // An input takes a tenth of a second.
+        d.advance(listened - 100);
+        stop(&mut d, &id, false);
+        let stopped = d.now;
+        // It goes on hearing: the stop never reached it.
+        let source = Source::Mic;
+        d.advance(wait - 1_000);
+        heard(&mut d, &id, Heard::Level { source, level: 9 });
+        said(&mut d, &id, (listened, listened + 900), "still here");
+        d.tick_at(stopped + wait - 1);
+        assert!(ends(d.s.events()).is_empty(), "{listened}");
+        assert_eq!(stops(&d.tick_at(stopped + wait)), [(true, false)]);
+        let end = &ends(d.s.events())[0];
+        assert_eq!(end.reason, CaptureStop::Failed);
+        assert_eq!(end.error.as_ref().unwrap().code, errors::SPEECH_FAILED);
+        assert!(deliveries(d.s.events()).is_empty());
+        assert!(d.s.captures().is_empty());
+    }
 }
 
 #[test]

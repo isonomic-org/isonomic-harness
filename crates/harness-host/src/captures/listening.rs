@@ -78,8 +78,8 @@ impl Inner {
         reply.give(Ok(()));
         // Stopped before it had begun: the listener did not hear that.
         if self.capture_of(slot, &id)?.phase != CapturePhase::Listening {
-            let stop = CatchUnwind(Box::pin(senses.listener.stop(&slot.id, &id)));
-            let _ = unless_cancelled(token, stop).await?;
+            let stop = async { senses.listener.stop(&slot.id, &id).await };
+            let _ = unless_cancelled(token, CatchUnwind(Box::pin(stop))).await?;
         }
         loop {
             let heard = CatchUnwind(Box::pin(next(&mut stream)));

@@ -83,9 +83,9 @@ done.
   stop, until the text is being typed. After `capture.end`, its
   `capture.delivered` is then `refused`, without the text.
   `capture.unknown`: nothing to stop, or too late.
-- After a stop, a listener that writes nothing more down for 2 minutes, or
-  for as long as it had listened when that is longer, is cut off: `failed`,
-  with `speech.failed`. Typing that does not answer for 30 seconds is
+- After a stop, a listener has as long as it had listened, at least 2 and
+  at most 20 minutes, to finish. Then it is cut off, whatever it still
+  hears: `failed`, with `speech.failed`. Typing that does not answer for 30 seconds is
   `unknown`.
 - A dictation stopped within 300 ms of its start is thrown away.
 - Where the text goes is read once, at the stop. The text is cleaned up for

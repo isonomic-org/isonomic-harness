@@ -79,6 +79,10 @@ traits yet.
 Not here yet: clean-up by a model, a meeting's notes and its end after
 long silence, watching the screen, and the microphone's echo.
 
+Follow-up, older than this and true of every call that writes: a caller
+that drops the call while the store appends loses that batch, and the
+session's next write is refused. The flush needs a task of its own.
+
 ## 2026-12-23 — Captures: the events [nm]
 
 Schema revision 3: `capture.start`, `transcript`, `capture.end`,
