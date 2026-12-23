@@ -34,9 +34,11 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
             summary,
             summary_step: false,
         };
-        view.weigh(&w) + cfg.bias
+        view.weigh(&w).saturating_add(cfg.bias)
     };
-    let before = view.table_estimate(&probe.turn, &probe.start) + cfg.bias;
+    let before = view
+        .table_estimate(&probe.turn, &probe.start)
+        .saturating_add(cfg.bias);
     if before <= cfg.trigger() && cfg.in_window(before) {
         return Plan::Fits { tokens: before };
     }
@@ -79,7 +81,7 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
             summary: None,
             summary_step: true,
         };
-        room.is_none_or(|r| view.weigh(&w) + cfg.bias <= r)
+        room.is_none_or(|r| view.weigh(&w).saturating_add(cfg.bias) <= r)
     };
     let guarded = cfg.force || !summaries_off(view.summary_strikes());
     if cfg.summaries && guarded && fits() {
@@ -168,7 +170,7 @@ pub fn expected_after(view: &HistoryView, probe: &Probe, cfg: &Config) -> u64 {
         summary: Some(&summary),
         summary_step: false,
     };
-    view.weigh(&w) + cfg.bias
+    view.weigh(&w).saturating_add(cfg.bias)
 }
 
 fn trim(t: &TrimCandidate, rule: TrimRule) -> Trim {

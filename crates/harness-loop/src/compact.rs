@@ -21,6 +21,7 @@ impl Session {
         }
         let start = self.reply_start();
         let probe = Probe {
+            rate: self.view.options().rate,
             session: self.id.clone(),
             turn: TurnId::from(""),
             start,

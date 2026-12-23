@@ -9,6 +9,7 @@ mod common;
 use common::*;
 use harness_core::*;
 use harness_loop::repeat::{result_digest, signature, Record, Repeat};
+use harness_loop::Input;
 
 const READ: &str = r#"{"path":"a.txt"}"#;
 
@@ -210,4 +211,70 @@ fn record_from_log_matches_live() {
     assert!(!verdicts.contains(&Repeat::Stop));
     d.reply("Done.");
     d.check();
+}
+
+/// Results that hold only data count as different when the data differs.
+#[test]
+fn changing_data_results_do_not_count() {
+    let mut d = Driver::new(kit());
+    d.user("Watch p1.");
+    for percent in [0i64, 20, 40, 60, 80] {
+        d.call_tools(&[("process_read", r#"{"process":"p1"}"#)]);
+        let call = d.runs.last().unwrap().0.call.clone();
+        let value = Value::object([("percent", Value::from(percent))]);
+        let mut done = harness_tools::ToolDone::ok("");
+        done.content = vec![Block::Json { value }];
+        let output = harness_tools::ToolOutput::Done(done);
+        d.send(Input::Tool { call, output });
+    }
+    assert!(!results(&d).iter().any(noted));
+    assert!(d.s.running(), "the turn continues");
+}
+
+/// The fifth denial of a call ends the turn while another call of the step
+/// waits for approval: that approval is decided once, in its own turn.
+#[test]
+fn a_repeat_stop_decides_an_open_approval_once() {
+    let effects = [Effect::ActsOutward];
+    let send = spec("send", ToolKind::Engine, &effects, Concurrency::Parallel);
+    let mut d = Driver::new(vec![send]);
+    d.user("Send it.");
+    let (one, two) = (("send", r#"{"to":"a"}"#), ("send", r#"{"to":"b"}"#));
+    for i in 0..5 {
+        if i == 4 {
+            d.user("Something else.");
+            d.call_tools(&[one, two]);
+        } else {
+            d.call_tools(&[one]);
+        }
+        let mut open = Vec::new();
+        for e in d.own() {
+            match &e.event {
+                Event::ApprovalRequest(r) => open.push(r.approval.clone()),
+                Event::ApprovalDecision(x) => open.retain(|a| a != &x.approval),
+                _ => {}
+            }
+        }
+        d.send(Input::Decision(ApprovalDecision {
+            remember: None,
+            approval: open.first().expect("it asks").clone(),
+            decision: Decision::Deny,
+            basis: Basis::User,
+            by: Decider {
+                scope: DeciderScope::Shell,
+                app: None,
+            },
+            answer: None,
+            reason: None,
+        }));
+    }
+    let own = d.own();
+    let decided = own.iter().filter_map(|e| match &e.event {
+        Event::ApprovalDecision(x) => Some(x.approval.clone()),
+        _ => None,
+    });
+    let mut decided: Vec<ApprovalId> = decided.collect();
+    let all = decided.len();
+    decided.dedup();
+    assert_eq!((decided.len(), all), (6, 6));
 }

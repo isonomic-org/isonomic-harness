@@ -109,7 +109,9 @@ impl HistoryView {
             Some(h) => {
                 let held = withholds(start.memory_policy.as_ref());
                 let added = pick(self.live.total, held).saturating_sub(pick(h.base, held));
-                h.anchor.input_tokens + h.anchor.visible_output + to_tokens(added)
+                (h.anchor.input_tokens)
+                    .saturating_add(h.anchor.visible_output)
+                    .saturating_add(to_tokens(added))
             }
             None => self.table_estimate(turn, start),
         }

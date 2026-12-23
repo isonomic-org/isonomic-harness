@@ -21,7 +21,7 @@ pub(crate) fn summary_request(events: &[SessionEvent], probe: &Probe, trims: &Co
     }
     extra.push((Some(step.clone()), Event::StepStart(start)));
     request_for(&with(events, probe, extra), &step)
-        .map(|r| r.estimate_tokens())
+        .map(|r| r.estimate_with(probe.rate))
         .unwrap_or(u64::MAX)
 }
 

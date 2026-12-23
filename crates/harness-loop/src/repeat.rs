@@ -44,15 +44,16 @@ pub fn call_signature(call: &ToolCall) -> u64 {
     }
 }
 
-/// FNV-1a 64 of a result's text blocks joined by a newline.
+/// FNV-1a 64 of a result's blocks joined by a newline: a text block's
+/// text, any other block as JSON after a zero byte.
 pub fn result_digest(content: &[Block]) -> u64 {
-    let texts: Vec<&str> = (content.iter())
-        .filter_map(|b| match b {
-            Block::Text { text } => Some(text.as_str()),
-            _ => None,
+    let parts: Vec<String> = (content.iter())
+        .map(|b| match b {
+            Block::Text { text } => text.clone(),
+            other => format!("\0{}", serde_json::to_string(other).unwrap_or_default()),
         })
         .collect();
-    hash(texts.join("\n").as_bytes())
+    hash(parts.join("\n").as_bytes())
 }
 
 /// What the record says about the call just finished.

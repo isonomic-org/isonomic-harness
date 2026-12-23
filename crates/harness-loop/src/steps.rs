@@ -40,6 +40,7 @@ impl Session {
         let Some(t) = self.turn.as_ref() else { return };
         let (turn_id, steps, summarized, recover) =
             (t.id.clone(), t.steps, t.summarized, t.recover);
+        let continues = t.continues.is_some();
         if steps > 0 {
             let info = StepInfo {
                 turn: turn_id.clone(),
@@ -53,6 +54,7 @@ impl Session {
         }
         let start = self.reply_start();
         let probe = Probe {
+            rate: self.view.options().rate,
             session: self.id.clone(),
             turn: turn_id,
             start: start.clone(),
@@ -61,7 +63,10 @@ impl Session {
             // After an overflow the step that asks again is not counted.
             t.free_step |= std::mem::take(&mut t.recover);
         }
-        let force = match (recover, std::mem::take(&mut self.compact_mark)) {
+        // A continue cannot summarise: what the person asked for waits
+        // for the next turn.
+        let asked = !continues && std::mem::take(&mut self.compact_mark);
+        let force = match (recover, asked) {
             (_, true) => Force::Asked,
             (true, _) => Force::Overflow,
             _ => Force::No,
@@ -85,11 +90,14 @@ impl Session {
                 turns,
                 tokens_before,
             } => {
-                if let Some(c) = trim {
-                    self.compacted(c);
-                }
                 if let Some(t) = self.turn.as_mut() {
                     t.summarized = true;
+                    // After an overflow, room is owed until a compaction
+                    // is written: the summary may not be kept.
+                    t.recover = recover;
+                }
+                if let Some(c) = trim {
+                    self.compacted(c);
                 }
                 let s = StepStart {
                     purpose: Purpose::Summary,
@@ -116,10 +124,15 @@ impl Session {
 
     /// The request cannot fit the window: the turn fails, nothing sent.
     fn too_large(&mut self, tokens: u64, window: u64) {
-        let reason = format!(
-            "This message is too long for the model: it needs about {tokens} \
-             tokens and the model takes {window}. Shorten it and send it again."
-        );
+        // The model server refused what the estimate says fits: a shorter
+        // message would not help.
+        let reason = match tokens <= window {
+            true => retry::OVERFLOW_STOP.to_owned(),
+            false => format!(
+                "This message is too long for the model: it needs about {tokens} \
+                 tokens and the model takes {window}. Shorten it and send it again."
+            ),
+        };
         let err = ErrorInfo::new(runtime::errors::CONTEXT_TOO_LARGE, reason.clone());
         self.end_turn(TurnStop::Failed, Some(reason), Some(err), None);
     }

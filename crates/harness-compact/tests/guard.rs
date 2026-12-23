@@ -99,6 +99,7 @@ fn discarded(r: &mut Recorder, cx: &mut Ctx) {
 
 fn probe(cx: &Ctx) -> Probe {
     Probe {
+        rate: Default::default(),
         session: cx.session.clone(),
         turn: cx.turn.clone().unwrap(),
         start: start(),
@@ -210,6 +211,7 @@ fn two_strikes_turn_summaries_off() {
         ..config()
     };
     let p = Probe {
+        rate: Default::default(),
         turn: r.events.last().unwrap().turn.clone().unwrap(),
         ..probe(&cx)
     };

@@ -162,6 +162,7 @@ impl Session {
         let (new, before) = step.summary.clone().unwrap_or_default();
         let turn = self.turn.as_ref().map(|t| t.id.clone());
         let probe = Probe {
+            rate: self.view.options().rate,
             session: self.id.clone(),
             turn: turn.unwrap_or_else(|| TurnId::from("")),
             start: self.reply_start(),
@@ -177,7 +178,9 @@ impl Session {
         let rate = view.options().rate;
         let carry = carry_for(&self.events, &turns, cfg.keep_user_tokens, rate);
         let text = text_of(&step.blocks);
-        let without = view.table_estimate(&probe.turn, &probe.start) + cfg.bias;
+        let without = view
+            .table_estimate(&probe.turn, &probe.start)
+            .saturating_add(cfg.bias);
         let mut c = harness_compact::summarized_carrying(
             &self.events,
             &probe,
@@ -187,7 +190,7 @@ impl Session {
             before,
         );
         // Like the plan's numbers, the estimates carry the view's bias.
-        c.tokens_after += cfg.bias;
+        c.tokens_after = c.tokens_after.saturating_add(cfg.bias);
         let reply = SummaryReply {
             text: &text,
             cut,

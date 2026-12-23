@@ -100,6 +100,16 @@ impl Session {
                 self.finish(&other, ToolDone::denied(&said), false);
                 continue;
             }
+            // Ending the calls before it may have ended the turn, which
+            // closed it.
+            let waits = |x: &State| matches!(x, State::Approval(a, _) if *a == approval);
+            let c = self.calls_mut();
+            let Some(step) = c
+                .filter(|c| c.calls.get(&other).is_some_and(|x| waits(&x.state)))
+                .map(|c| c.step.clone())
+            else {
+                continue;
+            };
             closed.push(approval.clone());
             let d = ApprovalDecision {
                 remember: None,
@@ -110,8 +120,7 @@ impl Session {
                 answer: None,
                 reason: None,
             };
-            let step = self.calls_mut().map(|c| c.step.clone());
-            self.emit(step, Event::ApprovalDecision(d));
+            self.emit(Some(step), Event::ApprovalDecision(d));
             let said = skipped(&key.0, reason);
             self.finish(&other, ToolDone::denied(&said), false);
         }

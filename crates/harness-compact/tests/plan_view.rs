@@ -64,6 +64,7 @@ fn case(seed: u64, turns: u32) -> (Vec<SessionEvent>, Probe, Config) {
     let turn = events.iter().rev().find_map(|e| e.turn.clone()).unwrap();
     let policy = g.chance(15).then_some(MemoryPolicy::Withheld);
     let probe = Probe {
+        rate: Default::default(),
         session: events[0].session.clone(),
         turn,
         start: start(policy),
@@ -240,6 +241,7 @@ fn closed(sizes: &[usize]) -> (Recorder, Ctx) {
 
 fn probe_of(cx: &Ctx) -> Probe {
     Probe {
+        rate: Default::default(),
         session: cx.session.clone(),
         turn: cx.turn.clone().unwrap(),
         start: start(None),

@@ -32,6 +32,7 @@
 
 use harness_core::*;
 use harness_log::history::{carry_for, request_for};
+use harness_log::tokens::Rate;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod guard;
@@ -138,6 +139,9 @@ pub struct Probe {
     pub turn: TurnId,
     /// The step's `step.start`, as it would be written.
     pub start: StepStart,
+    /// The model's measured token rate, which every estimate counts with:
+    /// the one the session's view has.
+    pub rate: Rate,
 }
 
 /// What to do before the step.
@@ -214,7 +218,7 @@ pub fn estimate(events: &[SessionEvent], probe: &Probe, compacted: Option<&Compa
     }
     extra.push((Some(step.clone()), Event::StepStart(probe.start.clone())));
     request_for(&with(events, probe, extra), &step)
-        .map(|r| r.estimate_tokens())
+        .map(|r| r.estimate_with(probe.rate))
         .unwrap_or(0)
 }
 
@@ -327,7 +331,7 @@ pub fn summarizable(events: &[SessionEvent], current: &TurnId, keep_turns: u32) 
 ///    trimmed. What still does not fit is `TooLarge` with the smallest
 ///    estimate reached.
 pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
-    let estimate = |c: Option<&Compacted>| estimate(events, probe, c) + cfg.bias;
+    let estimate = |c: Option<&Compacted>| estimate(events, probe, c).saturating_add(cfg.bias);
     let before = estimate(None);
     if before <= cfg.trigger() && cfg.in_window(before) {
         return Plan::Fits { tokens: before };
@@ -368,7 +372,8 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     };
     // A summary's own request carries the turns it reads: it has to fit.
     let room = cfg.summary_window();
-    let fits = || room.is_none_or(|r| summary_request(events, probe, &c) + cfg.bias <= r);
+    let fits =
+        || room.is_none_or(|r| summary_request(events, probe, &c).saturating_add(cfg.bias) <= r);
     let guarded = cfg.force || !guard::summaries_off(guard::strikes(events));
     if cfg.summaries && guarded && fits() {
         if !over {
@@ -386,8 +391,7 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
                     continue;
                 }
                 let mut after = c.clone();
-                let rate = harness_log::tokens::Rate::default();
-                let carry = carry_for(events, &turns, cfg.keep_user_tokens, rate);
+                let carry = carry_for(events, &turns, cfg.keep_user_tokens, probe.rate);
                 after.summary = Some(Summary {
                     text: "x".repeat(SUMMARY_BYTES),
                     turns: turns.clone(),

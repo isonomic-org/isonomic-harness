@@ -124,6 +124,7 @@ fn plan_view_all_fixtures() {
                     n += 1;
                     if e.session == id && s.purpose == Purpose::Reply && n % every == 0 {
                         let probe = Probe {
+                            rate: Default::default(),
                             session: id.clone(),
                             turn: turn.clone(),
                             start: s.clone(),

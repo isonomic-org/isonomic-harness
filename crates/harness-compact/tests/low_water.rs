@@ -139,6 +139,7 @@ fn at_6100() -> (Recorder, Ctx, Probe) {
     let pad = (66_542 - base).div_ceil(3) as usize;
     let (r, cx) = session(pad);
     let probe = Probe {
+        rate: Default::default(),
         session: cx.session.clone(),
         turn: cx.turn.clone().unwrap(),
         start: start(None),

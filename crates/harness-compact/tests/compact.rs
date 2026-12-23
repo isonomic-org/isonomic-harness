@@ -93,6 +93,7 @@ fn session(sizes: &[usize]) -> (Recorder, Ctx) {
 
 fn probe(cx: &Ctx) -> Probe {
     Probe {
+        rate: Default::default(),
         session: cx.session.clone(),
         turn: cx.turn.clone().unwrap(),
         start: StepStart {

@@ -46,7 +46,8 @@ in `host-api-as-built.md`.
   steps off until a compaction that helps.
 - **On request.** `Input::Compact` marks an idle session; its next turn
   compacts to the low-water mark before the first step. The mark is not
-  logged and is lost when the session is unloaded. It is refused as
+  logged and is lost when the session is unloaded; a continue leaves it
+  for the next turn. It is refused as
   `NothingToCompact` when no plan exists and also when the plan would
   not make the request smaller.
 - **Context reports.** `Report::Context` before each reply step, after
@@ -61,12 +62,14 @@ in `host-api-as-built.md`.
   wait over 10 s ends the retries. Waiting counts toward the turn's wall
   limit.
 - **`context.overflow`** ends the step, shrinks the session's window to
-  85 and then 70 percent, compacts and asks again in a new step.
+  85 and then 70 percent, compacts and asks again in a new step. When nothing could be made
+  smaller, the turn ends: what the server refused is not sent again.
 - **A cut reply** (output limit): complete text stays; its calls are
   answered `tool.cut_off` and do not run. Two such replies in a row end
   the turn with `model.output_limit`.
-- **An empty reply** is asked for once more, then the turn ends with
-  `model.empty`.
+- **An empty reply** is asked for once more (`model.empty` on the
+  attempt). A second one is recorded as it is and the turn ends `done`
+  with the reason "The model gave no answer."
 - **Usage** of failed and cancelled attempts is metered. A reply with no
   usage is metered by its estimate.
 

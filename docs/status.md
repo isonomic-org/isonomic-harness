@@ -40,6 +40,10 @@ session event schema or the SDK wire.
    must carry it on `sessions.create`, and the app must send it.
 6. **Runtime, what other repositories owe**: `docs/requests.md`, first
    entry. The built-in `chat` preset keeps `limits.wrap_up` off.
+   Follow-ups here: a closing reply stopped for repeating itself can
+   still be continued; stopping a session during its title step leaves it
+   untitled; without summaries, an overflow whose request the estimate
+   says fits ends the turn instead of leaving old turns out.
 7. **Faults and untrusted content, still open**: a personal skill's
    name, in the catalog section or in a refusal that lists the offered
    skills, does not set the untrusted flag; loading it does. To check:

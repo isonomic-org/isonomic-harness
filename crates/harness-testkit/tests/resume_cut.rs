@@ -81,6 +81,7 @@ fn summary_guard_survives_restart() {
         tools: None,
     };
     let probe = Probe {
+        rate: Default::default(),
         session: last.session.clone(),
         turn: TurnId::from("trn_next"),
         start,

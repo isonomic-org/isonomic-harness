@@ -161,6 +161,9 @@ impl Session {
     pub(crate) fn compacted(&mut self, c: Compacted) {
         let (before, after) = (c.tokens_before, c.tokens_after);
         self.emit(None, Event::Compacted(c));
+        if let Some(t) = self.turn.as_mut() {
+            t.recover = false;
+        }
         let mut report = self.context_of(ContextKind::Compaction, after);
         report.before = Some(before);
         report.after = Some(after);
