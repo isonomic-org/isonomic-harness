@@ -35,7 +35,7 @@ const WORDS: &[&str] = &[
     "go",
     "go",
     "(so)",
-    "kubernetis",
+    "quillaborna",
     "that",
     "nous",
     "example.com",
@@ -68,6 +68,13 @@ const NUMBERS: &[&str] = &[
     "(7)",
     "#8",
     "½",
+    "twelfth",
+    "twentieth",
+    "veintiuno",
+    "doscientos",
+    "einundzwanzig",
+    "dreihundert",
+    "vingt-et-un",
 ];
 const MARKS: &[&str] = &["", "", "", "", "", ",", ".", "?", "!", "...", ":"];
 
@@ -75,7 +82,8 @@ fn pick<'a>(rng: &mut Lcg, from: &[&'a str]) -> &'a str {
     from[rng.below(from.len() as u32) as usize]
 }
 
-/// The numbers of a text in order, without marks or case.
+/// The numbers of a text in order, with their signs, without the marks of
+/// the sentence or case.
 fn numbers(text: &str) -> Vec<String> {
     let known: Vec<String> = NUMBERS.iter().map(|n| bare(n)).collect();
     text.split_whitespace()
@@ -85,7 +93,7 @@ fn numbers(text: &str) -> Vec<String> {
 }
 
 fn bare(word: &str) -> String {
-    word.trim_matches(|c: char| !c.is_alphanumeric())
+    word.trim_end_matches([',', '.', '?', '!', ':'])
         .to_lowercase()
 }
 
@@ -93,7 +101,7 @@ fn bare(word: &str) -> String {
 fn no_number_is_lost() {
     let mut rng = Lcg(7);
     for round in 0..6_000 {
-        let terms = ["Maya", "Kubernetes", "Fivem", "Ninex", "x87", "Wine"];
+        let terms = ["Maya", "Quillaborne", "Fivem", "Ninex", "x87", "Wine"];
         let mut assembler = Assembler::new(terms.map(Term::from).to_vec());
         let language = pick(&mut rng, &["en", "es", "fr", "de", "ar", ""]);
         let mut segments = Vec::new();

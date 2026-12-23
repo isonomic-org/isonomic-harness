@@ -59,7 +59,7 @@ pub struct Segment {
     pub language: Option<String>,
 }
 
-/// How many segments were dropped, by reason.
+/// How many segments were dropped or cut short, by reason.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Dropped {
     /// No letter or digit in it.
@@ -68,6 +68,8 @@ pub struct Dropped {
     pub stock: u32,
     /// The same text as the one before.
     pub repeat: u32,
+    /// Kept, but cut at [`MAX_CHARS`].
+    pub cut: u32,
 }
 
 /// The longest text a segment keeps, in characters. A recogniser stuck in
@@ -140,7 +142,8 @@ impl Assembler {
 
     /// Take the next segment heard. `None`: dropped, and counted.
     pub fn take(&mut self, heard: HeardSegment) -> Option<Segment> {
-        let said = cut(clean(&heard.text));
+        let whole = clean(&heard.text);
+        let said = cut(&whole);
         if !said.chars().any(char::is_alphanumeric) {
             self.dropped.empty += 1;
             return None;
@@ -169,6 +172,7 @@ impl Assembler {
             kept_end_ms: end_ms,
         });
         self.count += 1;
+        self.dropped.cut += u32::from(said.len() < whole.len());
         Some(Segment {
             n: self.count,
             source: heard.source,
@@ -197,9 +201,9 @@ fn clean(text: &str) -> String {
 
 /// At most [`MAX_CHARS`], cut between words where there is a space: half a
 /// number is a wrong number.
-fn cut(text: String) -> String {
+fn cut(text: &str) -> String {
     let Some((end, next)) = text.char_indices().nth(MAX_CHARS) else {
-        return text;
+        return text.to_owned();
     };
     let head = &text[..end];
     let whole = if next == ' ' {

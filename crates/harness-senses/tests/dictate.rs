@@ -56,13 +56,26 @@ fn fillers() {
         ("um, uh, yes", "Yes. "),
         ("\"Um, hello\" they said", "\"Hello\" they said. "),
         ("um", ""),
+        ("so (um) yes", "So yes. "),
+        ("at five — um — or six", "At five — or six. "),
+        // Two numbers stay two.
+        ("we sold 20, um, 30 of them", "We sold 20, 30 of them. "),
+        ("5, um, uh, 6", "5, 6. "),
         // Not a filler.
         ("they said \"um\" twice", "They said \"um\" twice. "),
         ("go to the ER now", "Go to the ER now. "),
         ("uh-huh", "Uh-huh. "),
         ("the umbrella", "The umbrella. "),
     ]);
-    check(Style::Sentences, "es", &[("pues, eh, vale", "Pues vale. ")]);
+    check(
+        Style::Sentences,
+        "es",
+        &[
+            ("pues, eh, vale", "Pues vale. "),
+            ("¿Eh? No te oigo.", "¿Eh? No te oigo. "),
+            ("Está bien, ¿eh?", "Está bien, ¿eh? "),
+        ],
+    );
     check(Style::Sentences, "fr", &[("je, euh, pense", "Je pense. ")]);
     check(
         Style::Sentences,
@@ -90,6 +103,11 @@ fn a_word_said_twice() {
         ("I know that that works", "I know that that works. "),
         ("very very good", "Very very good. "),
         ("wait, wait", "Wait, wait. "),
+        ("I sent it to you, you know", "I sent it to you, you know. "),
+        ("I told you you could go", "I told you you could go. "),
+        ("I gave her her keys", "I gave her her keys. "),
+        ("log in in the morning", "Log in in the morning. "),
+        ("the twelfth twelfth", "The twelfth twelfth. "),
         ("I go. Go now", "I go. Go now. "),
         ("w w w", "W w w. "),
         ("we saw Walla Walla", "We saw Walla Walla. "),
@@ -102,7 +120,17 @@ fn a_word_said_twice() {
         "fr",
         &[("nous nous voyons", "Nous nous voyons. ")],
     );
-    check(Style::Sentences, "de", &[("ich ich gehe", "Ich gehe. ")]);
+    check(
+        Style::Sentences,
+        "de",
+        &[
+            ("ich ich gehe", "Ich gehe. "),
+            (
+                "null eins einundzwanzig einundzwanzig",
+                "Null eins einundzwanzig einundzwanzig. ",
+            ),
+        ],
+    );
     check(Style::Sentences, "id", &[("anak anak", "Anak anak. ")]);
 }
 
@@ -123,9 +151,40 @@ fn taking_a_clause_back() {
             "Hi Maya. See you Monday. ",
         ),
         ("one, two. Scratch that. Scratch that. three", "Three. "),
+        (
+            "Meet at 5 p.m. Scratch that. Meet at 6 p.m.",
+            "Meet at 6 p.m. ",
+        ),
+        (
+            "Meet Friday. Actually, scratch that. Meet Monday.",
+            "Meet Monday. ",
+        ),
+        (
+            "Meet Friday. No, wait, scratch that. Meet Monday.",
+            "Meet Monday. ",
+        ),
+        ("Friday — scratch that — Monday.", "Monday. "),
+        // A segment may end in the middle of a clause.
+        (
+            "Hi. I think we should meet on\nFriday. Scratch that.\nSee you Monday.",
+            "Hi. See you Monday. ",
+        ),
+        // No marks at all: a segment is a clause.
+        (
+            "hi maya\nsee you friday\nscratch that\nsee you monday",
+            "Hi maya see you monday. ",
+        ),
         // A break is as far as it goes.
         ("hi\nnew line\nscratch that", "Hi\nScratch that. "),
         // Not a correction.
+        (
+            "Buy milk. Scratch that off the list.",
+            "Buy milk. Scratch that off the list. ",
+        ),
+        (
+            "friday scratch that let's say monday",
+            "Friday scratch that let's say monday. ",
+        ),
         ("you can scratch that itch", "You can scratch that itch. "),
         ("Is it full? No wait at all", "Is it full? No wait at all. "),
         (
@@ -158,7 +217,7 @@ fn capitals() {
             "Ask dr. smith at 5 p.m. today, e.g. now. ",
         ),
         ("I was... thinking", "I was... thinking. "),
-        ("iPhone or example.com", "iPhone or example.com. "),
+        ("eBook or example.com", "eBook or example.com. "),
         ("example.com is up", "example.com is up. "),
         ("version 1.5 is out", "Version 1.5 is out. "),
         ("so do i. he does", "So do I. He does. "),
@@ -178,6 +237,7 @@ fn the_final_mark_and_space() {
     english(&[
         ("yes", "Yes. "),
         ("yes!", "Yes! "),
+        ("yes ,", "Yes. "),
         ("he said \"yes.\"", "He said \"yes.\" "),
         ("two things:", "Two things: "),
         ("first,", "First. "),
@@ -217,8 +277,8 @@ fn literal_style() {
         Style::Literal,
         "en",
         &[
-            ("git status", "git status"),
-            ("um, git uh status", "git status"),
+            ("list files", "list files"),
+            ("um, list uh files", "list files"),
             (
                 "list files\nnew line\nrm the the file",
                 "list files new line rm the the file",
@@ -249,6 +309,7 @@ fn deliverable_text() {
     for style in [Style::Sentences, Style::Chat] {
         assert_eq!(deliverable(hostile, style), "a\nb\nc\nd\ne fg\nh");
     }
+    assert_eq!(deliverable("a\u{202e}b\u{200b}c", Style::Literal), "abc");
     let plain = "👩‍👩‍👧 été, 5 €\nשלום";
     assert_eq!(deliverable(plain, Style::Sentences), plain);
 }

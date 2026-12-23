@@ -25,8 +25,8 @@ pub const REAL_REPEATS: &[(&str, &[&str])] = &[
         "en",
         &[
             "had", "that", "very", "really", "so", "no", "yes", "bye", "ha", "knock", "many",
-            "far", "long", "now", "there", "again", "dot", "dash", "slash", "star", "blah", "chop",
-            "is",
+            "far", "long", "now", "there", "again", "dot", "dash", "slash", "star", "blah", "you",
+            "her", "it", "in", "on", "for", "do", "chop", "is",
         ],
     ),
     ("es", &["no", "sí", "muy", "casi", "ja", "poco"]),
@@ -37,19 +37,19 @@ pub const REAL_REPEATS: &[(&str, &[&str])] = &[
     (
         "de",
         &[
-            "die", "der", "das", "sie", "ihr", "nein", "ja", "sehr", "so", "ha", "bla",
+            "die", "der", "das", "sie", "ihr", "nein", "ja", "sehr", "es", "so", "ha", "bla",
         ],
     ),
 ];
 
 /// Words that are a slip when said twice even with a comma between.
-/// Other words ("wait, wait") may be meant.
+/// Other words ("wait, wait", "I sent it to you, you know") may be meant.
 pub(super) const SLIPS: &[(&str, &[&str])] = &[
     (
         "en",
         &[
-            "a", "an", "the", "i", "i'm", "we", "you", "he", "she", "it", "they", "and", "but",
-            "to", "of", "in", "on", "for", "with", "if", "my", "our",
+            "a", "an", "the", "i", "i'm", "we", "he", "she", "they", "and", "but", "to", "of",
+            "with", "if", "my", "our",
         ],
     ),
     (
@@ -64,12 +64,12 @@ pub(super) const SLIPS: &[(&str, &[&str])] = &[
             "le", "la", "les", "un", "une", "et", "de", "je", "que", "il", "elle", "à",
         ],
     ),
-    (
-        "de",
-        &[
-            "ein", "eine", "und", "ich", "wir", "er", "es", "zu", "mit", "in",
-        ],
-    ),
+    ("de", &["ein", "eine", "und", "ich", "wir", "zu", "mit"]),
+];
+
+/// Small words people say before they take something back.
+pub(super) const LEAD_INS: &[&str] = &[
+    "actually", "no", "oh", "ok", "okay", "sorry", "wait", "well",
 ];
 
 /// Ends in a full stop without ending a sentence.

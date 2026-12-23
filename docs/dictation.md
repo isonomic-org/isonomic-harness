@@ -9,7 +9,7 @@ recogniser ─> Assembler::take ─> segments ─> join ─> polish ─> typed
 
 `join` puts one segment on a line, and `polish` reads it that way: some
 rules need to know where a segment ends. Keep the segments, or the joined
-text, to show what was said and to undo the clean-up. `Segment::said` is
+text, to undo the clean-up. `join_said` is what to show as "what you said":
 the text before the person's own words were applied.
 
 ## The transcript
@@ -50,8 +50,11 @@ the text before the person's own words were applied.
 | Each sentence starts with a capital; "i" is "I" | all; "I" in English |
 | A final mark, and one space | all |
 
+- Both need a mark or the end of the segment after them: "scratch that off
+  the list" stays, and so does a correction said without a pause to a
+  recogniser that writes no marks. "Actually" or "no" before them goes too.
 - "scratch that" reaches the segment before it, because people pause
-  first. "no wait" stays inside its segment and needs a mark after it,
+  first. "no wait" stays inside its segment,
   because sentences start that way too. Neither crosses a break.
 - No rule but taking a clause back removes a number. A property test
   holds this.

@@ -48,155 +48,46 @@ pub(crate) fn primary(language: &str) -> String {
 /// part between its hyphens, a number word of a language with rules?
 pub(crate) fn is_number(word: &str) -> bool {
     word.chars().any(char::is_numeric)
-        || (!word.is_empty() && word.split('-').all(|w| NUMBER_WORDS.contains(&w)))
+        // "twenty-one", "vingt-et-un".
+        || (word.split('-').any(is_number_word)
+            && word
+                .split('-')
+                .all(|w| matches!(w, "et" | "un" | "une") || is_number_word(w)))
 }
 
-/// Number words of English, Spanish, French and German. Words that are
-/// also articles ("un", "ein") are left out: said twice they are a slip.
-const NUMBER_WORDS: &[&str] = &[
-    // English. "oh" is how a zero is read out.
-    "zero",
-    "oh",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-    "twenty",
-    "thirty",
-    "forty",
-    "fifty",
-    "sixty",
-    "seventy",
-    "eighty",
-    "ninety",
-    "hundred",
-    "thousand",
-    "million",
-    "billion",
-    "trillion",
-    "half",
-    "quarter",
-    "dozen",
-    "double",
-    "triple",
-    "first",
-    "second",
-    "third",
-    "fourth",
-    "fifth",
-    "sixth",
-    "seventh",
-    "eighth",
-    "ninth",
-    "tenth",
-    "point",
-    // Spanish.
-    "cero",
-    "uno",
-    "dos",
-    "tres",
-    "cuatro",
-    "cinco",
-    "seis",
-    "siete",
-    "ocho",
-    "nueve",
-    "diez",
-    "once",
-    "doce",
-    "trece",
-    "catorce",
-    "quince",
-    "dieciséis",
-    "diecisiete",
-    "dieciocho",
-    "diecinueve",
-    "veinte",
-    "treinta",
-    "cuarenta",
-    "cincuenta",
-    "sesenta",
-    "setenta",
-    "ochenta",
-    "noventa",
-    "cien",
-    "ciento",
-    "mil",
-    "millón",
-    "millones",
-    // French.
-    "zéro",
-    "deux",
-    "trois",
-    "quatre",
-    "cinq",
-    "sept",
-    "huit",
-    "neuf",
-    "dix",
-    "onze",
-    "douze",
-    "treize",
-    "quatorze",
-    "seize",
-    "vingt",
-    "trente",
-    "quarante",
-    "cinquante",
-    "soixante",
-    "septante",
-    "huitante",
-    "nonante",
-    "cent",
-    "cents",
-    "mille",
-    // German. Longer numbers are one word there and are not said twice.
-    "null",
-    "eins",
-    "zwei",
-    "zwo",
-    "drei",
-    "vier",
-    "fünf",
-    "sechs",
-    "sieben",
-    "acht",
-    "neun",
-    "zehn",
-    "elf",
-    "zwölf",
-    "dreizehn",
-    "vierzehn",
-    "fünfzehn",
-    "sechzehn",
-    "siebzehn",
-    "achtzehn",
-    "neunzehn",
-    "zwanzig",
-    "dreißig",
-    "vierzig",
-    "fünfzig",
-    "sechzig",
-    "siebzig",
-    "achtzig",
-    "neunzig",
-    "hundert",
-    "tausend",
-    "million",
-    "millionen",
-];
+fn is_number_word(word: &str) -> bool {
+    NUMBER_WORDS.split_whitespace().any(|n| n == word)
+        // English "fourteenth", "twentieth"; French "deuxième".
+        || ["teenth", "tieth", "ième"].iter().any(|e| word.ends_with(e))
+        // Spanish "veintiuno", "doscientas".
+        || word.starts_with("veinti")
+        || word.ends_with("cientos")
+        || word.ends_with("cientas")
+        // German writes a long number as one word: "einundzwanzig",
+        // "zweihundertdrei", "zwanzigste".
+        || ["hundert", "tausend", "zigst", "ßigst"].iter().any(|p| word.contains(p))
+        || (word.contains("und") && (word.ends_with("zig") || word.ends_with("ßig")))
+}
+
+/// Number words of English, Spanish, French and German that no ending in
+/// [`is_number_word`] covers. Words that are also articles ("un", "ein")
+/// are left out: said twice they are a slip.
+const NUMBER_WORDS: &str = "\
+    zero oh one two three four five six seven eight nine ten eleven twelve thirteen fourteen \
+    fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty \
+    ninety hundred hundreds thousand thousands million millions billion trillion half quarter \
+    dozen double triple point first second third fourth fifth sixth seventh eighth ninth tenth \
+    eleventh twelfth hundredth thousandth millionth \
+    cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince \
+    dieciséis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta \
+    ochenta noventa cien ciento quinientos quinientas mil millón millones primero primera \
+    segundo segunda tercero tercera cuarto cuarta quinto quinta sexto sexta séptimo séptima \
+    octavo octava noveno novena décimo décima \
+    zéro deux trois quatre cinq sept huit neuf dix onze douze treize quatorze seize vingt vingts \
+    trente quarante cinquante soixante septante huitante nonante cent cents mille premier \
+    première \
+    null eins zwei zwo drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn \
+    fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreißig vierzig fünfzig sechzig siebzig \
+    achtzig neunzig millionen erste ersten zweite zweiten dritte dritten vierte vierten fünfte \
+    fünften sechste sechsten siebte siebten achte achten neunte neunten zehnte zehnten elfte \
+    elften zwölfte zwölften";

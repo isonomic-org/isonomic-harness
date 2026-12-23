@@ -5,8 +5,8 @@
 //! model, the same result every time, on every machine.
 //!
 //! [`join`] puts a dictation's segments together, one per line, and
-//! [`polish`] cleans that text. Keep the joined text, or the segments'
-//! `said`, to show the person what they said or to undo the clean-up.
+//! [`polish`] cleans that text. Keep the joined text to undo the clean-up;
+//! [`join_said`] is what to show the person as "what you said".
 
 mod lists;
 mod rules;
@@ -39,6 +39,13 @@ pub fn join(segments: &[Segment]) -> String {
     texts.join("\n")
 }
 
+/// What the recogniser first said, one segment to a line: to show the
+/// person, not to type.
+pub fn join_said(segments: &[Segment]) -> String {
+    let texts: Vec<&str> = segments.iter().map(|s| s.said.as_str()).collect();
+    texts.join("\n")
+}
+
 /// Clean up dictated `text`, one segment to a line (see [`join`]).
 /// `language` is a language tag; the rules that need a word list run for
 /// English, Spanish, French and German and are skipped for the rest.
@@ -61,7 +68,8 @@ pub fn polish(text: &str, style: Style, language: &str) -> String {
 /// `text` as it may be typed into an app, whoever wrote it. `Literal`: one
 /// line, every line break and control character a space. Otherwise line
 /// feeds stay, a tab becomes a space (it would move to the next field),
-/// and other control characters go.
+/// and other control characters go. Characters that hide or reorder text
+/// go in every style.
 pub fn deliverable(text: &str, style: Style) -> String {
     let text = text.replace("\r\n", "\n");
     let breaks = |c: char| {
@@ -70,7 +78,9 @@ pub fn deliverable(text: &str, style: Style) -> String {
             '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
         )
     };
+    let hidden = |c: char| matches!(c, '\u{200b}' | '\u{2060}' | '\u{feff}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     text.chars()
+        .filter(|c| !hidden(*c))
         .filter_map(|c| match style {
             Style::Literal if breaks(c) || c.is_control() => Some(' '),
             _ if breaks(c) => Some('\n'),

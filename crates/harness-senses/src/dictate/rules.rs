@@ -3,15 +3,19 @@
 
 //! The rules behind [`polish`](super::polish), each a pass over the words.
 
-use super::lists::{of, ABBREVIATIONS, FILLERS, REAL_REPEATS, SLIPS};
+use super::lists::{of, ABBREVIATIONS, FILLERS, LEAD_INS, REAL_REPEATS, SLIPS};
 use super::Style;
 use crate::words::{fold, is_number, parts};
 
-/// A word with its marks, and whether a clause starts with it.
+/// A word with its marks.
 #[derive(Clone, Debug)]
 struct Word {
     text: String,
+    /// A clause starts with it.
     opens: bool,
+    /// A command may start with it: where a clause starts, where a segment
+    /// starts, and at a capital after "p.m.".
+    may_command: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -40,8 +44,15 @@ pub(super) fn literal(text: &str, language: &str) -> String {
 /// Every rule, for text in sentences.
 pub(super) fn sentences(text: &str, style: Style, language: &str) -> String {
     let mut items: Vec<Item> = Vec::new();
+    // A recogniser that writes marks shows where clauses end; a segment
+    // may then end mid-clause, at any pause. Without marks, segments are
+    // the only clauses there are.
+    let marked = text.split_whitespace().any(ends_clause);
     for line in text.lines() {
-        let words = without_fillers(line, language);
+        let mut words = without_fillers(line, language);
+        if let (Some(first), Some(Item::Word(before))) = (words.first_mut(), items.last()) {
+            first.opens = !marked || ends_clause(&before.text);
+        }
         if language != "en" {
             items.extend(words.into_iter().map(Item::Word));
             continue;
@@ -112,51 +123,77 @@ fn is_abbreviation(token: &str) -> bool {
 /// The words of one segment without its fillers.
 fn without_fillers(line: &str, language: &str) -> Vec<Word> {
     let fillers = of(FILLERS, language).unwrap_or_default();
+    let tokens: Vec<&str> = line.split_whitespace().collect();
     let mut out: Vec<Word> = Vec::new();
     let mut opens = true;
     // Marks that stood before a removed filler and belong to what follows.
     let mut carried = String::new();
-    let mut tokens = line.split_whitespace().peekable();
-    while let Some(token) = tokens.next() {
-        let p = parts(token);
-        let quoted = p.lead.contains(['"', '\u{201c}', '«', '\'']) && p.trail.contains(CLOSERS);
-        // "ER" and "UM" in capitals are names of something.
-        let shouted = p.core.chars().count() > 1 && !p.core.chars().any(char::is_lowercase);
-        if quoted || shouted || !fillers.contains(&fold(p.core).as_str()) {
+    for (i, token) in tokens.iter().enumerate() {
+        // A comma or full stop that stands alone belongs to the word before.
+        if let ("," | ".", Some(before)) = (*token, out.last_mut()) {
+            before.text.push_str(token);
+            opens = ends_clause(&before.text);
+            continue;
+        }
+        if !is_filler(token, fillers) {
+            let capital = parts(token).core.starts_with(char::is_uppercase);
+            let dotted = out.last().is_some_and(|w| w.text.ends_with('.'));
             out.push(Word {
                 text: format!("{carried}{token}"),
                 opens,
+                may_command: opens || (capital && dotted),
             });
             carried.clear();
             opens = ends_clause(token);
             continue;
         }
-        carried.push_str(p.lead);
-        opens |= ends_clause(token);
-        let last = tokens.peek().is_none();
-        if let Some(before) = out.last_mut() {
-            // The commas around a filler are its own.
-            if before.text.ends_with(',') && (last || p.trail.starts_with(',')) {
-                before.text.pop();
-            }
-            let mark = p.trail.trim_end_matches(CLOSERS);
-            let single = matches!(mark, "." | "!" | "?");
-            if single && !parts(&before.text).trail.contains(ENDS_SENTENCE) {
-                let kept = before.text.trim_end_matches(',').len();
-                before.text.truncate(kept);
-                before.text.push_str(mark);
-            }
-            before
-                .text
-                .extend(p.trail.chars().filter(|c| CLOSERS.contains(c)));
+        let p = parts(token);
+        // "(um)" goes with its brackets.
+        let wrapped = !p.lead.is_empty() && p.trail.contains(CLOSERS);
+        if !wrapped {
+            carried.push_str(p.lead);
         }
-    }
-    if !carried.is_empty() {
-        if let Some(before) = out.last_mut() {
-            before.text.push_str(&carried);
+        opens |= ends_clause(token);
+        let next = tokens[i + 1..].iter().find(|t| !is_filler(t, fillers));
+        if is_dash(out.last().map(|w| w.text.as_str())) && is_dash(next.copied()) {
+            out.pop();
+        }
+        let Some(before) = out.last_mut() else {
+            continue;
+        };
+        // The commas around a filler are its own, but two numbers stay two.
+        let number = |t: &str| is_number(&fold(parts(t).core));
+        let list = number(&before.text) && next.is_some_and(|t| number(t));
+        let last = i + 1 == tokens.len();
+        if before.text.ends_with(',') && !list && (last || p.trail.starts_with(',')) {
+            before.text.pop();
+        }
+        let mark = p.trail.trim_end_matches(CLOSERS);
+        let single = matches!(mark, "." | "!" | "?");
+        if single && !parts(&before.text).trail.contains(ENDS_SENTENCE) {
+            let kept = before.text.trim_end_matches(',').len();
+            before.text.truncate(kept);
+            before.text.push_str(mark);
+        }
+        if !wrapped {
+            let closers = p.trail.chars().filter(|c| CLOSERS.contains(c));
+            before.text.extend(closers);
         }
     }
     out
+}
+
+fn is_filler(token: &str, fillers: &[&str]) -> bool {
+    let p = parts(token);
+    let quoted = p.lead.contains(['"', '\u{201c}', '«', '\'']) && p.trail.contains(CLOSERS);
+    // "¿Eh?" is a question, and "ER" in capitals is the name of something.
+    let asked = p.lead.contains(['¿', '¡']);
+    let shouted = p.core.chars().count() > 1 && !p.core.chars().any(char::is_lowercase);
+    !quoted && !asked && !shouted && fillers.contains(&fold(p.core).as_str())
+}
+
+fn is_dash(token: Option<&str>) -> bool {
+    matches!(token, Some("—" | "–" | "-"))
 }
 
 /// Add a segment's words, taking back the clause before "scratch that" or
@@ -168,15 +205,13 @@ fn corrected(words: Vec<Word>, items: &mut Vec<Item>) {
     let mut at = 0;
     let mut opens = false;
     while at < words.len() {
-        let floor = match correction(&words[at..]) {
-            Some(Correction::Scratch) => 0,
-            Some(Correction::NoWait) => start,
-            None => usize::MAX,
-        };
-        if floor < items.len() && take_back(items, floor) {
-            at += 2;
-            opens = true;
-            continue;
+        if let Some((reaches_back, count)) = correction(&words[at..]) {
+            let floor = if reaches_back { 0 } else { start };
+            if take_back(items, floor) {
+                at += count;
+                opens = true;
+                continue;
+            }
         }
         let mut word = words[at].clone();
         word.opens |= opens;
@@ -186,27 +221,30 @@ fn corrected(words: Vec<Word>, items: &mut Vec<Item>) {
     }
 }
 
-enum Correction {
-    Scratch,
-    NoWait,
-}
-
-fn correction(words: &[Word]) -> Option<Correction> {
-    let [first, second, ..] = words else {
-        return None;
-    };
-    if !first.opens {
+/// Is this a correction? Whether it reaches the segment before, and how
+/// many words it takes, with the small words that lead into it. A mark or
+/// the end of the segment must follow: "scratch that off the list" and "no
+/// wait at the door" are not corrections.
+fn correction(words: &[Word]) -> Option<(bool, usize)> {
+    if !words.first()?.may_command {
         return None;
     }
-    let (a, b) = (parts(&first.text), parts(&second.text));
-    match (fold(a.core).as_str(), a.trail, fold(b.core).as_str()) {
-        ("scratch", "", "that") => Some(Correction::Scratch),
-        // "No wait at the door" is not a correction: a mark must follow.
-        ("no", "" | ",", "wait") if !b.trail.is_empty() || words.len() == 2 => {
-            Some(Correction::NoWait)
+    let pair = |at: usize| {
+        let (first, second) = (words.get(at)?, words.get(at + 1)?);
+        let (a, b) = (parts(&first.text), parts(&second.text));
+        let next = words.get(at + 2).map(|w| w.text.as_str());
+        let closed = !b.trail.is_empty() || at + 2 == words.len() || is_dash(next);
+        let count = at + 2 + usize::from(is_dash(next));
+        match (fold(a.core).as_str(), a.trail, fold(b.core).as_str()) {
+            ("scratch", "", "that") if closed => Some((true, count)),
+            ("no", "" | ",", "wait") if closed => Some((false, count)),
+            _ => None,
         }
-        _ => None,
-    }
+    };
+    let lead = |w: &Word| LEAD_INS.contains(&fold(parts(&w.text).core).as_str());
+    let led = words.iter().take_while(|w| lead(w)).count();
+    // "No, wait, scratch that" is one correction, so the longest wins.
+    pair(led).or_else(|| (0..led).find_map(pair))
 }
 
 /// Remove the last clause, back to where it opened, but not past a break
@@ -214,15 +252,13 @@ fn correction(words: &[Word]) -> Option<Correction> {
 fn take_back(items: &mut Vec<Item>, floor: usize) -> bool {
     let before = items.len();
     while items.len() > floor {
-        match items.last() {
-            Some(Item::Word(word)) => {
-                let opened = word.opens;
-                items.pop();
-                if opened {
-                    break;
-                }
-            }
-            _ => break,
+        let Some(Item::Word(word)) = items.last() else {
+            break;
+        };
+        let opened = word.opens;
+        items.pop();
+        if opened {
+            break;
         }
     }
     items.len() < before
@@ -289,7 +325,7 @@ fn capitals(items: &mut [Item], language: &str) -> usize {
         let me = language == "en"
             && !p.lead.contains('(')
             && (p.core == "i" || p.core.starts_with("i'") || p.core.starts_with("i\u{2019}"));
-        // "iPhone", "example.com" and "a_b" are written as they are.
+        // "eBook", "example.com" and "a_b" are written as they are.
         let ordinary = p
             .core
             .chars()

@@ -46,6 +46,9 @@ fn long_text_is_cut_between_words() {
     let kept = one(&[], &text).unwrap().text;
     assert!(kept.chars().count() <= MAX_CHARS);
     assert!(kept.split(' ').all(|w| w == "1234"));
+    let mut a = Assembler::default();
+    a.take(heard(0, 3_000, &text));
+    assert_eq!(a.dropped().cut, 1);
     let unbroken = "é".repeat(5_000);
     assert_eq!(one(&[], &unbroken).unwrap().text.chars().count(), MAX_CHARS);
     let exact = format!("{} b", "a".repeat(MAX_CHARS));
@@ -107,12 +110,12 @@ fn repeats_are_dropped() {
 fn near_misses_of_the_persons_words() {
     let terms = [
         Term::from("Maya"),
-        Term::from("Kubernetes"),
+        Term::from("Quillaborne"),
         Term::from("Priya Raman"),
-        Term::from("AWX"),
-        Term::from("C++"),
-        Term::from("Plan9"),
-        sounds("PostgreSQL", &["post gress", "postgres q l"]),
+        Term::from("QVX"),
+        Term::from("Q++"),
+        Term::from("Zeta9"),
+        sounds("Fendrel", &["fen drell", "fen d l"]),
         sounds("Siobhan", &["shivon", "cloud"]),
     ];
     for (text, want) in [
@@ -121,22 +124,22 @@ fn near_misses_of_the_persons_words() {
         ("Mayas plan is maya's", "Mayas plan is Maya's"),
         ("mayya\u{2019}s plan", "Maya's plan"),
         (
-            "use kubernetis or kubernets.",
-            "use Kubernetes or Kubernetes.",
+            "use quillaborna or quilaborne.",
+            "use Quillaborne or Quillaborne.",
         ),
         ("prya raman called", "Priya Raman called"),
         ("priya, raman", "priya, raman"),
-        ("on post gress now", "on PostgreSQL now"),
+        ("on fen drell now", "on Fendrel now"),
         ("ask Shivon", "ask Siobhan"),
         // Everyday words stay, whatever they are close to.
         ("may I", "may I"),
         ("a cloud", "a cloud"),
         // A short term is matched exactly.
-        ("awx and aws", "AWX and aws"),
+        ("qvx and qvs", "QVX and qvs"),
         // Marks are not heard.
-        ("grade C", "grade C"),
+        ("grade Q", "grade Q"),
         // Another number is another thing.
-        ("plan8 and plan9", "plan8 and Plan9"),
+        ("zeta8 and zeta9", "zeta8 and Zeta9"),
         ("nothing here", "nothing here"),
     ] {
         let got = one(&terms, text).unwrap();
@@ -147,10 +150,13 @@ fn near_misses_of_the_persons_words() {
 
 #[test]
 fn near_misses_in_other_languages_are_long_words_only() {
-    let mut a = Assembler::new(vec![Term::from("Luis"), Term::from("Kubernetes")]);
-    let mut french = heard(0, 3_000, "avec lui et luis, kubernetis");
+    let mut a = Assembler::new(vec![Term::from("Luis"), Term::from("Quillaborne")]);
+    let mut french = heard(0, 3_000, "avec lui et luis, quillaborna");
     french.language = Some("fr-FR".into());
-    assert_eq!(a.take(french).unwrap().text, "avec lui et Luis, Kubernetes");
+    assert_eq!(
+        a.take(french).unwrap().text,
+        "avec lui et Luis, Quillaborne"
+    );
 }
 
 #[test]
