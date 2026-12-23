@@ -12,10 +12,10 @@ use serde::{Deserialize, Serialize};
 /// folder "Design" or site "example.org".
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Scope {
-    /// Folder, web, site or skills.
+    /// Folder, web, site, skills, sound or typing.
     pub kind: ScopeKind,
     /// Which one: the linked folder's id, `pages` or `search`, the site's
-    /// registered name.
+    /// registered name; `mic` or `system` for sound; `cursor` for typing.
     pub id: String,
     /// What the person sees.
     pub label: String,
@@ -105,7 +105,7 @@ pub struct HeldGrant {
 
 /// The act a tool's grant check is made for, as an effect: read or write
 /// for a folder tool (execute for a command), fetch for the web, act for a
-/// site, write for skills. `None` for a tool with no scope.
+/// site, write for skills, read for sound, write for typing. `None` for a tool with no scope.
 pub fn grant_effect(scope: Option<&ScopeKind>, effects: &[Effect]) -> Option<Effect> {
     let has = |e: Effect| effects.contains(&e);
     Some(match scope? {
@@ -115,6 +115,8 @@ pub fn grant_effect(scope: Option<&ScopeKind>, effects: &[Effect]) -> Option<Eff
         ScopeKind::Web => Effect::IngestsUntrustedContent,
         ScopeKind::Site => Effect::ActsOutward,
         ScopeKind::Skills => Effect::ModifiesData,
+        ScopeKind::Audio => Effect::ReadsPrivateData,
+        ScopeKind::Typing => Effect::ModifiesData,
         ScopeKind::Other(_) => return None,
     })
 }
@@ -207,6 +209,14 @@ mod tests {
             Some(IngestsUntrustedContent)
         );
         assert_eq!(grant_effect(Some(&ScopeKind::Site), &[]), Some(ActsOutward));
+        assert_eq!(
+            grant_effect(Some(&ScopeKind::Audio), &[]),
+            Some(ReadsPrivateData)
+        );
+        assert_eq!(
+            grant_effect(Some(&ScopeKind::Typing), &[]),
+            Some(ModifiesData)
+        );
         assert_eq!(grant_effect(None, &[ModifiesData]), None);
         assert_eq!(grant_effect(Some(&ScopeKind::Other("x".into())), &[]), None);
     }

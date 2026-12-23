@@ -67,7 +67,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// names the lowest revision that covers its events
 /// ([`LogHeader::for_events`]), so a file with no revision-2 item still
 /// says 1.
-pub const SCHEMA_REVISION: u32 = 2;
+pub const SCHEMA_REVISION: u32 = 3;
 
 /// The `format` value of a JSONL session-log header line.
 pub const LOG_FORMAT: &str = "isonomic.session-log";
