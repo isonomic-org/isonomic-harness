@@ -14,7 +14,9 @@ use harness_loop::*;
 const SENTENCE: &str = "I will check the file now. ";
 
 fn cancels(outs: &[Output]) -> usize {
-    let n = outs.iter().filter(|o| matches!(o, Output::CancelRequest(_)));
+    let n = outs
+        .iter()
+        .filter(|o| matches!(o, Output::CancelRequest(_)));
     n.count()
 }
 
@@ -26,7 +28,9 @@ fn watch(text: &str, seed: u64) -> Option<usize> {
     let chars: Vec<char> = text.chars().collect();
     let mut at = 0;
     while at < chars.len() {
-        r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        r = r
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let n = 1 + ((r >> 33) % 40) as usize;
         let piece: String = chars[at..(at + n).min(chars.len())].iter().collect();
         at += n;
@@ -83,7 +87,10 @@ fn code_block_repetition_is_allowed() {
     let mut d = Driver::new(vec![]);
     d.user("Print the table.");
     d.model(ModelEvent::Text("Here it is:\n```\n".into()));
-    let line = format!("{}\n", "x = compute(1, 2, 3); y = compute(4, 5, 6); print(x, y)!!");
+    let line = format!(
+        "{}\n",
+        "x = compute(1, 2, 3); y = compute(4, 5, 6); print(x, y) # ok"
+    );
     assert_eq!(line.len(), 61, "60 characters and the newline");
     for _ in 0..40 {
         d.model(ModelEvent::Text(line.clone()));
@@ -102,7 +109,9 @@ fn non_repeating_text_never_stops() {
         let mut r = seed;
         let text: String = (0..10_000)
             .map(|_| {
-                r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                r = r
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 LETTERS[((r >> 33) % LETTERS.len() as u64) as usize] as char
             })
             .collect();
@@ -124,7 +133,14 @@ fn tables_and_spread_text_are_not_stopped() {
     assert_eq!(watch(&rows, 1), None);
     // Ten occurrences of a sentence spread over 4,000 characters.
     let filler = |i: usize| -> String {
-        (0..400).map(|k| (b'a' + ((i * 7 + k * 13) % 26) as u8) as char).collect()
+        let mut r = i as u64 + 1;
+        let letter = |_| {
+            r = r
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (b'a' + ((r >> 33) % 26) as u8) as char
+        };
+        (0..400).map(letter).collect()
     };
     let spread: String = (0..10)
         .map(|i| format!("{} {}", SENTENCE.repeat(2), filler(i)))
@@ -133,6 +149,10 @@ fn tables_and_spread_text_are_not_stopped() {
     // Forty equal list items: each restarts the tracking.
     let items = format!("- {}\n", SENTENCE.repeat(2)).repeat(40);
     assert_eq!(watch(&items, 3), None);
+    // Lines drawn with one mark.
+    for mark in ["-", "=", "_", ".", " "] {
+        assert_eq!(watch(&format!("a\n{}\nb", mark.repeat(120)), 5), None);
+    }
     // The sentence alone loops, and is cut after two copies.
     let cut = watch(&SENTENCE.repeat(20), 4).expect("a loop");
     assert_eq!(cut, 2 * SENTENCE.len());

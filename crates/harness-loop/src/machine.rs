@@ -406,14 +406,18 @@ impl Session {
     /// The sealed partial reply that continue would extend.
     fn continuable(&self) -> Result<Seq, &'static str> {
         let last_turn = self.events.iter().rev().find_map(|e| match &e.event {
-            Event::TurnEnd(t) => Some((e.turn.clone(), t.stop.clone())),
+            Event::TurnEnd(t) => Some((e.turn.clone(), t)),
             _ => None,
         });
-        let Some((turn, stop)) = last_turn else {
+        let Some((turn, end)) = last_turn else {
             return Err("There is no reply to continue.");
         };
-        if stop == TurnStop::Refused {
+        if end.stop == TurnStop::Refused {
             return Err("A refusal cannot be continued.");
+        }
+        let code = end.error.as_ref().map(|e| e.code.as_str());
+        if code == Some(runtime::errors::LOOP_REPEATED_TEXT) {
+            return Err("The reply was stopped because it repeated itself.");
         }
         // Title and summary steps run inside the turn but are not its reply.
         let aside: Vec<&StepId> = self
@@ -436,7 +440,7 @@ impl Session {
                 }
                 Event::Assistant(a) if sealed.is_none() => {
                     if !matches!(a.stop, StopReason::Cancelled | StopReason::MaxTokens) {
-                        return Err("The reply is complete.");
+                        return Err("There is no partial reply to continue.");
                     }
                     sealed = Some(e.seq);
                 }

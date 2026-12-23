@@ -9,7 +9,6 @@ mod common;
 use common::*;
 use harness_core::*;
 use harness_loop::repeat::{result_digest, signature, Record, Repeat};
-use harness_loop::*;
 
 const READ: &str = r#"{"path":"a.txt"}"#;
 
@@ -62,7 +61,10 @@ fn third_identical_call_gets_note() {
         round(&mut d, "read_file", READ, "hello");
     }
     let r = results(&d);
-    assert_eq!(r.iter().map(noted).collect::<Vec<_>>(), [false, false, true]);
+    assert_eq!(
+        r.iter().map(noted).collect::<Vec<_>>(),
+        [false, false, true]
+    );
     let want = format!("hello\n{}", runtime::REPEAT_NOTE);
     assert_eq!(r[2].content, vec![Block::text(want)]);
     assert!(d.s.running(), "the turn goes on");
@@ -110,7 +112,10 @@ fn changing_results_do_not_count() {
 struct Lcg(u64);
 impl Lcg {
     fn draw(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 33) as u32
     }
     fn below(&mut self, bound: u32) -> u32 {
@@ -163,6 +168,24 @@ fn two_call_cycle_gets_note_on_sixth() {
     d.check();
 }
 
+#[test]
+fn equal_calls_of_one_step_count_once() {
+    let mut d = Driver::new(kit());
+    d.user("Read a.txt.");
+    d.call_tools(&[("read_file", READ); 6]);
+    for n in 0..6 {
+        let call = d.runs[n].0.call.clone();
+        d.tool_ok(&call, "hello");
+    }
+    assert!(!results(&d).iter().any(noted));
+    round(&mut d, "read_file", READ, "hello");
+    assert!(!results(&d).iter().any(noted));
+    round(&mut d, "read_file", READ, "hello");
+    assert!(results(&d).last().is_some_and(noted), "the third step");
+    d.reply("Done.");
+    d.check();
+}
+
 // RUN-22
 #[test]
 fn record_from_log_matches_live() {
@@ -176,7 +199,6 @@ fn record_from_log_matches_live() {
         ("read_file", READ, "hello"),
         ("list_dir", "{}", "a.txt"),
         ("process_read", "{}", "x"),
-        ("read_file", READ, "hello"),
     ];
     let mut live = Record::default();
     let mut verdicts = Vec::new();
@@ -185,6 +207,7 @@ fn record_from_log_matches_live() {
         let input: Value = serde_json::from_str(input).unwrap();
         let digest = result_digest(&[Block::text(text)]);
         verdicts.push(live.push(signature(tool, &input), digest));
+        live.next_step();
         assert_eq!(Record::from_log(d.s.events(), &turn(&d)), live);
     }
     let notes: Vec<bool> = results(&d).iter().map(noted).collect();

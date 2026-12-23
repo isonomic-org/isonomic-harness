@@ -166,6 +166,11 @@ impl Watch {
             }
             self.seen.retain(|_, list| !list.is_empty());
         }
+        // A drawn line (`-----`, `=====`) is one mark over and over: no loop.
+        let first = self.window[0];
+        if !first.is_alphanumeric() && self.window.iter().all(|c| *c == first) {
+            return None;
+        }
         let text: String = self.window.iter().collect();
         let list = self.seen.entry(hash(text.as_bytes())).or_default();
         list.retain(|q| start - q <= HORIZON);

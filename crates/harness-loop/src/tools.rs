@@ -8,6 +8,7 @@
 
 use crate::decide::DenialKey;
 use crate::machine::{Phase, Session, Step};
+use crate::repeat::{self, Repeat};
 use crate::*;
 use harness_core::access::Access;
 use harness_core::skills;
@@ -134,6 +135,7 @@ impl Session {
             );
         }
         if let Some(t) = self.turn.as_mut() {
+            t.repeats.next_step();
             t.phase = Phase::Tools(Calls {
                 step: step.id.clone(),
                 started: step.started,
@@ -338,6 +340,16 @@ impl Session {
             }
         }
         let mut done = limit_output(done, max);
+        let repeat = match self.turn.as_mut() {
+            Some(t) => {
+                let digest = repeat::result_digest(&done.content);
+                t.repeats.push(repeat::call_signature(&rec), digest)
+            }
+            None => Repeat::None,
+        };
+        if repeat == Repeat::Note {
+            done.content = repeat::with_note(done.content);
+        }
         let memory = (done.outcome == ToolOutcome::Ok).then(|| std::mem::take(&mut done.memory));
         for mut a in done.artifacts.clone() {
             a.call = Some(id.clone());
@@ -363,6 +375,11 @@ impl Session {
             }),
         );
         self.emit_memory(&step, memory.unwrap_or_default());
+        if repeat == Repeat::Stop {
+            let code = runtime::errors::LOOP_REPEATED_CALLS;
+            let err = ErrorInfo::new(code, runtime::REPEATED_CALLS);
+            return self.stop_with(TurnStop::Failed, None, Some(err));
+        }
         self.drive();
     }
 }

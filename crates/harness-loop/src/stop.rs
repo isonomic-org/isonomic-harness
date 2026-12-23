@@ -49,7 +49,12 @@ impl Session {
         self.failed = true;
     }
 
-    pub(crate) fn stop_with(&mut self, stop: TurnStop, budget: Option<BudgetHit>, error: Option<ErrorInfo>) {
+    pub(crate) fn stop_with(
+        &mut self,
+        stop: TurnStop,
+        budget: Option<BudgetHit>,
+        error: Option<ErrorInfo>,
+    ) {
         let Some(t) = self.turn.as_mut() else {
             self.out.push(Output::Refused(Refusal::NotRunning));
             return;

@@ -100,7 +100,14 @@ fn missing_usage_falls_back_to_estimate() {
     d.user("Write four hundred letters, then check the time.");
     let step = d.step();
     let estimate = d.last_request().estimate_tokens();
-    let letters: String = "abcd".repeat(100);
+    let mut r = 1u64;
+    let letter = |_| {
+        r = r
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (b'a' + ((r >> 33) % 26) as u8) as char
+    };
+    let letters: String = (0..400).map(letter).collect();
     d.model(ModelEvent::Text(letters));
     call_now(&mut d, Usage::default());
     assert_eq!(step_end(&d, &step).usage, Some(Usage::default()));

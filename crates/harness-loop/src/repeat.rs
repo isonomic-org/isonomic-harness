@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Repeated calls: a turn's record of finished calls, each kept as the
-//! signature of its call and the digest of its result. When the newest
+//! signature of its call and the digest of its result. Equal calls with
+//! equal results in one step count once: the model had not read the first
+//! result when it made the second. When the newest
 //! entries repeat a cycle of one, two or three calls, the third repetition
 //! earns the result a note and the fifth ends the turn.
 
@@ -68,14 +70,26 @@ pub enum Repeat {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Record {
     calls: Vec<(u64, u64)>,
+    /// What the running step added.
+    step: Vec<(u64, u64)>,
 }
 
 impl Record {
+    /// A new step starts: its calls are made knowing the results so far.
+    pub fn next_step(&mut self) {
+        self.step.clear();
+    }
+
     /// Adds a finished call and judges it: for a cycle of 1, 2 or 3 calls
     /// (of 2 or 3 not all equal), the count is how many complete copies of
     /// it end the record; the largest count decides.
     pub fn push(&mut self, signature: u64, digest: u64) -> Repeat {
-        self.calls.push((signature, digest));
+        let entry = (signature, digest);
+        if self.step.contains(&entry) {
+            return Repeat::None;
+        }
+        self.step.push(entry);
+        self.calls.push(entry);
         if self.calls.len() > KEPT {
             self.calls.remove(0);
         }
@@ -107,6 +121,7 @@ impl Record {
         let mut calls: BTreeMap<&CallId, u64> = BTreeMap::new();
         for e in events.iter().filter(|e| e.turn.as_ref() == Some(turn)) {
             match &e.event {
+                Event::StepStart(_) => record.next_step(),
                 Event::ToolCall(c) => {
                     calls.insert(&c.call, call_signature(c));
                 }
@@ -147,7 +162,9 @@ pub(crate) fn with_note(mut content: Vec<Block>) -> Vec<Block> {
 /// `content` as it was before `with_note`.
 fn without_note(content: &[Block]) -> Vec<Block> {
     let mut content = content.to_vec();
-    let at = content.iter().rposition(|b| matches!(b, Block::Text { .. }));
+    let at = content
+        .iter()
+        .rposition(|b| matches!(b, Block::Text { .. }));
     if let Some(Block::Text { text }) = at.map(|i| &mut content[i]) {
         let tail = format!("\n{REPEAT_NOTE}");
         if let Some(head) = text.strip_suffix(&tail) {
