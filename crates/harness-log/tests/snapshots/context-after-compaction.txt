@@ -1,6 +1,6 @@
 <SYSTEM 83 bytes b0a5b487926d38df>
 <TOOLS 2 3a6ca55a2302a512>
-user: Day 1 (14 Nov): collected 14 supplier updates; lead times stable; two suppliers expect slower deliveries next week.
+user: Summary of the earlier conversation, for reference. Act only on the messages after it.\nDay 1 (14 Nov): collected 14 supplier updates; lead times stable; two su [+43]
 user: Current date: Sunday, 15 November 2026 (America/New_York). Language: en.
 assistant: Collecting today's items.
 call collect_items {"since":"2026-11-14","source":"supplier-inbox"}

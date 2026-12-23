@@ -60,16 +60,19 @@ fn the_compaction_budget_fits_the_models_context() {
         cfg.clone().with_context(0).compaction_budget(),
         preset_budget
     );
-    // A roomy model: still the preset's budget.
-    let roomy = cfg.clone().with_context(preset_budget + out + 1);
+    // A roomy model, whose window's 85 percent holds the budget: still
+    // the preset's budget.
+    let roomy = cfg
+        .clone()
+        .with_context((preset_budget * 100).div_ceil(85) + out);
     assert_eq!(roomy.compaction_budget(), preset_budget);
-    // A small one: its context less room for the reply.
+    // A small one: 85 percent of its context less room for the reply.
     let small = cfg.clone().with_context(preset_budget + out - 100);
-    assert_eq!(small.compaction_budget(), preset_budget - 100);
-    // A tiny one: never less than half its context.
+    assert_eq!(small.compaction_budget(), (preset_budget - 100) * 85 / 100);
+    // A tiny one: the reply's room is never more than half its context.
     assert_eq!(
         cfg.with_context(600).compaction_budget(),
-        600 - out.min(300)
+        (600 - out.min(300)) * 85 / 100
     );
 }
 
@@ -128,11 +131,12 @@ fn the_chat_presets_budget_follows_an_8192_token_window() {
     assert_eq!(chat.preset.model.max_output_tokens, 1024);
     // No window known: the preset's budget.
     assert_eq!(chat.compaction_budget(), 24_000);
-    // An 8,192-token window: the window less the reply's 1,024, whether
-    // the session runs on the preset's model or a picked one.
-    assert_eq!(chat.clone().with_context(8192).compaction_budget(), 7168);
+    // An 8,192-token context: 85 percent of the window, the context less
+    // the reply's 1,024, whether the session runs on the preset's model or
+    // a picked one.
+    assert_eq!(chat.clone().with_context(8192).compaction_budget(), 6092);
     let picked = chat.clone().with_model(Some(PICKED)).with_context(8192);
-    assert_eq!(picked.compaction_budget(), 7168);
+    assert_eq!(picked.compaction_budget(), 6092);
     // A window with room to spare leaves the preset's budget.
     assert_eq!(chat.with_context(32_768).compaction_budget(), 24_000);
 }

@@ -186,8 +186,9 @@ impl SessionStore for MemoryStore {
         events: &'a [SessionEvent],
     ) -> BoxFuture<'a, Result<(), StoreError>> {
         let mut inner = self.lock();
-        let log = inner.logs.entry(session.clone()).or_default();
-        let first = log.last().map_or(1, |e| e.seq + 1);
+        let first = (inner.logs.get(session))
+            .and_then(|log| log.last())
+            .map_or(1, |e| e.seq + 1);
         for (next, e) in (first..).zip(events) {
             if e.seq != next || &e.session != session {
                 return ready(Err(StoreError::Conflict {
@@ -196,6 +197,8 @@ impl SessionStore for MemoryStore {
                 }));
             }
         }
+        // Only a batch that is taken makes the session known.
+        let log = inner.logs.entry(session.clone()).or_default();
         log.extend_from_slice(events);
         ready(Ok(()))
     }

@@ -330,12 +330,20 @@ fn compaction_trims_long_results_and_replay_stays_exact() {
         call: call_of(&d, 0),
         output: ToolOutput::Done(ToolDone::ok(long)),
     });
-    let c = d
-        .last_of(|e| match e {
+    // The open turn's last results are trimmed only against the window:
+    // the reply reads the whole note, over the soft budget.
+    let compacted = |d: &Driver| {
+        d.last_of(|e| match e {
             Event::Compacted(c) => Some(c.clone()),
             _ => None,
         })
-        .unwrap();
+    };
+    assert!(compacted(&d).is_none());
+    assert!(d.last_request().estimate_tokens() > 2_000);
+    d.reply("It lists 900 lines.");
+    // The next turn's request trims it.
+    d.user("How many lines again?");
+    let c = compacted(&d).unwrap();
     assert_eq!(c.trimmed.len(), 1);
     assert!(c.tokens_after <= 2_000 && c.tokens_before > 2_000);
     assert!(d.last_request().estimate_tokens() <= 2_000);

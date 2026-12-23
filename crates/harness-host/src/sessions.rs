@@ -95,21 +95,6 @@ impl Inner {
         })
     }
 
-    /// `cfg` for the model the session runs on: the picked model's name,
-    /// if there is one, and the context size of whichever model it is, so
-    /// compaction fits the model's real window and not only the preset's
-    /// budget.
-    pub(crate) fn model_config(
-        &self,
-        cfg: harness_loop::Config,
-        model: Option<&str>,
-    ) -> harness_loop::Config {
-        let cfg = cfg.with_model(model);
-        let caps = self.deps.model.caps(&cfg.preset.model.id);
-        cfg.with_tool_calls(caps.tools)
-            .with_context(caps.context_tokens)
-    }
-
     pub(crate) fn loop_config(
         &self,
         preset: &Preset,
@@ -218,9 +203,8 @@ pub(crate) fn refused(outs: &[Output]) -> Option<HostError> {
     outs.iter().find_map(|o| match o {
         Output::Refused(Refusal::SessionFailed) => Some(HostError::SessionFailed),
         Output::Refused(Refusal::ContinueRefused(r)) => Some(HostError::ContinueRefused(r.clone())),
-        Output::Refused(Refusal::Busy) => {
-            Some(HostError::ContinueRefused("A turn is running.".into()))
-        }
+        Output::Refused(Refusal::Busy) => Some(HostError::Busy),
+        Output::Refused(Refusal::NothingToCompact) => Some(HostError::NothingToCompact),
         _ => None,
     })
 }

@@ -302,6 +302,9 @@ pub struct Preset {
     pub memory: MemorySettings,
     /// Budget limits.
     pub limits: Limits,
+    /// Run one last reply that calls no tool when the step limit ends a
+    /// turn whose last reply asked for tools (`limits.wrap_up`).
+    pub wrap_up: bool,
     /// The policy profile.
     pub policy: PolicySettings,
     /// The context link.

@@ -22,7 +22,11 @@
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
+//! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages, two summaries not kept, so the guard is on |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
+//! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
+//! | wrap-up | A turn that spends its step limit on calls: the notice, a closing answer whose call is refused, and the notice in the next turn's history |
+//! | compact-request | Twelve turns under the budget, then a compaction the person asked for before the next reply |
 
 mod approval;
 mod asks;
@@ -30,6 +34,7 @@ mod asks_script;
 mod autonomous_run;
 mod chat_basic;
 mod client_gone;
+mod compact_request;
 mod components;
 mod display;
 mod faults_model;
@@ -42,8 +47,12 @@ pub mod kits_shell;
 pub mod kits_web;
 mod long_thread;
 pub mod memory;
+mod retry_overflow;
+mod script;
 pub mod skills_basic;
+mod summary_prefix;
 mod tool_heavy;
+mod wrap_up;
 
 use harness_core::*;
 
@@ -94,6 +103,10 @@ pub fn all() -> Vec<Fixture> {
         kits_browser(),
         memory(),
         faults_model(),
+        summary_prefix(),
+        retry_overflow(),
+        wrap_up(),
+        compact_request(),
     ]
 }
 
@@ -228,6 +241,42 @@ pub fn faults_model() -> Fixture {
     }
 }
 
+/// retry-overflow.
+pub fn retry_overflow() -> Fixture {
+    Fixture {
+        name: "retry-overflow",
+        committed: true,
+        events: retry_overflow::record(),
+    }
+}
+
+/// wrap-up.
+pub fn wrap_up() -> Fixture {
+    Fixture {
+        name: "wrap-up",
+        committed: true,
+        events: wrap_up::record(),
+    }
+}
+
+/// compact-request.
+pub fn compact_request() -> Fixture {
+    Fixture {
+        name: "compact-request",
+        committed: true,
+        events: compact_request::record(),
+    }
+}
+
+/// summary-prefix.
+pub fn summary_prefix() -> Fixture {
+    Fixture {
+        name: "summary-prefix",
+        committed: true,
+        events: summary_prefix::record(),
+    }
+}
+
 /// asks.
 pub fn asks() -> Fixture {
     Fixture {
@@ -264,9 +313,11 @@ pub fn client_gone() -> Fixture {
     }
 }
 
-/// Events as a JSONL generation.
+/// Events as a JSONL generation, under the header
+/// [`LogHeader::for_events`] gives them.
 pub fn to_jsonl(events: &[SessionEvent]) -> String {
-    let mut out = serde_json::to_string(&LogHeader::current()).expect("header serializes");
+    let header = LogHeader::for_events(events);
+    let mut out = serde_json::to_string(&header).expect("header serializes");
     out.push('\n');
     for event in events {
         out.push_str(&serde_json::to_string(event).expect("event serializes"));
@@ -292,10 +343,15 @@ pub fn manifest(fixtures: &[Fixture]) -> String {
             })
         })
         .collect();
+    // The highest revision a fixture's header names, not the build's.
+    let revision = (fixtures.iter())
+        .map(|f| LogHeader::for_events(&f.events).revision)
+        .max()
+        .unwrap_or(1);
     let doc = serde_json::json!({
         "format": LOG_FORMAT,
         "version": SCHEMA_VERSION,
-        "revision": SCHEMA_REVISION,
+        "revision": revision,
         "generator": "cargo xtask fixtures",
         "fixtures": entries,
     });

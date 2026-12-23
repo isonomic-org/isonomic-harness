@@ -87,8 +87,9 @@ fn an_answer_over_the_bound_is_refused_and_a_shorter_one_is_taken() {
 #[test]
 fn an_event_too_long_for_the_log_is_not_written_and_faults_the_session() {
     let (m, a, s) = setup();
-    // A reply longer than a log line, from the model.
-    m.model.text(&"x".repeat(LINE_MAX));
+    // A reply longer than a log line, from the model; in a code block,
+    // where a repeating text is not stopped.
+    m.model.text(&format!("```\n{}", "x".repeat(LINE_MAX)));
     let _ = m.block_on(m.host.send(&a, &s, text("Hi.")));
 
     let log = m.log(&s);

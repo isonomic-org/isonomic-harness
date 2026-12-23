@@ -11,9 +11,11 @@
 //!
 //! Guarantees:
 //!
-//! - Every model request is built from the log with
-//!   `harness_log::history::request_for` right after its `step.start` is
-//!   written, so replaying the log rebuilds it byte for byte.
+//! - Every model request is built right after its `step.start` is
+//!   written, from the session's `harness_log::view::HistoryView`, whose
+//!   requests equal `harness_log::history::request_for`'s, so replaying
+//!   the log rebuilds it byte for byte. Debug builds check every request
+//!   against `request_for`.
 //! - Cancel works at every await point: a cancelled reply is sealed with its
 //!   partial text, the attempt is recorded, and every outstanding call gets
 //!   a result.
@@ -22,13 +24,19 @@
 
 mod ask;
 mod client_status;
+mod compact;
 mod context;
 mod decide;
 mod display;
 mod gates;
+mod io;
 mod machine;
 mod memory;
+pub mod repeat;
+pub mod repeat_text;
+mod report;
 mod resolve;
+mod seal;
 mod steps;
 mod stop;
 mod stream;
@@ -36,6 +44,7 @@ mod subagent;
 mod title;
 mod tools;
 mod widgets;
+mod wrap_up;
 
 pub use ask::{ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
@@ -45,14 +54,15 @@ pub use widgets::{FIND_WIDGET, WIDGET_BYTES, WIDGET_UNKNOWN};
 
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
-pub use machine::Session;
+pub use io::{Input, Output, Refusal};
+pub use machine::{Session, VIEW_IDLE_MS};
 pub use memory::{more_line, Placed};
+pub use report::{ContextKind, ContextReport, Report, StepReport};
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
 };
 pub use tools::MAX_STEP_CALLS;
 
-use harness_core::access::{Access, GrantAnswer};
 use harness_core::components::{self, Components};
 use harness_core::*;
 use harness_log::ModelEvent;
@@ -90,6 +100,9 @@ pub struct Config {
     /// Whether the session's model calls tools, as the host's model caps
     /// say. A model that does not is offered no display tools.
     pub calls_tools: bool,
+    /// Whether the session's model reasons, as the host's model caps say.
+    /// A reply step on one that does not asks for no reasoning.
+    pub reasons: bool,
     /// The skill catalog (`docs/skills.md`): the last section of the
     /// system prompt while the session offers skills, `None` otherwise.
     /// The host builds it once, when the session starts.
@@ -103,6 +116,10 @@ pub struct Config {
     /// ask tools, only these are offered, and the catalog joins the system
     /// prompt while one is. `None`: the preset's, as listed.
     pub components: Option<Components>,
+    /// Tokens per 1,000 plain characters of the session's model, when
+    /// the engine measured it with the model's tokenizer. `None`: the
+    /// estimate counts 250.
+    pub tokens_per_kchar: Option<u32>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -126,9 +143,11 @@ impl Config {
             max_tool_output: 65_536,
             context_tokens: None,
             calls_tools: true,
+            reasons: true,
             skills: None,
             memory: None,
             components: None,
+            tokens_per_kchar: None,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -209,6 +228,13 @@ impl Config {
         self
     }
 
+    /// The config with whether the model reasons, from the host's model
+    /// caps.
+    pub fn with_reasoning(mut self, reasons: bool) -> Self {
+        self.reasons = reasons;
+        self
+    }
+
     /// The config with the components the app offered (`session.start`'s
     /// `components`), offering display and ask tools again.
     pub fn with_components(mut self, offered: Option<Components>) -> Self {
@@ -237,12 +263,39 @@ impl Config {
         self
     }
 
+    /// The measured tokens per 1,000 plain characters of the model, if
+    /// any (`tokens_per_kchar`).
+    pub fn with_rate(mut self, per_kchar: Option<u32>) -> Self {
+        self.tokens_per_kchar = per_kchar;
+        self
+    }
+
     /// What a request may hold before compaction: the preset's budget, and
-    /// no more than the model's context less room for the reply (the output
-    /// limit, or half the context when the limit is larger than that).
+    /// no more than 85 percent of the window (`budget_after(0)`).
     pub fn compaction_budget(&self) -> u64 {
+        self.budget_after(0)
+    }
+
+    /// The hard window after `overflows` context overflows in the
+    /// session: `window_tokens()` times 100, 85 or 70 percent.
+    pub fn window_after(&self, overflows: u32) -> Option<u64> {
+        let percent = u64::from(steps::window_percent(overflows));
+        self.window_tokens().map(|w| w * percent / 100)
+    }
+
+    /// The trigger: the smaller of the preset's budget and 85 percent of
+    /// `window_after(overflows)`; the preset's budget alone when the
+    /// context is unknown.
+    pub fn budget_after(&self, overflows: u32) -> u64 {
         let preset = self.preset.compaction.budget_tokens;
-        self.window_tokens().map_or(preset, |w| preset.min(w))
+        let window = self.window_after(overflows);
+        window.map_or(preset, |w| preset.min(w * 85 / 100))
+    }
+
+    /// The low-water mark: 70 percent of `budget_after(overflows)`. A
+    /// compaction goes on until the estimate is at or under it.
+    pub fn low_water_after(&self, overflows: u32) -> u64 {
+        self.budget_after(overflows) * 70 / 100
     }
 
     /// The most a request may hold on the session's model: its context
@@ -270,142 +323,6 @@ impl Config {
         }
         self
     }
-}
-
-/// One input to the loop.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Input {
-    /// The person sent input. `context` is what the engine knows (local
-    /// date, time zone, language, and a location only when the person opted
-    /// in); the context link applies the preset's settings to it.
-    User {
-        /// The message.
-        content: Vec<Block>,
-        /// The request context.
-        context: Option<RequestContext>,
-        /// The memory the host placed for the turn, recorded on its
-        /// context record by reference; `None` for a session without
-        /// memory.
-        memory: Option<Placed>,
-    },
-    /// Continue the sealed partial reply of the last turn.
-    Continue,
-    /// Stop the current turn.
-    Cancel,
-    /// A budget kept by the host (per session or per app) ran out.
-    BudgetStop(BudgetHit),
-    /// The host's watchdog or executor found a fault: seal the turn as
-    /// failed, write `session.status(failed)`, take no more input.
-    Fail(ErrorInfo),
-    /// A streamed event for a step's request. One for a step that is no
-    /// longer the running one (a stream that outlived a cancel) is dropped.
-    Model {
-        /// The step whose request streamed it.
-        step: StepId,
-        /// The event.
-        event: ModelEvent,
-    },
-    /// A step's request failed. Dropped, as a streamed event is, when the
-    /// step is no longer the running one.
-    ModelError {
-        /// The step whose request failed.
-        step: StepId,
-        /// The failure.
-        error: ErrorInfo,
-    },
-    /// A tool finished, or asks the person.
-    Tool {
-        /// The call.
-        call: CallId,
-        /// Its output.
-        output: ToolOutput,
-    },
-    /// An approval was decided. The host has checked who decided and their
-    /// user-action token.
-    Decision(ApprovalDecision),
-    /// The host resolved a kit call ([`Output::Resolve`]): the access and
-    /// the grant check's answer, or the failure that is the call's result.
-    Resolved {
-        /// The call.
-        call: CallId,
-        /// What resolving and the grant check said.
-        result: Result<(Access, GrantAnswer), ToolDone>,
-    },
-    /// A question was answered.
-    Answer(Answer),
-    /// The owner app disconnected.
-    ClientGone,
-    /// The owner app reconnected.
-    ClientBack,
-    /// The tool set changed (a client registered tools).
-    Tools(Vec<ToolSpec>),
-    /// The person renamed the session.
-    Rename(String),
-    /// Check deadlines: approvals and client calls.
-    Tick,
-    /// Output of a running call so far, for the live channel only
-    /// (`tool_output` deltas); refused once the call is not running.
-    ToolProgress {
-        /// The call.
-        call: CallId,
-        /// The appended output.
-        text: String,
-    },
-}
-
-/// One output of the loop.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Output {
-    /// Persist, then publish.
-    Event(SessionEvent),
-    /// Publish on the lossy live channel; never stored.
-    Delta(LiveDelta),
-    /// Make this request; stream its events back as [`Input::Model`].
-    Request {
-        /// The step.
-        step: StepId,
-        /// The request, exactly as replay rebuilds it.
-        request: harness_log::ModelRequest,
-    },
-    /// Abandon the step's request.
-    CancelRequest(StepId),
-    /// Run this call: an engine tool in the host, a client tool in the app.
-    RunTool {
-        /// The call as recorded.
-        call: ToolCall,
-        /// Its tool.
-        spec: ToolSpec,
-    },
-    /// Resolve a kit call (its spec has a scope) before policy judges it:
-    /// ask the tool for its access and the grants for the tool's act on
-    /// that scope, then answer with [`Input::Resolved`].
-    Resolve {
-        /// The call as recorded.
-        call: ToolCall,
-        /// Its tool.
-        spec: ToolSpec,
-    },
-    /// Abandon a running call.
-    CancelTool(CallId),
-    /// An input could not be taken; nothing was written.
-    Refused(Refusal),
-    /// The turn closed and nothing more is owed.
-    Idle,
-}
-
-/// Why an input was not taken.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Refusal {
-    /// A turn is running.
-    Busy,
-    /// Nothing is running.
-    NotRunning,
-    /// Continue is not possible: the reason, for the person.
-    ContinueRefused(String),
-    /// The session failed and takes no more input.
-    SessionFailed,
-    /// No such approval, question or call is open.
-    NotOpen,
 }
 
 /// What a link sees before a step.

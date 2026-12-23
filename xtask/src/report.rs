@@ -10,165 +10,28 @@
 //!   rebuild its last request): under 100 ms.
 //! - The memory block over 2,000 memories (rank them and place what fits
 //!   the Intel profile's budget): under 20 ms.
+//! - The loop's overhead per step after 400 turns: at most 12 times that
+//!   after 50, so a long thread's steps do not cost its whole log.
 //!
-//! Each figure is the median of five runs.
+//! Each figure is the median of five runs. The report also prints, for
+//! each fixture, how many replies kept the prefix of the request before
+//! them and why the others did not; that part has no budget.
 
 use harness_core::*;
 use harness_host::{AppKind, CreateOptions, Input as HostInput, MemoryHost};
+use harness_log::decode;
 use harness_log::history::request_for;
-use harness_log::{decode, ModelEvent, ModelStop};
-use harness_loop::{Config, Input, Output, Session};
 use harness_memory::{block, Memory, MemoryKind, Origin, Place};
-use harness_tools::{ToolDone, ToolOutput};
-use std::time::{Duration, Instant};
+use std::time::Instant;
+
+mod overhead;
+mod prefix;
 
 const TURNS: usize = 17;
 
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(|a, b| a.total_cmp(b));
     v[v.len() / 2]
-}
-
-/// A streamed event for the step that is running: the log's last
-/// `step.start`.
-fn model(s: &Session, event: ModelEvent) -> Input {
-    let step = s.events().iter().rev().find_map(|e| match e.event {
-        Event::StepStart(_) => e.step.clone(),
-        _ => None,
-    });
-    Input::Model {
-        step: step.expect("a step is running"),
-        event,
-    }
-}
-
-fn usage() -> Usage {
-    Usage {
-        input_tokens: 100,
-        output_tokens: 10,
-        ..Usage::default()
-    }
-}
-
-/// The loop alone: (ms per step, events, steps).
-fn loop_run() -> (f64, usize, usize) {
-    let preset = harness_preset::builtin("chat")
-        .and_then(|(_, p)| p.preset)
-        .expect("chat preset");
-    let now_tool = ToolSpec {
-        scope: None,
-        name: "now".into(),
-        description: "The time.".into(),
-        input_schema: Value::object([("type", Value::from("object"))]),
-        kind: ToolKind::Engine,
-        effects: vec![],
-        concurrency: Concurrency::Parallel,
-    };
-    let cfg = Config::new(preset.clone(), Some(Profile::Standard), vec![now_tool]);
-    let start = SessionStart {
-        class: SessionClass::Interactive,
-        app: AppId::from("chat"),
-        principal: Principal {
-            kind: PrincipalKind::User,
-            id: None,
-        },
-        preset: preset.reference.clone(),
-        parent: None,
-        profile: Some(Profile::Standard),
-        model: None,
-        limits: None,
-        components: None,
-    };
-    let mut t: Millis = 1_794_646_800_000;
-    let (mut s, _) = Session::create(cfg, SessionId::from("ses_report"), start, t);
-    let mut spent = Duration::ZERO;
-    let mut steps = 0;
-    let mut feed = |s: &mut Session, input: Input| -> Vec<Output> {
-        t += 50;
-        let t0 = Instant::now();
-        let out = s.handle(t, input);
-        spent += t0.elapsed();
-        out
-    };
-    for i in 0..TURNS {
-        let ctx = RequestContext {
-            folders: Vec::new(),
-            date: "2026-11-15".into(),
-            time_zone: "America/New_York".into(),
-            language: "en".into(),
-            location: None,
-        };
-        feed(
-            &mut s,
-            Input::User {
-                memory: None,
-                content: vec![Block::text(format!("Question {i}: what time is it?"))],
-                context: Some(ctx),
-            },
-        );
-        let input = model(
-            &s,
-            ModelEvent::ToolCall {
-                tool: "now".into(),
-                input: "{}".into(),
-            },
-        );
-        feed(&mut s, input);
-        let input = model(
-            &s,
-            ModelEvent::Done {
-                stop: ModelStop::ToolUse,
-                usage: usage(),
-            },
-        );
-        let outs = feed(&mut s, input);
-        let call = outs.iter().find_map(|o| match o {
-            Output::RunTool { call, .. } => Some(call.call.clone()),
-            _ => None,
-        });
-        if let Some(call) = call {
-            feed(
-                &mut s,
-                Input::Tool {
-                    call,
-                    output: ToolOutput::Done(ToolDone::ok("10:00")),
-                },
-            );
-        }
-        let input = model(&s, ModelEvent::Text(format!("It is 10:00 (answer {i}).")));
-        feed(&mut s, input);
-        let input = model(
-            &s,
-            ModelEvent::Done {
-                stop: ModelStop::End,
-                usage: usage(),
-            },
-        );
-        feed(&mut s, input);
-        if i == 0 {
-            // The title step.
-            let input = model(&s, ModelEvent::Text("Time questions".into()));
-            feed(&mut s, input);
-            let input = model(
-                &s,
-                ModelEvent::Done {
-                    stop: ModelStop::End,
-                    usage: usage(),
-                },
-            );
-            feed(&mut s, input);
-        }
-    }
-    for e in s.events() {
-        if matches!(e.event, Event::StepStart(_)) {
-            steps += 1;
-        }
-    }
-    (
-        spent.as_secs_f64() * 1000.0 / steps as f64,
-        s.events().len(),
-        steps,
-    )
 }
 
 /// The whole host over MemoryHost: (ms per step, events, steps).
@@ -305,7 +168,7 @@ pub fn run() -> Result<(), String> {
         .ok_or("no long-thread")?
         .jsonl();
     for _ in 0..5 {
-        let (ms, e, s) = loop_run();
+        let (ms, e, s) = overhead::loop_run(TURNS);
         lp.push(ms);
         (le, ls) = (e, s);
         let (ms, e, s) = host_run();
@@ -350,6 +213,10 @@ pub fn run() -> Result<(), String> {
             if pass { "pass" } else { "FAIL" }
         );
     }
+    let step = overhead::measure();
+    ok &= step.linear();
+    println!("\n{step}");
+    println!("\n{}", prefix::table()?);
     if ok {
         Ok(())
     } else {

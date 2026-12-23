@@ -136,6 +136,8 @@ fn a_retried_reply_mints_new_ids() {
     let mut err = ErrorInfo::new("model.overloaded", "Busy.");
     err.transient = true;
     d.model_error(err);
+    // The retry waits for its wake.
+    d.wait_out();
     let after = deltas(&fragment(&mut d, 0, "show_table", "{"))[0]
         .call
         .clone();
@@ -203,6 +205,8 @@ fn after_a_resume_no_id_minted_early_is_given_again() {
     let mut err = ErrorInfo::new("model.overloaded", "Busy.");
     err.transient = true;
     d.model_error(err);
+    // The retry waits for its wake.
+    d.wait_out();
     fragment(&mut d, 0, "show_table", "{");
     d.model(ModelEvent::ToolCall {
         tool: "show_table".into(),

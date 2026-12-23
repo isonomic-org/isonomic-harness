@@ -6,7 +6,7 @@
 
 use super::scripted::{done, Reply, CONTEXT_OVERFLOW};
 use harness_core::future::Stream;
-use harness_core::{Clock, ErrorInfo, Millis};
+use harness_core::{runtime, Clock, ErrorInfo, Millis};
 use harness_log::{ModelEvent, ModelStop};
 use std::collections::VecDeque;
 use std::pin::Pin;
@@ -37,7 +37,7 @@ pub enum ModelFault {
     RateLimit(u64),
     /// The stream fails with `model.server_error`.
     ServerError,
-    /// The stream fails with `model.context_overflow`.
+    /// The stream fails with `context.overflow`.
     Overflow,
     /// Text, then the final event with stop `MaxTokens`.
     MaxTokens(String),
@@ -63,7 +63,7 @@ impl ModelFault {
         };
         let events = match self {
             ResetBeforeFirst => vec![fails(
-                "model.unreachable",
+                runtime::errors::MODEL_UNREACHABLE,
                 "The model server could not be reached.",
             )],
             DisconnectAfterPartial(t) => vec![
@@ -81,7 +81,7 @@ impl ModelFault {
                 Ok(done(ModelStop::ToolUse)),
             ],
             RateLimit(ms) => vec![fails(
-                "model.rate_limited",
+                runtime::errors::MODEL_RATE_LIMITED,
                 &format!("The model server is busy. Retry after {ms} ms."),
             )],
             ServerError => vec![fails("model.server_error", "The model server failed.")],

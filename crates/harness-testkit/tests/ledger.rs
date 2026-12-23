@@ -5,7 +5,7 @@
 //! explained by its last entry, the re-run skip list is well formed, and
 //! the newest fixture is valid and round-trips.
 
-use harness_core::{LogHeader, SessionEvent, JSON_SCHEMA};
+use harness_core::{LogHeader, SessionEvent};
 use harness_testkit::ledger::{check_ledger, check_rerun_list, parse_ledger, Entry};
 use harness_testkit::{fixtures, schema_check};
 use serde_json::json;
@@ -135,8 +135,9 @@ fn the_rerun_list_is_well_formed() {
         .iter()
         .filter_map(|i| i["fixture"].as_str())
         .collect();
-    assert!(!listed.contains(&"faults-model"));
-    assert_eq!(listed.len(), names.len() - 1);
+    let reruns = ["faults-model", "summary-prefix", "retry-overflow"];
+    assert!(reruns.iter().all(|f| !listed.contains(f)), "{listed:?}");
+    assert_eq!(listed.len(), names.len() - reruns.len());
 }
 
 #[test]
@@ -145,10 +146,10 @@ fn the_faults_fixture_validates_and_round_trips() {
     assert!(fixture.committed);
     assert!(FAULTS == fixture.jsonl(), "run `cargo xtask fixtures`");
     assert!(FAULTS.len() < 20 * 1024, "{} bytes", FAULTS.len());
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = schema_check::event_schema();
     let mut lines = FAULTS.lines();
     let header: LogHeader = serde_json::from_str(lines.next().unwrap()).unwrap();
-    assert_eq!(header, LogHeader::current());
+    assert_eq!(header, LogHeader::for_events(&fixture.events));
     let mut types = Vec::new();
     for (n, line) in lines.enumerate() {
         let value: serde_json::Value = serde_json::from_str(line).unwrap();

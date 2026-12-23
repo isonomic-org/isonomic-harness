@@ -9,11 +9,12 @@
 use harness_core::*;
 use harness_host::*;
 
-/// Eight turns of about 1,300 tokens each on the chat preset: more than an
-/// 8,192-token window holds, far less than the preset's 24,000, and few
-/// enough per turn that the four turns the preset keeps whole still fit. Returns
-/// how many times the session compacted, and the largest request sent, in
-/// estimated tokens.
+/// Eight turns of about 1,300 tokens each on the chat preset (89 sentences
+/// of 51 plain characters and a full stop, 159 twelfths each: 1,297 tokens
+/// with the margin): more than an 8,192-token window holds, far less than
+/// the preset's 24,000, and few enough per turn that the four turns the
+/// preset keeps whole still fit. Returns how many times the session
+/// compacted, and the largest request sent, in estimated tokens.
 fn run(context: u64, model: Option<&str>) -> (usize, u64) {
     let m = MemoryHost::new();
     m.model.set_context(context);
@@ -25,7 +26,7 @@ fn run(context: u64, model: Option<&str>) -> (usize, u64) {
     let s = m
         .block_on(m.host.create_session(&a, &PresetId::from("chat"), opts))
         .unwrap();
-    let long = "A sentence about gardens and the weather in spring. ".repeat(100);
+    let long = "A sentence about gardens and the weather in spring. ".repeat(89);
     for i in 0..8 {
         let input = Input {
             content: vec![Block::text(format!("Question {i}. {long}"))],

@@ -25,6 +25,7 @@ fn request(messages: Vec<Message>) -> ModelRequest {
         privacy: Vec::new(),
         redacted: Vec::new(),
         as_of: 0,
+        hints: Default::default(),
     }
 }
 

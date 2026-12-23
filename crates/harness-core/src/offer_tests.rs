@@ -73,10 +73,59 @@ fn the_table_reads_as_the_design() {
     assert_eq!(row(Some(Profile::Intel)), (5, 4, Some(2048)));
     assert_eq!(row(Some(Profile::Standard)), (5, 12, Some(8192)));
     assert_eq!(row(Some(Profile::High)), (5, 20, Some(16384)));
+    // Nothing is offered; only the typed text kept follows the profile.
+    let nothing = |o: Offer| Offer {
+        keep_user_tokens: Offer::NONE.keep_user_tokens,
+        ..o
+    };
     for p in PROFILES {
-        assert_eq!(offer(p.as_ref(), SMALLEST_MODEL, true), Offer::NONE);
-        assert_eq!(offer(p.as_ref(), "local:default", false), Offer::NONE);
+        assert_eq!(
+            nothing(offer(p.as_ref(), SMALLEST_MODEL, true)),
+            Offer::NONE
+        );
+        assert_eq!(
+            nothing(offer(p.as_ref(), "local:default", false)),
+            Offer::NONE
+        );
     }
+}
+
+#[test]
+fn intel_trim_threshold_follows_result_cap() {
+    let rule = |p: Profile| offer(Some(&p), "local:default", true).trim(8_192, 2_048, 1_024);
+    let intel = rule(Profile::Intel);
+    assert_eq!(
+        (intel.over_bytes, intel.head_bytes, intel.tail_bytes),
+        (1_024, 512, 256)
+    );
+    let standard = rule(Profile::Standard);
+    assert_eq!(
+        (
+            standard.over_bytes,
+            standard.head_bytes,
+            standard.tail_bytes
+        ),
+        (4_096, 2_048, 1_024)
+    );
+    // A cap of at least twice the threshold, or none: the preset's own.
+    for p in [Profile::High, Profile::Low] {
+        let r = rule(p);
+        assert_eq!(
+            (r.over_bytes, r.head_bytes, r.tail_bytes),
+            (8_192, 2_048, 1_024)
+        );
+    }
+}
+
+#[test]
+fn typed_text_kept_follows_the_profile() {
+    let keep = |p: Option<Profile>, model: &str| offer(p.as_ref(), model, true).keep_user_tokens;
+    assert_eq!(keep(Some(Profile::Intel), "local:default"), 600);
+    assert_eq!(keep(Some(Profile::Intel), SMALLEST_MODEL), 600);
+    assert_eq!(keep(Some(Profile::Standard), "local:default"), 2_000);
+    assert_eq!(keep(Some(Profile::Low), "local:default"), 2_000);
+    assert_eq!(keep(Some(Profile::High), "local:default"), 4_000);
+    assert_eq!(keep(None, "local:default"), 4_000);
 }
 
 #[test]

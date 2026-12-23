@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What a session starts with: the components an app offers, checked at
-//! creation (`docs/components.md`), and what its log says it runs on when
-//! it loads.
+//! creation (`docs/components.md`), what its log says it runs on when it
+//! loads, and what its model can do.
 
+use crate::host::Inner;
 use crate::types::*;
 use harness_core::components::Components;
 use harness_core::*;
@@ -57,4 +58,24 @@ pub(crate) fn offered(
     }
     set.catalog = set.catalog_text().map(str::to_owned);
     Ok(Some(set))
+}
+
+impl Inner {
+    /// `cfg` for the model the session runs on: the picked model's name,
+    /// if there is one, the context size of whichever model it is, so
+    /// compaction fits the model's real window and not only the preset's
+    /// budget, and the tokens its tokenizer counts per 1,000 letters, when
+    /// measured.
+    pub(crate) fn model_config(
+        &self,
+        cfg: harness_loop::Config,
+        model: Option<&str>,
+    ) -> harness_loop::Config {
+        let cfg = cfg.with_model(model);
+        let caps = self.deps.model.caps(&cfg.preset.model.id);
+        cfg.with_tool_calls(caps.tools)
+            .with_reasoning(caps.reasoning)
+            .with_context(caps.context_tokens)
+            .with_rate(caps.tokens_per_kchar)
+    }
 }

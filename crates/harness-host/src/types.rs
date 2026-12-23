@@ -76,8 +76,10 @@ impl Caller {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityToken(pub String);
 
-/// Why a call failed.
+/// Why a call failed. Later revisions add variants: a caller outside the
+/// host matches with a wildcard arm.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum HostError {
     /// No such thing in the caller's scope (also another app's ids).
     NotFound,
@@ -119,12 +121,26 @@ pub enum HostError {
         /// The sentence.
         message: String,
     },
+    /// A turn is running and the call needs the session idle, or as many
+    /// messages wait for it as may.
+    Busy,
+    /// A compaction was asked for and there is nothing to gain.
+    NothingToCompact,
 }
 
 impl From<StoreError> for HostError {
     fn from(e: StoreError) -> Self {
         HostError::Store(e)
     }
+}
+
+/// The answer of [`Host::compact_session`](crate::Host::compact_session).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompactReport {
+    /// The estimate of the next request as the log stands, in tokens.
+    pub tokens_now: u64,
+    /// The estimate expected after the compaction.
+    pub tokens_expected: u64,
 }
 
 /// How much of the user's memory an app is granted.

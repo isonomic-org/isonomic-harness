@@ -147,7 +147,7 @@ fn the_catalog_never_exceeds_its_budget_and_never_lists_a_skill_without_its_kits
 }
 
 #[test]
-fn the_offer_order_is_named_then_pinned_then_most_recently_used() {
+fn the_offer_order_is_named_then_pinned_then_by_name() {
     let mut rng = Rng(0x5eed_0f0f_a5a5_1111);
     for _ in 0..500 {
         let stored: Vec<StoredSkill> = (0..2 + rng.below(30))
@@ -177,9 +177,8 @@ fn the_offer_order_is_named_then_pinned_then_most_recently_used() {
                 (Some(_), None) => {}
                 (None, Some(_)) => panic!("a named skill comes after one that is not"),
                 (None, None) => {
-                    let key = |s: &harness_skills::catalog::Skill| {
-                        (!s.pinned, std::cmp::Reverse(s.last_used), s.name.clone())
-                    };
+                    // When a skill was last used does not move it.
+                    let key = |s: &harness_skills::catalog::Skill| (!s.pinned, s.name.clone());
                     assert!(key(a) < key(b));
                 }
             }

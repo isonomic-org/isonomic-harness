@@ -1,0 +1,195 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The schema revision of a log file and the schema split into parts.
+
+mod common;
+
+use harness_core::*;
+use harness_testkit::schema_check;
+
+fn events(text: &str) -> Vec<SessionEvent> {
+    let lines = text.lines().skip(1);
+    lines.map(|l| serde_json::from_str(l).unwrap()).collect()
+}
+
+fn line(json: &str) -> SessionEvent {
+    serde_json::from_str(json).unwrap()
+}
+
+#[test]
+fn f1_header_revision_is_lowest_that_covers() {
+    // No event: revision 1, this build's version and format.
+    let empty = LogHeader::for_events(&[]);
+    assert_eq!(
+        (empty.format.as_str(), empty.version, empty.revision),
+        (LOG_FORMAT, SCHEMA_VERSION, 1)
+    );
+    // The writer's own revision is 2; only the header rule keeps old
+    // files at 1.
+    assert_eq!(SCHEMA_REVISION, 2);
+    assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
+    // Events of revision 1 alone give 1; a fixture holding a revision-2
+    // item (a summary's carried turns) gives 2.
+    let mut old = 0;
+    for (name, text) in common::committed() {
+        let all = events(&text);
+        let newer = all.iter().any(|e| e.revision() == 2);
+        let want = if newer { 2 } else { 1 };
+        assert_eq!(LogHeader::for_events(&all).revision, want, "{name}");
+        old += usize::from(!newer);
+    }
+    assert!(old >= 17, "{old} fixtures of revision 1");
+    // A type this build does not know was written by a newer revision.
+    let unknown = line(r#"{"session":"ses_1","seq":2,"at":1,"type":"future.thing","n":1}"#);
+    assert_eq!(unknown.revision(), SCHEMA_REVISION);
+    let start = line(
+        r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1}}"#,
+    );
+    assert_eq!(start.revision(), 1);
+    let mixed = [start.clone(), unknown];
+    assert_eq!(LogHeader::for_events(&mixed).revision, 2);
+    assert_eq!(LogHeader::for_events(&mixed[..1]).revision, 1);
+    // One carried turn in a summary needs revision 2; a summary without
+    // one does not.
+    let summary = |carry: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":9,"at":1,"type":"compacted","through_seq":8,"summary":{{"text":"Earlier.","turns":["trn_1","trn_2"]{carry}}},"tokens_before":900,"tokens_after":300}}"#
+        ))
+    };
+    assert_eq!(summary("").revision(), 1);
+    let carried = summary(r#","carry":["trn_2"]"#);
+    assert_eq!(carried.revision(), 2);
+    assert_eq!(LogHeader::for_events(&[start.clone(), carried]).revision, 2);
+    // A wait the model server asked for, on an attempt or a turn end.
+    let attempt = |wait: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":5,"at":1,"turn":"trn_1","step":"stp_1","type":"attempt","outcome":"error","error":{{"code":"model.rate_limited","message":"Slow down.","transient":true{wait}}},"retry":1,"will_retry":true}}"#
+        ))
+    };
+    assert_eq!(attempt("").revision(), 1);
+    assert_eq!(attempt(r#","retry_after_ms":3000"#).revision(), 2);
+    let end = |wait: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":6,"at":1,"turn":"trn_1","type":"turn.end","stop":"failed","steps":1,"duration_ms":5,"usage":{{"input_tokens":0,"output_tokens":0}},"error":{{"code":"model.overloaded","message":"Busy."{wait}}}}}"#
+        ))
+    };
+    assert_eq!(end("").revision(), 1);
+    assert_eq!(end(r#","retry_after_ms":500"#).revision(), 2);
+    let info = ErrorInfo::transient("model.overloaded", "Busy.").retry_after(500);
+    assert_eq!((info.retry_after_ms, info.revision()), (Some(500), 2));
+    assert_eq!(ErrorInfo::new("x.y", "z").revision(), 1);
+}
+
+#[test]
+fn f2_schema_parts_bundle_without_duplicates() {
+    let files: Vec<&str> = SCHEMA_PARTS.iter().map(|(file, _)| *file).collect();
+    assert_eq!(
+        files,
+        [
+            "events-session.v1.json",
+            "events-turn.v1.json",
+            "events-tool.v1.json",
+            "blocks.v1.json",
+            "capture.v1.json",
+        ]
+    );
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
+    // Every name is defined once: the bundle holds as many as the files.
+    let count = |text: &str| {
+        let v: serde_json::Value = serde_json::from_str(text).unwrap();
+        v["$defs"].as_object().unwrap().len()
+    };
+    let parts: usize = SCHEMA_PARTS.iter().map(|(_, text)| count(text)).sum();
+    let defs = schema["$defs"].as_object().unwrap();
+    assert_eq!(defs.len(), count(JSON_SCHEMA) + parts);
+    // Every reference resolves inside the bundle.
+    let refs = common::refs(&schema);
+    assert!(refs.len() > 50, "{}", refs.len());
+    for r in refs {
+        let name = r.strip_prefix("#/$defs/").unwrap_or_else(|| panic!("{r}"));
+        assert!(defs.contains_key(name), "{r} does not resolve");
+    }
+    // Each part names itself and keeps the draft of the root.
+    for (file, text) in SCHEMA_PARTS {
+        let v: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert!(v["$id"].as_str().unwrap().ends_with(&format!("/{file}")));
+        assert_eq!(v["$schema"], "https://json-schema.org/draft/2020-12/schema");
+        assert!(v["title"].is_string(), "{file}");
+    }
+    // No event is defined in the root any more.
+    let root: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    assert!(EVENT_TYPES.iter().all(|t| root["$defs"].get(*t).is_none()));
+    // A name defined twice is refused, by both bundlers.
+    let twice = [("again.v1.json", r#"{"$defs":{"uint":{}}}"#)];
+    let caught = std::panic::catch_unwind(|| common::bundle(JSON_SCHEMA, &twice));
+    assert!(caught.is_err());
+    assert!(schema_check::bundle(JSON_SCHEMA, &twice).is_err());
+    // The testkit's bundle is the same document.
+    assert_eq!(
+        schema_check::bundle(JSON_SCHEMA, SCHEMA_PARTS),
+        Ok(schema.clone())
+    );
+    assert_eq!(schema_check::event_schema(), schema);
+}
+
+#[test]
+fn f3_bundled_schema_accepts_every_fixture() {
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
+    let mut checked = 0;
+    for (name, text) in common::committed() {
+        for (n, line) in text.lines().enumerate().skip(1) {
+            let value: serde_json::Value = serde_json::from_str(line).unwrap();
+            if let Err(errors) = schema_check::check(&schema, &value) {
+                panic!("{name} line {}: {errors:?}", n + 1);
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 500, "{checked}");
+    // The revision-2 items validate, and are typed.
+    let lines = [
+        r#"{"session":"ses_1","seq":9,"at":1,"type":"compacted","through_seq":8,"summary":{"text":"Earlier.","turns":["trn_1"],"carry":["trn_1"]},"tokens_before":900,"tokens_after":300}"#,
+        r#"{"session":"ses_1","seq":5,"at":1,"type":"attempt","outcome":"error","error":{"code":"model.rate_limited","message":"Slow down.","transient":true,"retry_after_ms":3000},"will_retry":true}"#,
+    ];
+    for line in lines {
+        let value: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(schema_check::check(&schema, &value), Ok(()), "{line}");
+        let event: SessionEvent = serde_json::from_str(line).unwrap();
+        assert_eq!(serde_json::to_string(&event).unwrap(), line);
+        let wrong = line
+            .replace("3000", "\"soon\"")
+            .replace(r#"["trn_1"]}"#, "7}");
+        let value: serde_json::Value = serde_json::from_str(&wrong).unwrap();
+        assert!(schema_check::check(&schema, &value).is_err(), "{wrong}");
+    }
+    // And it still refuses what the single file refused.
+    let bad = r#"{"session":"ses_1","seq":1,"at":1,"type":"title","title":"x","source":"guess"}"#;
+    let value: serde_json::Value = serde_json::from_str(bad).unwrap();
+    assert!(schema_check::check(&schema, &value).is_err());
+}
+
+#[test]
+fn f5_old_logs_decode() {
+    for (name, text) in common::committed() {
+        let first = text.lines().next().unwrap();
+        let header: LogHeader = serde_json::from_str(first).unwrap();
+        assert_eq!(header.check(), Ok(()), "{name}");
+        // Fixtures written after revision 2 began may carry it.
+        let newer = ["summary-prefix", "retry-overflow"]
+            .iter()
+            .any(|n| name.contains(n));
+        assert_eq!(header.revision, if newer { 2 } else { 1 }, "{name}");
+        let all = events(&text);
+        assert!(!all.iter().any(|e| matches!(e.event, Event::Unknown(_))));
+        // Written again by the header rule, the file is the same bytes.
+        assert_eq!(LogHeader::for_events(&all), header, "{name}");
+        let mut again = serde_json::to_string(&LogHeader::for_events(&all)).unwrap();
+        again.push('\n');
+        for e in &all {
+            again.push_str(&serde_json::to_string(e).unwrap());
+            again.push('\n');
+        }
+        assert!(again == text, "{name} does not encode back byte for byte");
+    }
+}

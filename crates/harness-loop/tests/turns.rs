@@ -223,7 +223,9 @@ fn transient_errors_retry_in_the_same_step_and_errors_stay_out() {
     d.model(ModelEvent::Text("Hel".into()));
     let mut err = ErrorInfo::new("model.overloaded", "Busy, try again.");
     err.transient = true;
-    let outs = d.model_error(err.clone());
+    d.model_error(err.clone());
+    // The retry waits for its wake, then asks again.
+    let outs = d.wait_out();
     assert!(outs.iter().any(|o| matches!(o, Output::Request { .. })));
     assert_eq!(d.requests[0].0, d.requests[1].0, "same step");
     assert_eq!(d.requests[0].1, d.requests[1].1, "same request");

@@ -16,6 +16,10 @@ pub struct ErrorInfo {
     /// True when retrying the same request may succeed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub transient: bool,
+    /// How long the model server asked the caller to wait before trying
+    /// again, in milliseconds (revision 2). Set by a model client only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_ms: Option<u64>,
 }
 
 impl ErrorInfo {
@@ -25,6 +29,7 @@ impl ErrorInfo {
             code: code.into(),
             message: message.into(),
             transient: false,
+            retry_after_ms: None,
         }
     }
 
@@ -34,6 +39,12 @@ impl ErrorInfo {
             transient: true,
             ..Self::new(code, message)
         }
+    }
+
+    /// The same error with a wait attached.
+    pub fn retry_after(mut self, ms: u64) -> Self {
+        self.retry_after_ms = Some(ms);
+        self
     }
 }
 

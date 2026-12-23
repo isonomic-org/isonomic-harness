@@ -119,7 +119,13 @@ impl Host {
                 ));
             }
             let outs = me.apply(&slot, LoopInput::Continue).await;
-            refused(&outs).map_or(Ok(()), Err)
+            match refused(&outs) {
+                Some(HostError::Busy) => {
+                    Err(HostError::ContinueRefused("A turn is running.".into()))
+                }
+                Some(e) => Err(e),
+                None => Ok(()),
+            }
         })
     }
 

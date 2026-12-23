@@ -64,12 +64,12 @@ fn the_manifest_matches_the_generator() {
 
 #[test]
 fn every_line_validates_and_round_trips_byte_for_byte() {
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = schema_check::event_schema();
     for fixture in all() {
         let text = fixture.jsonl();
         let mut lines = text.lines();
         let header: LogHeader = serde_json::from_str(lines.next().unwrap()).unwrap();
-        assert_eq!(header, LogHeader::current());
+        assert_eq!(header, LogHeader::for_events(&fixture.events));
         for (n, line) in lines.enumerate() {
             let json: serde_json::Value = serde_json::from_str(line).unwrap();
             if let Err(errors) = schema_check::check(&schema, &json) {
@@ -120,7 +120,10 @@ fn sessions_are_well_formed() {
             }
         }
         for (call, results) in calls {
-            assert_eq!(results, 1, "{}: {call} has {results} results", fixture.name);
+            // One fixture ends while a call is open.
+            let open = fixture.name == "compact-request" && call.as_str() == "cal_0003";
+            let want = usize::from(!open);
+            assert_eq!(results, want, "{}: {call}", fixture.name);
         }
     }
 }
@@ -157,7 +160,7 @@ fn streams_rebuild_each_reply() {
 
 #[test]
 fn a_session_start_with_a_picked_model_validates() {
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = schema_check::event_schema();
     let line = |model: &str| -> serde_json::Value {
         serde_json::from_str(&format!(
             r#"{{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{{"kind":"user"}},"preset":{{"id":"chat","version":2}}{model}}}"#
@@ -210,7 +213,7 @@ fn kits_offer_matches_the_offer_table() {
 
 #[test]
 fn the_kit_fields_validate_and_round_trip() {
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = schema_check::event_schema();
     let lines = [
         r#"{"session":"ses_0001","seq":9,"at":1794646800800,"turn":"trn_0001","step":"stp_0001","type":"approval.request","approval":"apv_0001","call":"cal_0001","summary":"write_file {\"path\":\"brief.md\"}","rule":"grant","effects":["modifies_data"],"expires_at":1794647100800,"scope":{"kind":"folder","id":"fld_1","label":"design"},"preview":[{"label":"File","value":"brief.md"}],"reversible":true,"remember":"session"}"#,
         r#"{"session":"ses_0001","seq":10,"at":1794646804800,"turn":"trn_0001","step":"stp_0001","type":"approval.decision","approval":"apv_0001","decision":"allow","basis":"user","by":{"scope":"shell"},"remember":"session"}"#,

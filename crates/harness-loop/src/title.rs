@@ -6,7 +6,73 @@
 //! none of that is a title. What is left is one line, or nothing, and
 //! nothing falls back to the heuristic title.
 
-use harness_core::Title;
+use crate::machine::{Phase, Session};
+use crate::Output;
+use harness_core::runtime::{TITLE_CHARS, TITLE_WAIT_MS};
+use harness_core::*;
+
+impl Session {
+    /// Ends the title step's post-turn: the model's title, else the
+    /// heuristic one, unless the person named the session meanwhile. Then
+    /// the next message is claimed.
+    pub(crate) fn finish_title(&mut self, model: Option<String>) {
+        let since = |e: &&SessionEvent| !matches!(e.event, Event::TurnEnd(_));
+        let mut after = self.events.iter().rev().take_while(since);
+        let named = after.any(|e| matches!(e.event, Event::Title(_)));
+        match model {
+            _ if named => {}
+            None => self.heuristic_title(),
+            Some(title) => {
+                let source = TitleSource::Model;
+                self.emit(None, Event::Title(Title { title, source }));
+            }
+        }
+        self.turn = None;
+        self.claim();
+    }
+
+    /// A title step that takes too long is given up.
+    pub(crate) fn title_late(&mut self) {
+        let step = match self.turn.as_ref().map(|t| &t.phase) {
+            Some(Phase::Model(s)) if s.purpose == Purpose::Title => s,
+            _ => return,
+        };
+        if self.now.saturating_sub(step.started) < TITLE_WAIT_MS {
+            return;
+        }
+        let (id, usage) = (step.id.clone(), step.reported);
+        self.out.push(Output::CancelRequest(id.clone()));
+        self.emit(
+            Some(id.clone()),
+            Event::Attempt(Attempt {
+                outcome: AttemptOutcome::Cancelled,
+                error: None,
+                content: Vec::new(),
+                usage,
+                retry: 0,
+                will_retry: false,
+            }),
+        );
+        self.end_step(id, StepOutcome::Cancelled, usage);
+        self.finish_title(None);
+    }
+}
+
+/// `text` cut to at most [`TITLE_CHARS`] characters, at the end of a word
+/// unless its first word is longer.
+fn cut(text: &str) -> &str {
+    let Some((end, next)) = text.char_indices().nth(TITLE_CHARS) else {
+        return text;
+    };
+    let head = &text[..end];
+    if next.is_whitespace() {
+        return head.trim_end();
+    }
+    match head.rfind(char::is_whitespace) {
+        Some(at) if at > 0 => head[..at].trim_end(),
+        _ => head,
+    }
+}
 
 /// The names of the tags a thinking block opens and closes with.
 const THINKING: &[&str] = &["think", "thinking", "reasoning"];
@@ -94,7 +160,7 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
         _ => line,
     };
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
-    let title = Title::tidy(&line);
+    let title = Title::tidy(cut(&line));
     (!title.is_empty()).then_some(title)
 }
 

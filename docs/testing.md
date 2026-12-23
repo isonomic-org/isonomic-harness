@@ -21,7 +21,7 @@ request takes the next reply of its lane.
   the next reply of the reply lane, as one queue did before lanes, and
   with that empty too is answered "OK.". `strict()` turns this off: an
   empty lane is an error (`model.script_exhausted`), a request larger than
-  the reported context fails with `model.context_overflow`, and
+  the reported context fails with `context.overflow`, and
   `finish()` says which lanes have replies left, so a test can end by
   asserting `finish() == Ok(())`. New tests use strict mode.
 - **The request record.** Every request is kept with its lane:
@@ -77,7 +77,7 @@ queues one on the reply lane.
 | `Malformed { tool, raw }` | a call whose input is not JSON |
 | `RateLimit(ms)` | `model.rate_limited`, the wait in the message |
 | `ServerError` | `model.server_error` |
-| `Overflow` | `model.context_overflow` |
+| `Overflow` | `context.overflow` |
 | `MaxTokens(text)` | text, then a final event with stop `MaxTokens` |
 | `Slow { ms, text }` | the reply, held until the clock has moved `ms` |
 
@@ -167,6 +167,29 @@ repository; the engine runs it over its real backend.
   store that reads the wrong session's log), `harness-memory/tests/store.rs` and a shell backend with no
   process limit in `harness-toolkit/tests/tally.rs`. A new case needs a canary that
   breaks it.
+- The session store suite has 13 cases. Besides `tally` and `run` it has
+  `names()`, `run_case(name, store)` (one case by its name) and
+  `failures(make)`, which runs every case whatever fails and lists the
+  failed ones with what was seen. A store must refuse a batch whose
+  first seq is not its last plus one with `StoreError::Conflict
+  { expected, found }` naming both seqs, keep none of a refused batch,
+  and read the tail after any seq. `MemoryStore` answers a read of a
+  session it never stored with `StoreError::NotFound`; the suite takes
+  that or an empty log. `crates/harness-log/tests/store_contract.rs`
+  holds a canary that keeps gaps.
+
+- **The model client**: `harness_host::model_contract::run(&bench)`
+  gives a `Report` of twelve cases: text and usage, cancel, prefix reuse
+  (two), the error classes (seven) and the reported capabilities.
+  `Report::assert_complete(may_skip)` fails unless every case ran in
+  order or is named. An engine may name the two cache cases when its
+  server keeps no prefix, and `unreachable_is_transient`,
+  `timeout_is_transient`, `overloaded_is_transient` and
+  `rate_limit_carries_retry_after` when it has no way to cause them. The
+  scripted model runs all twelve, with `cached(true)`, which reports the
+  prefix a request shares with the last one of its cache key.
+  `usage(Usage)` fixes what every finish reports and `seen_hints()` lists
+  the hints received.
 
 ## Snapshots
 

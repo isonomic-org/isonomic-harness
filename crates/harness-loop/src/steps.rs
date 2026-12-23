@@ -2,23 +2,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Steps: budgets, links and compaction before each reply step, the
-//! request, streamed model events, retries and failures.
+//! request, streamed model events, retries and failures. The end of a
+//! model step is in `steps/finish.rs`, cut and empty replies in
+//! `steps/cut.rs`, a failed request in `steps/retry.rs`, the compaction
+//! settings in `steps/budget.rs`.
 
-use crate::machine::{Phase, Session, Step};
+use crate::machine::{view_options, Phase, Session, Step};
+use crate::wrap_up::budget_reason;
 use crate::*;
 use harness_compact::{Plan, Probe};
-use harness_log::history::request_for;
-use harness_log::ModelStop;
+use harness_log::ModelRequest;
+
+mod budget;
+mod cut;
+mod finish;
+mod retry;
+
+pub(crate) use budget::{window_percent, Force};
 
 impl Session {
     /// Start the next reply step: budget, links, compaction, then the request.
     pub(crate) fn reply_step(&mut self) {
         let Some(t) = self.turn.as_ref() else { return };
-        if let Some(hit) = t.meter.check(&self.cfg.limits, self.now) {
-            let reason = format!("The turn reached its {:?} budget.", hit.kind).to_lowercase();
-            return self.end_turn(TurnStop::Budget, Some(reason), None, Some(hit));
+        // A step that asks again after an overflow, and the wrap-up, are
+        // not held to the step limit.
+        let mut limits = self.cfg.limits;
+        if t.recover || t.free_step || t.wrap_up.is_some() {
+            limits.steps = None;
         }
-        let (turn_id, steps, summarized) = (t.id.clone(), t.steps, t.summarized);
+        if let Some(hit) = t.meter.check(&limits, self.now) {
+            if !self.wraps_up(&hit) {
+                let reason = budget_reason(&hit);
+                return self.end_turn(TurnStop::Budget, Some(reason), None, Some(hit));
+            }
+            self.begin_wrap_up(hit);
+        }
+        let Some(t) = self.turn.as_ref() else { return };
+        let (turn_id, steps, summarized, recover) =
+            (t.id.clone(), t.steps, t.summarized, t.recover);
+        let continues = t.continues.is_some();
         if steps > 0 {
             let info = StepInfo {
                 turn: turn_id.clone(),
@@ -32,50 +54,50 @@ impl Session {
         }
         let start = self.reply_start();
         let probe = Probe {
+            rate: self.view.options().rate,
             session: self.id.clone(),
             turn: turn_id,
             start: start.clone(),
         };
-        let mut cfg = harness_compact::Config {
-            budget_tokens: self.cfg.compaction_budget(),
-            trim_over_bytes: self.cfg.preset.compaction.trim_over_bytes,
-            head_bytes: self.cfg.preset.compaction.head_bytes,
-            tail_bytes: self.cfg.preset.compaction.tail_bytes,
-            summaries: self
-                .cfg
-                .preset
-                .compaction
-                .summaries_allowed(self.cfg.profile.as_ref()),
-            keep_turns: self.cfg.preset.compaction.keep_turns,
-            context_tokens: self.cfg.context_tokens,
-            reply_tokens: self.cfg.reply_tokens(),
+        if let Some(t) = self.turn.as_mut() {
+            // After an overflow the step that asks again is not counted.
+            t.free_step |= std::mem::take(&mut t.recover);
+        }
+        // A continue cannot summarise: what the person asked for waits
+        // for the next turn.
+        let asked = !continues && std::mem::take(&mut self.compact_mark);
+        let force = match (recover, asked) {
+            (_, true) => Force::Asked,
+            (true, _) => Force::Overflow,
+            _ => Force::No,
         };
-        cfg.summaries &= !summarized;
-        match harness_compact::plan(&self.events, &probe, &cfg) {
+        let cfg = self.compaction_config(&probe.turn, &start, summarized, force);
+        let plan = harness_compact::plan_view(&self.view, &probe, &cfg);
+        // Debug builds check the plan against the one made from the log.
+        debug_assert_eq!(plan, harness_compact::plan(&self.events, &probe, &cfg));
+        match plan {
+            // After an overflow a plan that leaves everything as it was
+            // would send what the model server refused.
+            Plan::Fits { tokens } if recover => {
+                return self.too_large(tokens, cfg.window().unwrap_or(0));
+            }
             Plan::Fits { .. } => {}
-            Plan::Compact(c) => {
-                self.emit(None, Event::Compacted(c));
-            }
-            Plan::TooLarge { tokens, window } => {
-                // Nothing older is left to leave out: do not send it.
-                let reason = format!(
-                    "This message is too long for the model: it needs about \
-                     {tokens} tokens and the model takes {window}. Shorten it \
-                     and send it again."
-                );
-                let err = ErrorInfo::new("context.too_large", reason.clone());
-                return self.end_turn(TurnStop::Failed, Some(reason), Some(err), None);
-            }
+            Plan::Compact(c) => self.compacted(c),
+            // Nothing older is left to leave out: do not send it.
+            Plan::TooLarge { tokens, window } => return self.too_large(tokens, window),
             Plan::Summarize {
                 trim,
                 turns,
                 tokens_before,
             } => {
-                if let Some(c) = trim {
-                    self.emit(None, Event::Compacted(c));
-                }
                 if let Some(t) = self.turn.as_mut() {
                     t.summarized = true;
+                    // After an overflow, room is owed until a compaction
+                    // is written: the summary may not be kept.
+                    t.recover = recover;
+                }
+                if let Some(c) = trim {
+                    self.compacted(c);
                 }
                 let s = StepStart {
                     purpose: Purpose::Summary,
@@ -92,28 +114,50 @@ impl Session {
             }
         }
         if let Some(t) = self.turn.as_mut() {
-            t.steps += 1;
-            t.meter.step();
+            if !std::mem::take(&mut t.free_step) && t.wrap_up.is_none() {
+                t.steps += 1;
+                t.meter.step();
+            }
         }
         self.start_step(start, None);
     }
 
+    /// The request cannot fit the window: the turn fails, nothing sent.
+    fn too_large(&mut self, tokens: u64, window: u64) {
+        // The model server refused what the estimate says fits: a shorter
+        // message would not help.
+        let reason = match tokens <= window {
+            true => retry::OVERFLOW_STOP.to_owned(),
+            false => format!(
+                "This message is too long for the model: it needs about {tokens} \
+                 tokens and the model takes {window}. Shorten it and send it again."
+            ),
+        };
+        let err = ErrorInfo::new(runtime::errors::CONTEXT_TOO_LARGE, reason.clone());
+        self.end_turn(TurnStop::Failed, Some(reason), Some(err), None);
+    }
+
     pub(crate) fn reply_start(&self) -> StepStart {
-        let last = self.events.iter().rev().find_map(|e| match &e.event {
-            Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
-            _ => None,
-        });
+        let last = self.view.last_tools().map(<[ToolSpec]>::to_vec);
         let offered = &self.offered_tools();
         let tools = match last {
             Some(prev) if &prev == offered => None,
             None if offered.is_empty() => None,
             _ => Some(offered.clone()),
         };
+        let mut params = self.cfg.preset.model.params();
+        if !self.cfg.reasons {
+            params.reasoning = Reasoning::Off;
+        }
+        if self.wrapping_up() {
+            params.reasoning = Reasoning::Off;
+            params.max_output_tokens = params.max_output_tokens.min(runtime::WRAP_UP_TOKENS);
+        }
         StepStart {
             purpose: Purpose::Reply,
             memory_policy: self.memory_policy(),
             model: self.cfg.preset.model.id.clone(),
-            params: self.cfg.preset.model.params(),
+            params,
             tools,
         }
     }
@@ -121,12 +165,13 @@ impl Session {
     pub(crate) fn start_step(&mut self, start: StepStart, summary: Option<(Vec<TurnId>, u64)>) {
         let id = StepId::new(self.next_id("stp"));
         let purpose = start.purpose.clone();
-        self.emit(Some(id.clone()), Event::StepStart(start));
-        let request = match request_for(&self.events, &id) {
+        self.emit(Some(id.clone()), Event::StepStart(start.clone()));
+        if purpose != Purpose::Title {
+            self.report_step(&id, &start);
+        }
+        let request = match self.step_request(&id) {
             Ok(r) => r,
-            Err(e) => {
-                return self.fail_step(id, purpose, ErrorInfo::new("loop.history", e.to_string()))
-            }
+            Err(err) => return self.fail_step(id, purpose, err),
         };
         for l in &mut self.links {
             if let Link::Deny(reason) = l.request(&request) {
@@ -134,16 +179,13 @@ impl Session {
                 return self.fail_step(id, purpose, err);
             }
         }
-        self.out.push(Output::Request {
-            step: id.clone(),
-            request: request.clone(),
-        });
+        let estimate = request.estimate_with(view_options(&self.cfg).rate);
+        self.send_request(id.clone(), &purpose, request);
         if let Some(t) = self.turn.as_mut() {
             t.phase = Phase::Model(Step {
                 id,
                 purpose,
                 started: self.now,
-                request,
                 blocks: Vec::new(),
                 stream: Vec::new(),
                 calls: Vec::new(),
@@ -152,8 +194,57 @@ impl Session {
                 usage: Usage::default(),
                 summary,
                 early: Vec::new(),
+                empties: 0,
+                reported: None,
+                estimate,
+                text_watch: Default::default(),
             });
         }
+    }
+
+    /// Asks for `request`: a reply or summary step reports its prefix
+    /// first.
+    pub(crate) fn send_request(&mut self, step: StepId, purpose: &Purpose, request: ModelRequest) {
+        if purpose != &Purpose::Title {
+            let prefix = self.view.last_report().filter(|r| r.step == step);
+            let report = StepReport {
+                step: step.clone(),
+                prefix: prefix.cloned(),
+                input_tokens: None,
+                cached_tokens: None,
+            };
+            self.out.push(Output::Report(Report::Step(report)));
+        }
+        self.out.push(Output::Request { step, request });
+    }
+
+    /// The request of `id`, whose `step.start` is written, from the view.
+    /// Debug builds rebuild it from the log as well and fail the step when
+    /// the two differ, or when its leading part changed for no known
+    /// reason.
+    pub(crate) fn step_request(&mut self, id: &StepId) -> Result<ModelRequest, ErrorInfo> {
+        let code = runtime::errors::LOOP_HISTORY;
+        let request = self
+            .view
+            .request(id)
+            .map_err(|e| ErrorInfo::new(code, e.to_string()))?;
+        #[cfg(debug_assertions)]
+        {
+            use harness_log::history::request_for;
+            use harness_log::view::PrefixReason;
+            let report = self.view.last_report().filter(|r| &r.step == id);
+            if report.is_some_and(|r| r.reasons.contains(&PrefixReason::Unknown)) {
+                let text = "The request's leading part changed for no known reason.";
+                return Err(ErrorInfo::new(code, text));
+            }
+            let want =
+                request_for(&self.events, id).map_err(|e| ErrorInfo::new(code, e.to_string()))?;
+            if want != request && want.bytes() != request.bytes() {
+                let text = "The request could not be rebuilt from the log.";
+                return Err(ErrorInfo::new(code, text));
+            }
+        }
+        Ok(request)
     }
 
     /// A step that cannot go on: record it and close the turn.
@@ -175,9 +266,7 @@ impl Session {
 
     fn after_failed_step(&mut self, purpose: Purpose, err: ErrorInfo) {
         if purpose == Purpose::Title {
-            self.heuristic_title();
-            self.turn = None;
-            return self.claim();
+            return self.finish_title(None);
         }
         // A summary only saves room: without one the thread is trimmed, as
         // when summaries are off, and the reply step runs. The turn is
@@ -210,6 +299,7 @@ impl Session {
 
     /// A streamed event for `of`'s request. One for any step but the one
     /// whose reply is streaming is dropped: its stream outlived the step.
+    /// So is one for a step waiting to retry: nothing of it is in flight.
     pub(crate) fn model_event(&mut self, of: &StepId, ev: ModelEvent) {
         let now = self.now;
         let (session, after) = (self.id.clone(), self.seq);
@@ -218,7 +308,7 @@ impl Session {
         let Phase::Model(step) = &mut t.phase else {
             return;
         };
-        if &step.id != of {
+        if &step.id != of || t.waiting.is_some() {
             return;
         }
         match ev {
@@ -226,6 +316,11 @@ impl Session {
             ModelEvent::Text(text) => {
                 let i = append(&mut step.blocks, &text, false);
                 step.stream.push(chunk(i, &text, now, step.started));
+                if step.purpose == Purpose::Reply {
+                    if let Some(keep) = step.text_watch.push(&text) {
+                        return self.repeated_text(keep);
+                    }
+                }
                 let d = LiveDelta {
                     session,
                     turn,
@@ -260,160 +355,13 @@ impl Session {
                 self.tool_fragment(index, tool, text);
             }
             ModelEvent::Refusal(text) => step.refusal = Some(text),
+            ModelEvent::Usage(usage) => step.reported = Some(usage),
             ModelEvent::Done { stop, usage } => {
+                step.reported = None;
                 step.usage = step.usage.plus(usage);
-                self.finish_model_step(stop);
+                self.finish_model_step(stop, usage);
             }
         }
-    }
-
-    fn finish_model_step(&mut self, stop: ModelStop) {
-        let Some(t) = self.turn.as_mut() else { return };
-        let Phase::Model(step) = std::mem::replace(&mut t.phase, Phase::Between) else {
-            return;
-        };
-        t.usage = t.usage.plus(step.usage);
-        t.meter.add(&step.usage);
-        let continues = if step.purpose == Purpose::Reply {
-            t.continues.take()
-        } else {
-            None
-        };
-        let id = step.id.clone();
-        // Keep the step's start time for step.end.
-        t.phase = Phase::Model(Step {
-            blocks: Vec::new(),
-            stream: Vec::new(),
-            calls: Vec::new(),
-            ..step_shell(&step)
-        });
-        if let Some(text) = step.refusal.clone() {
-            let mut content = step.blocks.clone();
-            content.push(Block::text(text));
-            self.emit(
-                Some(id.clone()),
-                Event::Attempt(Attempt {
-                    outcome: AttemptOutcome::Refused,
-                    error: None,
-                    content,
-                    usage: Some(step.usage),
-                    retry: step.retry,
-                    will_retry: false,
-                }),
-            );
-            self.end_step(id, StepOutcome::Refused, Some(step.usage));
-            if step.purpose == Purpose::Title {
-                self.heuristic_title();
-                self.turn = None;
-                return self.claim();
-            }
-            return self.end_turn(TurnStop::Refused, None, None, None);
-        }
-        let stop = match stop {
-            ModelStop::End => StopReason::End,
-            ModelStop::ToolUse if !step.calls.is_empty() => StopReason::ToolUse,
-            ModelStop::ToolUse => StopReason::End,
-            ModelStop::MaxTokens => StopReason::MaxTokens,
-        };
-        self.emit(
-            Some(id.clone()),
-            Event::Assistant(Assistant {
-                content: step.blocks.clone(),
-                stop,
-                stream: step.stream.clone(),
-                usage: Some(step.usage),
-                continues,
-            }),
-        );
-        match step.purpose {
-            Purpose::Title => {
-                self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                match crate::title::from_reply(&text_of(&step.blocks)) {
-                    None => self.heuristic_title(),
-                    Some(title) => {
-                        let source = TitleSource::Model;
-                        self.emit(None, Event::Title(Title { title, source }));
-                    }
-                }
-                self.turn = None;
-                self.claim();
-            }
-            Purpose::Summary => {
-                self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                let (turns, before) = step.summary.clone().unwrap_or_default();
-                let probe = Probe {
-                    session: self.id.clone(),
-                    turn: self
-                        .turn
-                        .as_ref()
-                        .map(|t| t.id.clone())
-                        .unwrap_or_else(|| TurnId::from("")),
-                    start: self.reply_start(),
-                };
-                let c = harness_compact::summarized(
-                    &self.events,
-                    &probe,
-                    turns,
-                    text_of(&step.blocks),
-                    before,
-                );
-                self.emit(None, Event::Compacted(c));
-                self.reply_step();
-            }
-            _ if !step.calls.is_empty() => self.begin_calls(step),
-            _ => {
-                self.end_step(id, StepOutcome::Complete, Some(step.usage));
-                let turn = self.turn.as_ref().map(|t| t.id.clone());
-                if let Some(turn) = turn {
-                    for l in &mut self.links {
-                        if let Link::Deny(reason) = l.turn_stopping(&turn) {
-                            return self.end_turn(TurnStop::Failed, Some(reason), None, None);
-                        }
-                    }
-                }
-                self.end_turn(TurnStop::Done, None, None, None);
-            }
-        }
-    }
-
-    /// `of`'s request failed; dropped when `of` is not the running step.
-    pub(crate) fn model_error(&mut self, of: &StepId, err: ErrorInfo) {
-        let max = self.cfg.max_retries;
-        let Some(t) = self.turn.as_mut() else { return };
-        let Phase::Model(step) = &mut t.phase else {
-            return;
-        };
-        if &step.id != of {
-            return;
-        }
-        let will_retry = err.transient && step.retry < max;
-        let attempt = Attempt {
-            outcome: AttemptOutcome::Error,
-            error: Some(err.clone()),
-            content: std::mem::take(&mut step.blocks),
-            usage: None,
-            retry: step.retry,
-            will_retry,
-        };
-        let (id, purpose, request) = (step.id.clone(), step.purpose.clone(), step.request.clone());
-        if will_retry {
-            step.retry += 1;
-            step.stream.clear();
-            step.calls.clear();
-            step.early.clear();
-            step.refusal = None;
-        }
-        self.emit(Some(id.clone()), Event::Attempt(attempt));
-        if will_retry {
-            self.out.push(Output::Request { step: id, request });
-            return;
-        }
-        let usage = match self.turn.as_ref().map(|t| &t.phase) {
-            Some(Phase::Model(s)) => Some(s.usage),
-            _ => None,
-        };
-        self.end_step(id, StepOutcome::Failed, usage);
-        self.after_failed_step(purpose, err);
     }
 }
 
@@ -423,7 +371,6 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         id: step.id.clone(),
         purpose: step.purpose.clone(),
         started: step.started,
-        request: step.request.clone(),
         blocks: Vec::new(),
         stream: Vec::new(),
         calls: Vec::new(),
@@ -432,6 +379,10 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         usage: step.usage,
         summary: None,
         early: Vec::new(),
+        empties: step.empties,
+        reported: None,
+        estimate: step.estimate,
+        text_watch: Default::default(),
     }
 }
 

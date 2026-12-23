@@ -32,17 +32,64 @@ pub struct Offer {
     pub skill_entries: usize,
     /// The largest skill catalog, in bytes.
     pub skill_bytes: usize,
+    /// Estimated tokens of the person's own typed text that stay word
+    /// for word after a summary: 600 on intel, 2,000 on standard and
+    /// low, 4,000 on high and when no profile is known. Set by profile
+    /// alone, whatever else is offered.
+    pub keep_user_tokens: u64,
+}
+
+/// Effective settings for trimming old tool results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrimRule {
+    /// A result longer than this many bytes is a candidate.
+    pub over_bytes: u64,
+    /// Bytes kept from the start.
+    pub head_bytes: u64,
+    /// Bytes kept from the end.
+    pub tail_bytes: u64,
 }
 
 impl Offer {
-    /// Nothing.
+    /// Nothing, with the typed text kept when no profile is known.
     pub const NONE: Offer = Offer {
         display_tools: 0,
         kit_tools: 0,
         result_cap: None,
         skill_entries: 0,
         skill_bytes: 0,
+        keep_user_tokens: 4_000,
     };
+
+    /// The trim rule for this offer and a preset's three numbers.
+    ///
+    /// With no result cap, or a cap of at least twice `over`, the
+    /// preset's numbers stand. Otherwise `over_bytes = cap / 2`,
+    /// `head_bytes = cap / 4`, `tail_bytes = cap / 8`, so a result the
+    /// cap let through can still be trimmed.
+    pub fn trim(&self, over: u64, head: u64, tail: u64) -> TrimRule {
+        match self.result_cap.map(|c| c as u64) {
+            Some(cap) if cap / 2 < over => TrimRule {
+                over_bytes: cap / 2,
+                head_bytes: cap / 4,
+                tail_bytes: cap / 8,
+            },
+            _ => TrimRule {
+                over_bytes: over,
+                head_bytes: head,
+                tail_bytes: tail,
+            },
+        }
+    }
+}
+
+/// Tokens of typed text kept after a summary on `profile`.
+fn keep_user_tokens(profile: Option<&Profile>) -> u64 {
+    match profile {
+        Some(Profile::Intel) => 600,
+        Some(Profile::Standard | Profile::Low) => 2_000,
+        _ => 4_000,
+    }
 }
 
 /// The capability table. Low, unknown or no profile, the smallest local
@@ -50,16 +97,22 @@ impl Offer {
 /// intel 4 kit tools and 2 KiB, standard 12 and 8 KiB, high 20 and 16 KiB,
 /// each with the display spec's display tools; and a skill catalog of 8
 /// entries in 600 bytes, 24 in 2 KiB, 48 in 4 KiB. Starting values, to be
-/// measured on the Intel machine.
+/// measured on the Intel machine. The typed text kept after a summary
+/// follows the profile alone ([`Offer::keep_user_tokens`]).
 pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer {
+    let keep_user_tokens = keep_user_tokens(profile);
+    let none = Offer {
+        keep_user_tokens,
+        ..Offer::NONE
+    };
     if model == SMALLEST_MODEL || !calls_tools {
-        return Offer::NONE;
+        return none;
     }
     let (kit_tools, cap, skill_entries, skill_bytes) = match profile {
         Some(Profile::Intel) => (4, 2 * 1024, 8, 600),
         Some(Profile::Standard) => (12, 8 * 1024, 24, 2 * 1024),
         Some(Profile::High) => (20, 16 * 1024, 48, 4 * 1024),
-        _ => return Offer::NONE,
+        _ => return none,
     };
     Offer {
         display_tools: MAX_DISPLAY_TOOLS,
@@ -67,6 +120,7 @@ pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer
         result_cap: Some(cap),
         skill_entries,
         skill_bytes,
+        keep_user_tokens,
     }
 }
 

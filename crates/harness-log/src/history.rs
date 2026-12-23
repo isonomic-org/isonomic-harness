@@ -17,20 +17,28 @@
 //!   without a step id goes with its call's step while that step is open,
 //!   and otherwise stands where it is in the log, before the next message;
 //! - `compacted` trims results to head and tail and replaces summarized
-//!   turns with one summary message.
+//!   turns with one summary message (`history/summary.rs`);
+//! - a summary step asks on the conversation's own prefix: the reply's
+//!   system text and tools, the history without its turn, then the
+//!   instruction as the last user message.
 
 use crate::model::*;
+use crate::view::live::{has_memory, Globals, Live};
+pub(crate) use crate::view::live::{in_reply, purposes, texts};
 use harness_core::*;
-use std::collections::{BTreeMap, BTreeSet};
 
-/// The system prompt of a title step.
-pub const TITLE_PROMPT: &str =
-    "Write a short title, at most six words, for the conversation below. Reply with the title only.";
-/// The system prompt of a summary step.
-pub const SUMMARY_PROMPT: &str =
-    "Summarize the conversation so far in a few sentences. Keep names, decisions and open questions.";
-/// The closing instruction of a summary step.
-pub const SUMMARY_ASK: &str = "Summarize the conversation above.";
+mod prompts;
+mod summary;
+mod title;
+
+#[allow(deprecated)]
+pub use prompts::SUMMARY_ASK;
+pub use prompts::{clip, trim_text, NOT_SHOWN, SUMMARY_PROMPT, TITLE_PROMPT};
+pub use summary::{
+    carried_text, carry_for, is_summary_ask, summary_ask, summary_text, CARRIED_HEAD, SUMMARY_LEAD,
+};
+pub use title::heuristic_title;
+use title::title_messages;
 
 /// Why a request could not be derived.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,10 +96,6 @@ pub fn resolve_fork(
     Ok(parent[..=end].iter().chain(child).cloned().collect())
 }
 
-/// What stands in for turns left out of a request to fit the model's
-/// window: the text of a `compacted` summary that no model wrote.
-pub const NOT_SHOWN: &str = "Earlier messages are not shown to the model.";
-
 /// The request `step` made, rebuilt from `events` (a resolved history).
 pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelRequest, HistoryError> {
     let idx = events
@@ -113,73 +117,52 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         privacy: Vec::new(),
         redacted: Vec::new(),
         as_of: events[idx].at,
+        hints: Default::default(),
     };
     let mut req = match ss.purpose {
         Purpose::Title => base(TITLE_PROMPT.into(), title_messages(prefix)),
         Purpose::Summary => {
             let mut messages = history(prefix, turn);
-            messages.push(Message {
-                role: Role::User,
-                content: vec![Part::Text {
-                    text: SUMMARY_ASK.into(),
-                }],
-            });
-            base(SUMMARY_PROMPT.into(), messages)
+            messages.push(summary_ask());
+            let mut req = base(system_prompt(prefix), messages);
+            req.tools = reply_tools(&events[..=idx]);
+            req
         }
         _ => {
             let mut req = base(system_prompt(prefix), history(prefix, None));
-            req.tools = events[..=idx]
-                .iter()
-                .rev()
-                .find_map(|e| match &e.event {
-                    Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
-                    _ => None,
-                })
-                .unwrap_or_default();
+            req.tools = reply_tools(&events[..=idx]);
             req.prefill = is_continue_start(prefix, turn);
             req
         }
     };
-    let withheld = matches!(
-        ss.memory_policy,
-        Some(MemoryPolicy::Withheld | MemoryPolicy::Off)
-    );
+    hold_memory(&mut req, ss.memory_policy.as_ref());
+    Ok(req)
+}
+
+/// Withholds the memory of a request whose step withholds it, else tags
+/// a request that holds memory.
+pub(crate) fn hold_memory(req: &mut ModelRequest, policy: Option<&MemoryPolicy>) {
+    let withheld = matches!(policy, Some(MemoryPolicy::Withheld | MemoryPolicy::Off));
     if withheld {
         for m in &mut req.messages {
             crate::recall::withhold(&mut m.content);
         }
-    } else if req.messages.iter().any(|m| contains_memory(&m.content)) {
+    } else if req.messages.iter().any(|m| has_memory(&m.content)) {
         req.privacy.push(PrivacyTag::ContainsMemory);
     }
-    Ok(req)
 }
 
-fn contains_memory(parts: &[Part]) -> bool {
-    parts.iter().any(|p| match p {
-        Part::MemoryRef { .. } => true,
-        Part::ToolResult { content, .. } => contains_memory(content),
-        _ => false,
-    })
-}
-
-/// The heuristic title: the first prompt's opening words (at most eight).
-pub fn heuristic_title(events: &[SessionEvent]) -> String {
-    let first = events.iter().find_map(|e| match &e.event {
-        Event::User(u) => Some(texts(&u.content)),
-        _ => None,
-    });
-    let words: Vec<&str> = first
-        .as_deref()
-        .unwrap_or("")
-        .split_whitespace()
-        .take(8)
-        .collect();
-    let title = words.join(" ");
-    let title = Title::tidy(&title);
-    title
-        .trim_end_matches(|c: char| c.is_ascii_punctuation())
-        .trim_end()
-        .to_owned()
+/// The tool list of the last reply `step.start` of `events` that carried
+/// one.
+fn reply_tools(events: &[SessionEvent]) -> Vec<ToolSpec> {
+    events
+        .iter()
+        .rev()
+        .find_map(|e| match &e.event {
+            Event::StepStart(s) if s.purpose == Purpose::Reply => s.tools.clone(),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 fn system_prompt(prefix: &[SessionEvent]) -> String {
@@ -206,333 +189,14 @@ fn is_continue_start(prefix: &[SessionEvent], turn: Option<&TurnId>) -> bool {
     cause == Some(Cause::Continue)
 }
 
-fn texts(blocks: &[Block]) -> String {
-    blocks
-        .iter()
-        .filter_map(|b| match b {
-            Block::Text { text } => Some(text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn title_messages(prefix: &[SessionEvent]) -> Vec<Message> {
-    let purposes = purposes(prefix);
-    let first_user = prefix.iter().find_map(|e| match &e.event {
-        Event::User(u) => Some(texts(&u.content)),
-        _ => None,
-    });
-    let first_reply = prefix.iter().find_map(|e| match &e.event {
-        Event::Assistant(a) if in_reply(e, &purposes) => Some(texts(&a.content)),
-        _ => None,
-    });
-    let mut out = Vec::new();
-    for (role, text) in [(Role::User, first_user), (Role::Assistant, first_reply)] {
-        if let Some(text) = text {
-            out.push(Message {
-                role,
-                content: vec![Part::Text { text }],
-            });
-        }
-    }
-    out
-}
-
-fn purposes(events: &[SessionEvent]) -> BTreeMap<StepId, Purpose> {
-    events
-        .iter()
-        .filter_map(|e| match (&e.event, &e.step) {
-            (Event::StepStart(s), Some(id)) => Some((id.clone(), s.purpose.clone())),
-            _ => None,
-        })
-        .collect()
-}
-
-fn in_reply(e: &SessionEvent, purposes: &BTreeMap<StepId, Purpose>) -> bool {
-    e.step
-        .as_ref()
-        .is_none_or(|s| purposes.get(s) == Some(&Purpose::Reply))
-}
-
 /// The conversation as model messages. `skip` leaves out one turn (the
 /// current turn of a summary step).
 pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
     let purposes = purposes(events);
-    let mut dropped: BTreeSet<TurnId> = BTreeSet::new();
-    let mut summarized: BTreeSet<TurnId> = BTreeSet::new();
-    // The newest summary a model wrote, and whether turns were left out
-    // behind the fixed note since: the note stands beside that summary,
-    // never in its place.
-    let mut summary = None;
-    let mut note = false;
-    let mut trims: BTreeMap<CallId, (u64, u64)> = BTreeMap::new();
+    let globals = Globals::of(events, skip, &purposes);
+    let mut live = Live::new(None);
     for e in events {
-        match &e.event {
-            Event::TurnEnd(t) if matches!(t.stop, TurnStop::Rejected | TurnStop::Refused) => {
-                dropped.extend(e.turn.clone());
-            }
-            Event::Compacted(c) => {
-                for t in &c.trimmed {
-                    trims.insert(t.call.clone(), (t.head_bytes, t.tail_bytes));
-                }
-                if let Some(s) = &c.summary {
-                    summarized.extend(s.turns.iter().cloned());
-                    note = s.text == NOT_SHOWN;
-                    if !note {
-                        summary = Some(s.text.clone());
-                    }
-                }
-            }
-            _ => {}
-        }
+        live.push(e, &globals, &purposes);
     }
-    if let Some(t) = skip {
-        dropped.insert(t.clone());
-    }
-    let newest_memory = crate::recall::newest_block(events.iter().filter(|e| {
-        let turn_kept = |t: &TurnId| !dropped.contains(t) && !summarized.contains(t);
-        e.turn.as_ref().is_none_or(turn_kept) && in_reply(e, &purposes)
-    }));
-
-    let mut msgs: Vec<Message> = Vec::new();
-    let mut turn_user: BTreeMap<TurnId, usize> = BTreeMap::new();
-    let mut step_msg: BTreeMap<StepId, usize> = BTreeMap::new();
-    let mut call_order: BTreeMap<CallId, usize> = BTreeMap::new();
-    // Each call's step, and the steps whose results are placed already.
-    let mut call_step: BTreeMap<CallId, StepId> = BTreeMap::new();
-    let mut ended: BTreeSet<StepId> = BTreeSet::new();
-    // Results with no open step to join: placed before the next message.
-    let loose = StepId::from("");
-    let mut results: Vec<(StepId, Vec<(usize, Part)>)> = Vec::new();
-    let mut summary_placed = false;
-    let flush = |msgs: &mut Vec<Message>,
-                 results: &mut Vec<(StepId, Vec<(usize, Part)>)>,
-                 step: Option<&StepId>| {
-        let mut keep = Vec::new();
-        for (s, mut parts) in results.drain(..) {
-            if step.is_none_or(|x| x == &s) {
-                parts.sort_by_key(|(n, _)| *n);
-                msgs.push(Message {
-                    role: Role::Tool,
-                    content: parts.into_iter().map(|(_, p)| p).collect(),
-                });
-            } else {
-                keep.push((s, parts));
-            }
-        }
-        *results = keep;
-    };
-
-    for e in events {
-        if let Some(t) = &e.turn {
-            if dropped.contains(t) {
-                continue;
-            }
-            if summarized.contains(t) {
-                if !summary_placed {
-                    let texts = summary.iter().cloned();
-                    let texts = texts.chain(note.then(|| NOT_SHOWN.to_owned()));
-                    let content: Vec<Part> = texts.map(|text| Part::Summary { text }).collect();
-                    if !content.is_empty() {
-                        msgs.push(Message {
-                            role: Role::User,
-                            content,
-                        });
-                    }
-                    summary_placed = true;
-                }
-                continue;
-            }
-        }
-        if !in_reply(e, &purposes) {
-            continue;
-        }
-        let pushes = match &e.event {
-            Event::System(s) => s.origin == SystemOrigin::Context,
-            ev => matches!(
-                ev,
-                Event::User(_) | Event::Assistant(_) | Event::ToolCall(_)
-            ),
-        };
-        if pushes {
-            flush(&mut msgs, &mut results, Some(&loose));
-        }
-        match &e.event {
-            Event::User(u) => {
-                msgs.push(Message {
-                    role: Role::User,
-                    content: parts(&u.content),
-                });
-                if let Some(t) = &e.turn {
-                    turn_user.insert(t.clone(), msgs.len() - 1);
-                }
-            }
-            Event::System(s) if s.origin == SystemOrigin::Context => {
-                // The context text, then the memory placed for the turn
-                // when it is the newest block.
-                let text = (!s.text.is_empty()).then(|| Part::Context {
-                    text: s.text.clone(),
-                });
-                let newest = newest_memory == Some(e.seq);
-                let memory = s.memory.iter().filter(|_| newest).map(|m| Part::MemoryRef {
-                    id: m.id.clone(),
-                    revision: m.revision,
-                    hash: m.hash.clone(),
-                });
-                let lead: Vec<Part> = text.into_iter().chain(memory).collect();
-                if lead.is_empty() {
-                    continue;
-                }
-                match e.turn.as_ref().and_then(|t| turn_user.get(t)) {
-                    Some(&i) => {
-                        msgs[i].content.splice(0..0, lead);
-                    }
-                    None => {
-                        msgs.push(Message {
-                            role: Role::User,
-                            content: lead,
-                        });
-                        if let Some(t) = &e.turn {
-                            turn_user.insert(t.clone(), msgs.len() - 1);
-                        }
-                    }
-                }
-            }
-            Event::Assistant(a) => {
-                let new = parts(&a.content);
-                let last = msgs.iter().rposition(|m| m.role == Role::Assistant);
-                let target = match (a.continues, last) {
-                    (Some(_), Some(i)) => {
-                        for p in new {
-                            match (msgs[i].content.last_mut(), p) {
-                                (Some(Part::Text { text }), Part::Text { text: more }) => {
-                                    text.push_str(&more)
-                                }
-                                (_, p) => msgs[i].content.push(p),
-                            }
-                        }
-                        i
-                    }
-                    _ => {
-                        msgs.push(Message {
-                            role: Role::Assistant,
-                            content: new,
-                        });
-                        msgs.len() - 1
-                    }
-                };
-                if let Some(s) = &e.step {
-                    step_msg.insert(s.clone(), target);
-                }
-            }
-            Event::ToolCall(c) => {
-                let i = match e.step.as_ref().and_then(|s| step_msg.get(s)) {
-                    Some(&i) => i,
-                    None => {
-                        msgs.push(Message {
-                            role: Role::Assistant,
-                            content: vec![],
-                        });
-                        msgs.len() - 1
-                    }
-                };
-                msgs[i].content.push(Part::ToolCall {
-                    call: c.call.clone(),
-                    tool: c.tool.clone(),
-                    input: c.input.clone(),
-                });
-                let n = call_order.len();
-                call_order.insert(c.call.clone(), n);
-                if let Some(s) = &e.step {
-                    call_step.insert(c.call.clone(), s.clone());
-                }
-            }
-            Event::ToolResult(r) => {
-                let mut content = parts(&r.content);
-                if let Some(&(head, tail)) = trims.get(&r.call) {
-                    content = vec![Part::Text {
-                        text: trim_text(&texts(&r.content), head, tail),
-                    }];
-                }
-                let part = Part::ToolResult {
-                    call: r.call.clone(),
-                    outcome: r.outcome.clone(),
-                    content,
-                };
-                let n = call_order.get(&r.call).copied().unwrap_or(usize::MAX);
-                // Without a step id, with its call's step while that is
-                // open; otherwise where it stands.
-                let step = e.step.clone().unwrap_or_else(|| {
-                    let open = call_step.get(&r.call).filter(|s| !ended.contains(*s));
-                    open.cloned().unwrap_or_else(|| loose.clone())
-                });
-                match results.iter_mut().find(|(s, _)| *s == step) {
-                    Some((_, list)) => list.push((n, part)),
-                    None => results.push((step, vec![(n, part)])),
-                }
-            }
-            Event::StepEnd(_) => {
-                flush(&mut msgs, &mut results, e.step.as_ref());
-                ended.extend(e.step.clone());
-            }
-            _ => {}
-        }
-    }
-    flush(&mut msgs, &mut results, None);
-    msgs
-}
-
-fn parts(blocks: &[Block]) -> Vec<Part> {
-    blocks
-        .iter()
-        .filter_map(|b| match b {
-            Block::Text { text } => Some(Part::Text { text: text.clone() }),
-            Block::Attachment(a) => Some(Part::Attachment {
-                name: a.name.clone(),
-                media_type: a.media_type.clone(),
-                text: a.text.clone().unwrap_or_default(),
-            }),
-            Block::Mention { target, id, label } => Some(Part::Mention {
-                target: target.clone(),
-                id: id.clone(),
-                label: label.clone(),
-            }),
-            Block::Json { value } => Some(Part::Json {
-                value: value.clone(),
-            }),
-            Block::MemoryRef(m) => Some(Part::MemoryRef {
-                id: m.id.clone(),
-                revision: m.revision,
-                hash: m.hash.clone(),
-            }),
-            Block::Reasoning { .. } | Block::Unknown(_) => None,
-        })
-        .collect()
-}
-
-/// Keep the first `head` and last `tail` bytes of `text` (on character
-/// boundaries) with a marker between.
-pub fn trim_text(text: &str, head: u64, tail: u64) -> String {
-    let len = text.len();
-    // The sizes come from a stored `compacted` event: never trust them.
-    let head = usize::try_from(head).unwrap_or(usize::MAX);
-    let tail = usize::try_from(tail).unwrap_or(usize::MAX);
-    if head.saturating_add(tail) >= len {
-        return text.to_owned();
-    }
-    let mut h = head;
-    while !text.is_char_boundary(h) {
-        h -= 1;
-    }
-    let mut t = len - tail;
-    while !text.is_char_boundary(t) {
-        t += 1;
-    }
-    format!(
-        "{}\n[… {} bytes trimmed …]\n{}",
-        &text[..h],
-        t - h,
-        &text[t..]
-    )
+    live.into_messages()
 }

@@ -275,7 +275,7 @@ impl Deriving {
     }
 
     /// A failed, cancelled or refused request: its reply, then the next
-    /// request of the same step when the loop retries.
+    /// request of the same step when the loop retries in it.
     fn attempt(&mut self, e: &SessionEvent, a: &Attempt) {
         let mut events = blocks(&a.content);
         let mut hang = false;
@@ -290,19 +290,31 @@ impl Deriving {
                 let stop = ModelStop::End;
                 events.push(Ok(ModelEvent::Done { stop, usage }));
             }
-            (AttemptOutcome::Error, Some(err)) if err.code != "model.timeout" => {
+            // An empty reply the loop asked for again: what it held, done.
+            (AttemptOutcome::Error, Some(err)) if err.code == runtime::errors::MODEL_EMPTY => {
+                let usage = a.usage.unwrap_or_default();
+                let stop = ModelStop::End;
+                events.push(Ok(ModelEvent::Done { stop, usage }));
+            }
+            (AttemptOutcome::Error, Some(err)) if err.code != runtime::errors::MODEL_TIMEOUT => {
+                events.extend(a.usage.map(|u| Ok(ModelEvent::Usage(u))));
                 events.push(Err(err.clone()));
             }
             // A stall the hang timer sealed, or a stop by the person.
             _ => hang = true,
         }
         if hang {
+            // What the request reported before it was stopped.
+            events.extend(a.usage.map(|u| Ok(ModelEvent::Usage(u))));
             events.push(Err(ErrorInfo::new(drive::HANG, "held until sealed")));
         }
         if let Some(reply) = self.reply_of(e) {
             *reply = events;
         }
-        if a.will_retry {
+        // A step that overflowed the context asks again in a new step,
+        // whose own start opens its request.
+        let code = a.error.as_ref().map(|e| e.code.as_str());
+        if a.will_retry && code != Some(runtime::errors::CONTEXT_OVERFLOW) {
             let lane = self.lane_of(e);
             self.request(e, &lane);
         }
@@ -355,7 +367,12 @@ impl Deriving {
             return Err(DeriveError::Order { line, what });
         };
         // Results the loop gives without running the tool.
-        let by_loop = ["tool.input", "tool.unknown", "tool.too_many"];
+        let by_loop = [
+            "tool.input",
+            "tool.unknown",
+            runtime::errors::TOOL_TOO_MANY,
+            runtime::errors::TOOL_CUT_OFF,
+        ];
         let code = r.error.as_ref().map(|e| e.code.as_str());
         if r.outcome == ToolOutcome::Denied || code.is_some_and(|c| by_loop.contains(&c)) {
             open.replayed = false;

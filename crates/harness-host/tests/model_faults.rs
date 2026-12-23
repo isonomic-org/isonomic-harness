@@ -8,8 +8,19 @@ use harness_core::*;
 use harness_host::*;
 
 /// A session on the test preset, with `faults` and then `after` queued as
-/// the replies of its first turn, sent "hi".
+/// the replies of its first turn, sent "hi", and the clock moved on past
+/// the waits of its retries.
 fn turn(faults: &[ModelFault], after: &[&str]) -> (MemoryHost, SessionId) {
+    let (m, s) = turn_now(faults, after);
+    // Retries wait 500 ms, then 1,000 ms.
+    for _ in 0..3 {
+        m.advance(1_000);
+    }
+    (m, s)
+}
+
+/// As `turn`, with the clock left where the turn began.
+fn turn_now(faults: &[ModelFault], after: &[&str]) -> (MemoryHost, SessionId) {
     let m = MemoryHost::new();
     let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
     let opts = CreateOptions::default();
@@ -174,13 +185,28 @@ fn fault_no_done_is_logged_as_expected() {
 
 #[test]
 fn fault_empty_is_logged_as_expected() {
-    let (m, s) = turn(&[ModelFault::Empty], &[]);
-    assert!(attempts(&m, &s).is_empty());
+    let (m, s) = turn(&[ModelFault::Empty], &["whole"]);
+    // An empty reply is asked for again once, at once.
+    let tries = attempts(&m, &s);
+    assert_eq!(tries.len(), 1, "{tries:?}");
+    let error = tries[0].error.clone().unwrap();
+    assert_eq!(error.code, runtime::errors::MODEL_EMPTY);
+    assert!(tries[0].will_retry);
+    let said: Vec<String> = assistants(&m, &s)
+        .iter()
+        .map(|a| text(&a.content))
+        .collect();
+    assert_eq!(said, ["whole"]);
+    assert_eq!(turn_end(&m, &s).unwrap().stop, TurnStop::Done);
+    // Twice empty: written as it is, and the turn has no answer.
+    let (m, s) = turn(&[ModelFault::Empty, ModelFault::Empty], &[]);
     let said = assistants(&m, &s);
     assert_eq!(said.len(), 1);
     assert!(said[0].content.is_empty(), "{said:?}");
     assert_eq!(said[0].stop, StopReason::End);
-    assert_eq!(turn_end(&m, &s).unwrap().stop, TurnStop::Done);
+    let end = turn_end(&m, &s).unwrap();
+    assert_eq!(end.stop, TurnStop::Done);
+    assert_eq!(end.reason.as_deref(), Some(runtime::NO_ANSWER));
 }
 
 #[test]
@@ -189,6 +215,8 @@ fn fault_stall_is_logged_as_expected() {
     assert!(turn_end(&m, &s).is_none());
     // The test preset's hang time is ten seconds.
     m.advance(10_001);
+    // The retry waits for its time.
+    m.advance(500);
     retried_once(&m, &s, "model.timeout");
 }
 
@@ -252,12 +280,14 @@ fn fault_overflow_is_logged_as_expected() {
     let tries = attempts(&m, &s);
     assert_eq!(tries.len(), 1, "{tries:?}");
     let error = tries[0].error.clone().unwrap();
-    assert_eq!(error.code, "model.context_overflow");
+    assert_eq!(error.code, "context.overflow");
     assert!(!error.transient);
-    assert!(!tries[0].will_retry);
+    // The loop makes room and asks again, but a first message leaves
+    // nothing older to make room with: the turn fails without a request.
+    assert!(tries[0].will_retry);
     let end = turn_end(&m, &s).unwrap();
     assert_eq!(end.stop, TurnStop::Failed);
-    assert_eq!(end.error.unwrap().code, "model.context_overflow");
+    assert_eq!(end.error.unwrap().code, "context.too_large");
 }
 
 #[test]
@@ -277,7 +307,7 @@ fn fault_slow_is_logged_as_expected() {
         ms: 1000,
         text: "slow".into(),
     };
-    let (m, s) = turn(&[slow], &[]);
+    let (m, s) = turn_now(&[slow], &[]);
     assert!(turn_end(&m, &s).is_none());
     m.advance(999);
     assert!(turn_end(&m, &s).is_none());

@@ -7,7 +7,8 @@
 //!
 //! 1. Its resolved normal dependencies, transitively, are all on the
 //!    allow-list below. harness-core may depend directly on serde only,
-//!    and harness-memory on harness-core and harness-tools only.
+//!    and harness-memory and harness-senses on harness-core and
+//!    harness-tools only.
 //! 2. Its `src/` never names the standard library's file, network, process,
 //!    environment or OS modules or the system clock, read as paths and not
 //!    as text (`scan`). All I/O goes through traits the engine implements,
@@ -47,6 +48,8 @@ const DIRECT_ONLY: &[(&str, &[&str])] = &[
     ("harness-core", &["serde"]),
     // Memory: the store's traits, the hash and the fakes, nothing more.
     ("harness-memory", &["harness-core", "harness-tools"]),
+    // Senses: the traits of what the assistant sees and hears, and fakes.
+    ("harness-senses", &["harness-core", "harness-tools"]),
 ];
 
 /// Crates exempt from both checks.

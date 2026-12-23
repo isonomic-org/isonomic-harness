@@ -33,6 +33,7 @@ mod calls;
 #[cfg(test)]
 mod calls_tests;
 mod cancel;
+mod compact;
 mod create_at;
 mod early;
 mod events;
@@ -46,6 +47,7 @@ mod kitset;
 mod memory;
 mod memory_api;
 mod memory_tools;
+pub mod model_contract;
 mod presets;
 mod progress;
 mod purge;
@@ -64,6 +66,7 @@ mod titles;
 pub mod traits;
 mod types;
 pub mod user_actions;
+mod wake;
 mod watch;
 mod web;
 #[cfg(test)]

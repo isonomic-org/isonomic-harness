@@ -1,0 +1,18 @@
+# Copyright 2026 Anud Inc.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "harness-senses"
+description = "Isonomic senses in the harness: what the assistant may see and hear of the device, as traits the engine implements and in-memory fakes. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+
+# None yet. It may depend on harness-core and harness-tools only
+# (`cargo xtask deps`); each is added with the first code that uses it.
+[dependencies]
+
+[lints]
+workspace = true

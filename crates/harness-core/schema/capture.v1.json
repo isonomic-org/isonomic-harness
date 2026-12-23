@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/capture.v1.json",
+  "title": "Isonomic session event, schema v1: capture events",
+  "description": "The payloads of capture events: none yet.",
+  "$defs": {}
+}

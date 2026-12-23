@@ -33,6 +33,7 @@ fn request(system: &str) -> ModelRequest {
         privacy: Vec::new(),
         redacted: Vec::new(),
         as_of: 0,
+        hints: Default::default(),
     }
 }
 
@@ -134,6 +135,20 @@ fn scripted_model_routes_by_lane() {
     assert_eq!(model.seen()[1].request.system, SUMMARY_PROMPT);
 }
 
+// A summary request is the conversation with the instruction as
+// its last user message, and still takes the summary lane.
+#[test]
+fn summary_shaped_request_takes_the_summary_lane() {
+    let model = ScriptedModel::default();
+    model.text_on(REPLY, "t1");
+    model.text_on(SUMMARY, "s1");
+    let mut req = request("You help.");
+    req.messages.push(harness_log::history::summary_ask());
+    assert_eq!(texts(&drain(model.stream(req, CancelToken::new()))), ["s1"]);
+    assert_eq!(texts(&ask(&model, "You help.")), ["t1"]);
+    assert_eq!(model.lanes(), ["summary", "reply"]);
+}
+
 #[test]
 fn an_added_lane_is_tried_first_and_an_unknown_lane_panics() {
     let model = ScriptedModel::default();
@@ -174,7 +189,7 @@ fn strict_mode_holds_a_request_to_the_reported_context() {
     let [Err(e)] = &out[..] else {
         panic!("one error: {out:?}")
     };
-    assert_eq!(e.code, "model.context_overflow");
+    assert_eq!(e.code, "context.overflow");
     assert_eq!(e.message, "The request is larger than the model's context.");
     // The reply is still there: the check consumed nothing.
     assert_eq!(model.finish(), Err("reply: 1 unused".to_owned()));
@@ -189,8 +204,10 @@ fn a_hung_reply_is_sealed_by_the_hang_timer() {
         m.model.hang(vec![Ok(ModelEvent::Text("par".into()))]);
     }
     send(&m, &a, &s, "Hi.");
+    // Each hang is found, then its retry waits for its time.
     for _ in 0..3 {
         m.advance(30_001);
+        m.advance(1_000);
     }
     let attempts: Vec<Attempt> = m
         .log(&s)

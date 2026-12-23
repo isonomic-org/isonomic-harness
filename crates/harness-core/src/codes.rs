@@ -5,17 +5,18 @@
 //! them in a snapshot: a code is model-facing text.
 
 use crate::kits::{browser_errors, files_errors, web_errors};
-use crate::{components, shell};
+use crate::{components, runtime, shell};
 
-/// Every error code constant of the kit errors modules and of the
-/// component limits, sorted, each once.
+/// Every error code constant of the kit errors modules, of the component
+/// limits and of the runtime, sorted, each once.
 pub fn all_codes() -> Vec<&'static str> {
-    let lists: [&[&str]; 5] = [
+    let lists: [&[&str]; 6] = [
         files_errors::ALL,
         web_errors::ALL,
         browser_errors::ALL,
         shell::errors::ALL,
         components::CODES,
+        runtime::errors::ALL,
     ];
     let mut codes: Vec<&'static str> = lists.concat();
     codes.sort_unstable();

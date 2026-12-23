@@ -194,3 +194,48 @@ from its first publication; every such change is also in `status.md`.
   `MemoryScopes::set_memory` give an app its `MemoryGrant`.
   `MemoryHost.memory` is a `FakeMemoryStore` under `MemoryKit`, which
   the host turns into the three memory tools; a purge keeps memory.
+- **`HostError` is `#[non_exhaustive]`**: a caller outside the host
+  matches it with a wildcard arm, and treats a kind it does not know as
+  a generic error. Two kinds are new: `Busy` (a turn is running and the
+  call needs an idle session; also `send`'s answer to a 17th waiting
+  message) and `NothingToCompact` (a compaction was asked for and there
+  is nothing to gain).
+- **`Host::compact_session(caller, id)`**, for the shell and a
+  first-party app on its own session: marks the session for a compaction
+  before its next reply and answers `CompactReport { tokens_now,
+  tokens_expected }`, two estimates. `Busy` while a turn runs. The mark
+  is not stored: it goes when the session is unloaded.
+- **`Host::context_report(caller, id)`** and **`Update::Context`**: how
+  full the model's context is (`harness_loop::ContextReport`): used,
+  window, budget, the parts, and the tokens the model server counted.
+  The update comes on the session's subscription, live and lossy like
+  the deltas, never stored; `deltas()` leaves it out. The call answers
+  the latest one, `None` until the first step after a load.
+- **Retries wait.** After a transient model error the host wakes the
+  session at the time it asked for, through `Spawner::sleep`. An engine
+  has nothing to add.
+- **`ModelEvent::Usage`**: usage so far of a running request. Sent
+  before an error, it lets a failed request be metered.
+- **The model client contract**: `harness_host::model_contract::run`
+  over a `Bench` runs twelve cases (`docs/testing.md`).
+- **Reuse hints** (`ModelRequest.hints`, `RequestHints`): every request
+  carries `cache_key` (the session id; a fork with no compaction of its
+  own keeps its parent's; a title request `<id>:title`; a summary on
+  another model than the replies `<key>:summary`; a key over 80 bytes
+  becomes its hash) and `stable_prefix` (how many leading parts, the
+  system text, each tool and each message, equal the session's previous
+  reply or summary request; absent on the first after a load). Neither
+  is in the request's bytes or digest. A model client may map the key
+  to the server's slot or cache.
+- **`ModelCaps.tokens_per_kchar`**: tokens per 1,000 ASCII letters,
+  measured by the engine with the model's tokenizer; `None` keeps the
+  estimate's 250. The host hands it to the session's estimate.
+- **`Host::step_reports(caller, id)`**, shell only: the last 64 step
+  reports of a session (`harness_loop::StepReport`, one per reply or
+  summary step): the comparison with the previous request (whether its
+  leading part changed, why, and how many messages it carried) and the
+  input and cached tokens the model server reported. Live; nothing is
+  stored.
+- **Tool lists change between turns**: tools registered while a turn
+  runs are offered from the next turn on, so a turn's steps all send the
+  same tools and system text.

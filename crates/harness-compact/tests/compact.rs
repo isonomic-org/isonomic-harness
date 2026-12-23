@@ -93,6 +93,7 @@ fn session(sizes: &[usize]) -> (Recorder, Ctx) {
 
 fn probe(cx: &Ctx) -> Probe {
     Probe {
+        rate: Default::default(),
         session: cx.session.clone(),
         turn: cx.turn.clone().unwrap(),
         start: StepStart {
@@ -119,6 +120,11 @@ fn cfg(budget: u64, summaries: bool) -> Config {
         keep_turns: 1,
         context_tokens: None,
         reply_tokens: 0,
+        low_water: budget * 7 / 10,
+        keep_user_tokens: 4_000,
+        force: false,
+        window_percent: 100,
+        bias: 0,
     }
 }
 
@@ -134,7 +140,7 @@ fn fits_when_under_budget() {
     let (r, cx) = session(&[6_000, 6_000]);
     let p = probe(&cx);
     let tokens = estimate(&r.events, &p, None);
-    assert!(tokens > 3_000);
+    assert!(tokens > 3_300);
     assert_eq!(
         plan(&r.events, &p, &cfg(tokens, true)),
         Plan::Fits { tokens }
@@ -146,15 +152,20 @@ fn trims_oldest_first_and_replay_is_exact() {
     let (mut r, mut cx) = session(&[6_000, 500, 6_000]);
     let p = probe(&cx);
     let before = estimate(&r.events, &p, None);
-    // Trimming one result saves about 1,350 tokens; ask for half that.
-    let Plan::Compact(c) = plan(&r.events, &p, &cfg(before - 700, true)) else {
+    // Trimming one result saves about 1,475 tokens; ask for half that,
+    // with the low-water mark at the budget so that one trim reaches it.
+    let one = Config {
+        low_water: before - 740,
+        ..cfg(before - 740, true)
+    };
+    let Plan::Compact(c) = plan(&r.events, &p, &one) else {
         panic!("expected trims only");
     };
     assert_eq!(c.trimmed.len(), 1);
     assert_eq!(c.trimmed[0].call, CallId::from("cal_0000"));
     assert_eq!(c.trimmed[0].original_bytes, 5_995);
     assert_eq!(c.tokens_before, before);
-    assert!(c.tokens_after <= before - 700);
+    assert!(c.tokens_after <= before - 740);
     assert!(c.summary.is_none());
 
     r.emit(&cx, Event::Compacted(c.clone()));
@@ -208,7 +219,14 @@ fn summarizes_after_trimming_when_allowed() {
     let text = "Notes 0 and 1 were read.";
     r.reply(&mut cx, vec![Block::text(text)], StopReason::End, None);
     r.end_step(&mut cx, StepOutcome::Complete);
-    let c = summarized(&r.events, &p, turns.clone(), text.into(), tokens_before);
+    let c = summarized_carrying(
+        &r.events,
+        &p,
+        turns.clone(),
+        vec![],
+        text.into(),
+        tokens_before,
+    );
     assert!(c.tokens_after < tokens_before);
     r.emit(&cx, Event::Compacted(c.clone()));
     assert_eq!(real_estimate(&mut r, &mut cx), c.tokens_after);

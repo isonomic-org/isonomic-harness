@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The schema's Rust types against JSON: round trips, forward compatibility
-//! and agreement with the JSON Schema.
+//! and agreement with the JSON Schema (its root and parts, bundled).
+
+mod common;
 
 use harness_core::*;
 
@@ -83,7 +85,7 @@ fn headers_refuse_future_versions_and_other_formats() {
 
 #[test]
 fn the_json_schema_names_exactly_the_rust_types() {
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).expect("valid JSON");
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
     let types: Vec<&str> = schema["properties"]["type"]["enum"]
         .as_array()
         .unwrap()
@@ -177,7 +179,7 @@ fn an_approval_request_names_its_confirmation_and_the_calls_it_covers() {
         panic!("{e:?}")
     };
     assert_eq!((r.confirm.clone(), r.calls.len()), (None, 0));
-    let schema: serde_json::Value = serde_json::from_str(JSON_SCHEMA).unwrap();
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
     let props = &schema["$defs"]["approval.request"]["properties"];
     assert_eq!(
         props["confirm"]["enum"],

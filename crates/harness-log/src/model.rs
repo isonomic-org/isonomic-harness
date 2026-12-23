@@ -38,7 +38,32 @@ pub struct ModelRequest {
     /// ages count from it, so a replay gives the same ages. Not encoded.
     #[serde(skip)]
     pub as_of: Millis,
+    /// Advice for the model client; never serialised.
+    #[serde(skip)]
+    pub hints: RequestHints,
 }
+
+/// Advice for the model client. Not part of the request's canonical bytes
+/// or digest, and not compared by `PartialEq` on purpose: two requests
+/// with equal bytes are the same request.
+#[derive(Clone, Debug, Default)]
+pub struct RequestHints {
+    /// How many leading parts (the system text counts 1 when not empty,
+    /// each tool 1, each message 1) equal the session's previous reply
+    /// request. `None` on the first request built after a load.
+    pub stable_prefix: Option<u32>,
+    /// Names the server-side cache or slot this request belongs to. At
+    /// most 80 bytes of ASCII.
+    pub cache_key: Option<String>,
+}
+
+impl PartialEq for RequestHints {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for RequestHints {}
 
 impl ModelRequest {
     /// The canonical encoding.
@@ -51,9 +76,16 @@ impl ModelRequest {
         fnv1a64(&self.bytes())
     }
 
-    /// A rough token estimate (four bytes a token).
+    /// The token estimate of this request with no measured rate: each
+    /// character by its class, the overheads of messages and tools, and a
+    /// 10 percent margin (see [`crate::tokens`]).
     pub fn estimate_tokens(&self) -> u64 {
-        (self.bytes().len() as u64).div_ceil(4)
+        self.estimate_with(crate::tokens::Rate::default())
+    }
+
+    /// The token estimate with a model's measured rate.
+    pub fn estimate_with(&self, rate: crate::tokens::Rate) -> u64 {
+        crate::tokens::to_tokens(crate::tokens::request_twelfths(self, rate))
     }
 }
 
@@ -179,6 +211,10 @@ pub enum ModelEvent {
     },
     /// The model refused; the text explains.
     Refusal(String),
+    /// Tokens used so far by the running request. It may come at any
+    /// point of a stream, a failed one included; a later `Usage` or the
+    /// `Done` replaces it.
+    Usage(Usage),
     /// The reply is complete.
     Done {
         /// Why it stopped.

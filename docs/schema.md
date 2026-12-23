@@ -1,8 +1,16 @@
 # Session event schema v1
 
 The platform's main contract. Defined in `harness-core` (`SessionEvent`,
-`Event`), with a JSON Schema at `crates/harness-core/schema/session-event.v1.json`
-(also `harness_core::JSON_SCHEMA`). Version 1, revision 1.
+`Event`), with a JSON Schema in `crates/harness-core/schema/`: the root
+`session-event.v1.json` (`harness_core::JSON_SCHEMA`: the envelope and the
+shared scalars) and five parts (`harness_core::SCHEMA_PARTS`):
+`events-session.v1.json`, `events-turn.v1.json`, `events-tool.v1.json`,
+`blocks.v1.json` and `capture.v1.json` (empty so far). A `$ref` into
+another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
+`$defs` into the root's and rewrites those references to
+`"#/$defs/<name>"`; a name defined twice is an error
+(`harness_testkit::schema_check::bundle`). The bundle validates what the
+single file did. Version 1, revision 2.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -12,9 +20,14 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (1) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (2) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
+- A log file's header names the lowest revision that covers every event in
+  it (`LogHeader::for_events`), not the writer's: a file with no item of
+  revision 2 says 1, so every log written before revision 2 keeps its
+  bytes, header included. An event of a type this build does not know
+  counts as this build's revision.
 - **Every consumer must render what it does not know generically:** an
   unknown event as a generic, collapsible block; an unknown block likewise;
   an unknown enum value as its raw string. In Rust these arrive as
@@ -274,3 +287,32 @@ unchanged byte for byte:
 The codes `widget.unknown` (a `find_widget` call for nothing it can
 find) and the new specs `show_cards`, `show_recommendation` and
 `ask_review` need no schema change. `docs/components.md` has the rules.
+
+## Revision 2
+
+A file's header says 2 only when one of its events holds an item below
+(`harness_core::Revised`); every other file keeps revision 1.
+
+- `carry?` on `compacted.summary`: the summarised turns whose typed user
+  text is shown word for word after the summary, in log order.
+- `retry_after_ms?` on the error object of `attempt` and `turn.end`: the
+  wait the model server asked for, in ms. Set by a model client only.
+- An event of a type this build does not know counts as this build's
+  revision.
+
+Error codes the runtime starts to write (codes are open strings and do
+not raise a file's revision): `context.overflow`, `model.empty`,
+`model.output_limit`, `model.unreachable`, `model.overloaded`,
+`model.rate_limited`, `model.bad_request`, `model.unknown`,
+`loop.repeated_calls` and `loop.repeated_text` on `attempt` and
+`turn.end`; `tool.cut_off` and `tool.not_now` on `tool.result`.
+
+Rules that add no item:
+
+- A `system` event with origin `notice`, a turn id and the wrap-up text is
+  part of model history.
+- A summary step may be followed in its turn by no `compacted` event: its
+  summary was not kept.
+- A reply step may end `failed` and be followed by a `compacted` event and
+  another reply step in the same turn.
+- A `user` event appears only right after `turn.start`.

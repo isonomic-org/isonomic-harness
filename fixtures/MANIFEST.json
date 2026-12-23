@@ -161,10 +161,46 @@
       "fnv1a64": "22dce42639189672",
       "name": "faults-model",
       "sessions": 1
+    },
+    {
+      "bytes": 18496,
+      "committed": true,
+      "events": 69,
+      "file": "summary-prefix.jsonl",
+      "fnv1a64": "944f7e612ed63c8d",
+      "name": "summary-prefix",
+      "sessions": 1
+    },
+    {
+      "bytes": 15611,
+      "committed": true,
+      "events": 48,
+      "file": "retry-overflow.jsonl",
+      "fnv1a64": "5036ab5707c513c3",
+      "name": "retry-overflow",
+      "sessions": 1
+    },
+    {
+      "bytes": 7328,
+      "committed": true,
+      "events": 35,
+      "file": "wrap-up.jsonl",
+      "fnv1a64": "82405e9ce983bcd9",
+      "name": "wrap-up",
+      "sessions": 1
+    },
+    {
+      "bytes": 23631,
+      "committed": true,
+      "events": 104,
+      "file": "compact-request.jsonl",
+      "fnv1a64": "9e967f8be8b4d066",
+      "name": "compact-request",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 1,
+  "revision": 2,
   "version": 1
 }

@@ -3,15 +3,20 @@
 
 //! Tool calls inside a step: guards, policy and approvals, the pre_tool and
 //! post_tool links, questions, batches, client tools whose app is gone, and
-//! sealing on cancel. Every call gets exactly one recorded result.
+//! sealing on cancel. Every call gets exactly one recorded result. A
+//! running call's output is taken in `tools/output.rs`.
 
 use crate::decide::DenialKey;
 use crate::machine::{Phase, Session, Step};
+use crate::repeat::{self, Repeat};
 use crate::*;
 use harness_core::access::Access;
 use harness_core::skills;
 use harness_tools::{guard, limit_output, plan_batches, QuestionSpec, ToolDone};
 use std::collections::BTreeMap;
+
+mod cancel;
+mod output;
 
 pub(crate) struct Calls {
     pub(crate) step: StepId,
@@ -97,31 +102,8 @@ impl Session {
 
     /// The model called tools: record the calls, then run the first batch.
     pub(crate) fn begin_calls(&mut self, step: Step) {
-        let mut planned = Vec::new();
-        let mut list = Vec::new();
+        let (planned, mut list) = self.call_records(&step);
         let offered = self.offered_tools();
-        for (n, (tool, raw)) in step.calls.iter().enumerate() {
-            let id = self.call_id(&step.early, n, tool);
-            let spec = offered.iter().find(|t| &t.name == tool).cloned();
-            let (input, input_raw) = match serde_json::from_str::<Value>(raw) {
-                Ok(v) => (v, None),
-                Err(_) => (Value::Null, Some(raw.clone())),
-            };
-            let conc = spec
-                .as_ref()
-                .map_or(Concurrency::Serial, |s| s.concurrency.clone());
-            planned.push((id.clone(), conc));
-            list.push(ToolCall {
-                call: id,
-                tool: tool.clone(),
-                kind: spec.as_ref().map_or(ToolKind::Engine, |s| s.kind.clone()),
-                input,
-                input_raw,
-                effects: spec.as_ref().map(|s| s.effects.clone()).unwrap_or_default(),
-                batch: None,
-                child: None,
-            });
-        }
         let batches = plan_batches(&planned);
         let mut calls = BTreeMap::new();
         for (n, batch) in batches.iter().enumerate() {
@@ -153,6 +135,7 @@ impl Session {
             );
         }
         if let Some(t) = self.turn.as_mut() {
+            t.repeats.next_step();
             t.phase = Phase::Tools(Calls {
                 step: step.id.clone(),
                 started: step.started,
@@ -165,6 +148,40 @@ impl Session {
             });
         }
         self.drive();
+    }
+
+    /// The step's calls as recorded, with their ids and the concurrency
+    /// of their tools, in the order the model made them.
+    pub(crate) fn call_records(
+        &mut self,
+        step: &Step,
+    ) -> (Vec<(CallId, Concurrency)>, Vec<ToolCall>) {
+        let mut planned = Vec::new();
+        let mut list = Vec::new();
+        let offered = self.offered_tools();
+        for (n, (tool, raw)) in step.calls.iter().enumerate() {
+            let id = self.call_id(&step.early, n, tool);
+            let spec = offered.iter().find(|t| &t.name == tool).cloned();
+            let (input, input_raw) = match serde_json::from_str::<Value>(raw) {
+                Ok(v) => (v, None),
+                Err(_) => (Value::Null, Some(raw.clone())),
+            };
+            let conc = spec
+                .as_ref()
+                .map_or(Concurrency::Serial, |s| s.concurrency.clone());
+            planned.push((id.clone(), conc));
+            list.push(ToolCall {
+                call: id,
+                tool: tool.clone(),
+                kind: spec.as_ref().map_or(ToolKind::Engine, |s| s.kind.clone()),
+                input,
+                input_raw,
+                effects: spec.as_ref().map(|s| s.effects.clone()).unwrap_or_default(),
+                batch: None,
+                child: None,
+            });
+        }
+        (planned, list)
     }
 
     /// Dispatch batches, one after another, for as long as the one before
@@ -215,7 +232,11 @@ impl Session {
                 "Only the first {most} tool calls of a step run. Make this call again, \
                  or fewer calls at a time."
             );
-            return self.finish(&id, ToolDone::error("tool.too_many", &msg), false);
+            return self.finish(
+                &id,
+                ToolDone::error(runtime::errors::TOOL_TOO_MANY, &msg),
+                false,
+            );
         }
         let Some(spec) = call.spec.clone() else {
             let msg = format!("There is no tool named {}.", rec.tool);
@@ -319,6 +340,16 @@ impl Session {
             }
         }
         let mut done = limit_output(done, max);
+        let repeat = match self.turn.as_mut() {
+            Some(t) => {
+                let digest = repeat::result_digest(&done.content);
+                t.repeats.push(repeat::call_signature(&rec), digest)
+            }
+            None => Repeat::None,
+        };
+        if repeat == Repeat::Note {
+            done.content = repeat::with_note(done.content);
+        }
         let memory = (done.outcome == ToolOutcome::Ok).then(|| std::mem::take(&mut done.memory));
         for mut a in done.artifacts.clone() {
             a.call = Some(id.clone());
@@ -344,163 +375,12 @@ impl Session {
             }),
         );
         self.emit_memory(&step, memory.unwrap_or_default());
+        if repeat == Repeat::Stop {
+            let code = runtime::errors::LOOP_REPEATED_CALLS;
+            let err = ErrorInfo::new(code, runtime::REPEATED_CALLS);
+            return self.stop_with(TurnStop::Failed, None, Some(err));
+        }
         self.drive();
-    }
-
-    pub(crate) fn tool_output(&mut self, id: CallId, output: ToolOutput) {
-        let running = self
-            .calls_mut()
-            .and_then(|c| c.calls.get(&id))
-            .is_some_and(|c| c.state == State::Running);
-        if !running {
-            self.out.push(Output::Refused(Refusal::NotOpen));
-            return;
-        }
-        let late = self
-            .calls_mut()
-            .and_then(|c| c.calls.get(&id))
-            .is_some_and(|c| c.record.kind == ToolKind::Client)
-            && !self.client.finish(&id);
-        if late {
-            self.out.push(Output::Refused(Refusal::NotOpen));
-            return;
-        }
-        // Answered while shown awaiting the app: say so before going on.
-        self.settle_awaiting();
-        match output {
-            ToolOutput::Done(done) => self.finish(&id, done, true),
-            ToolOutput::Ask(q) => {
-                let question = QuestionId::new(self.next_id("qst"));
-                let step = self.calls_mut().map(|c| c.step.clone());
-                self.emit(
-                    step,
-                    Event::Question(Question {
-                        question: question.clone(),
-                        call: Some(id.clone()),
-                        prompt: q.prompt.clone(),
-                        options: q.options.clone(),
-                        multiple: q.multiple,
-                        free_text: q.free_text,
-                    }),
-                );
-                if let Some(c) = self.calls_mut().and_then(|c| c.calls.get_mut(&id)) {
-                    c.state = State::Question(question, q);
-                }
-            }
-        }
-    }
-
-    pub(crate) fn answer(&mut self, a: Answer) {
-        let found = self.calls_mut().and_then(|c| {
-            c.calls.iter().find_map(|(id, x)| match &x.state {
-                State::Question(q, spec) if q == &a.question => Some((id.clone(), spec.clone())),
-                _ => None,
-            })
-        });
-        let Some((id, spec)) = found else {
-            self.out.push(Output::Refused(Refusal::NotOpen));
-            return;
-        };
-        let step = self.calls_mut().map(|c| c.step.clone());
-        self.emit(step, Event::Answer(a.clone()));
-        let text = if a.skipped {
-            "The person skipped this question.".to_string()
-        } else {
-            let mut parts: Vec<String> = a
-                .selected
-                .iter()
-                .map(|s| {
-                    spec.options
-                        .iter()
-                        .find(|o| &o.id == s)
-                        .map_or(s.clone(), |o| o.label.clone())
-                })
-                .collect();
-            parts.extend(a.text.clone().filter(|t| !t.trim().is_empty()));
-            parts.join(", ")
-        };
-        self.finish(&id, ToolDone::ok(text), true);
-    }
-
-    pub(crate) fn decision(&mut self, d: ApprovalDecision) {
-        let found = self.calls_mut().and_then(|c| {
-            c.calls.iter().find_map(|(id, x)| match &x.state {
-                State::Approval(a, _) if a == &d.approval => Some(id.clone()),
-                _ => None,
-            })
-        });
-        let Some(id) = found else {
-            self.out.push(Output::Refused(Refusal::NotOpen));
-            return;
-        };
-        self.decide(id, d);
-    }
-
-    /// Seal every outstanding call on cancel or a budget stop.
-    pub(crate) fn cancel_calls(&mut self, mut calls: Calls, outcome: StepOutcome) {
-        let step = calls.step.clone();
-        let ids: Vec<CallId> = calls.calls.keys().cloned().collect();
-        // A batch approval is decided once, whatever number of calls it
-        // covers.
-        let mut closed: Vec<ApprovalId> = Vec::new();
-        for id in ids {
-            let Some(c) = calls.calls.get_mut(&id) else {
-                continue;
-            };
-            match std::mem::replace(&mut c.state, State::Done) {
-                State::Done => continue,
-                State::Running => {
-                    self.client.finish(&id);
-                    self.out.push(Output::CancelTool(id.clone()));
-                }
-                State::Approval(approval, _) if closed.contains(&approval) => {}
-                State::Approval(approval, _) => {
-                    closed.push(approval.clone());
-                    let d = ApprovalDecision {
-                        remember: None,
-                        approval,
-                        decision: Decision::Deny,
-                        basis: Basis::Cancelled,
-                        by: host(),
-                        answer: None,
-                        reason: None,
-                    };
-                    self.emit(Some(step.clone()), Event::ApprovalDecision(d));
-                }
-                State::Question(question, _) => {
-                    let a = Answer {
-                        question,
-                        selected: Vec::new(),
-                        text: None,
-                        skipped: true,
-                        by: host(),
-                    };
-                    self.emit(Some(step.clone()), Event::Answer(a));
-                }
-                State::Waiting | State::Resolving => {}
-            }
-            let done = ToolDone::cancelled();
-            self.emit(
-                Some(step.clone()),
-                Event::ToolResult(ToolResult {
-                    call: id,
-                    outcome: done.outcome,
-                    content: done.content,
-                    error: None,
-                    truncated: None,
-                    duration_ms: None,
-                    display: None,
-                    meta: None,
-                }),
-            );
-        }
-        // No call of a sealed step is open for the app any more.
-        self.settle_awaiting();
-        let usage = calls.usage;
-        if let Some(t) = self.turn.as_mut() {
-            t.phase = Phase::Tools(calls);
-        }
-        self.end_step(step, outcome, Some(usage));
     }
 }
 

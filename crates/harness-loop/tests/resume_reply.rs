@@ -62,7 +62,7 @@ fn a_complete_first_reply_is_still_refused_after_its_title_step() {
     assert_eq!(
         outs,
         [Output::Refused(Refusal::ContinueRefused(
-            "The reply is complete.".into()
+            "There is no partial reply to continue.".into()
         ))]
     );
     d.check();

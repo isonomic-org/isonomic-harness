@@ -375,6 +375,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         skills,
         memory,
         limits,
+        wrap_up: f.limits.wrap_up,
         policy,
         context,
         title,

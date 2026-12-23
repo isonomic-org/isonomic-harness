@@ -13,9 +13,8 @@ use crate::value::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-fn is_zero(n: &u64) -> bool {
-    *n == 0
-}
+mod usage;
+pub use usage::Usage;
 
 fn is_zero32(n: &u32) -> bool {
     *n == 0
@@ -496,39 +495,9 @@ pub struct Summary {
     pub text: String,
     /// The turns it replaces.
     pub turns: Vec<TurnId>,
-}
-
-/// Token use, and cost where a provider charges.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Usage {
-    /// Prompt tokens.
-    pub input_tokens: u64,
-    /// Output tokens, reasoning included.
-    pub output_tokens: u64,
-    /// Of the output, reasoning tokens.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub reasoning_tokens: u64,
-    /// Of the input, tokens served from cache.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub cached_tokens: u64,
-    /// Cost in millionths of the account currency; absent for local models.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cost_micros: Option<u64>,
-}
-
-impl Usage {
-    /// The sum of two usages. The counts come from the model endpoint, so
-    /// each sum stops at `u64::MAX` rather than overflowing.
-    pub fn plus(self, other: Usage) -> Usage {
-        Usage {
-            input_tokens: self.input_tokens.saturating_add(other.input_tokens),
-            output_tokens: self.output_tokens.saturating_add(other.output_tokens),
-            reasoning_tokens: self.reasoning_tokens.saturating_add(other.reasoning_tokens),
-            cached_tokens: self.cached_tokens.saturating_add(other.cached_tokens),
-            cost_micros: match (self.cost_micros, other.cost_micros) {
-                (None, None) => None,
-                (a, b) => Some(a.unwrap_or(0).saturating_add(b.unwrap_or(0))),
-            },
-        }
-    }
+    /// The summarised turns whose typed user text is shown word for word
+    /// after the summary, in log order (revision 2). Decided when the
+    /// event is written, so a replay does not depend on a profile table.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carry: Vec<TurnId>,
 }

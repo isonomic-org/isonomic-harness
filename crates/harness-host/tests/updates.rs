@@ -70,6 +70,7 @@ fn deltas_and_events_arrive_in_order_from_one_call() {
     let mut replies: Vec<(StepId, String)> = Vec::new();
     while sub.last_seq() < total {
         match m.block_on(sub.next_update()).unwrap() {
+            Update::Context(_) => {}
             Update::Delta(d) => {
                 // Every event before the delta is already delivered, and
                 // the reply it belongs to is not.
@@ -159,6 +160,7 @@ fn polling_then_dropping_loses_nothing() {
         match got {
             std::task::Poll::Ready(Some(Update::Event(e))) => seqs.push(e.seq),
             std::task::Poll::Ready(Some(Update::Delta(_))) => deltas += 1,
+            std::task::Poll::Ready(Some(Update::Context(_))) => {}
             other => panic!("expected an update, got {other:?}"),
         }
     }

@@ -32,6 +32,10 @@ pub struct ModelCaps {
     pub tools: bool,
     /// Its context size in tokens.
     pub context_tokens: u64,
+    /// Tokens per 1,000 ASCII letters, measured by the engine with the
+    /// model's tokenizer over its fixed sample text. `None`: not measured;
+    /// the estimate counts 250.
+    pub tokens_per_kchar: Option<u32>,
 }
 
 /// The models.
