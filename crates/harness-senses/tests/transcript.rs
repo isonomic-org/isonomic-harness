@@ -167,7 +167,7 @@ fn a_term_cannot_bring_in_a_line_break() {
 
 #[test]
 fn common_words_are_never_replaced() {
-    let words: Vec<&str> = COMMON.split_whitespace().collect();
+    let words: Vec<&str> = COMMON.iter().flat_map(|p| p.split_whitespace()).collect();
     assert!(words.len() >= 2_000, "{}", words.len());
     assert!(
         words.windows(2).all(|w| w[0] < w[1]),
