@@ -6,14 +6,13 @@
 //! loop decides what happens; this module asks the engine's listener and
 //! sink for it.
 
-use crate::cancel::unless_cancelled;
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Host, Inner, Slot};
 use crate::traits::CancelToken;
 use crate::types::*;
 use crate::user_actions::Target;
 use harness_core::capture::{CaptureKind, CaptureSource};
-use harness_core::future::{next, BoxFuture};
+use harness_core::future::BoxFuture;
 use harness_core::senses::errors;
 use harness_core::*;
 use harness_loop::{
@@ -22,13 +21,15 @@ use harness_loop::{
 use harness_policy::capture::{judge, longest, needs, CaptureRequest};
 use harness_senses::transcript::{Source, Term};
 use harness_senses::{
-    EndReason, Focus, Heard, ListenSpec, Listener, SenseError, SenseResult, SensesKit, SpeechRole,
-    TextSink,
+    Focus, ListenSpec, Listener, SenseError, SenseResult, SensesKit, SpeechRole, TextSink,
 };
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
-use std::task::{Poll, Waker};
+use std::sync::Arc;
+use std::task::Poll;
+
+mod listening;
+use listening::{listening, Reply};
 
 /// How long a start waits to learn what has the keyboard.
 const FOCUS_AT_START_MS: u64 = 2_000;
@@ -70,40 +71,6 @@ impl Drop for Hold {
     }
 }
 
-/// The answer of a task to the call that waits for it. One is always
-/// given: a task that ends without one has let the capture go.
-#[derive(Clone, Default)]
-struct Reply(Arc<Mutex<Waiting>>);
-
-/// The answer, once there is one, and who waits for it.
-type Waiting = (Option<SenseResult<()>>, Option<Waker>);
-
-impl Reply {
-    fn give(&self, answer: SenseResult<()>) {
-        let mut slot = lock(&self.0);
-        if slot.0.is_none() {
-            slot.0 = Some(answer);
-        }
-        if let Some(w) = slot.1.take() {
-            w.wake();
-        }
-    }
-
-    async fn wait(self) -> SenseResult<()> {
-        std::future::poll_fn(|cx| {
-            let mut slot = lock(&self.0);
-            match slot.0.take() {
-                Some(answer) => Poll::Ready(answer),
-                None => {
-                    slot.1 = Some(cx.waker().clone());
-                    Poll::Pending
-                }
-            }
-        })
-        .await
-    }
-}
-
 fn unavailable(message: &str) -> SenseError {
     SenseError::new(errors::SENSES_UNAVAILABLE, message)
 }
@@ -120,8 +87,10 @@ fn unknown() -> HostError {
     failed(gone)
 }
 
-/// The most of the person's own words a capture takes, and the longest.
+/// The most of the person's own words a capture takes, the most ways one
+/// may sound, and the longest of either.
 const MAX_TERMS: usize = 200;
+const MAX_SOUNDS: usize = 10;
 const MAX_TERM_CHARS: usize = 40;
 /// The longest language tag, in bytes.
 const MAX_LANGUAGE: usize = 35;
@@ -130,11 +99,11 @@ const MAX_LANGUAGE: usize = 35;
 fn checked(mut spec: CaptureSpec) -> Result<CaptureSpec, HostError> {
     let long = |t: &Term| {
         let mut all = t.sounds_like.iter().chain([&t.written]);
-        all.any(|w| w.chars().count() > MAX_TERM_CHARS)
+        t.sounds_like.len() > MAX_SOUNDS || all.any(|w| w.chars().count() > MAX_TERM_CHARS)
     };
     if spec.vocabulary.len() > MAX_TERMS || spec.vocabulary.iter().any(long) {
         let why =
-            format!("At most {MAX_TERMS} words, each of at most {MAX_TERM_CHARS} characters.");
+            format!("At most {MAX_TERMS} words of at most {MAX_TERM_CHARS} characters, each with at most {MAX_SOUNDS} ways it sounds.");
         return Err(HostError::InvalidInput(why));
     }
     if spec
@@ -192,8 +161,11 @@ impl Inner {
     async fn can_type(&self, senses: &Senses) -> SenseResult<()> {
         let sink = senses.sink.as_ref();
         let sink = sink.ok_or_else(|| unavailable("Typing into other apps is not available."))?;
-        let at = self.within(FOCUS_AT_START_MS, sink.focus()).await;
-        match at.ok_or_else(|| unavailable("Typing did not answer."))?? {
+        let sink = sink.clone();
+        let asked = CatchUnwind(Box::pin(async move { sink.focus().await }));
+        let at = self.within(FOCUS_AT_START_MS, asked).await;
+        let at = at.ok_or_else(|| unavailable("Typing did not answer."))?;
+        match at.map_err(|_| unavailable("Typing failed."))?? {
             Focus { secure: true, .. } => Err(SenseError::new(
                 errors::TYPING_SECURE_FIELD,
                 "This is a password field.",
@@ -213,7 +185,6 @@ impl Inner {
         let senses = senses.ok_or_else(|| failed(unavailable("Recording is not available.")))?;
         let spec = checked(spec)?;
         let settings = &slot.cfg.preset.capture;
-        let hold = senses.take();
         let request = CaptureRequest {
             caller: &caller.scope,
             owner: &slot.app,
@@ -231,14 +202,15 @@ impl Inner {
             token.is_some_and(|t| scopes.verify_action(caller, &t, &slot.id, &target))
         };
         let grant = |kind: &ScopeKind, id: &str| granted(self, slot, kind, id);
-        let busy = hold.is_none() || senses.listener.busy().is_some();
+        let busy = senses.taken.load(SeqCst) || senses.listener.busy().is_some();
         judge(&request, grant, busy, person).map_err(|why| match why.code() {
             Some(code) => failed(SenseError::new(code, why.message())),
             None => HostError::MissingUserAction,
         })?;
-        let Some(hold) = hold else {
-            return Err(HostError::Busy);
-        };
+        let hold = senses.take().ok_or_else(|| {
+            let why = "Another recording is running.";
+            failed(SenseError::new(errors::CAPTURE_BUSY, why))
+        })?;
         let has = senses.listener.roles();
         let served = |r: &SpeechRole| has.iter().any(|(role, _)| role == r);
         let role = match spec.role {
@@ -273,15 +245,29 @@ impl Inner {
             max_ms,
             by: caller.decider(),
         };
+        if self.closed(slot) {
+            return Err(failed(closed()));
+        }
         let outs = self.feed(slot, LoopInput::Capture(start));
-        let id = outs.iter().find_map(|o| match o {
-            Output::Capture(d) => Some(d.capture.clone()),
+        let started = outs.iter().find_map(|o| match o {
+            Output::Event(e) => match &e.event {
+                Event::CaptureStart(c) => Some((c.capture.clone(), e.seq)),
+                _ => None,
+            },
             _ => None,
         });
-        let id = id.ok_or(HostError::SessionFailed)?;
+        let (id, seq) = started.ok_or(HostError::SessionFailed)?;
         listen.capture = id.clone();
         let token = CancelToken::new();
         lock(&slot.captures).insert(id.clone(), token.clone());
+        // What closes or ends the session looks for its captures after it
+        // said so: one of the two sees the other.
+        if self.closed(slot) {
+            self.interrupt_captures(slot).await;
+        }
+        if slot.failed.load(SeqCst) || !lock(&slot.lp).captures().iter().any(|c| c.capture == id) {
+            token.cancel();
+        }
         let reply = Reply::default();
         // A task of its own: a caller that goes away leaves nothing half
         // started.
@@ -289,7 +275,7 @@ impl Inner {
             self.clone(),
             slot.clone(),
             (hold, token),
-            listen,
+            (listen, seq),
             reply.clone(),
         )));
         reply.wait().await.map_err(failed)?;
@@ -329,8 +315,16 @@ impl Inner {
                     me.apply(&slot, LoopInput::Capture(input)).await;
                 }));
             }
-            senses.listener.stop(&slot.id, &capture).await;
+            // One that breaks here never ends its stream: the loop's limit
+            // on draining ends the capture.
+            let stop = async move { senses.listener.stop(&slot.id, &capture).await };
+            let _ = CatchUnwind(Box::pin(stop)).await;
         }));
+    }
+
+    /// Nothing starts in the session any more.
+    fn closed(&self, slot: &Slot) -> bool {
+        self.stopping.load(SeqCst) || slot.purged.load(SeqCst) || lock(&slot.meta).archived
     }
 
     /// Type a dictation's text, and tell the loop what became of it.
@@ -345,11 +339,24 @@ impl Inner {
         self.deps.spawner.spawn(Box::pin(async move {
             let result = match me.senses.as_ref().and_then(|s| s.sink.clone()) {
                 None => Err(unavailable("Typing into other apps is not available.")),
-                Some(_) if !granted(&me, &slot, &ScopeKind::Typing, "cursor") => {
-                    let why = "The app may no longer type into other apps.";
+                Some(_)
+                    if !me
+                        .capture_of(&slot, &capture)
+                        .is_some_and(|c| me.may_go_on(&slot, &c)) =>
+                {
+                    let why = "A permission of the app was withdrawn.";
                     Err(SenseError::new(errors::CAPTURE_NOT_GRANTED, why))
                 }
                 Some(sink) => {
+                    // The last word before anything is typed: the person
+                    // may have thrown it away, or the session failed.
+                    let typing = CaptureInput::Typing {
+                        capture: capture.clone(),
+                    };
+                    let outs = me.feed(&slot, LoopInput::Capture(typing));
+                    if refused(&outs) || slot.failed.load(SeqCst) {
+                        return;
+                    }
                     let id = slot.id.clone();
                     let typed = async move { sink.insert(&id, &text, &at).await };
                     let typed = CatchUnwind(Box::pin(typed)).await;
@@ -382,6 +389,11 @@ impl Inner {
         slot.last_progress.store(last, SeqCst);
     }
 
+    fn capture_of(&self, slot: &Slot, id: &CaptureId) -> Option<CaptureInfo> {
+        let open = lock(&slot.lp).captures();
+        open.into_iter().find(|c| &c.capture == id)
+    }
+
     fn may_go_on(&self, slot: &Slot, c: &CaptureInfo) -> bool {
         needs(&c.kind, &c.sources).all(|(kind, id)| granted(self, slot, &kind, id))
     }
@@ -394,90 +406,15 @@ impl Inner {
                 .await;
         }
     }
-
-    /// One capture's stream, item by item, until it ends or the loop is
-    /// done with it.
-    async fn listen(
-        self: &Arc<Self>,
-        slot: &Arc<Slot>,
-        senses: &Senses,
-        spec: ListenSpec,
-        reply: &Reply,
-    ) -> EndReason {
-        let id = spec.capture.clone();
-        let mut stream = match senses.listener.start(spec).await {
-            Ok(stream) => stream,
-            Err(e) => return EndReason::Failed(e),
-        };
-        reply.give(Ok(()));
-        let info = || {
-            let open = lock(&slot.lp).captures();
-            open.into_iter().find(|c| c.capture == id)
-        };
-        // Stopped before it had begun: the listener did not hear that.
-        if info().is_some_and(|c| c.phase != CapturePhase::Listening) {
-            senses.listener.stop(&slot.id, &id).await;
-        }
-        while let Some(heard) = next(&mut stream).await {
-            let heard = match heard {
-                Heard::Ended(why) => return why,
-                heard => heard,
-            };
-            let capture = id.clone();
-            let ends = matches!(heard, Heard::Final(_))
-                && info().is_some_and(|c| !self.may_go_on(slot, &c));
-            let input = match ends {
-                true => CaptureInput::Revoked { capture },
-                false => CaptureInput::Heard { capture, heard },
-            };
-            let outs = self.apply(slot, LoopInput::Capture(input)).await;
-            // The loop is done with it, or the session failed.
-            if outs.iter().any(|o| matches!(o, Output::Refused(_))) {
-                return EndReason::Cancelled;
-            }
-        }
-        EndReason::Failed(unavailable("Listening ended early."))
-    }
 }
 
-/// The task of one capture: it has the listener until the stream is gone.
-async fn listening(
-    me: Arc<Inner>,
-    slot: Arc<Slot>,
-    (hold, token): (Hold, CancelToken),
-    spec: ListenSpec,
-    reply: Reply,
-) {
-    let capture = spec.capture.clone();
-    me.flush(&slot).await;
-    if slot.failed.load(SeqCst) {
-        // Its start could not be saved: nothing may listen.
-        token.cancel();
-    }
-    let work = CatchUnwind(Box::pin(me.listen(&slot, &hold.0, spec, &reply)));
-    let why = match unless_cancelled(&token, work).await {
-        // The loop has already ended it.
-        None => {
-            drop(hold);
-            return reply.give(Err(SenseError::new(
-                errors::CAPTURE_INTERRUPTED,
-                "The recording was stopped before it began.",
-            )));
-        }
-        Some(Ok(why)) => why,
-        Some(Err(_)) => EndReason::Failed(unavailable("Listening failed.")),
-    };
-    // The next capture may start as soon as this one's end is in the log.
-    drop(hold);
-    lock(&slot.captures).remove(&capture);
-    let answer = match &why {
-        EndReason::Failed(e) => Err(e.clone()),
-        _ => Ok(()),
-    };
-    let heard = Heard::Ended(why);
-    let input = CaptureInput::Heard { capture, heard };
-    me.apply(&slot, LoopInput::Capture(input)).await;
-    reply.give(answer);
+fn refused(outs: &[Output]) -> bool {
+    outs.iter().any(|o| matches!(o, Output::Refused(_)))
+}
+
+fn closed() -> SenseError {
+    let why = "The session was closed before the recording began.";
+    SenseError::new(errors::CAPTURE_INTERRUPTED, why)
 }
 
 impl Host {
@@ -522,7 +459,7 @@ impl Host {
             }
             let stop = CaptureInput::Stop { capture, discard };
             let outs = me.apply(&slot, LoopInput::Capture(stop)).await;
-            match outs.iter().any(|o| matches!(o, Output::Refused(_))) {
+            match refused(&outs) {
                 true => Err(unknown()),
                 false => Ok(()),
             }

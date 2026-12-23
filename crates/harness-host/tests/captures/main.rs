@@ -4,184 +4,18 @@
 //! Captures in the host, on a scripted listener and sink: who may start
 //! one, what is typed and where, and everything that ends one.
 
-use harness_core::access;
+mod bench;
+mod faults;
+
+use bench::*;
 use harness_core::capture::*;
 use harness_core::senses::errors;
 use harness_core::*;
 use harness_host::*;
 use harness_senses::dictate::Style;
 use harness_senses::sink::Target;
-use harness_senses::transcript::{HeardSegment, Source};
-use harness_senses::{Heard, Listener, ScriptedListener, ScriptedSink, SenseError};
-use harness_senses::{SensesKit, SpeechRole, TextSink};
-use harness_toolkit::Standing;
-use std::sync::Arc;
-
-struct Bench {
-    m: MemoryHost,
-    ear: Arc<ScriptedListener>,
-    hand: Arc<ScriptedSink>,
-    app: Caller,
-    s: SessionId,
-}
-
-fn scope(kind: ScopeKind, id: &str) -> access::Scope {
-    access::Scope {
-        kind,
-        id: id.into(),
-        label: id.into(),
-    }
-}
-
-fn mic() -> access::Scope {
-    scope(ScopeKind::Audio, "mic")
-}
-
-fn cursor() -> access::Scope {
-    scope(ScopeKind::Typing, "cursor")
-}
-
-fn final_(start_ms: u64, end_ms: u64, text: &str) -> Heard {
-    Heard::Final(HeardSegment {
-        source: Source::Mic,
-        start_ms,
-        end_ms,
-        text: text.into(),
-        language: None,
-    })
-}
-
-fn dictation() -> CaptureSpec {
-    CaptureSpec {
-        kind: CaptureKind::Dictation,
-        sources: vec![CaptureSource::Mic],
-        role: None,
-        language: Some("en".into()),
-        vocabulary: Vec::new(),
-        title: None,
-    }
-}
-
-fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
-    let ear = Arc::new(ear);
-    let hand = Arc::new(ScriptedSink::new(Target::Field(Style::Sentences)));
-    let typing = sink.then(|| hand.clone() as Arc<dyn TextSink>);
-    let m = MemoryHost::builder()
-        .kit(SensesKit::new(ear.clone(), typing))
-        .build();
-    let app = m.caller(&m.app_token("voice", AppKind::FirstParty));
-    let made = m
-        .host
-        .create_session(&app, &preset.into(), Default::default());
-    let s = m.block_on(made).unwrap();
-    let b = Bench {
-        m,
-        ear,
-        hand,
-        app,
-        s,
-    };
-    b.grant(mic(), Effect::ReadsPrivateData);
-    b.grant(cursor(), Effect::ModifiesData);
-    b
-}
-
-fn bench() -> Bench {
-    let tail = vec![final_(2_000, 2_900, "see you there")];
-    bench_with(
-        ScriptedListener::default()
-            .with_roles(vec![
-                (SpeechRole::Fast, false),
-                (SpeechRole::Accurate, true),
-            ])
-            .with_tail(tail),
-        true,
-        "dictation",
-    )
-}
-
-fn code<T: std::fmt::Debug>(r: Result<T, HostError>) -> String {
-    match r {
-        Err(HostError::Capture { code, .. }) => code,
-        other => format!("{other:?}"),
-    }
-}
-
-impl Bench {
-    fn grant(&self, scope: access::Scope, effect: Effect) {
-        self.m.grants.issue(Standing {
-            app: "voice".into(),
-            effect,
-            scope,
-            ask_first: false,
-        });
-    }
-
-    fn token(&self) -> Option<UserActionToken> {
-        let kind = CaptureKind::Dictation;
-        let mic = [CaptureSource::Mic];
-        Some(self.m.capture_action(&self.app, &self.s, kind, &mic))
-    }
-
-    fn start_with(&self, token: Option<UserActionToken>) -> Result<CaptureId, HostError> {
-        let host = &self.m.host;
-        self.m
-            .block_on(host.start_capture(&self.app, &self.s, dictation(), token))
-    }
-
-    fn start(&self) -> Result<CaptureId, HostError> {
-        self.start_with(self.token())
-    }
-
-    fn stop(&self, id: &CaptureId, discard: bool) -> Result<(), HostError> {
-        let host = &self.m.host;
-        self.m
-            .block_on(host.stop_capture(&self.app, &self.s, id, discard))
-    }
-
-    fn hear(&self, heard: Heard) {
-        self.ear.hear(heard);
-        self.m.run();
-    }
-
-    /// The session's capture events, after `capture.start`.
-    fn ends(&self) -> Vec<CaptureEnd> {
-        let log = self.m.log(&self.s);
-        let end = |e: &SessionEvent| match &e.event {
-            Event::CaptureEnd(c) => Some(c.clone()),
-            _ => None,
-        };
-        log.iter().filter_map(end).collect()
-    }
-
-    fn delivered(&self) -> Vec<CaptureDelivered> {
-        let log = self.m.log(&self.s);
-        let done = |e: &SessionEvent| match &e.event {
-            Event::CaptureDelivered(c) => Some(c.clone()),
-            _ => None,
-        };
-        log.iter().filter_map(done).collect()
-    }
-
-    fn open(&self) -> usize {
-        self.m.host.list_captures(&self.app).len()
-    }
-
-    fn types(&self) -> Vec<&'static str> {
-        let log = self.m.log(&self.s);
-        let own = log.iter().map(|e| e.event.type_name());
-        own.filter(|t| t.starts_with("capture.") || *t == "transcript")
-            .map(|t| t.to_owned().leak() as &'static str)
-            .collect()
-    }
-
-    /// Nothing listens, nothing is open, and the next one can start.
-    fn free(&self) {
-        assert_eq!(self.ear.busy(), None);
-        assert_eq!(self.open(), 0);
-        self.start().expect("the next capture starts");
-    }
-}
+use harness_senses::transcript::Source;
+use harness_senses::{Heard, Listener, ScriptedListener, SenseError, SpeechRole};
 
 #[test]
 fn a_dictation_is_typed_where_the_person_is() {
@@ -443,15 +277,47 @@ fn archive_shutdown_and_purge_leave_nothing_listening() {
         end.error.as_ref().unwrap().code,
         errors::CAPTURE_INTERRUPTED
     );
-    b.free();
-    b.m.block_on(b.m.host.shutdown());
-    assert_eq!(b.ends().len(), 2);
+    assert_eq!((b.ear.busy(), b.open()), (None, 0));
+    assert_eq!(code(b.start()), errors::CAPTURE_INTERRUPTED);
+    b.m.block_on(b.m.host.archive_session(&b.app, &b.s, false))
+        .unwrap();
     b.free();
     let shell = b.m.caller(&b.m.shell_token());
     b.m.block_on(b.m.host.purge(&shell, &"voice".into()))
         .unwrap();
     assert_eq!((b.ear.busy(), b.open()), (None, 0));
     assert!(b.m.log(&b.s).is_empty());
+
+    let b = bench();
+    b.start().unwrap();
+    b.m.block_on(b.m.host.shutdown());
+    let end = &b.ends()[0];
+    assert_eq!(
+        end.error.as_ref().unwrap().code,
+        errors::CAPTURE_INTERRUPTED
+    );
+    assert_eq!((b.ear.busy(), b.open()), (None, 0));
+    assert_eq!(code(b.start()), errors::CAPTURE_INTERRUPTED);
+    assert_eq!(b.ends().len(), 1);
+}
+
+#[test]
+fn another_app_neither_stops_nor_sees_it() {
+    let b = bench();
+    let id = b.start().unwrap();
+    let host = &b.m.host;
+    let other = b.m.caller(&b.m.app_token("other", AppKind::FirstParty));
+    let stop = host.stop_capture(&other, &b.s, &id, true);
+    assert_eq!(b.m.block_on(stop), Err(HostError::NotFound));
+    let view = Caller::app("voice", AppKind::View);
+    let stop = host.stop_capture(&view, &b.s, &id, true);
+    assert_eq!(code(b.m.block_on(stop)), errors::CAPTURE_CALLER);
+    assert!(host.list_captures(&other).is_empty());
+    let shell = b.m.caller(&b.m.shell_token());
+    assert_eq!(host.list_captures(&shell).len(), 1);
+    let stop = host.stop_capture(&shell, &b.s, &id, true);
+    b.m.block_on(stop).unwrap();
+    b.free();
 }
 
 #[test]

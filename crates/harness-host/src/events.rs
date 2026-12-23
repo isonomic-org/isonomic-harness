@@ -50,6 +50,8 @@ pub(crate) struct Hub {
     pub(crate) context: Mutex<Option<ContextReport>>,
     /// The seq of the last event published.
     last: AtomicU64,
+    /// Who waits for an event to be saved.
+    waiting: Mutex<Vec<Waker>>,
 }
 
 impl Hub {
@@ -63,9 +65,27 @@ impl Hub {
         feed
     }
 
+    /// Done once the event `seq` is saved and published.
+    pub(crate) async fn reached(&self, seq: Seq) {
+        std::future::poll_fn(|cx| {
+            let mut waiting = lock(&self.waiting);
+            if self.last.load(SeqCst) >= seq {
+                return Poll::Ready(());
+            }
+            if !waiting.iter().any(|w| w.will_wake(cx.waker())) {
+                waiting.push(cx.waker().clone());
+            }
+            Poll::Pending
+        })
+        .await
+    }
+
     /// Publish a persisted event. Never blocks.
     pub(crate) fn event(&self, e: &SessionEvent) {
         self.last.store(e.seq, SeqCst);
+        for w in std::mem::take(&mut *lock(&self.waiting)) {
+            w.wake();
+        }
         let mut feeds = lock(&self.feeds);
         feeds.retain(|f| f.strong_count() > 0);
         for f in feeds.iter().filter_map(Weak::upgrade) {

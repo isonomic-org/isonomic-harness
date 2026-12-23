@@ -1,0 +1,394 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A host with a senses kit whose listener, sink and store are scripted,
+//! and can be slow or break.
+
+use harness_core::access;
+use harness_core::capture::*;
+use harness_core::future::{BoxFuture, BoxStream, Stream};
+use harness_core::*;
+use harness_host::*;
+use harness_log::{MemoryStore, SessionMeta, SessionStore, StoreError};
+use harness_senses::dictate::Style;
+use harness_senses::sink::Target;
+use harness_senses::transcript::{HeardSegment, Source};
+use harness_senses::{
+    Focus, Heard, Inserted, ListenSpec, Listener, ScriptedListener, ScriptedSink, SenseResult,
+    SensesKit, SpeechRole, TextSink,
+};
+use harness_toolkit::Standing;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
+
+/// Open unless shut; who comes while it is shut waits.
+#[derive(Default)]
+pub struct Gate(Mutex<(bool, Vec<Waker>)>);
+
+impl Gate {
+    pub fn shut(&self) {
+        self.0.lock().unwrap().0 = true;
+    }
+
+    pub fn open(&self) {
+        let waiting = {
+            let mut gate = self.0.lock().unwrap();
+            gate.0 = false;
+            std::mem::take(&mut gate.1)
+        };
+        waiting.into_iter().for_each(Waker::wake);
+    }
+
+    async fn pass(&self) {
+        std::future::poll_fn(|cx| {
+            let mut gate = self.0.lock().unwrap();
+            if !gate.0 {
+                return Poll::Ready(());
+            }
+            gate.1.push(cx.waker().clone());
+            Poll::Pending
+        })
+        .await
+    }
+}
+
+/// What can go wrong around the host.
+#[derive(Default)]
+pub struct Faults {
+    /// The listener begins to listen.
+    pub start: Gate,
+    pub start_panics: AtomicBool,
+    pub stream_panics: AtomicBool,
+    /// The listener does not hear a stop.
+    pub deaf: AtomicBool,
+    pub stop_panics: AtomicBool,
+    /// The sink says what has the keyboard.
+    pub focus: Gate,
+    pub focus_panics: AtomicBool,
+    /// The sink types.
+    pub insert: Gate,
+    pub insert_panics: AtomicBool,
+    /// The store appends.
+    pub append: Gate,
+    pub append_fails: AtomicBool,
+}
+
+struct Ear(Arc<ScriptedListener>, Arc<Faults>);
+
+struct Breaks;
+
+impl Stream for Breaks {
+    type Item = Heard;
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Heard>> {
+        panic!("the stream broke")
+    }
+}
+
+impl Listener for Ear {
+    fn start(&self, spec: ListenSpec) -> BoxFuture<'_, SenseResult<BoxStream<'static, Heard>>> {
+        Box::pin(async move {
+            self.1.start.pass().await;
+            assert!(!self.1.start_panics.load(SeqCst), "the start broke");
+            if self.1.stream_panics.load(SeqCst) {
+                let broken: BoxStream<'static, Heard> = Box::pin(Breaks);
+                return Ok(broken);
+            }
+            self.0.start(spec).await
+        })
+    }
+    fn stop<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
+        assert!(!self.1.stop_panics.load(SeqCst), "the stop broke");
+        match self.1.deaf.load(SeqCst) {
+            true => Box::pin(async {}),
+            false => self.0.stop(session, capture),
+        }
+    }
+    fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
+        self.0.cancel(session, capture)
+    }
+    fn roles(&self) -> Vec<(SpeechRole, bool)> {
+        self.0.roles()
+    }
+    fn busy(&self) -> Option<(SessionId, CaptureId)> {
+        self.0.busy()
+    }
+    fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
+        self.0.forget(sessions)
+    }
+}
+
+struct Hand(Arc<ScriptedSink>, Arc<Faults>);
+
+impl TextSink for Hand {
+    fn focus(&self) -> BoxFuture<'_, SenseResult<Focus>> {
+        assert!(!self.1.focus_panics.load(SeqCst), "the focus broke");
+        Box::pin(async move {
+            self.1.focus.pass().await;
+            self.0.focus().await
+        })
+    }
+    fn insert<'a>(
+        &'a self,
+        session: &'a SessionId,
+        text: &'a str,
+        at: &'a Focus,
+    ) -> BoxFuture<'a, SenseResult<Inserted>> {
+        assert!(!self.1.insert_panics.load(SeqCst), "the typing broke");
+        Box::pin(async move {
+            self.1.insert.pass().await;
+            self.0.insert(session, text, at).await
+        })
+    }
+}
+
+struct Disk(Arc<MemoryStore>, Arc<Faults>);
+
+impl SessionStore for Disk {
+    fn append<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> BoxFuture<'a, Result<(), StoreError>> {
+        Box::pin(async move {
+            // Never at once, as no real disk is.
+            let mut waited = false;
+            std::future::poll_fn(|cx| {
+                if std::mem::replace(&mut waited, true) {
+                    return Poll::Ready(());
+                }
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            })
+            .await;
+            self.1.append.pass().await;
+            if self.1.append_fails.load(SeqCst) {
+                return Err(StoreError::Backend("the disk is full".into()));
+            }
+            self.0.append(session, events).await
+        })
+    }
+    fn read<'a>(
+        &'a self,
+        session: &'a SessionId,
+        after: Seq,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<SessionEvent>, StoreError>> {
+        self.0.read(session, after, limit)
+    }
+    fn put_meta<'a>(&'a self, meta: &'a SessionMeta) -> BoxFuture<'a, Result<(), StoreError>> {
+        self.0.put_meta(meta)
+    }
+    fn get_meta<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> BoxFuture<'a, Result<Option<SessionMeta>, StoreError>> {
+        self.0.get_meta(session)
+    }
+    fn list_meta<'a>(
+        &'a self,
+        owner: Option<&'a AppId>,
+        after: Option<&'a SessionId>,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<SessionMeta>, StoreError>> {
+        self.0.list_meta(owner, after, limit)
+    }
+    fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
+        self.0.purge(sessions)
+    }
+}
+
+/// The answer to a start that runs beside the test.
+pub type Started = Arc<Mutex<Option<Result<CaptureId, HostError>>>>;
+
+pub struct Bench {
+    pub m: MemoryHost,
+    pub ear: Arc<ScriptedListener>,
+    pub hand: Arc<ScriptedSink>,
+    pub app: Caller,
+    pub s: SessionId,
+    pub faults: Arc<Faults>,
+}
+
+pub fn scope(kind: ScopeKind, id: &str) -> access::Scope {
+    access::Scope {
+        kind,
+        id: id.into(),
+        label: id.into(),
+    }
+}
+
+pub fn mic() -> access::Scope {
+    scope(ScopeKind::Audio, "mic")
+}
+
+pub fn cursor() -> access::Scope {
+    scope(ScopeKind::Typing, "cursor")
+}
+
+pub fn final_(start_ms: u64, end_ms: u64, text: &str) -> Heard {
+    Heard::Final(HeardSegment {
+        source: Source::Mic,
+        start_ms,
+        end_ms,
+        text: text.into(),
+        language: None,
+    })
+}
+
+pub fn dictation() -> CaptureSpec {
+    CaptureSpec {
+        kind: CaptureKind::Dictation,
+        sources: vec![CaptureSource::Mic],
+        role: None,
+        language: Some("en".into()),
+        vocabulary: Vec::new(),
+        title: None,
+    }
+}
+
+pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
+    let ear = Arc::new(ear);
+    let hand = Arc::new(ScriptedSink::new(Target::Field(Style::Sentences)));
+    let faults = Arc::new(Faults::default());
+    let typing = Hand(hand.clone(), faults.clone());
+    let typing = sink.then(|| Arc::new(typing) as Arc<dyn TextSink>);
+    let hears = Arc::new(Ear(ear.clone(), faults.clone()));
+    let disk = faults.clone();
+    let m = MemoryHost::builder()
+        .kit(SensesKit::new(hears, typing))
+        .store_over(|store| Arc::new(Disk(store, disk)))
+        .build();
+    let app = m.caller(&m.app_token("voice", AppKind::FirstParty));
+    let made = m
+        .host
+        .create_session(&app, &preset.into(), Default::default());
+    let s = m.block_on(made).unwrap();
+    let b = Bench {
+        m,
+        ear,
+        hand,
+        app,
+        s,
+        faults,
+    };
+    b.grant(mic(), Effect::ReadsPrivateData);
+    b.grant(cursor(), Effect::ModifiesData);
+    b
+}
+
+pub fn bench() -> Bench {
+    let tail = vec![final_(2_000, 2_900, "see you there")];
+    bench_with(
+        ScriptedListener::default()
+            .with_roles(vec![
+                (SpeechRole::Fast, false),
+                (SpeechRole::Accurate, true),
+            ])
+            .with_tail(tail),
+        true,
+        "dictation",
+    )
+}
+
+pub fn code<T: std::fmt::Debug>(r: Result<T, HostError>) -> String {
+    match r {
+        Err(HostError::Capture { code, .. }) => code,
+        other => format!("{other:?}"),
+    }
+}
+
+impl Bench {
+    pub fn grant(&self, scope: access::Scope, effect: Effect) {
+        self.m.grants.issue(Standing {
+            app: "voice".into(),
+            effect,
+            scope,
+            ask_first: false,
+        });
+    }
+
+    pub fn token(&self) -> Option<UserActionToken> {
+        let kind = CaptureKind::Dictation;
+        let mic = [CaptureSource::Mic];
+        Some(self.m.capture_action(&self.app, &self.s, kind, &mic))
+    }
+
+    pub fn start_with(&self, token: Option<UserActionToken>) -> Result<CaptureId, HostError> {
+        let host = &self.m.host;
+        self.m
+            .block_on(host.start_capture(&self.app, &self.s, dictation(), token))
+    }
+
+    pub fn start(&self) -> Result<CaptureId, HostError> {
+        self.start_with(self.token())
+    }
+
+    /// A start whose answer may come later.
+    pub fn starting(&self) -> Started {
+        let answer = Started::default();
+        let (host, app, s, token) = (
+            self.m.host.clone(),
+            self.app.clone(),
+            self.s.clone(),
+            self.token(),
+        );
+        let to = answer.clone();
+        self.m.spawner.spawn(Box::pin(async move {
+            let got = host.start_capture(&app, &s, dictation(), token).await;
+            *to.lock().unwrap() = Some(got);
+        }));
+        self.m.run();
+        answer
+    }
+
+    pub fn stop(&self, id: &CaptureId, discard: bool) -> Result<(), HostError> {
+        let host = &self.m.host;
+        self.m
+            .block_on(host.stop_capture(&self.app, &self.s, id, discard))
+    }
+
+    pub fn hear(&self, heard: Heard) {
+        self.ear.hear(heard);
+        self.m.run();
+    }
+
+    /// The session's capture events, after `capture.start`.
+    pub fn ends(&self) -> Vec<CaptureEnd> {
+        let log = self.m.log(&self.s);
+        let end = |e: &SessionEvent| match &e.event {
+            Event::CaptureEnd(c) => Some(c.clone()),
+            _ => None,
+        };
+        log.iter().filter_map(end).collect()
+    }
+
+    pub fn delivered(&self) -> Vec<CaptureDelivered> {
+        let log = self.m.log(&self.s);
+        let done = |e: &SessionEvent| match &e.event {
+            Event::CaptureDelivered(c) => Some(c.clone()),
+            _ => None,
+        };
+        log.iter().filter_map(done).collect()
+    }
+
+    pub fn open(&self) -> usize {
+        self.m.host.list_captures(&self.app).len()
+    }
+
+    pub fn types(&self) -> Vec<&'static str> {
+        let log = self.m.log(&self.s);
+        let own = log.iter().map(|e| e.event.type_name());
+        own.filter(|t| t.starts_with("capture.") || *t == "transcript")
+            .map(|t| t.to_owned().leak() as &'static str)
+            .collect()
+    }
+
+    /// Nothing listens, nothing is open, and the next one can start.
+    pub fn free(&self) {
+        assert_eq!(self.ear.busy(), None);
+        assert_eq!(self.open(), 0);
+        self.start().expect("the next capture starts");
+    }
+}

@@ -59,11 +59,14 @@ capture's id once it listens. All of this must hold, else it answers
 | A user-action token for this session, this kind and exactly these sources (`Target::Capture`), used once, at most 10 seconds old | `MissingUserAction` |
 | The machine has the speech model | `speech.no_model` |
 | For a dictation: no password field has the keyboard | `typing.secure_field` |
+| The session is not archived, and the engine is not stopping | `capture.interrupted` |
 
 The token is checked after the conditions above it, so a refusal for one of
 them does not spend it. `capture.start` is in the log before anything
-listens. A listener that then fails to start leaves a `capture.end` with
-its error, and the call answers with the same error.
+listens. A listener that then fails to start, or has not within 30 seconds,
+leaves a `capture.end` with its error, and the call answers with the same
+error. `capture.interrupted`: it was thrown away, or its session ended,
+before it listened.
 
 A `ScopeResolver` that does not implement `verify_action` refuses every
 capture.
@@ -77,14 +80,20 @@ done.
 
 - `Host::stop_capture(caller, session, capture, discard)` needs no token.
   With `discard` nothing more is written down or typed, also after a first
-  stop, until the text is being typed. `capture.unknown`: nothing to stop.
+  stop, until the text is being typed. After `capture.end`, its
+  `capture.delivered` is then `refused`, without the text.
+  `capture.unknown`: nothing to stop, or too late.
+- After a stop, a listener that writes nothing more down for 2 minutes, or
+  for as long as it had listened when that is longer, is cut off: `failed`,
+  with `speech.failed`. Typing that does not answer for 30 seconds is
+  `unknown`.
 - A dictation stopped within 300 ms of its start is thrown away.
 - Where the text goes is read once, at the stop. The text is cleaned up for
   that app (`docs/dictation.md`) and typed there or nowhere.
 - Levels, words so far and phases come as `Update::Capture`, live only.
   `Host::list_captures` lists what runs.
-- The grants are checked again before each segment is written, every
-  watchdog tick, and before typing. One that is gone ends the capture
+- The grants, the microphone's too, are checked again before each segment
+  is written, every watchdog tick, and before typing. One that is gone ends the capture
   (`revoked`); before typing, the text is `refused`.
 - The longest dictation or spoken message is 20 minutes, the longest
   meeting 4 hours. Then it ends with `limit`, and a dictation is typed.

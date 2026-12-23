@@ -16,6 +16,7 @@ impl Scopes {
     fn new() -> Self {
         let open: Arc<Mutex<Map>> = Arc::default();
         let m = MemoryScopes::default();
+        m.use_clock(Arc::new(crate::ManualClock::new(1_000)));
         let o = open.clone();
         m.watch_pending(move |s, x| lock(&o).get(&(s.clone(), x.clone())).cloned());
         Scopes(m, open, AtomicU64::new(0))
@@ -121,6 +122,32 @@ fn memory_scopes_pass_the_contract() {
     let t = super::contract::tally(Scopes::new);
     assert_eq!(t.ran, super::contract::CASES);
     assert!(t.skipped.is_empty());
+}
+
+#[test]
+fn a_token_for_a_capture_is_good_for_ten_seconds() {
+    let clock = Arc::new(crate::ManualClock::new(1_000));
+    let (shell, s) = (Caller::shell(), SessionId::from("s-1"));
+    let x = Target::Capture {
+        kind: CaptureKind::Dictation,
+        sources: vec![CaptureSource::Mic],
+    };
+    let m = MemoryScopes::default();
+    m.watch_pending(|_, _| {
+        Some(Open {
+            owner: AppId::from("chat"),
+            requested_at: 1,
+        })
+    });
+    // Without a clock its age is not known.
+    let t = m.mint_for(&shell, &s, x.clone());
+    assert!(!m.verify_action(&shell, &t, &s, &x));
+    m.use_clock(clock.clone());
+    for (age, good) in [(CAPTURE_TOKEN_MS - 1, true), (CAPTURE_TOKEN_MS, false)] {
+        let t = m.mint_for(&shell, &s, x.clone());
+        clock.advance(age);
+        assert_eq!(m.verify_action(&shell, &t, &s, &x), good, "{age} ms");
+    }
 }
 
 #[test]

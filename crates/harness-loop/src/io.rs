@@ -152,8 +152,9 @@ pub enum Output {
         /// [`CaptureInput::Focused`](crate::CaptureInput::Focused).
         focus: bool,
     },
-    /// Type a dictation's text there, if the person is still there, and
-    /// answer with
+    /// Type a dictation's text there, if the person is still there: ask
+    /// [`CaptureInput::Typing`](crate::CaptureInput::Typing) right before,
+    /// and answer with
     /// [`CaptureInput::Delivered`](crate::CaptureInput::Delivered).
     Deliver {
         /// The capture.

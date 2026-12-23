@@ -68,6 +68,12 @@ pub enum CaptureInput {
         /// The place, or why there is none.
         at: Result<Focus, SenseError>,
     },
+    /// The text is typed from here on. Asked right before: refused when the
+    /// person threw it away meanwhile, and then nothing may be typed.
+    Typing {
+        /// The capture.
+        capture: CaptureId,
+    },
     /// What became of [`Output::Deliver`].
     Delivered {
         /// The capture.

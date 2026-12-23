@@ -28,6 +28,9 @@ pub use types::*;
 /// A dictation stopped sooner than this after its start was a slip of the
 /// finger: it is thrown away.
 pub const TAP_MS: Millis = 300;
+/// How long a stopped capture may take to write down the rest, from the last
+/// thing it did; or as long as it listened, when that is longer.
+pub const DRAIN_WAIT_MS: Millis = 120_000;
 /// How long the answer to "where would text go" is waited for.
 pub const FOCUS_WAIT_MS: Millis = 5_000;
 /// How long typing may take before it counts as broken off.
@@ -49,6 +52,8 @@ enum State {
 struct Handed {
     app: AppRef,
     text: String,
+    /// The typing has begun: from now on part of it may be there.
+    typing: bool,
 }
 
 /// An open capture.
@@ -62,6 +67,8 @@ pub(crate) struct Capture {
     state: State,
     /// Why it was stopped, and when.
     stopped: Option<(CaptureStop, Millis)>,
+    /// When it last did anything.
+    stirred: Millis,
     assembler: Assembler,
     /// A dictation's segments, for its text.
     said: Vec<Segment>,
@@ -157,6 +164,7 @@ impl Session {
             | CaptureInput::Stop { ref capture, .. }
             | CaptureInput::Revoked { ref capture }
             | CaptureInput::Focused { ref capture, .. }
+            | CaptureInput::Typing { ref capture }
             | CaptureInput::Delivered { ref capture, .. } => (capture.clone(), input),
         };
         let Some(i) = self.captures.iter().position(|c| c.id == id) else {
@@ -166,6 +174,7 @@ impl Session {
         match input {
             CaptureInput::Heard { heard, .. } if hears => self.heard(i, heard),
             CaptureInput::Stop { discard, .. } if hears => self.stop_capture(i, discard),
+            CaptureInput::Stop { discard: true, .. } if self.may_drop(i) => self.throw_away(i),
             CaptureInput::Revoked { .. } if hears => self.cut(i, CaptureStop::Revoked, None),
             CaptureInput::Focused { at, .. } if self.captures[i].focus.is_none() => {
                 self.captures[i].focus = Some(at);
@@ -173,6 +182,13 @@ impl Session {
                     self.hand_over(i);
                 }
             }
+            CaptureInput::Typing { .. } => match &mut self.captures[i].state {
+                State::Finishing(at, handed) if !handed.typing => {
+                    *at = self.now;
+                    handed.typing = true;
+                }
+                _ => self.out.push(Output::Refused(Refusal::NotOpen)),
+            },
             CaptureInput::Delivered { result, .. }
                 if matches!(self.captures[i].state, State::Finishing(..)) =>
             {
@@ -202,6 +218,7 @@ impl Session {
             max_ms,
             state: State::Listening,
             stopped: None,
+            stirred: self.now,
             assembler: Assembler::new(spec.vocabulary),
             said: Vec::new(),
             segments: 0,
@@ -236,7 +253,9 @@ impl Session {
     }
 
     fn heard(&mut self, i: usize, heard: Heard) {
+        let now = self.now;
         let c = &mut self.captures[i];
+        c.stirred = now;
         let id = c.id.clone();
         match heard {
             Heard::Level { source, level } => {
@@ -300,12 +319,41 @@ impl Session {
         }
     }
 
+    /// Listening is over, and its text is not being typed yet.
+    fn may_drop(&self, i: usize) -> bool {
+        match &self.captures[i].state {
+            State::Ended(_) => true,
+            State::Finishing(_, handed) => !handed.typing,
+            _ => false,
+        }
+    }
+
+    /// The person throws a text away before it is typed.
+    fn throw_away(&mut self, i: usize) {
+        let c = self.captures.remove(i);
+        let app = match c.state {
+            State::Finishing(_, handed) => Some(handed.app),
+            _ => None,
+        };
+        self.emit_apart(Event::CaptureDelivered(CaptureDelivered {
+            capture: c.id,
+            app,
+            method: None,
+            chars: Some(0),
+            outcome: DeliveryOutcome::Refused,
+            polish: None,
+            text: None,
+            error: None,
+        }));
+    }
+
     /// Stop listening, and wait for the rest of what was said.
     fn drain(&mut self, i: usize, why: CaptureStop) {
         let now = self.now;
         let c = &mut self.captures[i];
         c.state = State::Draining;
         c.stopped = Some((why, now));
+        c.stirred = now;
         let (id, focus) = (c.id.clone(), c.kind == CaptureKind::Dictation);
         self.out.push(Output::StopListening {
             capture: id.clone(),
@@ -374,6 +422,7 @@ impl Session {
                         Handed {
                             app: at.app.clone(),
                             text: text.clone(),
+                            typing: false,
                         },
                     );
                     self.out.push(Output::Deliver {
@@ -423,7 +472,7 @@ impl Session {
             }
             let c = self.captures.remove(0);
             let (app, text, typing) = match c.state {
-                State::Finishing(_, handed) => (Some(handed.app), handed.text, true),
+                State::Finishing(_, handed) => (Some(handed.app), handed.text, handed.typing),
                 _ => (None, c.text(Style::Sentences), false),
             };
             let mut event = untyped(c.id, app, text, Some(error.clone()));
@@ -447,6 +496,14 @@ impl Session {
             let c = &mut self.captures[i];
             match c.state {
                 State::Listening if past(c.started, c.max_ms) => self.drain(i, CaptureStop::Limit),
+                State::Draining => {
+                    let listened = c.stopped.as_ref().map_or(0, |(_, at)| at - c.started);
+                    if past(c.stirred, DRAIN_WAIT_MS.max(listened)) {
+                        let why = "The rest of what was said was not written down in time.";
+                        let error = ErrorInfo::new(errors::SPEECH_FAILED, why);
+                        self.cut(i, CaptureStop::Failed, Some(error));
+                    }
+                }
                 State::Ended(at) if past(at, FOCUS_WAIT_MS) => {
                     c.focus = Some(Err(SenseError::new(
                         errors::SENSES_UNAVAILABLE,
@@ -454,9 +511,15 @@ impl Session {
                     )));
                     self.hand_over(i);
                 }
-                State::Finishing(at, _) if past(at, TYPING_WAIT_MS) => {
-                    let why = "Typing did not answer. Some of the text may be there.";
-                    self.delivered(i, Err(SenseError::new(errors::TYPING_UNFINISHED, why)));
+                State::Finishing(at, ref handed) if past(at, TYPING_WAIT_MS) => {
+                    let (code, why) = match handed.typing {
+                        true => (
+                            errors::TYPING_UNFINISHED,
+                            "Typing did not answer. Some of the text may be there.",
+                        ),
+                        false => (errors::TYPING_FAILED, "Typing did not begin."),
+                    };
+                    self.delivered(i, Err(SenseError::new(code, why)));
                 }
                 _ => {}
             }

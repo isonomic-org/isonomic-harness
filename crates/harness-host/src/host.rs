@@ -177,6 +177,8 @@ pub(crate) struct Inner {
     pub(crate) recall: Option<Arc<crate::recall::Recall>>,
     /// Hearing and typing, when one of the kits is the senses kit.
     pub(crate) senses: Option<Arc<crate::captures::Senses>>,
+    /// The engine stops: no capture starts any more.
+    pub(crate) stopping: AtomicBool,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -236,6 +238,7 @@ impl Host {
             minted: Mutex::new(None),
             recall: crate::recall::Recall::find(&kits),
             senses: crate::captures::Senses::find(&kits),
+            stopping: AtomicBool::new(false),
             kits,
         });
         let watch = Arc::downgrade(&inner);

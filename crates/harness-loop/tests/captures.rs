@@ -143,6 +143,12 @@ fn ends(events: &[SessionEvent]) -> Vec<CaptureEnd> {
     events.iter().filter_map(end).collect()
 }
 
+/// The host is about to type the text.
+fn typing(d: &mut Driver, id: &CaptureId) -> Vec<Output> {
+    let capture_ = id.clone();
+    capture(d, CaptureInput::Typing { capture: capture_ })
+}
+
 fn deliveries(events: &[SessionEvent]) -> Vec<CaptureDelivered> {
     let done = |e: &SessionEvent| match &e.event {
         Event::CaptureDelivered(c) => Some(c.clone()),
@@ -310,15 +316,78 @@ fn a_helper_that_never_answers_does_not_hold_the_text() {
     let done = deliveries(d.s.events());
     assert_eq!(done[0].outcome, DeliveryOutcome::Failed);
 
-    let id = dictated(&mut d, "it works again");
+    // Typing that never began left nothing there.
+    let id = dictated(&mut d, "not begun");
     focused(&mut d, &id, Ok(place(Style::Sentences)));
     ended(&mut d, &id, EndReason::Stopped);
     d.tick_at(d.now + TYPING_WAIT_MS);
     let done = deliveries(d.s.events());
-    assert_eq!(done[1].outcome, DeliveryOutcome::Unknown);
+    assert_eq!(done[1].outcome, DeliveryOutcome::Failed);
+    let late = typing(&mut d, &id);
+    assert_eq!(late, [Output::Refused(Refusal::NotOpen)]);
+
+    let id = dictated(&mut d, "it works again");
+    focused(&mut d, &id, Ok(place(Style::Sentences)));
+    ended(&mut d, &id, EndReason::Stopped);
+    typing(&mut d, &id);
+    d.tick_at(d.now + TYPING_WAIT_MS);
+    let done = deliveries(d.s.events());
+    assert_eq!(done[2].outcome, DeliveryOutcome::Unknown);
     let late = Err(SenseError::new(errors::TYPING_MOVED, "Late."));
     let outs = delivered(&mut d, &id, late);
     assert_eq!(outs, [Output::Refused(Refusal::NotOpen)]);
+}
+
+#[test]
+fn escape_works_until_the_text_is_typed() {
+    let mut d = driver();
+    // Ended, and nobody has said yet where the text goes.
+    let id = dictated(&mut d, "never mind");
+    ended(&mut d, &id, EndReason::Stopped);
+    stop(&mut d, &id, true);
+    let outs = focused(&mut d, &id, Ok(place(Style::Sentences)));
+    assert_eq!(outs, [Output::Refused(Refusal::NotOpen)]);
+    // Handed over, not typed yet.
+    let id = dictated(&mut d, "never mind");
+    focused(&mut d, &id, Ok(place(Style::Sentences)));
+    ended(&mut d, &id, EndReason::Stopped);
+    stop(&mut d, &id, true);
+    assert_eq!(typing(&mut d, &id), [Output::Refused(Refusal::NotOpen)]);
+    let done = deliveries(d.s.events());
+    assert_eq!(done.len(), 2);
+    for one in &done {
+        assert_eq!(
+            (&one.outcome, &one.text),
+            (&DeliveryOutcome::Refused, &None)
+        );
+    }
+    // Too late.
+    let id = dictated(&mut d, "too late");
+    focused(&mut d, &id, Ok(place(Style::Sentences)));
+    ended(&mut d, &id, EndReason::Stopped);
+    assert!(typing(&mut d, &id).is_empty());
+    let twice = typing(&mut d, &id);
+    assert_eq!(twice, [Output::Refused(Refusal::NotOpen)]);
+    let late = stop(&mut d, &id, true);
+    assert_eq!(late, [Output::Refused(Refusal::NotOpen)]);
+    assert_eq!(deliveries(d.s.events()).len(), 2);
+}
+
+#[test]
+fn a_listener_that_never_finishes_is_cut_off() {
+    let mut d = driver();
+    let id = dictated(&mut d, "the first half");
+    d.tick_at(d.now + DRAIN_WAIT_MS - 1);
+    // Still at work: the time starts again.
+    said(&mut d, &id, (2_000, 2_900), "the second half");
+    d.tick_at(d.now + DRAIN_WAIT_MS - 1);
+    assert!(ends(d.s.events()).is_empty());
+    assert_eq!(stops(&d.tick_at(d.now + 1)), [(true, false)]);
+    let end = &ends(d.s.events())[0];
+    assert_eq!(end.reason, CaptureStop::Failed);
+    assert_eq!(end.error.as_ref().unwrap().code, errors::SPEECH_FAILED);
+    assert!(deliveries(d.s.events()).is_empty());
+    assert!(d.s.captures().is_empty());
 }
 
 #[test]
@@ -394,6 +463,7 @@ fn a_failed_or_closed_session_leaves_no_capture_open() {
         let typing = dictated(&mut d, "being typed");
         focused(&mut d, &typing, Ok(place(Style::Sentences)));
         ended(&mut d, &typing, EndReason::Stopped);
+        crate::typing(&mut d, &typing);
         let waiting = dictated(&mut d, "not handed over");
         ended(&mut d, &waiting, EndReason::Stopped);
         start(&mut d, CaptureKind::Dictation);
