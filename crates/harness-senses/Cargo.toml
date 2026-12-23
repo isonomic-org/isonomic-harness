@@ -10,9 +10,10 @@ rust-version.workspace = true
 license = "GPL-3.0-or-later"
 publish.workspace = true
 
-# None yet. It may depend on harness-core and harness-tools only
+# It may depend on harness-core and harness-tools only
 # (`cargo xtask deps`); each is added with the first code that uses it.
 [dependencies]
+harness-core.workspace = true
 
 [dev-dependencies]
 harness-testkit.workspace = true

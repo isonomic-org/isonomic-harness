@@ -67,6 +67,16 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-23 — Senses: listening and typing, as traits
+
+`harness-senses` defines `Listener` and `TextSink` with their fakes and
+contract suites (`docs/senses.md`), and `harness-core` the codes
+(`senses::errors`) and `capture::InsertMethod`. No schema change; nothing
+calls them yet. An engine can implement both now and run the suites.
+
+- `Focus` carries the app's writing style, so the engine keeps the list of
+  apps that run commands.
+
 ## 2026-12-23 — Dictation: the text rules
 
 `harness-senses` has its first code, two modules of pure functions. The

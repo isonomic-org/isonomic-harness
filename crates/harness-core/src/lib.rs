@@ -36,6 +36,7 @@ pub mod offer;
 mod payload;
 mod revision;
 pub mod runtime;
+pub mod senses;
 pub mod shell;
 pub mod skills;
 pub mod value;

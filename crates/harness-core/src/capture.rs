@@ -34,3 +34,15 @@ open_enum!(
         Screen,
     }
 );
+
+open_enum!(
+    /// How text was put where the person is typing.
+    InsertMethod {
+        /// Set in the field itself.
+        Element,
+        /// Pasted, with the clipboard given back afterwards.
+        Paste,
+        /// Typed key by key.
+        Keys,
+    }
+);
