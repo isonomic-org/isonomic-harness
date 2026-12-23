@@ -350,7 +350,6 @@ fn recovery_goes_on_past_a_session_it_cannot_load() {
     r2.send(&bad, "And you?").unwrap();
 }
 
-// T-EVL-10-2
 #[test]
 fn append_failing_three_times_fails_the_session() {
     let r = Rig::narrowed(Some("assistant"));

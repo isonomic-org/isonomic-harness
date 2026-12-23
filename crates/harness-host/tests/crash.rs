@@ -79,7 +79,6 @@ fn interrupted(m: &MemoryHost, s: &SessionId) {
     assert_eq!(last_stop(m, s), Some(TurnStop::Interrupted));
 }
 
-// T-EVL-10-1
 #[test]
 fn crash_between_call_and_result_does_not_rerun_the_tool() {
     let plan = Arc::new(FaultPlan::new());
@@ -128,7 +127,6 @@ fn crash_between_call_and_result_does_not_rerun_the_tool() {
     assert_eq!(plan.calls("write"), 1);
 }
 
-// T-EVL-10-3
 #[test]
 fn pending_approval_is_expired_by_restart() {
     let m = MemoryHost::new();

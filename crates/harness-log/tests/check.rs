@@ -76,14 +76,12 @@ fn memory() -> Part {
     }
 }
 
-// T-EVL-03-1
 #[test]
 fn check_request_reports_orphan_result() {
     let req = request(vec![user("hi"), results(&["c_9"])]);
     assert_eq!(check_request(&req, false), ["orphan result c_9"]);
 }
 
-// T-EVL-03-2
 #[test]
 fn check_request_reports_call_without_result() {
     let req = request(vec![
@@ -108,7 +106,6 @@ const NO_SYSTEM_TEXT: &[&str] = &[
     "memory",
 ];
 
-// T-EVL-03-3
 #[test]
 fn every_fixture_request_is_well_formed() {
     let mut checked = 0;
@@ -133,7 +130,6 @@ fn every_fixture_request_is_well_formed() {
     assert!(checked > 100, "{checked} requests");
 }
 
-// T-EVL-03-4
 #[test]
 fn check_request_requires_the_memory_tag() {
     let mut req = request(vec![Message {

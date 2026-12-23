@@ -123,7 +123,10 @@ impl ModelFault {
 }
 
 /// A stream that stays pending until the clock has moved `ms` past its
-/// first poll, then yields its events.
+/// first poll, then yields its events. It does not keep or wake the
+/// waker: it relies on its driver polling it again on its own, as the
+/// host's test drivers do, and would stall under an executor that waits
+/// for a wake.
 struct Held {
     clock: Arc<dyn Clock>,
     ms: u64,

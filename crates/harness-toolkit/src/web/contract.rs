@@ -163,7 +163,7 @@ pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
         assert!(web.connections().is_empty());
     });
 
-    let name = "a_public_page_is_read_whole_from_the_address_that_was";
+    let name = "a_public_page_is_read_whole_from_the_checked_address";
     t.case(name, || {
         let page = read(&web, "https://example.org/", Chosen::Model).expect("a public page");
         assert_eq!(
@@ -195,7 +195,7 @@ pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
         (web, at)
     });
 
-    let name = "whatever_a_caller_puts_in_a_checked_address_a_private_one_is";
+    let name = "a_private_address_put_in_a_checked_address_is_refused";
     t.case(name, || {
         for pinned in ["10.0.0.5", "127.0.0.1", "::1", "169.254.169.254"] {
             let forged = Checked {
@@ -209,7 +209,7 @@ pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
     });
 
     t.case(
-        "redirects_five_are_followed_a_sixth_is_not_and_each_is",
+        "five_redirects_are_followed_a_sixth_is_not_and_each_is_checked",
         || {
             let web = make();
             web.serve("https://example.org/end", "End", "Done.\n");

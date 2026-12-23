@@ -19,7 +19,6 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
-// T-EVL-06-1
 #[test]
 fn replay_digests_match_the_committed_list() {
     let committed: Vec<_> = harness_testkit::fixtures::all()
@@ -62,7 +61,6 @@ fn replay_digests_match_the_committed_list() {
     assert_eq!(one(&["--nonsense"]), 2);
 }
 
-// T-EVL-06-2
 #[test]
 fn replay_reports_a_missing_fork_parent() {
     let at = |seq, event| SessionEvent {
@@ -95,7 +93,6 @@ fn replay_reports_a_missing_fork_parent() {
     assert_eq!(err, "parent missing: ses_parent");
 }
 
-// T-EVL-07-2
 #[test]
 fn rerun_reproduces_every_fixture() {
     let all = harness_testkit::fixtures::all();

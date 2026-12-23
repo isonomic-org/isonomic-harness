@@ -47,7 +47,6 @@ fn is_hex(s: &str) -> bool {
     s.len() == 16 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-// T-EVL-08-2
 #[test]
 fn context_snapshot_cuts_lines_at_160() {
     let long = "a".repeat(400);
@@ -125,7 +124,6 @@ fn context_snapshot_shows_calls_results_and_other_parts() {
     );
 }
 
-// T-EVL-08-4
 #[test]
 fn context_snapshot_after_compaction_matches() {
     let f = fixtures::by_name("autonomous-run").unwrap();

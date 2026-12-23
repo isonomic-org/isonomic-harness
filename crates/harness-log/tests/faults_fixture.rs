@@ -12,7 +12,6 @@ use harness_log::history::request_for;
 const FILE: &str = include_str!("../../../fixtures/faults-model.jsonl");
 const REQUESTS: &str = include_str!("../../../fixtures/REQUESTS.json");
 
-// T-EVL-02-4
 #[test]
 fn faults_model_fixture_replays() {
     let events = decode(FILE).expect("the fixture decodes").events;
