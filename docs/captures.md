@@ -26,15 +26,18 @@ Schema revision 3 (`docs/schema.md` has each payload) adds:
   app does not offer it as "not typed".
 - When the engine stopped first, what is missing is written as the session
   is next read, with the code `capture.interrupted`: `capture.end` with
-  `failed`, its `duration_ms` the end of the last segment, and no delivery;
-  or, after a `capture.end`, `capture.delivered` with `unknown`.
+  `failed`, its `duration_ms` the greatest `end_ms` of its segments (0 with
+  none), and no delivery; or, after a `capture.end`, `capture.delivered`:
+  `empty` when nothing was said, else `unknown`, with the text that the
+  rules (`polish` `rules`) make of the segments, since no event holds it.
 
 ## What is kept
 
 - Segments are written as they are heard. A capture that breaks or is
   thrown away keeps those already in the log, until the session is purged.
   A dictation thrown away is typed nowhere.
-- A dictation does not start while a password field has the keyboard, so a
-  spoken password is not recorded.
+- A dictation does not start while a password field has the keyboard. That
+  is all: when the person moves to one while they speak, nothing is typed
+  there, but what they said is in the log.
 - `text` on `capture.delivered` is there for the person to copy. It is
   absent when there was none, or when it is withheld.

@@ -174,8 +174,8 @@ pub struct CaptureEnd {
     pub capture: CaptureId,
     /// Why.
     pub reason: CaptureStop,
-    /// How long it ran. When the engine stopped first: until the end of
-    /// its last segment.
+    /// How long it ran. When the engine stopped first: the greatest
+    /// `end_ms` of its segments.
     pub duration_ms: u64,
     /// The lengths of its `transcript` events added up, over all sources:
     /// more than `duration_ms` when two sources spoke at once.
