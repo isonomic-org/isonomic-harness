@@ -23,8 +23,9 @@ pub trait Bench {
     /// right after that final still owes it.
     fn listener(&self) -> Self::Listener;
 
-    /// How many finals such a capture gives when it is stopped.
-    fn finals(&self) -> usize;
+    /// What such a capture hears when it is stopped, in order: for each
+    /// final, a word that must be in its text. At least two.
+    fn finals(&self) -> Vec<String>;
 
     /// Run a future of the listener to its end.
     fn wait<T>(&self, f: BoxFuture<'_, T>) -> T {
@@ -56,13 +57,13 @@ impl Bench for Scripted {
             .with_tail(vec![said(2_000, "three")])
     }
 
-    fn finals(&self) -> usize {
-        3
+    fn finals(&self) -> Vec<String> {
+        ["one", "two", "three"].map(String::from).into()
     }
 }
 
 /// How many cases the suite has.
-pub const CASES: usize = 7;
+pub const CASES: usize = 9;
 
 /// Run the suite; panics at the first case that fails.
 pub fn run(bench: &impl Bench) {
@@ -80,9 +81,9 @@ pub fn tally(bench: &impl Bench) -> Tally {
     t.case("one_capture_at_a_time", || busy(bench));
     t.case("another_capture_is_left_alone", || other(bench));
     t.case("forget_ends_the_sessions_capture", || forget(bench));
-    t.case("a_role_is_served", || {
-        assert!(!bench.listener().roles().is_empty(), "no role is served");
-    });
+    t.case("a_dropped_stream_frees_the_device", || dropped(bench));
+    t.case("the_device_is_held_until_the_end", || held(bench));
+    t.case("only_a_served_role_starts", || roles(bench));
     t
 }
 
@@ -101,8 +102,18 @@ fn spec(session: &str, capture: &str) -> ListenSpec {
 
 type Heards = BoxStream<'static, Heard>;
 
+/// A spec with a role the listener serves.
+fn served(l: &impl Listener, session: &str, capture: &str) -> ListenSpec {
+    let roles = l.roles();
+    let (role, _) = roles.first().expect("no role is served");
+    ListenSpec {
+        role: *role,
+        ..spec(session, capture)
+    }
+}
+
 fn start<B: Bench>(b: &B, l: &B::Listener) -> Heards {
-    b.wait(l.start(spec("ses_a", "cap_0001")))
+    b.wait(l.start(served(l, "ses_a", "cap_0001")))
         .unwrap_or_else(|e| panic!("a free listener must start: {e}"))
 }
 
@@ -145,9 +156,21 @@ fn stop(b: &impl Bench) {
     let mut finals = vec![first(b, &mut stream)];
     b.wait(l.stop(&s, &c));
     let (more, why) = rest(b, &mut stream);
-    finals.extend(more);
     assert_eq!(why, EndReason::Stopped);
-    assert_eq!(finals.len(), b.finals(), "stop loses nothing said");
+    assert!(!more.is_empty(), "a stop still gives what it owes");
+    finals.extend(more);
+    let words = b.finals();
+    assert!(words.len() >= 2, "the bench says at least two stretches");
+    let heard: Vec<&str> = finals.iter().map(|f| f.text.as_str()).collect();
+    assert_eq!(
+        heard.len(),
+        words.len(),
+        "stop loses nothing said: {heard:?}"
+    );
+    for (text, word) in heard.iter().zip(&words) {
+        assert!(text.contains(word.as_str()), "{text:?} lacks {word:?}");
+    }
+    assert!(finals.iter().all(|f| f.source == Source::Mic));
     for pair in finals.windows(2) {
         assert!(pair[0].end_ms <= pair[1].end_ms, "finals are in order");
     }
@@ -173,21 +196,30 @@ fn stop_cancel(b: &impl Bench) {
     first(b, &mut stream);
     b.wait(l.stop(&s, &c));
     b.wait(l.cancel(&s, &c));
-    // It may have finished before the cancel came.
-    let (_, why) = rest(b, &mut stream);
-    assert!(matches!(why, EndReason::Stopped | EndReason::Cancelled));
+    let (finals, why) = rest(b, &mut stream);
+    assert_eq!((finals.len(), why), (0, EndReason::Cancelled));
+    // `forget` cancels a stopping capture too.
+    let mut stream = start(b, &l);
+    first(b, &mut stream);
+    b.wait(l.stop(&s, &c));
+    b.wait(l.forget(&[s]));
+    let (finals, why) = rest(b, &mut stream);
+    assert_eq!((finals.len(), why), (0, EndReason::Cancelled));
 }
 
 fn busy(b: &impl Bench) {
     let (l, (s, c)) = (b.listener(), ids());
     let mut stream = start(b, &l);
     assert_eq!(l.busy(), Some((s.clone(), c.clone())));
-    match b.wait(l.start(spec("ses_b", "cap_0001"))) {
+    match b.wait(l.start(served(&l, "ses_b", "cap_0001"))) {
         Err(e) => assert_eq!(e.code, errors::CAPTURE_BUSY),
         Ok(_) => panic!("two captures listen at once"),
     }
-    b.wait(l.cancel(&s, &c));
-    rest(b, &mut stream);
+    // The first goes on as if nothing had happened.
+    assert_eq!(l.busy(), Some((s.clone(), c.clone())));
+    b.wait(l.stop(&s, &c));
+    let (finals, why) = rest(b, &mut stream);
+    assert_eq!((finals.len(), why), (b.finals().len(), EndReason::Stopped));
 }
 
 fn other(b: &impl Bench) {
@@ -200,14 +232,54 @@ fn other(b: &impl Bench) {
     }
     b.wait(l.forget(&[s2]));
     assert_eq!(l.busy(), Some((s.clone(), c.clone())));
-    b.wait(l.cancel(&s, &c));
+    b.wait(l.stop(&s, &c));
+    let (finals, why) = rest(b, &mut stream);
+    assert_eq!((finals.len(), why), (b.finals().len(), EndReason::Stopped));
+}
+
+fn dropped(b: &impl Bench) {
+    let l = b.listener();
+    let mut stream = start(b, &l);
+    first(b, &mut stream);
+    drop(stream);
+    assert_eq!(l.busy(), None, "a dropped stream must free the device");
+    drop(start(b, &l));
+}
+
+fn held(b: &impl Bench) {
+    let (l, (s, c)) = (b.listener(), ids());
+    let mut stream = start(b, &l);
+    b.wait(l.stop(&s, &c));
+    assert_eq!(l.busy(), Some((s, c)), "its `Ended` is not read yet");
+    let again = b.wait(l.start(served(&l, "ses_b", "cap_0001")));
+    assert_eq!(again.err().map(|e| e.code), Some(errors::CAPTURE_BUSY));
     rest(b, &mut stream);
+    assert_eq!(l.busy(), None, "free once it ended");
+}
+
+fn roles(b: &impl Bench) {
+    let l = b.listener();
+    let served = l.roles();
+    assert!(!served.is_empty(), "no role is served");
+    for role in [SpeechRole::Accurate, SpeechRole::Fast, SpeechRole::Wide] {
+        let spec = ListenSpec {
+            role,
+            ..spec("ses_a", "cap_0001")
+        };
+        let got = b.wait(l.start(spec)).map(drop).map_err(|e| e.code);
+        let want = match served.iter().any(|(r, _)| *r == role) {
+            true => Ok(()),
+            false => Err(errors::SPEECH_NO_MODEL),
+        };
+        assert_eq!(got, want, "{role:?}");
+    }
 }
 
 fn forget(b: &impl Bench) {
     let (l, (s, _)) = (b.listener(), ids());
     let mut stream = start(b, &l);
     b.wait(l.forget(&[s]));
-    assert_eq!(rest(b, &mut stream).1, EndReason::Cancelled);
+    let (finals, why) = rest(b, &mut stream);
+    assert_eq!((finals.len(), why), (0, EndReason::Cancelled));
     assert_eq!(l.busy(), None);
 }

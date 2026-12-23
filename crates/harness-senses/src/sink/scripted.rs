@@ -4,7 +4,7 @@
 //! A sink over an app that a test describes.
 
 use super::{AppRef, Focus, InsertMethod, Inserted, TextSink};
-use crate::dictate::Style;
+use crate::dictate::{ends_line, Style};
 use crate::{SenseError, SenseResult};
 use harness_core::future::{ready, BoxFuture};
 use harness_core::senses::errors;
@@ -22,8 +22,6 @@ pub enum Target {
     Protected,
     /// An app with no text field.
     Nothing,
-    /// A field where every method fails.
-    Broken,
 }
 
 /// A sink for tests: one app in front, and the text it was given.
@@ -33,6 +31,7 @@ struct Inner {
     target: Target,
     moves: u32,
     unavailable: bool,
+    fail: Option<SenseError>,
     text: String,
 }
 
@@ -43,6 +42,7 @@ impl ScriptedSink {
             target,
             moves: 0,
             unavailable: false,
+            fail: None,
             text: String::new(),
         }))
     }
@@ -61,6 +61,12 @@ impl ScriptedSink {
     /// Nothing answers any more, or it does again.
     pub fn set_unavailable(&self, unavailable: bool) {
         self.inner().unavailable = unavailable;
+    }
+
+    /// A text field answers with this error instead of taking text, or
+    /// takes it again with `None`.
+    pub fn fail(&self, error: Option<SenseError>) {
+        self.inner().fail = error;
     }
 
     /// All the text typed so far.
@@ -104,11 +110,14 @@ impl Inner {
                 return refuse(errors::TYPING_PROTECTED_APP, "This app takes no text.")
             }
             Target::Nothing => return refuse(errors::TYPING_NO_FIELD, "Nothing takes text here."),
-            Target::Broken => return refuse(errors::TYPING_FAILED, "The text was not taken."),
-            Target::Field(Style::Literal) if text.contains(['\n', '\r']) => {
+            Target::Field(Style::Literal) if text.contains(ends_line) => {
                 return refuse(errors::TYPING_LINE_BREAK, "The text has a line break.")
             }
-            Target::Field(_) => {}
+            Target::Field(_) => {
+                if let Some(e) = &self.fail {
+                    return Err(e.clone());
+                }
+            }
         }
         self.text.push_str(text);
         Ok(Inserted {

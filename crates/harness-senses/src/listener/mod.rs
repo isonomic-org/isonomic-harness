@@ -106,7 +106,13 @@ pub enum EndReason {
 pub trait Listener: Send + Sync {
     /// Begin listening. A source's finals come in the order they were
     /// said, and the stream ends with exactly one [`Heard::Ended`].
-    /// `capture.busy` while another capture listens.
+    /// `capture.busy` while another capture listens; `speech.no_model` for
+    /// a role that [`roles`](Self::roles) does not list. The caller passes
+    /// at least one source and none twice.
+    ///
+    /// Dropping the stream cancels the capture: the device stops listening
+    /// and is free. Dropping this future before it answers leaves nothing
+    /// listening.
     fn start(&self, spec: ListenSpec) -> BoxFuture<'_, SenseResult<BoxStream<'static, Heard>>>;
 
     /// Stop capturing. What was already said is still transcribed, then
@@ -114,16 +120,18 @@ pub trait Listener: Send + Sync {
     /// for a capture that is not listening.
     fn stop<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()>;
 
-    /// Stop, and drop what is not yet transcribed: no final follows, only
-    /// `Ended(Cancelled)`. Nothing happens for a capture that is not
-    /// listening; one that is stopping is cancelled.
+    /// Stop, and drop what is not yet transcribed or not yet read from the
+    /// stream: no final follows, only `Ended(Cancelled)`. The same for a
+    /// capture that is stopping, until its `Ended` is read. Nothing happens
+    /// for any other capture.
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()>;
 
     /// The roles this machine can serve now, and whether each gives
     /// partials.
     fn roles(&self) -> Vec<(SpeechRole, bool)>;
 
-    /// The capture that listens now, until its `Ended`.
+    /// The capture that holds the device: from its start until its `Ended`
+    /// is read or its stream is dropped, also while it is stopping.
     fn busy(&self) -> Option<(SessionId, CaptureId)>;
 
     /// These sessions ended: cancel their captures and keep nothing.

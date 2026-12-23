@@ -65,6 +65,19 @@ pub fn polish(text: &str, style: Style, language: &str) -> String {
     deliverable(&cleaned, style)
 }
 
+fn breaks(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+/// A line break or control character: what an app that runs commands could
+/// take for the end of one. Never typed into a [`Style::Literal`] app.
+pub fn ends_line(c: char) -> bool {
+    breaks(c) || c.is_control()
+}
+
 /// `text` as it may be typed into an app, whoever wrote it. `Literal`: one
 /// line, every line break and control character a space. Otherwise line
 /// feeds stay, a tab becomes a space (it would move to the next field),
@@ -72,17 +85,11 @@ pub fn polish(text: &str, style: Style, language: &str) -> String {
 /// go in every style.
 pub fn deliverable(text: &str, style: Style) -> String {
     let text = text.replace("\r\n", "\n");
-    let breaks = |c: char| {
-        matches!(
-            c,
-            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
-        )
-    };
     let hidden = |c: char| matches!(c, '\u{200b}' | '\u{2060}' | '\u{feff}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     text.chars()
         .filter(|c| !hidden(*c))
         .filter_map(|c| match style {
-            Style::Literal if breaks(c) || c.is_control() => Some(' '),
+            Style::Literal if ends_line(c) => Some(' '),
             _ if breaks(c) => Some('\n'),
             _ if c == '\t' => Some(' '),
             _ => (!c.is_control()).then_some(c),

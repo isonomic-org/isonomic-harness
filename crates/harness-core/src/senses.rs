@@ -43,10 +43,14 @@ pub mod errors {
     pub const TYPING_NO_FIELD: &str = "typing.no_field";
     /// Another app or field is in front than when the person finished.
     pub const TYPING_MOVED: &str = "typing.moved";
-    /// The text holds a line break and the app in front runs commands.
+    /// The text holds a line break or a control character, and the app in
+    /// front is a code editor or runs commands.
     pub const TYPING_LINE_BREAK: &str = "typing.line_break";
-    /// Every way to put the text there failed.
+    /// Every way to put the text there failed, and none of it is there.
     pub const TYPING_FAILED: &str = "typing.failed";
+    /// Some of the text may be there. Never try again by itself: the text
+    /// could be there twice.
+    pub const TYPING_UNFINISHED: &str = "typing.unfinished";
 
     /// Every code above, in the order they are listed.
     pub const ALL: &[&str] = &[
@@ -69,5 +73,6 @@ pub mod errors {
         TYPING_MOVED,
         TYPING_LINE_BREAK,
         TYPING_FAILED,
+        TYPING_UNFINISHED,
     ];
 }

@@ -63,6 +63,7 @@
   "typing.no_field",
   "typing.protected_app",
   "typing.secure_field",
+  "typing.unfinished",
   "web.blocked_address",
   "web.disallowed",
   "web.failed",

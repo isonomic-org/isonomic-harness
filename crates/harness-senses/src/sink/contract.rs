@@ -11,6 +11,15 @@ use harness_core::future::BoxFuture;
 use harness_core::senses::errors;
 use harness_core::SessionId;
 
+/// Where the person goes before the text arrives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    /// To another field of the same app.
+    Field,
+    /// To another app.
+    App,
+}
+
 /// What the suite needs beside the sink.
 pub trait Bench {
     /// The sink under test.
@@ -19,11 +28,14 @@ pub trait Bench {
     /// A fresh sink with an empty `target` in front.
     fn sink(&self, target: Target) -> Self::Sink;
 
-    /// Bring another field to the front.
-    fn move_away(&self, sink: &Self::Sink);
+    /// Bring another text field to the front.
+    fn move_away(&self, sink: &Self::Sink, to: Move);
 
     /// All the text that reached any app.
     fn typed(&self, sink: &Self::Sink) -> String;
+
+    /// Whether any app was told to send or run something, as by Return.
+    fn sent(&self, sink: &Self::Sink) -> bool;
 
     /// Run a future of the sink to its end.
     fn wait<T>(&self, f: BoxFuture<'_, T>) -> T {
@@ -41,12 +53,17 @@ impl Bench for Scripted {
         ScriptedSink::new(target)
     }
 
-    fn move_away(&self, sink: &ScriptedSink) {
+    fn move_away(&self, sink: &ScriptedSink, _to: Move) {
         sink.go_to(Target::Field(Style::Sentences));
     }
 
     fn typed(&self, sink: &ScriptedSink) -> String {
         sink.text()
+    }
+
+    /// The scripted sink has no keys at all.
+    fn sent(&self, _sink: &ScriptedSink) -> bool {
+        false
     }
 }
 
@@ -76,17 +93,11 @@ pub fn tally(bench: &impl Bench) -> Tally {
     });
     t.case("an_app_that_runs_commands_takes_one_line", || {
         let code = Target::Field(Style::Literal);
-        for text in ["a\nb", "a\n", "a\rb"] {
+        for text in ["a\nb", "a\n", "a\rb", "a\u{2028}b", "a\u{85}", "a\u{f}b"] {
             refused(bench, code, text, errors::TYPING_LINE_BREAK);
         }
     });
-    t.case("a_password_field_is_seen", || {
-        for (target, secure) in [(Target::Secure, true), (Target::Field(Style::Chat), false)] {
-            let sink = bench.sink(target);
-            let focus = bench.wait(sink.focus()).expect("the focus is known");
-            assert_eq!(focus.secure, secure);
-        }
-    });
+    t.case("the_focus_says_what_is_in_front", || seen(bench));
     t
 }
 
@@ -94,9 +105,38 @@ fn session() -> SessionId {
     SessionId::from("ses_a")
 }
 
+fn seen(b: &impl Bench) {
+    let targets = [
+        Target::Field(Style::Sentences),
+        Target::Field(Style::Chat),
+        Target::Field(Style::Literal),
+        Target::Secure,
+        Target::Protected,
+        Target::Nothing,
+    ];
+    for target in targets {
+        let sink = b.sink(target);
+        let focus = b
+            .wait(sink.focus())
+            .unwrap_or_else(|e| panic!("{target:?}: the focus is always known: {e}"));
+        assert_eq!(focus.secure, target == Target::Secure, "{target:?}");
+        if let Target::Field(style) = target {
+            assert_eq!(focus.style, style);
+        }
+        if target == Target::Nothing {
+            assert_eq!(focus.field, None, "nothing takes text");
+        }
+    }
+}
+
 fn exactly(b: &impl Bench) {
-    let sink = b.sink(Target::Field(Style::Sentences));
-    let texts = ["Hi Maya. ", "One\ntwo é 👩‍👩‍👧 שלום. "];
+    exactly_in(b, Style::Sentences, &["Hi Maya. ", "One\ntwo é 👩‍👩‍👧 שלום. "]);
+    exactly_in(b, Style::Chat, &["On my way\nSee you there", "\n"]);
+    exactly_in(b, Style::Literal, &["git status"]);
+}
+
+fn exactly_in(b: &impl Bench, style: Style, texts: &[&str]) {
+    let sink = b.sink(Target::Field(style));
     for text in texts {
         let at = b.wait(sink.focus()).expect("the focus is known");
         let done = b
@@ -106,24 +146,26 @@ fn exactly(b: &impl Bench) {
         assert_eq!(done.app, at.app);
     }
     assert_eq!(b.typed(&sink), texts.concat());
+    assert!(!b.sent(&sink), "typing never sends or runs anything");
 }
 
 fn moved(b: &impl Bench) {
-    let sink = b.sink(Target::Field(Style::Sentences));
-    let at = b.wait(sink.focus()).expect("the focus is known");
-    b.move_away(&sink);
-    let got = b.wait(sink.insert(&session(), "secret", &at));
-    assert_eq!(got.map_err(|e| e.code), Err(errors::TYPING_MOVED));
-    assert_eq!(b.typed(&sink), "", "nothing is typed anywhere");
+    for to in [Move::Field, Move::App] {
+        let sink = b.sink(Target::Field(Style::Sentences));
+        let at = b.wait(sink.focus()).expect("the focus is known");
+        b.move_away(&sink, to);
+        let got = b.wait(sink.insert(&session(), "secret", &at));
+        let got = got.map_err(|e| e.code);
+        assert_eq!(got, Err(errors::TYPING_MOVED), "{to:?}");
+        assert_eq!(b.typed(&sink), "", "nothing is typed anywhere");
+    }
 }
 
 fn refused(b: &impl Bench, target: Target, text: &str, code: &str) {
     let sink = b.sink(target);
-    // A sink may refuse as early as the focus.
-    let got = match b.wait(sink.focus()) {
-        Ok(at) => b.wait(sink.insert(&session(), text, &at)).map(|_| ()),
-        Err(e) => Err(e),
-    };
-    assert_eq!(got.map_err(|e| e.code), Err(code));
+    let at = b.wait(sink.focus()).expect("the focus is known");
+    let got = b.wait(sink.insert(&session(), text, &at));
+    assert_eq!(got.map_err(|e| e.code), Err(code), "{text:?}");
     assert_eq!(b.typed(&sink), "", "nothing is typed on a refusal");
+    assert!(!b.sent(&sink), "nothing is sent on a refusal");
 }
