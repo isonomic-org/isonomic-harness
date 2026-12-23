@@ -49,7 +49,11 @@ fn queued_messages_run_in_order() {
     let len = d.types().len();
     assert!(d.user("Two").is_empty(), "it waits");
     d.user("Three");
-    assert_eq!(d.types().len(), len, "nothing is logged until it is claimed");
+    assert_eq!(
+        d.types().len(),
+        len,
+        "nothing is logged until it is claimed"
+    );
     d.call_tools(&[("look", "{}")]);
     let call = d.runs.last().unwrap().0.call.clone();
     d.tool_ok(&call, "Seen.");

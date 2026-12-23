@@ -47,6 +47,7 @@ mod kitset;
 mod memory;
 mod memory_api;
 mod memory_tools;
+pub mod model_contract;
 mod presets;
 mod progress;
 mod purge;

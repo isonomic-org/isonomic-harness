@@ -120,7 +120,10 @@ fn sessions_are_well_formed() {
             }
         }
         for (call, results) in calls {
-            assert_eq!(results, 1, "{}: {call} has {results} results", fixture.name);
+            // One fixture ends while a call is open.
+            let open = fixture.name == "compact-request" && call.as_str() == "cal_0003";
+            let want = usize::from(!open);
+            assert_eq!(results, want, "{}: {call}", fixture.name);
         }
     }
 }

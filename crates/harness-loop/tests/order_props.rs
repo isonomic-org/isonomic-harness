@@ -291,7 +291,10 @@ fn cut_log_seals_to_valid_log() {
             let (s, outs) = load(&events[..cut]);
             assert!(!s.running(), "{what}");
             for o in &outs {
-                assert!(matches!(o, Output::Event(_) | Output::Idle), "{what}: {o:?}");
+                assert!(
+                    matches!(o, Output::Event(_) | Output::Idle),
+                    "{what}: {o:?}"
+                );
             }
             assert_eq!(s.events()[..cut], events[..cut], "{what}");
             let sealed = s.events().to_vec();

@@ -207,7 +207,11 @@ fn unfinished_call_gets_unknown_outcome_result() {
             _ => None,
         })
         .collect();
-    assert_eq!(closed, [open[1].clone()], "the open approval is closed once");
+    assert_eq!(
+        closed,
+        [open[1].clone()],
+        "the open approval is closed once"
+    );
     let end = s.events().iter().rev().find_map(|e| match &e.event {
         Event::TurnEnd(t) => Some(t.stop.clone()),
         _ => None,

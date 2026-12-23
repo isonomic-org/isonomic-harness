@@ -273,3 +273,34 @@ fn oversize_newest_message_carries_nothing() {
     let first = next_first(&mut r, &mut cx);
     assert_eq!(first.content.len(), 1, "{:?}", first.content);
 }
+
+/// A title is asked for from the openings of the first message and the
+/// first reply, each cut between two characters.
+#[test]
+fn title_request_cuts_inputs() {
+    let mut r = Recorder::new();
+    let mut cx = r.session(session_start(), "local:small");
+    r.turn(&mut cx, Cause::User, None);
+    // Two bytes and three bytes a character.
+    r.user(&mut cx, &"\u{e9}".repeat(2_500));
+    r.step(&mut cx, Purpose::Reply, None);
+    let reply = "\u{20ac}".repeat(1_667);
+    r.reply(&mut cx, vec![Block::text(reply)], StopReason::End, None);
+    r.end_step(&mut cx, StepOutcome::Complete);
+    r.step(&mut cx, Purpose::Title, None);
+    let Some(Event::StepStart(start)) = r.events.last_mut().map(|e| &mut e.event) else {
+        panic!("the title step");
+    };
+    start.params.max_output_tokens = runtime::TITLE_TOKENS;
+    let request = request_for(&r.events, cx.step.as_ref().unwrap()).unwrap();
+    assert_eq!(request.params.max_output_tokens, 24);
+    let sizes: Vec<(Role, usize)> = request
+        .messages
+        .iter()
+        .map(|m| match &m.content[..] {
+            [Part::Text { text }] => (m.role, text.len()),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(sizes, [(Role::User, 600), (Role::Assistant, 300)]);
+}

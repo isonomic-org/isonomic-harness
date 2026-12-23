@@ -22,7 +22,7 @@ use harness_core::future::{iter, BoxStream, Stream};
 use harness_core::{Clock, ErrorInfo, Usage};
 use harness_log::check::check_request;
 use harness_log::history::{is_summary_ask, SUMMARY_PROMPT, TITLE_PROMPT};
-use harness_log::{ModelEvent, ModelRequest, ModelStop};
+use harness_log::{ModelEvent, ModelRequest, ModelStop, RequestHints};
 use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -107,6 +107,11 @@ pub struct ScriptedModel {
     no_tools: Mutex<Vec<String>>,
     /// The tokens per 1,000 letters it reports.
     rate: Mutex<Option<u32>>,
+    /// What every `Done` reports in place of its own usage.
+    usage: Mutex<Option<Usage>>,
+    /// Whether it reports the prefix a request shares with the last one
+    /// of its cache key.
+    cached: AtomicBool,
     /// The clock a slow reply waits on.
     pub(crate) clock: Mutex<Option<Arc<dyn Clock>>>,
 }
@@ -142,6 +147,25 @@ impl ScriptedModel {
     /// on (`ModelCaps::tokens_per_kchar`).
     pub fn set_rate(&self, per_kchar: Option<u32>) {
         *lock(&self.rate) = per_kchar;
+    }
+
+    /// Every later `Done` reports `usage`, whatever its reply says.
+    pub fn usage(&self, usage: Usage) {
+        *lock(&self.usage) = Some(usage);
+    }
+
+    /// From now on (or, with `false`, no longer) every `Done` reports as
+    /// cached the estimate of what its request shares with the last request
+    /// of the same cache key: system text, tools and leading messages. A
+    /// [`Reply::Stream`] is passed on as it is.
+    pub fn cached(&self, on: bool) {
+        self.cached.store(on, SeqCst);
+    }
+
+    /// The hints of every request received, in order.
+    pub fn seen_hints(&self) -> Vec<RequestHints> {
+        let seen = lock(&self.seen);
+        seen.iter().map(|s| s.request.hints.clone()).collect()
     }
 
     /// Report `model` as one that does not call tools from now on.
@@ -278,6 +302,47 @@ impl ScriptedModel {
         lane.to_owned()
     }
 
+    /// The tokens of `request` a server that keeps the last request of
+    /// each cache key would find in its cache; 0 when that is off.
+    fn cached_tokens(&self, request: &ModelRequest) -> u64 {
+        if !self.cached.load(SeqCst) || request.hints.cache_key.is_none() {
+            return 0;
+        }
+        let seen = lock(&self.seen);
+        let key = &request.hints.cache_key;
+        let last = seen
+            .iter()
+            .rev()
+            .find(|s| s.request.hints.cache_key == *key);
+        let Some(last) = last.map(|s| &s.request) else {
+            return 0;
+        };
+        let head = |r: &ModelRequest| (r.model.clone(), r.system.clone(), r.tools.clone());
+        if head(last) != head(request) {
+            return 0;
+        }
+        let pairs = last.messages.iter().zip(&request.messages);
+        let shared = pairs.take_while(|(a, b)| a == b).count();
+        let mut prefix = request.clone();
+        prefix.messages.truncate(shared);
+        prefix.estimate_tokens()
+    }
+
+    /// `events` with the usage the knobs ask for.
+    fn metered(&self, mut events: Events, cached: u64) -> Events {
+        let fixed = *lock(&self.usage);
+        for e in &mut events {
+            if let Ok(ModelEvent::Done { usage, .. }) = e {
+                *usage = fixed.unwrap_or(*usage);
+                if cached > 0 {
+                    usage.cached_tokens = cached;
+                    usage.input_tokens = usage.input_tokens.max(cached);
+                }
+            }
+        }
+        events
+    }
+
     /// What the request check says of a request, joined; `None` when it
     /// passes or the check is off.
     fn violations(&self, request: &ModelRequest) -> Option<String> {
@@ -335,6 +400,7 @@ impl ModelClient for ScriptedModel {
         _cancel: CancelToken,
     ) -> BoxStream<'static, Result<ModelEvent, ErrorInfo>> {
         let lane = self.lane_of(&req);
+        let cached = self.cached_tokens(&req);
         lock(&self.requests).push(req.clone());
         lock(&self.seen).push(Seen {
             lane: lane.clone(),
@@ -349,18 +415,18 @@ impl ModelClient for ScriptedModel {
             return iter(vec![Err(ErrorInfo::new(CONTEXT_OVERFLOW, message))]);
         }
         match self.take(&lane, strict) {
-            Some(Reply::Events(v)) => iter(v),
-            Some(Reply::Hang(v)) => Box::pin(Hangs(v.into())),
-            Some(Reply::From(f)) => iter(f(&req)),
+            Some(Reply::Events(v)) => iter(self.metered(v, cached)),
+            Some(Reply::Hang(v)) => Box::pin(Hangs(self.metered(v, cached).into())),
+            Some(Reply::From(f)) => iter(self.metered(f(&req), cached)),
             Some(Reply::Stream(s)) => s,
             None if strict => {
                 let message = format!("No scripted reply is left on lane {lane}.");
                 iter(vec![Err(ErrorInfo::new(SCRIPT_EXHAUSTED, message))])
             }
-            None => iter(vec![
-                Ok(ModelEvent::Text("OK.".into())),
-                Ok(done(ModelStop::End)),
-            ]),
+            None => {
+                let ok = vec![Ok(ModelEvent::Text("OK.".into())), Ok(done(ModelStop::End))];
+                iter(self.metered(ok, cached))
+            }
         }
     }
 }

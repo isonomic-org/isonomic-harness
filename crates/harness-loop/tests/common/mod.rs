@@ -127,6 +127,15 @@ impl Driver {
         wakes.collect()
     }
 
+    /// Every context report seen, in order.
+    pub fn contexts(&self) -> Vec<ContextReport> {
+        let reports = self.outs.iter().filter_map(|o| match o {
+            Output::Report(Report::Context(r)) => Some(r.clone()),
+            _ => None,
+        });
+        reports.collect()
+    }
+
     /// Ticks at the last wake asked for: a waiting retry sends its request.
     pub fn wait_out(&mut self) -> Vec<Output> {
         let at = self.wakes().last().copied().expect("a wake");

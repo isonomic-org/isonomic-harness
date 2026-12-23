@@ -25,6 +25,8 @@
 //! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages, two summaries not kept, so the guard is on |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
 //! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
+//! | wrap-up | A turn that spends its step limit on calls: the notice, a closing answer whose call is refused, and the notice in the next turn's history |
+//! | compact-request | Twelve turns under the budget, then a compaction the person asked for before the next reply |
 
 mod approval;
 mod asks;
@@ -32,6 +34,7 @@ mod asks_script;
 mod autonomous_run;
 mod chat_basic;
 mod client_gone;
+mod compact_request;
 mod components;
 mod display;
 mod faults_model;
@@ -45,9 +48,11 @@ pub mod kits_web;
 mod long_thread;
 pub mod memory;
 mod retry_overflow;
+mod script;
 pub mod skills_basic;
 mod summary_prefix;
 mod tool_heavy;
+mod wrap_up;
 
 use harness_core::*;
 
@@ -100,6 +105,8 @@ pub fn all() -> Vec<Fixture> {
         faults_model(),
         summary_prefix(),
         retry_overflow(),
+        wrap_up(),
+        compact_request(),
     ]
 }
 
@@ -240,6 +247,24 @@ pub fn retry_overflow() -> Fixture {
         name: "retry-overflow",
         committed: true,
         events: retry_overflow::record(),
+    }
+}
+
+/// wrap-up.
+pub fn wrap_up() -> Fixture {
+    Fixture {
+        name: "wrap-up",
+        committed: true,
+        events: wrap_up::record(),
+    }
+}
+
+/// compact-request.
+pub fn compact_request() -> Fixture {
+    Fixture {
+        name: "compact-request",
+        committed: true,
+        events: compact_request::record(),
     }
 }
 

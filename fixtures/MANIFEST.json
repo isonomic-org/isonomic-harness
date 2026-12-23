@@ -167,7 +167,7 @@
       "committed": true,
       "events": 69,
       "file": "summary-prefix.jsonl",
-      "fnv1a64": "9381d3ea5ecb93e9",
+      "fnv1a64": "944f7e612ed63c8d",
       "name": "summary-prefix",
       "sessions": 1
     },
@@ -178,6 +178,24 @@
       "file": "retry-overflow.jsonl",
       "fnv1a64": "5036ab5707c513c3",
       "name": "retry-overflow",
+      "sessions": 1
+    },
+    {
+      "bytes": 7328,
+      "committed": true,
+      "events": 35,
+      "file": "wrap-up.jsonl",
+      "fnv1a64": "82405e9ce983bcd9",
+      "name": "wrap-up",
+      "sessions": 1
+    },
+    {
+      "bytes": 23631,
+      "committed": true,
+      "events": 104,
+      "file": "compact-request.jsonl",
+      "fnv1a64": "9e967f8be8b4d066",
+      "name": "compact-request",
       "sessions": 1
     }
   ],

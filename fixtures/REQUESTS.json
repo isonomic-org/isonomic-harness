@@ -1,10 +1,10 @@
 {
   "fixtures": {
-    "chat-basic": "a059da6e2b0faee0",
+    "chat-basic": "69ff2ab0cbdb30f7",
     "tool-heavy": "20b6862bf58b5a7d",
     "approval": "05c689212bd51973",
     "autonomous-run": "58b680b3044c3c9a",
-    "long-thread": "f104ad6809cc0aac",
+    "long-thread": "cecdef6c67d5cd60",
     "client-gone": "b82c4fbf83ddf332",
     "display": "6d1f8307a45b85c2",
     "asks": "e6322eb90754d103",
@@ -18,7 +18,9 @@
     "kits-browser": "e0de253544c41dc1",
     "memory": "7ab3dcc9ec933e0b",
     "faults-model": "ddcc8c198dcfd617",
-    "summary-prefix": "5b0f11c9b54bcf78",
-    "retry-overflow": "0bd0bf02c7283098"
+    "summary-prefix": "c95291f6a1671ac7",
+    "retry-overflow": "0bd0bf02c7283098",
+    "wrap-up": "857bd09af8dfa0fb",
+    "compact-request": "5ae1d3c3e51518aa"
   }
 }

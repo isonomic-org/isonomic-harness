@@ -16,9 +16,8 @@ const PNG: &str = r#"{"q":"x"}"#;
 fn driver(steps: u32, edit: impl FnOnce(&mut Config)) -> Driver {
     let mut p = preset("test");
     p.wrap_up = true;
-    let engine = |name: &str, effects: &[Effect]| {
-        spec(name, ToolKind::Engine, effects, Concurrency::Serial)
-    };
+    let engine =
+        |name: &str, effects: &[Effect]| spec(name, ToolKind::Engine, effects, Concurrency::Serial);
     let tools = vec![
         engine("lookup", &[]),
         engine("send_email", &[Effect::ActsOutward]),

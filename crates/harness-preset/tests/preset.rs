@@ -444,3 +444,21 @@ fn the_skills_section_id_is_the_harness_s() {
     assert_eq!(got.len(), 1, "{got:?}");
     assert_eq!(got[0].0, "prompt[0].id");
 }
+
+#[test]
+fn wrap_up_key_parses_and_defaults_off() {
+    let with = |limits: &str| {
+        let text = format!(
+            "id = \"a\"\nversion = 1\nclass = \"interactive\"\n[[prompt]]\nid = \"p\"\ntext = \"x\"\n{limits}"
+        );
+        let parsed = parse(&text);
+        parsed.preset.ok_or(parsed.diagnostics)
+    };
+    assert!(!with("").unwrap().wrap_up);
+    assert!(!with("[limits]\nsteps = 3").unwrap().wrap_up);
+    assert!(with("[limits]\nsteps = 3\nwrap_up = true").unwrap().wrap_up);
+    assert!(with("[limits]\nwrap_up = \"yes\"").is_err());
+    // No built-in asks for it.
+    let on = |(_, p): &(_, Parsed)| p.preset.as_ref().unwrap().wrap_up;
+    assert!(!builtins().iter().any(on));
+}
