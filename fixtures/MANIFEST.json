@@ -199,13 +199,13 @@
       "sessions": 1
     },
     {
-      "bytes": 6826,
+      "bytes": 8737,
       "committed": true,
-      "events": 35,
+      "events": 45,
       "file": "dictation.jsonl",
-      "fnv1a64": "8269c927812cf719",
+      "fnv1a64": "9550c5db8a9b8768",
       "name": "dictation",
-      "sessions": 2
+      "sessions": 3
     }
   ],
   "format": "isonomic.session-log",

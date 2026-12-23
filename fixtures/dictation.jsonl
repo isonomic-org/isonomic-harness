@@ -6,31 +6,41 @@
 {"session":"ses_0001","seq":5,"at":1794646804460,"type":"capture.end","capture":"cap_0001","reason":"stopped","duration_ms":6100,"speech_ms":4460,"segments":2,"lost_ms":120,"dropped":{"stock":1}}
 {"session":"ses_0001","seq":6,"at":1794646804460,"type":"capture.delivered","capture":"cap_0001","app":{"id":"org.example.mail","name":"Mail"},"method":"paste","chars":43,"outcome":"ok","polish":"rules","text":"Hi Maya, the twelfth works. See you there. "}
 {"session":"ses_0001","seq":7,"at":1794646834460,"type":"capture.start","capture":"cap_0002","kind":"dictation","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
-{"session":"ses_0001","seq":8,"at":1794646836180,"type":"transcript","capture":"cap_0002","n":1,"source":"mic","start_ms":180,"end_ms":1900,"text":"correct horse battery","language":"en"}
+{"session":"ses_0001","seq":8,"at":1794646836180,"type":"transcript","capture":"cap_0002","n":1,"source":"mic","start_ms":180,"end_ms":1900,"text":"book the small room","language":"en"}
 {"session":"ses_0001","seq":9,"at":1794646836180,"type":"capture.end","capture":"cap_0002","reason":"stopped","duration_ms":2200,"speech_ms":1720,"segments":1}
-{"session":"ses_0001","seq":10,"at":1794646836180,"type":"capture.delivered","capture":"cap_0002","app":{"id":"org.example.mail","name":"Mail"},"chars":0,"outcome":"refused","polish":"rules","text":"Correct horse battery. ","error":{"code":"typing.secure_field","message":"This is a password field."}}
+{"session":"ses_0001","seq":10,"at":1794646836180,"type":"capture.delivered","capture":"cap_0002","app":{"id":"org.example.mail","name":"Mail"},"chars":0,"outcome":"refused","polish":"rules","text":"Book the small room. ","error":{"code":"typing.moved","message":"Another window is in front."}}
 {"session":"ses_0001","seq":11,"at":1794646841180,"type":"capture.start","capture":"cap_0003","kind":"dictation","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
 {"session":"ses_0001","seq":12,"at":1794646841180,"type":"capture.end","capture":"cap_0003","reason":"cancelled","duration_ms":210,"speech_ms":0,"segments":0}
 {"session":"ses_0001","seq":13,"at":1794646846180,"type":"capture.start","capture":"cap_0004","kind":"dictation","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
 {"session":"ses_0001","seq":14,"at":1794646846180,"type":"capture.end","capture":"cap_0004","reason":"stopped","duration_ms":1400,"speech_ms":0,"segments":0,"dropped":{"empty":1}}
-{"session":"ses_0001","seq":15,"at":1794646846180,"type":"capture.delivered","capture":"cap_0004","app":{"id":"org.example.mail","name":"Mail"},"chars":0,"outcome":"empty","polish":"rules","text":""}
+{"session":"ses_0001","seq":15,"at":1794646846180,"type":"capture.delivered","capture":"cap_0004","app":{"id":"org.example.mail","name":"Mail"},"chars":0,"outcome":"empty"}
 {"session":"ses_0001","seq":16,"at":1794646851180,"type":"capture.start","capture":"cap_0005","kind":"dictation","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
 {"session":"ses_0001","seq":17,"at":1794646852980,"type":"transcript","capture":"cap_0005","n":1,"source":"mic","start_ms":300,"end_ms":2100,"text":"tell the team we moved it","language":"en"}
 {"session":"ses_0001","seq":18,"at":1794646852980,"type":"capture.end","capture":"cap_0005","reason":"failed","duration_ms":2100,"speech_ms":1800,"segments":1,"error":{"code":"capture.interrupted","message":"The capture was running when the engine stopped."}}
-{"session":"ses_0002","seq":1,"at":1794646912980,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"profile":"standard"}
-{"session":"ses_0002","seq":2,"at":1794646912980,"type":"system","origin":"preset","text":"You are a helpful assistant."}
-{"session":"ses_0002","seq":3,"at":1794646912980,"turn":"trn_0001","type":"turn.start","cause":"user"}
-{"session":"ses_0002","seq":4,"at":1794646912980,"turn":"trn_0001","type":"user","content":[{"type":"text","text":"What should I pack for a week by the sea?"}]}
-{"session":"ses_0002","seq":5,"at":1794646913130,"turn":"trn_0001","step":"stp_0001","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
-{"session":"ses_0002","seq":6,"at":1794646913130,"type":"capture.start","capture":"cap_0001","kind":"voice_input","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
-{"session":"ses_0002","seq":7,"at":1794646914630,"type":"transcript","capture":"cap_0001","n":1,"source":"mic","start_ms":200,"end_ms":1700,"text":"and for the mountains","language":"en"}
-{"session":"ses_0002","seq":8,"at":1794646915580,"turn":"trn_0001","step":"stp_0001","type":"assistant","content":[{"type":"text","text":"Light clothes, a hat and something warm for the evenings."}],"stop":"end","stream":[[0,12,1950],[0,12,2050],[0,12,2150],[0,12,2250],[0,9,2350]],"usage":{"input_tokens":198,"output_tokens":15}}
-{"session":"ses_0002","seq":9,"at":1794646915580,"type":"capture.end","capture":"cap_0001","reason":"stopped","duration_ms":1900,"speech_ms":1500,"segments":1}
-{"session":"ses_0002","seq":10,"at":1794646915600,"turn":"trn_0001","step":"stp_0001","type":"step.end","outcome":"complete","duration_ms":2470,"usage":{"input_tokens":198,"output_tokens":15}}
-{"session":"ses_0002","seq":11,"at":1794646915610,"turn":"trn_0001","type":"turn.end","stop":"done","steps":1,"duration_ms":2630,"usage":{"input_tokens":198,"output_tokens":15}}
-{"session":"ses_0002","seq":12,"at":1794646915610,"turn":"trn_0002","type":"turn.start","cause":"user"}
-{"session":"ses_0002","seq":13,"at":1794646915610,"turn":"trn_0002","type":"user","content":[{"type":"text","text":"And for the mountains?"}]}
-{"session":"ses_0002","seq":14,"at":1794646915760,"turn":"trn_0002","step":"stp_0002","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
-{"session":"ses_0002","seq":15,"at":1794646916510,"turn":"trn_0002","step":"stp_0002","type":"assistant","content":[{"type":"text","text":"Boots, a rain jacket and layers."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,8,650]],"usage":{"input_tokens":217,"output_tokens":8}}
-{"session":"ses_0002","seq":16,"at":1794646916530,"turn":"trn_0002","step":"stp_0002","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":217,"output_tokens":8}}
-{"session":"ses_0002","seq":17,"at":1794646916540,"turn":"trn_0002","type":"turn.end","stop":"done","steps":1,"duration_ms":930,"usage":{"input_tokens":217,"output_tokens":8}}
+{"session":"ses_0001","seq":19,"at":1794646857980,"type":"capture.start","capture":"cap_0006","kind":"dictation","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
+{"session":"ses_0001","seq":20,"at":1794646859530,"type":"transcript","capture":"cap_0006","n":1,"source":"mic","start_ms":250,"end_ms":1800,"text":"thanks for today","language":"en"}
+{"session":"ses_0001","seq":21,"at":1794646859530,"type":"capture.end","capture":"cap_0006","reason":"stopped","duration_ms":2000,"speech_ms":1550,"segments":1}
+{"session":"ses_0001","seq":22,"at":1794646879530,"type":"capture.delivered","capture":"cap_0006","outcome":"unknown","polish":"rules","text":"Thanks for today. ","error":{"code":"capture.interrupted","message":"The engine stopped before it was known whether the text was typed."}}
+{"session":"ses_0002","seq":1,"at":1794646939530,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"profile":"standard"}
+{"session":"ses_0002","seq":2,"at":1794646939530,"type":"system","origin":"preset","text":"You are a helpful assistant."}
+{"session":"ses_0002","seq":3,"at":1794646939530,"turn":"trn_0001","type":"turn.start","cause":"user"}
+{"session":"ses_0002","seq":4,"at":1794646939530,"turn":"trn_0001","type":"user","content":[{"type":"text","text":"What should I pack for a week by the sea?"}]}
+{"session":"ses_0002","seq":5,"at":1794646939680,"turn":"trn_0001","step":"stp_0001","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0002","seq":6,"at":1794646939680,"type":"capture.start","capture":"cap_0001","kind":"voice_input","sources":["mic"],"role":"accurate","language":"en","by":{"scope":"shell"}}
+{"session":"ses_0002","seq":7,"at":1794646941180,"type":"transcript","capture":"cap_0001","n":1,"source":"mic","start_ms":200,"end_ms":1700,"text":"and for the mountains","language":"en"}
+{"session":"ses_0002","seq":8,"at":1794646942130,"turn":"trn_0001","step":"stp_0001","type":"assistant","content":[{"type":"text","text":"Light clothes, a hat and something warm for the evenings."}],"stop":"end","stream":[[0,12,1950],[0,12,2050],[0,12,2150],[0,12,2250],[0,9,2350]],"usage":{"input_tokens":198,"output_tokens":15}}
+{"session":"ses_0002","seq":9,"at":1794646942130,"type":"capture.end","capture":"cap_0001","reason":"stopped","duration_ms":1900,"speech_ms":1500,"segments":1}
+{"session":"ses_0002","seq":10,"at":1794646942150,"turn":"trn_0001","step":"stp_0001","type":"step.end","outcome":"complete","duration_ms":2470,"usage":{"input_tokens":198,"output_tokens":15}}
+{"session":"ses_0002","seq":11,"at":1794646942160,"turn":"trn_0001","type":"turn.end","stop":"done","steps":1,"duration_ms":2630,"usage":{"input_tokens":198,"output_tokens":15}}
+{"session":"ses_0002","seq":12,"at":1794646942160,"turn":"trn_0002","type":"turn.start","cause":"user"}
+{"session":"ses_0002","seq":13,"at":1794646942160,"turn":"trn_0002","type":"user","content":[{"type":"text","text":"And for the mountains?"}]}
+{"session":"ses_0002","seq":14,"at":1794646942310,"turn":"trn_0002","step":"stp_0002","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0002","seq":15,"at":1794646943060,"turn":"trn_0002","step":"stp_0002","type":"assistant","content":[{"type":"text","text":"Boots, a rain jacket and layers."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,8,650]],"usage":{"input_tokens":217,"output_tokens":8}}
+{"session":"ses_0002","seq":16,"at":1794646943080,"turn":"trn_0002","step":"stp_0002","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":217,"output_tokens":8}}
+{"session":"ses_0002","seq":17,"at":1794646943090,"turn":"trn_0002","type":"turn.end","stop":"done","steps":1,"duration_ms":930,"usage":{"input_tokens":217,"output_tokens":8}}
+{"session":"ses_0003","seq":1,"at":1794647003090,"type":"session.start","class":"interactive","app":"voice","principal":{"kind":"user"},"preset":{"id":"meeting","version":1},"profile":"standard"}
+{"session":"ses_0003","seq":2,"at":1794647003090,"type":"capture.start","capture":"cap_0001","kind":"meeting","sources":["mic","system"],"role":"accurate","language":"en","title":"Weekly plan","by":{"scope":"shell"}}
+{"session":"ses_0003","seq":3,"at":1794647007690,"type":"transcript","capture":"cap_0001","n":1,"source":"system","start_ms":400,"end_ms":5000,"text":"shall we start with the date","language":"en"}
+{"session":"ses_0003","seq":4,"at":1794647009990,"type":"transcript","capture":"cap_0001","n":2,"source":"mic","start_ms":3900,"end_ms":6200,"text":"yes, one moment","language":"en"}
+{"session":"ses_0003","seq":5,"at":1794647011590,"type":"transcript","capture":"cap_0001","n":3,"source":"system","start_ms":6400,"end_ms":8000,"text":"no hurry","language":"en"}
+{"session":"ses_0003","seq":6,"at":1794647011590,"type":"capture.end","capture":"cap_0001","reason":"limit","duration_ms":8200,"speech_ms":8500,"segments":3}

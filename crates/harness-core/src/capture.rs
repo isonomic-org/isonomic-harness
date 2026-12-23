@@ -58,7 +58,8 @@ open_enum!(
     CaptureStop {
         /// The person stopped it.
         Stopped,
-        /// The person threw it away; what was heard before stands.
+        /// The person threw it away: nothing is done with it. Segments
+        /// already in the log stay there.
         Cancelled,
         /// It reached its longest time.
         Limit,
@@ -79,8 +80,11 @@ open_enum!(
         /// It was not put there, on purpose: a password field, another app
         /// in front, a permission withdrawn.
         Refused,
-        /// It could not be put there.
+        /// It could not be put there; none of it is there.
         Failed,
+        /// All or part of it may be there: typing broke off, or the engine
+        /// stopped meanwhile. Not to be tried again without asking.
+        Unknown,
     }
 );
 
@@ -124,7 +128,8 @@ pub struct CaptureStart {
 pub struct Transcript {
     /// The capture.
     pub capture: CaptureId,
-    /// Its number in the capture: 1, 2, 3, … with no gaps.
+    /// Its number in the capture: 1, 2, 3, … with no gaps, in log order.
+    /// With two sources, times may go back from one number to the next.
     pub n: u32,
     /// Where it was heard.
     pub source: CaptureSource,
@@ -142,7 +147,7 @@ pub struct Transcript {
     pub language: Option<String>,
 }
 
-/// How many segments a capture dropped or cut short, by reason.
+/// How many segments a capture heard and did not keep, by reason.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DroppedSegments {
@@ -155,9 +160,6 @@ pub struct DroppedSegments {
     /// The same as the one before.
     #[serde(skip_serializing_if = "none")]
     pub repeat: u32,
-    /// Kept, but too long and cut.
-    #[serde(skip_serializing_if = "none")]
-    pub cut: u32,
 }
 
 fn none(n: &u32) -> bool {
@@ -172,18 +174,24 @@ pub struct CaptureEnd {
     pub capture: CaptureId,
     /// Why.
     pub reason: CaptureStop,
-    /// How long it ran.
+    /// How long it ran. When the engine stopped first: until the end of
+    /// its last segment.
     pub duration_ms: u64,
-    /// How much of that is in the transcript.
+    /// The lengths of its `transcript` events added up, over all sources:
+    /// more than `duration_ms` when two sources spoke at once.
     pub speech_ms: u64,
     /// How many `transcript` events it has.
     pub segments: u32,
-    /// How much sound was dropped before it could be transcribed.
+    /// How much sound was dropped before it could be transcribed, added
+    /// up over all sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lost_ms: Option<u64>,
     /// What was heard and not kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dropped: Option<DroppedSegments>,
+    /// How many segments were kept, but were too long and cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<u32>,
     /// What broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ErrorInfo>,
@@ -199,8 +207,8 @@ pub struct AppRef {
 }
 
 /// `capture.delivered`: where a dictation's text went. One for each
-/// dictation that ended `stopped` or `limit`, also when nothing was typed:
-/// the text is here for the person to copy.
+/// dictation that ended `stopped` or `limit`, also when nothing was typed;
+/// written when the session is next read if the engine stopped first.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CaptureDelivered {
     /// The capture.
@@ -211,14 +219,18 @@ pub struct CaptureDelivered {
     /// How the text was put there; only when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<InsertMethod>,
-    /// How many characters were put there.
-    pub chars: u64,
+    /// How many characters were put there, where that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chars: Option<u64>,
     /// What became of it.
     pub outcome: DeliveryOutcome,
-    /// How it was cleaned up.
-    pub polish: Polish,
-    /// The text, cleaned up.
-    pub text: String,
+    /// How it was cleaned up; absent when there was no text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polish: Option<Polish>,
+    /// The text, cleaned up, for the person to copy; absent when there was
+    /// none, or when it is withheld from the log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// Why it was not put there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ErrorInfo>,

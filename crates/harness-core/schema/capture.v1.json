@@ -25,7 +25,7 @@
       "properties": {
         "type": { "const": "transcript" },
         "capture": { "$ref": "session-event.v1.json#/$defs/id" },
-        "n": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... per capture, no gaps." },
+        "n": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... per capture, no gaps, in log order." },
         "source": { "$ref": "#/$defs/capture_source" },
         "start_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
         "end_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
@@ -50,16 +50,16 @@
           "properties": {
             "empty": { "$ref": "session-event.v1.json#/$defs/uint" },
             "stock": { "$ref": "session-event.v1.json#/$defs/uint" },
-            "repeat": { "$ref": "session-event.v1.json#/$defs/uint" },
-            "cut": { "$ref": "session-event.v1.json#/$defs/uint" }
+            "repeat": { "$ref": "session-event.v1.json#/$defs/uint" }
           }
         },
+        "cut": { "$ref": "session-event.v1.json#/$defs/uint" },
         "error": { "$ref": "events-turn.v1.json#/$defs/error" }
       }
     },
     "capture.delivered": {
       "type": "object",
-      "required": ["type", "capture", "chars", "outcome", "polish", "text"],
+      "required": ["type", "capture", "outcome"],
       "properties": {
         "type": { "const": "capture.delivered" },
         "capture": { "$ref": "session-event.v1.json#/$defs/id" },
@@ -70,7 +70,7 @@
         },
         "method": { "enum": ["element", "paste", "keys"] },
         "chars": { "$ref": "session-event.v1.json#/$defs/uint" },
-        "outcome": { "enum": ["ok", "empty", "refused", "failed"] },
+        "outcome": { "enum": ["ok", "empty", "refused", "failed", "unknown"] },
         "polish": { "enum": ["rules", "model", "rules_fallback"] },
         "text": { "type": "string" },
         "error": { "$ref": "events-turn.v1.json#/$defs/error" }

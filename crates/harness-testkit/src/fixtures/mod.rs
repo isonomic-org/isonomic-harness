@@ -27,7 +27,7 @@
 //! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
 //! | wrap-up | A turn that spends its step limit on calls: the notice, a closing answer whose call is refused, and the notice in the next turn's history |
 //! | compact-request | Twelve turns under the budget, then a compaction the person asked for before the next reply |
-//! | dictation | Dictations typed, refused, thrown away, empty and interrupted, and a spoken message inside a chat's turn (revision 3) |
+//! | dictation | Dictations typed, refused, thrown away, empty and interrupted, a spoken message inside a chat's turn, and a meeting (revision 3) |
 
 mod approval;
 mod asks;

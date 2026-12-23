@@ -89,8 +89,8 @@ Ids are opaque strings. Compare them; never parse them.
 | `memory` | `op` (`created`, `revised`, `deleted`), `ref {id, revision, hash}`, `scope` (`user`, `app`, `agent`), `evidence_seq?` | One per change a session makes to the memory store. A reference, never the text. For `deleted`, `ref` is the revision that was current. |
 | `capture.start` | `capture`, `kind` (`dictation`, `voice_input`, `meeting`, `screen_watch`), `sources` (`mic`, `system`, `screen`), `role?`, `language?`, `title?`, `by {scope, app?}` | Revision 3, as the three below. A person started a capture. |
 | `transcript` | `capture`, `n`, `source`, `start_ms`, `end_ms`, `text`, `said?`, `language?` | One finished stretch of speech; `n` is 1, 2, 3, … per capture. `said` is what the recogniser first wrote, where `text` differs. |
-| `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?, cut?}`, `error?` | Exactly one per `capture.start`. |
-| `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars`, `outcome` (`ok`, `empty`, `refused`, `failed`), `polish` (`rules`, `model`, `rules_fallback`), `text`, `error?` | Where a dictation's text went. |
+| `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?}`, `cut?`, `error?` | Exactly one per `capture.start`. |
+| `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars?`, `outcome` (`ok`, `empty`, `refused`, `failed`, `unknown`), `polish?` (`rules`, `model`, `rules_fallback`), `text?`, `error?` | Where a dictation's text went. |
 
 ### Blocks
 
