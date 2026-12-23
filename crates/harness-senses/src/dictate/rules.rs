@@ -36,7 +36,11 @@ const ENDS_CLAUSE: &[char] = &[
 pub(super) fn literal(text: &str, language: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for line in text.lines() {
-        out.extend(without_fillers(line, language).into_iter().map(|w| w.text));
+        out.extend(
+            without_fillers(line, language, false)
+                .into_iter()
+                .map(|w| w.text),
+        );
     }
     out.join(" ")
 }
@@ -49,7 +53,7 @@ pub(super) fn sentences(text: &str, style: Style, language: &str) -> String {
     // the only clauses there are.
     let marked = text.split_whitespace().any(ends_clause);
     for line in text.lines() {
-        let mut words = without_fillers(line, language);
+        let mut words = without_fillers(line, language, true);
         if let (Some(first), Some(Item::Word(before))) = (words.first_mut(), items.last()) {
             first.opens = !marked || ends_clause(&before.text);
         }
@@ -120,8 +124,9 @@ fn is_abbreviation(token: &str) -> bool {
     (initial && word != "i") || dotted || ABBREVIATIONS.contains(&word.as_str())
 }
 
-/// The words of one segment without its fillers.
-fn without_fillers(line: &str, language: &str) -> Vec<Word> {
+/// The words of one segment without its fillers. In `prose` a comma or full
+/// stop that stands alone joins the word before; in a command it is a word.
+fn without_fillers(line: &str, language: &str, prose: bool) -> Vec<Word> {
     let fillers = of(FILLERS, language).unwrap_or_default();
     let tokens: Vec<&str> = line.split_whitespace().collect();
     let mut out: Vec<Word> = Vec::new();
@@ -129,8 +134,7 @@ fn without_fillers(line: &str, language: &str) -> Vec<Word> {
     // Marks that stood before a removed filler and belong to what follows.
     let mut carried = String::new();
     for (i, token) in tokens.iter().enumerate() {
-        // A comma or full stop that stands alone belongs to the word before.
-        if let ("," | ".", Some(before)) = (*token, out.last_mut()) {
+        if let (true, "," | ".", Some(before)) = (prose, *token, out.last_mut()) {
             before.text.push_str(token);
             opens = ends_clause(&before.text);
             continue;
@@ -226,7 +230,9 @@ fn corrected(words: Vec<Word>, items: &mut Vec<Item>) {
 /// the end of the segment must follow: "scratch that off the list" and "no
 /// wait at the door" are not corrections.
 fn correction(words: &[Word]) -> Option<(bool, usize)> {
-    if !words.first()?.may_command {
+    let first = words.first()?;
+    // Quoted, it is what someone said.
+    if !first.may_command || !parts(&first.text).lead.is_empty() {
         return None;
     }
     let pair = |at: usize| {
@@ -237,11 +243,17 @@ fn correction(words: &[Word]) -> Option<(bool, usize)> {
         let count = at + 2 + usize::from(is_dash(next));
         match (fold(a.core).as_str(), a.trail, fold(b.core).as_str()) {
             ("scratch", "", "that") if closed => Some((true, count)),
-            ("no", "" | ",", "wait") if closed => Some((false, count)),
+            ("no", ",", "wait") if closed => Some((false, count)),
+            // "How long is the queue? No wait." is an answer.
+            ("no", "", "wait") if b.trail == "," => Some((false, count)),
             _ => None,
         }
     };
-    let lead = |w: &Word| LEAD_INS.contains(&fold(parts(&w.text).core).as_str());
+    // "No." alone is an answer too, not the start of a correction.
+    let lead = |w: &Word| {
+        let p = parts(&w.text);
+        matches!(p.trail, "" | ",") && LEAD_INS.contains(&fold(p.core).as_str())
+    };
     let led = words.iter().take_while(|w| lead(w)).count();
     // "No, wait, scratch that" is one correction, so the longest wins.
     pair(led).or_else(|| (0..led).find_map(pair))
@@ -295,6 +307,10 @@ fn merged(last: &str, next: &str, real: &[&str], slips: &[&str]) -> Option<Strin
         return None;
     }
     if is_number(&word) || real.contains(&word.as_str()) {
+        return None;
+    }
+    // "I got an A, a B": a letter's name, then a word.
+    if word.chars().count() == 1 && a.core != b.core {
         return None;
     }
     // A letter spelled out ("w w w"), or a name of two equal words.

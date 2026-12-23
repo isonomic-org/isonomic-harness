@@ -26,7 +26,8 @@ pub const REAL_REPEATS: &[(&str, &[&str])] = &[
         &[
             "had", "that", "very", "really", "so", "no", "yes", "bye", "ha", "knock", "many",
             "far", "long", "now", "there", "again", "dot", "dash", "slash", "star", "blah", "you",
-            "her", "it", "in", "on", "for", "do", "chop", "is",
+            "this", "was", "what", "will", "can", "have", "her", "it", "in", "on", "for", "do",
+            "chop", "is",
         ],
     ),
     ("es", &["no", "sí", "muy", "casi", "ja", "poco"]),
