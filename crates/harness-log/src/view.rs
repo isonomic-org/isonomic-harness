@@ -36,6 +36,9 @@ mod request;
 pub struct ViewOptions {
     /// How plain characters are counted for the session's model.
     pub rate: Rate,
+    /// The model's context size, when known: a reported input count above
+    /// it is not believed.
+    pub context_tokens: Option<u64>,
 }
 
 /// The view. One per loaded session. Not `Clone`.

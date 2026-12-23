@@ -144,7 +144,7 @@ fn an_asked_compaction_outlasts_a_continue() {
 }
 
 #[test]
-fn an_absurd_reported_count_does_not_overflow() {
+fn an_absurd_reported_count_is_not_believed() {
     let mut d = Driver::with(cfg());
     d.user("Hi");
     d.model(ModelEvent::Text("Hello.".into()));
@@ -159,5 +159,7 @@ fn an_absurd_reported_count_does_not_overflow() {
         d.reply("Greeting");
     }
     d.user("Again");
-    assert!(d.types().iter().any(|t| t == "turn.end"));
+    d.reply("Yes?");
+    assert_eq!(turn_end(&d).stop, TurnStop::Done);
+    d.check();
 }

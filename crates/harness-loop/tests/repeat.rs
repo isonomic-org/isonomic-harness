@@ -7,9 +7,10 @@
 
 mod common;
 use common::*;
+use harness_core::components::Components;
 use harness_core::*;
 use harness_loop::repeat::{result_digest, signature, Record, Repeat};
-use harness_loop::Input;
+use harness_loop::{Config, Input};
 
 const READ: &str = r#"{"path":"a.txt"}"#;
 
@@ -232,49 +233,65 @@ fn changing_data_results_do_not_count() {
 }
 
 /// The fifth denial of a call ends the turn while another call of the step
-/// waits for approval: that approval is decided once, in its own turn.
+/// waits: under its own approval, or under the batch just denied. Each
+/// approval is decided once, in its own turn.
 #[test]
-fn a_repeat_stop_decides_an_open_approval_once() {
-    let effects = [Effect::ActsOutward];
-    let send = spec("send", ToolKind::Engine, &effects, Concurrency::Parallel);
-    let mut d = Driver::new(vec![send]);
-    d.user("Send it.");
-    let (one, two) = (("send", r#"{"to":"a"}"#), ("send", r#"{"to":"b"}"#));
-    for i in 0..5 {
-        if i == 4 {
-            d.user("Something else.");
-            d.call_tools(&[one, two]);
-        } else {
-            d.call_tools(&[one]);
-        }
-        let mut open = Vec::new();
-        for e in d.own() {
-            match &e.event {
-                Event::ApprovalRequest(r) => open.push(r.approval.clone()),
-                Event::ApprovalDecision(x) => open.retain(|a| a != &x.approval),
-                _ => {}
+fn a_repeat_stop_decides_each_approval_once() {
+    for (batch, approvals) in [(false, 6), (true, 5)] {
+        let conc = match batch {
+            true => Concurrency::Serial,
+            false => Concurrency::Parallel,
+        };
+        let send = spec("send", ToolKind::Engine, &[Effect::ActsOutward], conc);
+        let set = Components {
+            batch,
+            ..Components::default()
+        };
+        let cfg = Config::new(preset("test"), None, vec![send]).with_components(Some(set));
+        let mut d = Driver::with(cfg);
+        d.user("Send it.");
+        let (one, two) = (("send", r#"{"to":"a"}"#), ("send", r#"{"to":"b"}"#));
+        for i in 0..5 {
+            if i == 4 {
+                d.user("Something else.");
+                d.call_tools(&[one, two]);
+            } else {
+                d.call_tools(&[one]);
             }
+            let approval = open_approvals(&d).first().expect("it asks").clone();
+            d.send(Input::Decision(ApprovalDecision {
+                remember: None,
+                approval,
+                decision: Decision::Deny,
+                basis: Basis::User,
+                by: Decider {
+                    scope: DeciderScope::Shell,
+                    app: None,
+                },
+                answer: None,
+                reason: None,
+            }));
         }
-        d.send(Input::Decision(ApprovalDecision {
-            remember: None,
-            approval: open.first().expect("it asks").clone(),
-            decision: Decision::Deny,
-            basis: Basis::User,
-            by: Decider {
-                scope: DeciderScope::Shell,
-                app: None,
-            },
-            answer: None,
-            reason: None,
-        }));
+        let own = d.own();
+        let decided = own.iter().filter_map(|e| match &e.event {
+            Event::ApprovalDecision(x) => Some(x.approval.clone()),
+            _ => None,
+        });
+        let mut decided: Vec<ApprovalId> = decided.collect();
+        let all = decided.len();
+        decided.dedup();
+        assert_eq!((decided.len(), all), (approvals, approvals), "{batch}");
     }
-    let own = d.own();
-    let decided = own.iter().filter_map(|e| match &e.event {
-        Event::ApprovalDecision(x) => Some(x.approval.clone()),
-        _ => None,
-    });
-    let mut decided: Vec<ApprovalId> = decided.collect();
-    let all = decided.len();
-    decided.dedup();
-    assert_eq!((decided.len(), all), (6, 6));
+}
+
+fn open_approvals(d: &Driver) -> Vec<ApprovalId> {
+    let mut open = Vec::new();
+    for e in d.own() {
+        match &e.event {
+            Event::ApprovalRequest(r) => open.push(r.approval.clone()),
+            Event::ApprovalDecision(x) => open.retain(|a| a != &x.approval),
+            _ => {}
+        }
+    }
+    open
 }

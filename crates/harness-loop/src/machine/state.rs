@@ -192,5 +192,8 @@ pub(crate) fn view_options(cfg: &Config) -> ViewOptions {
     let rate = harness_log::tokens::Rate {
         per_kchar: cfg.tokens_per_kchar,
     };
-    ViewOptions { rate }
+    ViewOptions {
+        rate,
+        context_tokens: cfg.context_tokens,
+    }
 }

@@ -9,8 +9,8 @@
 //! request: those tokens, the reply's own visible output, and the table
 //! count of every message added since. A `compacted` event, a new system
 //! text, a new tool list or another model drop the anchor, and one whose
-//! reported input is below the table estimate of its own request is not
-//! used.
+//! reported input is below the table estimate of its own request, or above
+//! the model's context, is not used.
 
 use super::live::Cost;
 use super::HistoryView;
@@ -162,7 +162,8 @@ impl HistoryView {
                 });
             }
             (Event::Assistant(a), Some(step)) => {
-                let reported = a.usage.filter(|u| u.input_tokens > 0);
+                let most = self.options.context_tokens.unwrap_or(u64::MAX);
+                let reported = a.usage.filter(|u| (1..=most).contains(&u.input_tokens));
                 match self.pending.as_mut().filter(|p| &p.step == step) {
                     Some(p) if a.stop != StopReason::Cancelled => p.usage = reported,
                     _ => {}

@@ -14,9 +14,17 @@ impl Session {
     pub(crate) fn cancel_calls(&mut self, mut calls: Calls, outcome: StepOutcome) {
         let step = calls.step.clone();
         let ids: Vec<CallId> = calls.calls.keys().cloned().collect();
-        // A batch approval is decided once, whatever number of calls it
-        // covers.
-        let mut closed: Vec<ApprovalId> = Vec::new();
+        // An approval is decided once, whatever number of calls it covers:
+        // one this step decided already is not decided again.
+        let decided = |e: &SessionEvent| match &e.event {
+            Event::ApprovalDecision(d) => Some(d.approval.clone()),
+            _ => None,
+        };
+        let own = self.events.iter().rev();
+        let mut closed: Vec<ApprovalId> = own
+            .take_while(|e| !matches!(e.event, Event::StepStart(_)))
+            .filter_map(decided)
+            .collect();
         for id in ids {
             let Some(c) = calls.calls.get_mut(&id) else {
                 continue;
