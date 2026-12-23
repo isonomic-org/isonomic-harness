@@ -50,6 +50,7 @@ struct BadListener(ScriptedListener, Wrong, AtomicBool);
 
 impl Listener for BadListener {
     fn start(&self, spec: ListenSpec) -> BoxFuture<'_, SenseResult<BoxStream<'static, Heard>>> {
+        self.2.store(false, SeqCst);
         let stream = self.0.start(spec);
         match self.1 {
             Wrong::Holds => Box::pin(async move { Ok(Box::pin(Kept(Some(stream.await?))) as _) }),
@@ -60,7 +61,8 @@ impl Listener for BadListener {
         match self.1 {
             Wrong::StopCancels => self.0.cancel(s, c),
             _ => {
-                self.2.store(true, SeqCst);
+                let ours = self.0.busy() == Some((s.clone(), c.clone()));
+                self.2.fetch_or(ours, SeqCst);
                 self.0.stop(s, c)
             }
         }
