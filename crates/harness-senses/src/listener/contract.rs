@@ -217,9 +217,11 @@ fn busy(b: &impl Bench) {
     }
     // The first goes on as if nothing had happened.
     assert_eq!(l.busy(), Some((s.clone(), c.clone())));
+    first(b, &mut stream);
     b.wait(l.stop(&s, &c));
     let (finals, why) = rest(b, &mut stream);
-    assert_eq!((finals.len(), why), (b.finals().len(), EndReason::Stopped));
+    let left = b.finals().len() - 1;
+    assert_eq!((finals.len(), why), (left, EndReason::Stopped));
 }
 
 fn other(b: &impl Bench) {
@@ -232,9 +234,11 @@ fn other(b: &impl Bench) {
     }
     b.wait(l.forget(&[s2]));
     assert_eq!(l.busy(), Some((s.clone(), c.clone())));
+    first(b, &mut stream);
     b.wait(l.stop(&s, &c));
     let (finals, why) = rest(b, &mut stream);
-    assert_eq!((finals.len(), why), (b.finals().len(), EndReason::Stopped));
+    let left = b.finals().len() - 1;
+    assert_eq!((finals.len(), why), (left, EndReason::Stopped));
 }
 
 fn dropped(b: &impl Bench) {

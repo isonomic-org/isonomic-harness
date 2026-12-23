@@ -39,6 +39,8 @@ struct Line(Mutex<Queue>);
 struct Queue {
     items: VecDeque<Heard>,
     ended: bool,
+    /// Its `Ended` was read.
+    over: bool,
     waker: Option<Waker>,
 }
 
@@ -66,10 +68,17 @@ impl Line {
     /// Nothing more, and nothing that is still waiting, but this.
     fn cut(&self, end: EndReason) {
         let mut q = lock(&self.0);
+        if q.over {
+            return;
+        }
         q.items.clear();
-        q.ended = false;
+        q.items.push_back(Heard::Ended(end));
+        q.ended = true;
+        let waker = q.waker.take();
         drop(q);
-        self.push([Heard::Ended(end)]);
+        if let Some(w) = waker {
+            w.wake();
+        }
     }
 }
 
@@ -99,8 +108,10 @@ impl Stream for Stretch {
         let mut q = lock(&self.line.0);
         match q.items.pop_front() {
             Some(item) => {
+                q.over = matches!(item, Heard::Ended(_));
+                let over = q.over;
                 drop(q);
-                if matches!(item, Heard::Ended(_)) {
+                if over {
                     self.free();
                 }
                 Poll::Ready(Some(item))

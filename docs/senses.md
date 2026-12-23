@@ -33,9 +33,11 @@ An engine's own test gives the suite a `Bench` and calls `run`.
 `Term` carries the person's own words for a recogniser that takes hints.
 The harness applies them to the text either way (`docs/dictation.md`).
 
-The suite cannot make a device lose sound, so an engine tests by itself:
-`Lost` for dropped sound, no `Partial` that was not asked for, levels from
-0 to 100, and finals from the asked sources only.
+The suite cannot make a device fail, so an engine tests by itself: `Lost`
+for dropped sound, no `Partial` that was not asked for, levels from 0 to
+100 and at most ten a second, finals from the asked sources only, nothing
+left listening when the `start` future is dropped, and what was heard
+before a failure still given before `Ended(Failed)`.
 
 ## A sink promises
 
@@ -52,5 +54,8 @@ The suite cannot make a device lose sound, so an engine tests by itself:
   another app or field, it refuses with `typing.moved`.
 - It refuses a password field, a protected app, a place with no text field,
   and a line break or control character for a `Style::Literal` app.
+
+An engine tests by itself that `typing.failed` leaves nothing typed, and
+that text cut off part way is `typing.unfinished`.
 
 Error codes are in `harness_core::senses::errors`.

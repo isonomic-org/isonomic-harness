@@ -122,8 +122,8 @@ pub trait Listener: Send + Sync {
 
     /// Stop, and drop what is not yet transcribed or not yet read from the
     /// stream: no final follows, only `Ended(Cancelled)`. The same for a
-    /// capture that is stopping, until its `Ended` is read. Nothing happens
-    /// for any other capture.
+    /// capture that is stopping or that broke, until its `Ended` is read.
+    /// Nothing happens for any other capture.
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()>;
 
     /// The roles this machine can serve now, and whether each gives
