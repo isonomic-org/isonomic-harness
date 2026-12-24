@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isonomic.com/schema/session-event/v1.json",
-  "title": "Isonomic session event, schema v1, revision 2",
+  "title": "Isonomic session event, schema v1, revision 3",
   "description": "One durable session event: the envelope (session, seq, at, turn, step), then type, then the payload. Producers emit exactly these shapes. Readers must also accept unknown event types, unknown block types, unknown enum values and unknown fields, which later revisions add, and render them generically. This root holds the envelope and the shared scalars; the payloads are in the part files it names in `$ref` (events-session, events-turn, events-tool, blocks and capture, each .v1.json), which a bundler joins into one schema.",
   "type": "object",
   "required": ["session", "seq", "at", "type"],
@@ -12,7 +12,7 @@
     "turn": { "$ref": "#/$defs/id" },
     "step": { "$ref": "#/$defs/id" },
     "type": {
-      "enum": ["session.start", "session.status", "forked", "system", "turn.start", "user", "step.start", "assistant", "attempt", "tool.call", "tool.result", "approval.request", "approval.decision", "question", "answer", "artifact", "title", "step.end", "turn.end", "compacted", "memory"]
+      "enum": ["session.start", "session.status", "forked", "system", "turn.start", "user", "step.start", "assistant", "attempt", "tool.call", "tool.result", "approval.request", "approval.decision", "question", "answer", "artifact", "title", "step.end", "turn.end", "compacted", "memory", "capture.start", "transcript", "capture.end", "capture.delivered"]
     }
   },
   "oneOf": [
@@ -36,7 +36,11 @@
     { "$ref": "events-turn.v1.json#/$defs/step.end" },
     { "$ref": "events-turn.v1.json#/$defs/turn.end" },
     { "$ref": "events-session.v1.json#/$defs/compacted" },
-    { "$ref": "events-session.v1.json#/$defs/memory" }
+    { "$ref": "events-session.v1.json#/$defs/memory" },
+    { "$ref": "capture.v1.json#/$defs/capture.start" },
+    { "$ref": "capture.v1.json#/$defs/transcript" },
+    { "$ref": "capture.v1.json#/$defs/capture.end" },
+    { "$ref": "capture.v1.json#/$defs/capture.delivered" }
   ],
   "$defs": {
     "id": { "type": "string", "minLength": 1, "description": "Opaque; compare, never parse." },

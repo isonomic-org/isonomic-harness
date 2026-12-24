@@ -4,13 +4,15 @@
 //! Which schema revision an event needs.
 
 use crate::event::{Event, SessionEvent};
-use crate::payload::{Attempt, Compacted, TurnEnd};
+use crate::kinds::ScopeKind;
+use crate::payload::{Attempt, Compacted, StepStart, TurnEnd};
+use crate::ApprovalRequest;
 use crate::{ErrorInfo, SCHEMA_REVISION};
 
 /// The lowest schema revision whose readers understand a value in full.
 ///
 /// Every change that adds a schema item adds or extends an impl here, in
-/// the same change as the item. A type with no revision-2 item is 1.
+/// the same change as the item. A type with no later item is 1.
 pub trait Revised {
     /// 1 for a value that revision-1 readers understand in full, else the
     /// revision that introduced the newest item the value holds.
@@ -29,6 +31,12 @@ impl Revised for Event {
             Event::Compacted(p) => p.revision(),
             Event::Attempt(p) => p.revision(),
             Event::TurnEnd(p) => p.revision(),
+            Event::StepStart(p) => p.revision(),
+            Event::ApprovalRequest(p) => p.revision(),
+            Event::CaptureStart(_)
+            | Event::Transcript(_)
+            | Event::CaptureEnd(_)
+            | Event::CaptureDelivered(_) => 3,
             // A type this build does not know was written by a newer
             // revision; the file must say at least this build's.
             Event::Unknown(_) => SCHEMA_REVISION,
@@ -55,6 +63,28 @@ impl Revised for Attempt {
 impl Revised for TurnEnd {
     fn revision(&self) -> u32 {
         self.error.as_ref().map_or(1, Revised::revision)
+    }
+}
+
+impl Revised for StepStart {
+    fn revision(&self) -> u32 {
+        let scopes = self.tools.iter().flatten().filter_map(|t| t.scope.as_ref());
+        scopes.map(Revised::revision).max().unwrap_or(1)
+    }
+}
+
+impl Revised for ApprovalRequest {
+    fn revision(&self) -> u32 {
+        self.scope.as_ref().map_or(1, |s| s.kind.revision())
+    }
+}
+
+impl Revised for ScopeKind {
+    fn revision(&self) -> u32 {
+        match self {
+            ScopeKind::Audio | ScopeKind::Typing => 3,
+            _ => 1,
+        }
     }
 }
 

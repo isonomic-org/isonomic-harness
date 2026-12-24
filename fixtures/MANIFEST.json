@@ -197,10 +197,19 @@
       "fnv1a64": "9e967f8be8b4d066",
       "name": "compact-request",
       "sessions": 1
+    },
+    {
+      "bytes": 8737,
+      "committed": true,
+      "events": 45,
+      "file": "dictation.jsonl",
+      "fnv1a64": "9550c5db8a9b8768",
+      "name": "dictation",
+      "sessions": 3
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 2,
+  "revision": 3,
   "version": 1
 }

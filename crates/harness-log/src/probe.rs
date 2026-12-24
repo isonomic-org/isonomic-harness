@@ -9,6 +9,7 @@
 //! the envelope and the payload type its `type` names apart, and finds the
 //! field whose value is at fault. It runs only on the failure path.
 
+use harness_core::capture::{CaptureDelivered, CaptureEnd, CaptureStart, Transcript};
 use harness_core::*;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -73,6 +74,10 @@ fn probe(kind: &str) -> Option<Probe> {
         "turn.end" => culprit::<TurnEnd>,
         "compacted" => culprit::<Compacted>,
         "memory" => culprit::<MemoryEvent>,
+        "capture.start" => culprit::<CaptureStart>,
+        "transcript" => culprit::<Transcript>,
+        "capture.end" => culprit::<CaptureEnd>,
+        "capture.delivered" => culprit::<CaptureDelivered>,
         _ => return None,
     })
 }

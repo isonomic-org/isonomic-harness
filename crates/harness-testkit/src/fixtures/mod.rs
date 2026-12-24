@@ -27,6 +27,7 @@
 //! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
 //! | wrap-up | A turn that spends its step limit on calls: the notice, a closing answer whose call is refused, and the notice in the next turn's history |
 //! | compact-request | Twelve turns under the budget, then a compaction the person asked for before the next reply |
+//! | dictation | Dictations typed, refused, thrown away, empty and interrupted, a spoken message inside a chat's turn, and a meeting (revision 3) |
 
 mod approval;
 mod asks;
@@ -36,6 +37,7 @@ mod chat_basic;
 mod client_gone;
 mod compact_request;
 mod components;
+mod dictation;
 mod display;
 mod faults_model;
 mod kits_browser;
@@ -107,7 +109,17 @@ pub fn all() -> Vec<Fixture> {
         retry_overflow(),
         wrap_up(),
         compact_request(),
+        dictation(),
     ]
+}
+
+/// dictation.
+pub fn dictation() -> Fixture {
+    Fixture {
+        name: "dictation",
+        committed: true,
+        events: dictation::record(),
+    }
 }
 
 /// kits-files-read.

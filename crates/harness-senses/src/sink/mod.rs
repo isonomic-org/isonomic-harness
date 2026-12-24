@@ -7,22 +7,13 @@
 pub mod contract;
 mod scripted;
 
-pub use harness_core::capture::InsertMethod;
+pub use harness_core::capture::{AppRef, InsertMethod};
 pub use scripted::{ScriptedSink, Target};
 
 use crate::dictate::Style;
 use crate::SenseResult;
 use harness_core::future::BoxFuture;
 use harness_core::SessionId;
-
-/// An app on the person's computer.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct AppRef {
-    /// Its identifier on the operating system.
-    pub id: String,
-    /// Its name, for the person.
-    pub name: String,
-}
 
 /// Where typed text would go.
 #[derive(Clone, Debug, PartialEq, Eq)]

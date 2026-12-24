@@ -258,6 +258,10 @@ open_enum!(
         Site,
         /// The person's own skills.
         Skills,
+        /// Sound: the microphone, or what the device plays (revision 3).
+        Audio,
+        /// Typing into other apps, at the cursor (revision 3).
+        Typing,
     }
 );
 

@@ -9,7 +9,7 @@
       "items": { "enum": ["reads_private_data", "ingests_untrusted_content", "acts_outward", "executes_code", "modifies_data"] }
     },
     "tool_kind": { "enum": ["engine", "client", "cell", "display"] },
-    "scope_kind": { "enum": ["folder", "web", "site", "skills"] },
+    "scope_kind": { "enum": ["folder", "web", "site", "skills", "audio", "typing"] },
     "remember": { "enum": ["once", "session", "always"] },
     "scope": {
       "type": "object",

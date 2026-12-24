@@ -67,6 +67,13 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-23 — Captures: the events [nm]
+
+Schema revision 3: `capture.start`, `transcript`, `capture.end`,
+`capture.delivered`, and the scope kinds `audio` and `typing`
+(`docs/captures.md`). All additive; every fixture that existed keeps its
+bytes. The new fixture `dictation` holds them. Nothing writes them yet.
+
 ## 2026-12-23 — Senses: listening and typing, as traits
 
 `harness-senses` defines `Listener` and `TextSink` with their fakes and

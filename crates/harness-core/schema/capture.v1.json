@@ -2,6 +2,79 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isonomic.com/schema/session-event/capture.v1.json",
   "title": "Isonomic session event, schema v1: capture events",
-  "description": "The payloads of capture events: none yet.",
-  "$defs": {}
+  "description": "The payloads of the capture events (revision 3): what a person recorded, as text. They carry no turn and no step, and are never model history.",
+  "$defs": {
+    "capture_source": { "enum": ["mic", "system", "screen"] },
+    "capture.start": {
+      "type": "object",
+      "required": ["type", "capture", "kind", "sources", "by"],
+      "properties": {
+        "type": { "const": "capture.start" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
+        "kind": { "enum": ["dictation", "voice_input", "meeting", "screen_watch"] },
+        "sources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/capture_source" } },
+        "role": { "type": "string", "description": "The speech model's role: accurate, fast or wide." },
+        "language": { "type": "string", "description": "A language tag." },
+        "title": { "type": "string" },
+        "by": { "$ref": "events-tool.v1.json#/$defs/decider" }
+      }
+    },
+    "transcript": {
+      "type": "object",
+      "required": ["type", "capture", "n", "source", "start_ms", "end_ms", "text"],
+      "properties": {
+        "type": { "const": "transcript" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
+        "n": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... per capture, no gaps, in log order." },
+        "source": { "$ref": "#/$defs/capture_source" },
+        "start_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "end_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "text": { "type": "string", "minLength": 1 },
+        "said": { "type": "string", "description": "What the recogniser first wrote, where text differs." },
+        "language": { "type": "string" }
+      }
+    },
+    "capture.end": {
+      "type": "object",
+      "required": ["type", "capture", "reason", "duration_ms", "speech_ms", "segments"],
+      "properties": {
+        "type": { "const": "capture.end" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
+        "reason": { "enum": ["stopped", "cancelled", "limit", "revoked", "failed"] },
+        "duration_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "speech_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "segments": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "lost_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "dropped": {
+          "type": "object",
+          "properties": {
+            "empty": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "stock": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "repeat": { "$ref": "session-event.v1.json#/$defs/uint" }
+          }
+        },
+        "cut": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "error": { "$ref": "events-turn.v1.json#/$defs/error" }
+      }
+    },
+    "capture.delivered": {
+      "type": "object",
+      "required": ["type", "capture", "outcome"],
+      "properties": {
+        "type": { "const": "capture.delivered" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
+        "app": {
+          "type": "object",
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+        },
+        "method": { "enum": ["element", "paste", "keys"] },
+        "chars": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "outcome": { "enum": ["ok", "empty", "refused", "failed", "unknown"] },
+        "polish": { "enum": ["rules", "model", "rules_fallback"] },
+        "text": { "type": "string" },
+        "error": { "$ref": "events-turn.v1.json#/$defs/error" }
+      }
+    }
+  }
 }

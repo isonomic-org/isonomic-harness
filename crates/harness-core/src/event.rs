@@ -7,6 +7,7 @@
 //! saw. One JSON object per event: the envelope (`session`, `seq`, `at`,
 //! `turn`, `step`), then `type`, then the payload fields.
 
+use crate::capture::{CaptureDelivered, CaptureEnd, CaptureStart, Transcript};
 use crate::ids::{Millis, Seq, SessionId, StepId, TurnId};
 use crate::memory::MemoryEvent;
 use crate::value::Value;
@@ -104,6 +105,18 @@ pub enum Event {
     /// The session created, revised or deleted a memory (by reference).
     #[serde(rename = "memory")]
     Memory(MemoryEvent),
+    /// A person started a capture (revision 3).
+    #[serde(rename = "capture.start")]
+    CaptureStart(CaptureStart),
+    /// One finished stretch of a capture's speech (revision 3).
+    #[serde(rename = "transcript")]
+    Transcript(Transcript),
+    /// A capture stopped listening (revision 3).
+    #[serde(rename = "capture.end")]
+    CaptureEnd(CaptureEnd),
+    /// Where a dictation's text went (revision 3).
+    #[serde(rename = "capture.delivered")]
+    CaptureDelivered(CaptureDelivered),
     /// An event type from a newer schema revision. Render it generically.
     #[serde(untagged)]
     Unknown(UnknownEvent),
@@ -132,6 +145,10 @@ pub const EVENT_TYPES: &[&str] = &[
     "turn.end",
     "compacted",
     "memory",
+    "capture.start",
+    "transcript",
+    "capture.end",
+    "capture.delivered",
 ];
 
 impl Event {
@@ -159,6 +176,10 @@ impl Event {
             Event::TurnEnd(_) => "turn.end",
             Event::Compacted(_) => "compacted",
             Event::Memory(_) => "memory",
+            Event::CaptureStart(_) => "capture.start",
+            Event::Transcript(_) => "transcript",
+            Event::CaptureEnd(_) => "capture.end",
+            Event::CaptureDelivered(_) => "capture.delivered",
             Event::Unknown(u) => &u.kind.0,
         }
     }
