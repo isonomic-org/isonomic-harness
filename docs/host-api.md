@@ -52,7 +52,7 @@ every such change is also in `status.md`.
 | `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. A preset whose text, or whose composed prompt, is over `MESSAGE_MAX` as JSON is `InvalidPreset`, with a diagnostic at the top or at `prompt`; a text over the bound is not stored, nor is one under a built-in's id. |
 | `artifacts.get(id, version)` | `get_artifact(caller, id, version)` → `ArtifactVersion` | owner app, shell | Metadata from the log, body from `BlobStore`. |
 | `artifacts.list(session)` | `list_artifacts(caller, session)` → `Vec<ArtifactMeta>` | owner app, shell | |
-| `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK session decides whether it rides on `agents`. |
+| `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK decides whether it rides on `agents`. |
 
 ### Engine-only calls (not in the SDK)
 
