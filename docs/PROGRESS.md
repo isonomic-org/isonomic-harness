@@ -35,4 +35,4 @@ policy, presets, toolkit, compaction, host, report.
 | 10 | No-I/O allow-list; harness-core depends on serde only | passing in CI from Step 0 |
 | 11 | MemoryHost isolation, purge, client-gone, crash isolation, fan-out | passing locally (harness-host tests; slow subscriber measured) |
 | 12 | `cargo xtask report` budgets | passing locally: 0.095 and 0.138 ms per step, 34.8 ms replay (sandbox; Intel Mac run pending) |
-| 13 | Smoke test on a local model | `cargo xtask smoke` passes against a stand-in server; the real run is on Omar's Mac |
+| 13 | Smoke test on a local model | `cargo xtask smoke` passes against a stand-in server; the real run is on an Intel Mac |
