@@ -55,6 +55,8 @@ pub struct Session {
     /// The person asked for a compaction: the next reply step's plan makes
     /// it and clears the mark.
     pub(crate) compact_mark: bool,
+    /// The captures that listen, or whose text is not yet typed.
+    pub(crate) captures: Vec<crate::capture::Capture>,
 }
 
 impl Session {
@@ -143,6 +145,7 @@ impl Session {
         let mut s = Self::resume_state(cfg, id, app, events);
         s.now = now;
         s.last_input = now;
+        s.seal_captures();
         s.seal_interrupted(None);
         // Its client calls were sealed with the turn: no longer awaited.
         s.settle_awaiting();
@@ -162,6 +165,7 @@ impl Session {
         let (app, cfg) = from_log(cfg, &id, &events);
         let mut s = Self::resume_state(cfg, id, app, events);
         s.now = now;
+        s.seal_captures();
         s.seal_interrupted(Some(err.clone()));
         if !s.failed {
             s.mark_failed(&err);
@@ -256,9 +260,11 @@ impl Session {
             Input::Compact => self.compact(),
             Input::Tick => {
                 self.tick();
+                self.tick_captures();
                 self.idle_view();
             }
             Input::ToolProgress { call, text } => self.tool_progress(call, text),
+            Input::Capture(c) => self.capture(c),
         }
         std::mem::take(&mut self.out)
     }
@@ -272,12 +278,22 @@ impl Session {
     }
 
     pub(crate) fn emit(&mut self, step: Option<StepId>, event: Event) -> Seq {
+        let turn = self.turn.as_ref().map(|t| t.id.clone());
+        self.write(turn, step, event)
+    }
+
+    /// Write an event that belongs to no turn, also while one is open.
+    pub(crate) fn emit_apart(&mut self, event: Event) {
+        self.write(None, None, event);
+    }
+
+    fn write(&mut self, turn: Option<TurnId>, step: Option<StepId>, event: Event) -> Seq {
         self.seq += 1;
         let e = SessionEvent {
             session: self.id.clone(),
             seq: self.seq,
             at: self.now,
-            turn: self.turn.as_ref().map(|t| t.id.clone()),
+            turn,
             step,
             event,
         };

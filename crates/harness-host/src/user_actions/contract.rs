@@ -49,9 +49,21 @@ fn question(n: &str) -> Target {
     Target::Question(QuestionId::from(n))
 }
 
+/// A capture has no id: another one listens to something else.
+fn capture(n: &str) -> Target {
+    let source = match n {
+        "x-1" => CaptureSource::Mic,
+        _ => CaptureSource::System,
+    };
+    Target::Capture {
+        kind: CaptureKind::Dictation,
+        sources: vec![source],
+    }
+}
+
 /// The number of cases [`tally`] runs: five for each kind of target,
-/// and two across kinds.
-pub const CASES: usize = 22;
+/// two across kinds, and one for what a capture asks for.
+pub const CASES: usize = 28;
 
 /// Run every check against fresh benches from `make`; panics on the first
 /// failure, with its case's name first, and when a case did not run.
@@ -85,12 +97,40 @@ macro_rules! by_kind {
 /// first failure, with its case's name first.
 pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
     let mut t = Tally::new();
-    by_kind!(t, make, approval, question, result, action);
+    by_kind!(t, make, approval, question, result, action, capture);
     t.case("approvals_and_questions_do_not_mix", || {
         approvals_and_questions_do_not_mix(&make())
     });
     t.case("no_two_kinds_mix", || no_two_kinds_mix(&make()));
+    t.case("a_capture_is_only_what_was_asked_for", || {
+        a_capture_is_only_what_was_asked_for(&make())
+    });
     t
+}
+
+/// A token for a capture is for one kind and exactly its sources.
+fn a_capture_is_only_what_was_asked_for<B: Bench>(b: &B) {
+    use CaptureSource::{Mic, System};
+    let (shell, s) = (Caller::shell(), SessionId::from("s-1"));
+    let of = |kind: CaptureKind, sources: &[CaptureSource]| Target::Capture {
+        kind,
+        sources: sources.to_vec(),
+    };
+    let asked = of(CaptureKind::Meeting, &[Mic]);
+    let others = [
+        of(CaptureKind::Dictation, &[Mic]),
+        of(CaptureKind::VoiceInput, &[Mic]),
+        of(CaptureKind::Meeting, &[Mic, System]),
+        of(CaptureKind::Meeting, &[]),
+    ];
+    for x in others.iter().chain([&asked]) {
+        b.open(&s, x, &AppId::from("chat"));
+    }
+    let t = b.mint(&shell, &s, &asked);
+    for x in &others {
+        assert!(!verify(b, &shell, &t, &s, x), "{asked:?} starts {x:?}");
+    }
+    assert!(verify(b, &shell, &t, &s, &asked));
 }
 
 /// A token for one kind of target never acts on another kind with
@@ -103,6 +143,7 @@ fn no_two_kinds_mix<B: Bench>(b: &B) {
         question("x-1"),
         result("x-1"),
         action("x-1"),
+        capture("x-1"),
     ];
     for x in &kinds {
         b.open(&s, x, &AppId::from("chat"));

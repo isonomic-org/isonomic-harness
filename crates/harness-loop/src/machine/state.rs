@@ -135,6 +135,7 @@ impl Session {
             out: Vec::new(),
             pending_tools: None,
             compact_mark: false,
+            captures: Vec::new(),
         }
     }
 
@@ -159,6 +160,7 @@ impl Session {
                     crate::stream::seen(&mut s.counters, &c.call);
                     "cal"
                 }
+                Event::CaptureStart(_) => "cap",
                 Event::ApprovalRequest(_) => "apv",
                 Event::Question(_) => "qst",
                 Event::Title(_) => {

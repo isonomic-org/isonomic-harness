@@ -6,7 +6,7 @@
 use crate::{parse, Parsed};
 
 /// The built-in preset ids.
-pub const BUILTIN_IDS: &[&str] = &["chat", "assistant-panel", "test"];
+pub const BUILTIN_IDS: &[&str] = &["chat", "assistant-panel", "dictation", "test"];
 
 const TEXTS: &[(&str, &str)] = &[
     ("chat", include_str!("../presets/chat.toml")),
@@ -14,6 +14,7 @@ const TEXTS: &[(&str, &str)] = &[
         "assistant-panel",
         include_str!("../presets/assistant-panel.toml"),
     ),
+    ("dictation", include_str!("../presets/dictation.toml")),
     ("test", include_str!("../presets/test.toml")),
 ];
 

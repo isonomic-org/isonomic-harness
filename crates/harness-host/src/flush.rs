@@ -211,6 +211,9 @@ impl Inner {
         for (_, token) in std::mem::take(&mut *lock(&slot.tokens)) {
             token.cancel();
         }
+        for (_, token) in std::mem::take(&mut *lock(&slot.captures)) {
+            token.cancel();
+        }
         self.stop_calls(slot);
     }
 

@@ -108,6 +108,14 @@ impl Inner {
                 let detail = format!("{op} {} revision {} ({scope})", r.id, r.revision);
                 st.audit.push(audit("memory", None, detail));
             }
+            Event::CaptureStart(c) => {
+                let detail = format!("{:?} from {:?}", c.kind, c.sources).to_lowercase();
+                st.audit.push(audit("capture.start", None, detail));
+            }
+            Event::CaptureEnd(c) => {
+                let detail = format!("{:?} after {} ms", c.reason, c.duration_ms).to_lowercase();
+                st.audit.push(audit("capture.end", None, detail));
+            }
             Event::ToolCall(c) => {
                 st.audit
                     .push(audit("tool.call", Some(c.call.clone()), c.tool.clone()))
@@ -171,6 +179,7 @@ impl Inner {
                 .collect()
         };
         for s in &slots {
+            self.tick_captures(s);
             if s.failed.load(SeqCst) || !lock(&s.lp).running() {
                 continue;
             }

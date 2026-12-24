@@ -23,6 +23,7 @@ pub struct PresetFile {
     pub kits: KitsFile,
     pub skills: SkillsFile,
     pub memory: MemoryFile,
+    pub capture: CaptureFile,
     pub limits: LimitsFile,
     pub policy: PolicyFile,
     pub context: ContextFile,
@@ -108,6 +109,15 @@ pub struct SkillsFile {
 pub struct MemoryFile {
     pub enabled: bool,
     pub tools: Option<Vec<String>>,
+}
+
+/// `[capture]`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CaptureFile {
+    pub kinds: Vec<String>,
+    pub roles: Option<Vec<String>>,
+    pub max_ms: Option<i64>,
 }
 
 /// `[display]`.

@@ -22,6 +22,7 @@ impl Session {
         // Queued messages go first: closing the turn would otherwise claim
         // the next one and open a turn that nothing ever closes.
         self.inbox.clear();
+        self.end_captures(err.clone());
         if self.turn.is_some() {
             self.stop_with(TurnStop::Failed, None, Some(err.clone()));
         }

@@ -18,6 +18,7 @@
 
 mod approvals;
 mod budget;
+pub mod capture;
 pub mod memory;
 pub mod never_store;
 mod never_store_words;

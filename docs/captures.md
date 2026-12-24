@@ -41,3 +41,63 @@ Schema revision 3 (`docs/schema.md` has each payload) adds:
   there, but what they said is in the log.
 - `text` on `capture.delivered` is there for the person to copy. It is
   absent when there was none, or when it is withheld.
+
+## Starting one
+
+`Host::start_capture(caller, session, spec, user_action)` answers with the
+capture's id once it listens. All of this must hold, else it answers
+`HostError::Capture` with the code, and the log does not change:
+
+| Condition | Code |
+| --- | --- |
+| The host has a senses kit, and for a dictation one that can type | `senses.unavailable` |
+| The session is interactive | `capture.class` |
+| The caller is the owning first-party app, or the shell | `capture.caller` |
+| The preset's `[capture] kinds` names the kind, and the sources fit it: the microphone for a dictation or a spoken message; the computer's sound, or both, for a meeting | `capture.preset` |
+| The app's grants allow reading each source (`audio`: `mic`, `system`) and, for a dictation, writing on `typing`: `cursor`. "Ask first" does not count | `capture.not_granted` |
+| No other capture listens, in any session | `capture.busy` |
+| A user-action token for this session, this kind and exactly these sources (`Target::Capture`), used once, at most 10 seconds old | `MissingUserAction` |
+| The machine has the speech model | `speech.no_model` |
+| For a dictation: no password field has the keyboard | `typing.secure_field` |
+| The session is not archived, and the engine is not stopping | `capture.interrupted` |
+
+The token is checked after the conditions above it, so a refusal for one of
+them does not spend it. `capture.start` is in the log before anything
+listens. A listener that then fails to start, or has not within 30 seconds,
+leaves a `capture.end` with its error, and the call answers with the same
+error. `capture.interrupted`: it was thrown away, or its session ended,
+before it listened.
+
+A `ScopeResolver` that does not implement `verify_action` refuses every
+capture.
+
+## While it runs
+
+*Listening*, then *draining* once it was stopped (what was already said is
+still written down), then *ended* (`capture.end`). A dictation that ended
+`stopped` or `limit` goes on: *finishing* while its text is typed, then
+done.
+
+- `Host::stop_capture(caller, session, capture, discard)` needs no token.
+  With `discard` nothing more is written down or typed, also after a first
+  stop, until the text is being typed. After `capture.end`, its
+  `capture.delivered` is then `refused`, without the text.
+  `capture.unknown`: nothing to stop, or too late.
+- After a stop, a listener has as long as it had listened, at least 2 and
+  at most 20 minutes, to finish. Then it is cut off, whatever it still
+  hears: `failed`, with `speech.failed`. Typing that does not answer for 30 seconds is
+  `unknown`.
+- A dictation stopped within 300 ms of its start is thrown away.
+- Where the text goes is read once, at the stop. The text is cleaned up for
+  that app (`docs/dictation.md`) and typed there or nowhere.
+- Levels, words so far and phases come as `Update::Capture`, live only.
+  `Host::list_captures` lists what runs.
+- The grants, the microphone's too, are checked again before each segment
+  is written, every watchdog tick, and before typing. One that is gone ends the capture
+  (`revoked`); before typing, the text is `refused`.
+- The longest dictation or spoken message is 20 minutes, the longest
+  meeting 4 hours. Then it ends with `limit`, and a dictation is typed.
+- Archiving the session, an engine stop and a failed session end its
+  captures (`failed`). A purge ends them and deletes them.
+- A turn and a capture in the same session never wait for each other.
+- The activity list holds each start and end, never the text.

@@ -26,6 +26,12 @@ pub enum SpeechRole {
 }
 
 impl SpeechRole {
+    /// The role with this name.
+    pub fn named(name: &str) -> Option<Self> {
+        let all = [SpeechRole::Accurate, SpeechRole::Fast, SpeechRole::Wide];
+        all.into_iter().find(|r| r.as_str() == name)
+    }
+
     /// Its name in the log.
     pub fn as_str(self) -> &'static str {
         match self {

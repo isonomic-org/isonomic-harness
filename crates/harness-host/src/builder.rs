@@ -12,7 +12,7 @@ use crate::presets::MemoryPresets;
 use crate::types::HostConfig;
 use crate::user_actions::MemoryScopes;
 use harness_core::Profile;
-use harness_log::MemoryStore;
+use harness_log::{MemoryStore, SessionStore};
 use harness_memory::{FakeMemoryStore, MemoryKit};
 use harness_toolkit::files::MemoryFs;
 use harness_toolkit::shell::ExecBackend;
@@ -22,6 +22,9 @@ use std::sync::Arc;
 
 /// The time a `MemoryHost` starts at: `2026-11-14T09:00Z`.
 const START_MS: u64 = 1_794_646_800_000;
+
+/// What a host is given in place of its memory store.
+type Over = Box<dyn FnOnce(Arc<MemoryStore>) -> Arc<dyn SessionStore>>;
 
 /// A `MemoryHost` to build. Everything not set is as
 /// [`MemoryHost::new`] has it: [`memory_config`], a scripted model, a
@@ -36,6 +39,7 @@ pub struct MemoryHostBuilder {
     grants: Arc<MemoryGrants>,
     memory: Option<Arc<FakeMemoryStore>>,
     store: Option<Arc<MemoryStore>>,
+    over: Option<Over>,
     presets: Option<Arc<MemoryPresets>>,
 }
 
@@ -52,6 +56,7 @@ impl MemoryHost {
             grants: Arc::new(MemoryGrants::default()),
             memory: None,
             store: None,
+            over: None,
             presets: None,
         }
     }
@@ -181,6 +186,16 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// The host reads and writes through what `over` makes of its store: a
+    /// store that is slow or fails, for a test.
+    pub fn store_over(
+        mut self,
+        over: impl FnOnce(Arc<MemoryStore>) -> Arc<dyn SessionStore> + 'static,
+    ) -> Self {
+        self.over = Some(Box::new(over));
+        self
+    }
+
     /// The grants the host will have: a kit that checks grants (the shell
     /// kit) is given these.
     pub fn grants(&self) -> Arc<MemoryGrants> {
@@ -202,6 +217,7 @@ impl MemoryHostBuilder {
         model.use_clock(clock.clone());
         let clients = Arc::new(MemoryClients::default());
         let scopes = Arc::new(MemoryScopes::default());
+        scopes.use_clock(clock.clone());
         let blobs = Arc::new(MemoryBlobs::default());
         let presets = self.presets.unwrap_or_default();
         let grants = self.grants;
@@ -209,7 +225,10 @@ impl MemoryHostBuilder {
         let mut kits = self.kits;
         kits.push(MemoryKit::over(memory.clone()));
         let deps = Deps {
-            store: store.clone(),
+            store: match self.over {
+                Some(over) => over(store.clone()),
+                None => store.clone(),
+            },
             model: model.clone(),
             clients: clients.clone(),
             scopes: scopes.clone(),

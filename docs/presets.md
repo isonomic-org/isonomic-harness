@@ -3,7 +3,7 @@
 A preset is a TOML file that composes a session. Apps choose settings only
 through presets; reusable behaviour (titles, continue, context, keeping
 refusals out of history) lives in the harness. Reference presets:
-`crates/harness-preset/presets/` (`chat`, `assistant-panel`, `test`).
+`crates/harness-preset/presets/` (`chat`, `assistant-panel`, `dictation`, `test`).
 
 `harness_preset::parse` never fails. A preset with errors comes back with
 no `Preset` and its diagnostics (a dotted key path, or `line:column` for a
@@ -25,6 +25,7 @@ keys are errors.
 | `[display] max_per_turn`, `[ask] max_per_turn` | the harness's 3 and 2 | Fewer shows or asks a turn: 1 to 3 and 1 to 2. Any other value is an error. |
 | `[skills] use, save` | `[]`, `false` | Skills offered (`docs/skills.md`): roots (`bundled`, `app`, `personal`) and skill names; named skills are listed first. `save = true` offers `skill_save`, which always asks and saves a skill that is off. A `[[prompt]]` section may not use the id `skills`. |
 | `[memory] enabled, tools` | `false`, all three | Memory across sessions (`docs/memory.md`). `enabled` places the memory block in each turn's context and offers the memory tools the app's grant allows; `tools` narrows them to some of `memory_search`, `memory_write`, `memory_forget` (an unknown name is an error at `memory.tools[i]`). They are not listed in `tools.allow`. |
+| `[capture] kinds, roles, max_ms` | `[]`, all three, none | What the person may record in the session (`docs/captures.md`). `kinds`: `dictation`, `voice_input`, `meeting`; interactive presets only. `roles`: the speech models to use, best first (`accurate`, `fast`, `wide`); the first one the machine has is taken. `max_ms`: a shorter longest time than the kind's own. |
 | `[limits] tokens, steps, wall_ms, cost_micros` | unlimited | Per turn. An app's preset may only tighten the host's ceiling. |
 | `[limits] wrap_up` | `false` | One last reply, with no tool call, when the step limit ends a turn whose last reply asked for tools (`docs/runtime.md`). |
 | `[policy] autonomy` | `supervised` | `strict` (any effect asks), `supervised`, `trusted` (outward runs unless the three-flag rule applies; code still asks). May only tighten the ceiling. |

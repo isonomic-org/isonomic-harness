@@ -21,6 +21,7 @@ harness-policy = { path = "crates/harness-policy" }
 harness-preset = { path = "crates/harness-preset" }
 harness-compact = { path = "crates/harness-compact" }
 harness-loop = { path = "crates/harness-loop" }
+harness-senses = { path = "crates/harness-senses" }
 harness-toolkit = { path = "crates/harness-toolkit" }
 harness-skills = { path = "crates/harness-skills" }
 harness-memory = { path = "crates/harness-memory" }

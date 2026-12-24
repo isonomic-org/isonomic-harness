@@ -11,7 +11,7 @@ use crate::exec::lock;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_log::SessionStore;
-use harness_loop::ContextReport;
+use harness_loop::{CaptureDelta, ContextReport};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, Weak};
@@ -50,6 +50,8 @@ pub(crate) struct Hub {
     pub(crate) context: Mutex<Option<ContextReport>>,
     /// The seq of the last event published.
     last: AtomicU64,
+    /// Who waits for an event to be saved.
+    waiting: Mutex<Vec<Waker>>,
 }
 
 impl Hub {
@@ -63,9 +65,27 @@ impl Hub {
         feed
     }
 
+    /// Done once the event `seq` is saved and published.
+    pub(crate) async fn reached(&self, seq: Seq) {
+        std::future::poll_fn(|cx| {
+            let mut waiting = lock(&self.waiting);
+            if self.last.load(SeqCst) >= seq {
+                return Poll::Ready(());
+            }
+            if !waiting.iter().any(|w| w.will_wake(cx.waker())) {
+                waiting.push(cx.waker().clone());
+            }
+            Poll::Pending
+        })
+        .await
+    }
+
     /// Publish a persisted event. Never blocks.
     pub(crate) fn event(&self, e: &SessionEvent) {
         self.last.store(e.seq, SeqCst);
+        for w in std::mem::take(&mut *lock(&self.waiting)) {
+            w.wake();
+        }
         let mut feeds = lock(&self.feeds);
         feeds.retain(|f| f.strong_count() > 0);
         for f in feeds.iter().filter_map(Weak::upgrade) {
@@ -84,6 +104,11 @@ impl Hub {
     /// A queued delta wakes the subscriber, as a durable event does.
     pub(crate) fn delta(&self, d: &LiveDelta) {
         self.live(d.after_seq, &Update::Delta(d.clone()));
+    }
+
+    /// Publish live news of a capture, on the queue of the deltas.
+    pub(crate) fn capture(&self, d: CaptureDelta) {
+        self.live(d.after_seq, &Update::Capture(d));
     }
 
     /// Keep and publish a context report, on the queue of the deltas. It
@@ -127,6 +152,8 @@ pub enum Update {
     /// How full the model's context is (lossy, on the deltas' queue; never
     /// stored).
     Context(ContextReport),
+    /// Live news of a capture (lossy, on the deltas' queue; never stored).
+    Capture(CaptureDelta),
 }
 
 /// What the live queues hold for a waiting subscriber.
@@ -275,7 +302,7 @@ impl Subscription {
         }
     }
 
-    /// Live deltas received so far (lossy; never stored). Context reports
+    /// Live deltas received so far (lossy; never stored). Other updates
     /// on the same queue are dropped; [`Subscription::next_update`] gives
     /// them.
     pub fn deltas(&mut self) -> Vec<LiveDelta> {

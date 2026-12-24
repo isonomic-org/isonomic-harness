@@ -14,6 +14,7 @@ harness-tools.workspace = true
 harness-policy.workspace = true
 harness-preset.workspace = true
 harness-compact.workspace = true
+harness-senses.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

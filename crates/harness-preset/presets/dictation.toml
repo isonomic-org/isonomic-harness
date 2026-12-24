@@ -1,0 +1,31 @@
+# Dictation: the sessions of an app that types what the person says. Its
+# text is cleaned up by rules; no turn runs.
+id = "dictation"
+version = 1
+name = "Dictation"
+class = "interactive"
+
+[persona]
+prompt = "You help the person with the text they dictated. Keep replies short."
+
+[model]
+id = "local:default"
+max_output_tokens = 512
+reasoning = "off"
+
+[tools]
+allow = []
+client = false
+
+[capture]
+kinds = ["dictation"]
+roles = ["accurate", "fast", "wide"]
+
+[context]
+link = false
+date = false
+language = false
+location = "never"
+
+[post_turn]
+title = "off"

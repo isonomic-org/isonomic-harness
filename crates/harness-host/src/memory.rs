@@ -212,6 +212,14 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
                     owner: slot.app.clone(),
                     requested_at: 0,
                 }),
+            // Not tied to anything pending: it expires instead.
+            Target::Capture { .. } => {
+                let slot = st.sessions.get(s)?;
+                (!slot.failed.load(SeqCst)).then(|| Open {
+                    owner: slot.app.clone(),
+                    requested_at: 0,
+                })
+            }
             // Call ids are never given twice in a session. The loop's lock
             // is never taken under the state lock.
             Target::Action(c) if st.acted.contains(&(s.clone(), c.clone())) => None,
@@ -313,6 +321,21 @@ impl MemoryHost {
     ) -> UserActionToken {
         let x = crate::user_actions::Target::Action(call.clone());
         self.scopes.mint_for(caller, session, x)
+    }
+
+    /// Mint a user-action token for starting a capture, as the window or
+    /// the key does when a person asks for one: good once, for ten seconds,
+    /// for this kind and these sources.
+    pub fn capture_action(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        kind: capture::CaptureKind,
+        sources: &[capture::CaptureSource],
+    ) -> UserActionToken {
+        let sources = sources.to_vec();
+        self.scopes
+            .mint_for(caller, session, Target::Capture { kind, sources })
     }
 
     /// An app disconnects.
