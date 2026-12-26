@@ -36,6 +36,7 @@ mod cancel;
 mod captures;
 mod compact;
 mod create_at;
+mod deps;
 mod early;
 mod events;
 pub mod exec;

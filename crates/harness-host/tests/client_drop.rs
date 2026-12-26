@@ -13,6 +13,7 @@
 //! that goes after the call reached it, and for one that comes back and
 //! goes again.
 
+#![allow(deprecated)]
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
 use harness_host::*;
@@ -187,6 +188,7 @@ fn dropped(n: usize, when: When) {
         presets: Arc::new(harness_host::MemoryPresets::default()),
         grants: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         files: None,
         skills: None,
         web: Default::default(),

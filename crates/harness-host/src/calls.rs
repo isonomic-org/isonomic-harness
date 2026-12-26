@@ -71,7 +71,8 @@ impl Inner {
         let task = async move {
             // A purge stops the run where it waits, and so does a cancel:
             // it writes no more, and has no result.
-            let run = CatchUnwind(Box::pin(tool.call(&call.input, &ctx)));
+            let run = harness_tools::call_caught(tool.as_ref(), &call.input, &ctx);
+            let run = CatchUnwind(Box::pin(run));
             let out = unless_cancelled(&token, s.tools.work(run)).await;
             let Some(Some(out)) = out else {
                 settle(&s, &call.call, &token);

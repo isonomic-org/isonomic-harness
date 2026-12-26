@@ -9,6 +9,7 @@
 //! takes an append whatever its sequence, as a store does whose append
 //! was already on its way when the purge deleted the log.
 
+#![allow(deprecated)]
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
@@ -218,6 +219,7 @@ fn start(store: Arc<Racy>, cfg: HostConfig) -> Rig {
         locale: Arc::new(FixedLocale),
         grants: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         files: None,
         skills: None,
         web: Default::default(),

@@ -52,22 +52,27 @@ pub struct Deps {
     /// session. Each kit's tools are offered after the configuration's, in
     /// the kits' order.
     pub kits: Vec<Arc<dyn harness_tools::Kit>>,
+    /// Where cut results are kept, for `result_read` (`docs/tools.md`).
+    pub results: Arc<dyn harness_tools::ResultStore>,
     /// The person's linked folders, for the files kit; `None` registers no
     /// files tool.
     ///
     /// Deprecated: use `kits` (`harness_toolkit::FilesKit::new(fs)`);
     /// removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
     ///
     /// Deprecated: use `kits` (`harness_skills::SkillsKit::new(store)`);
     /// removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
     /// The web and browser kits' services (`docs/kits-web.md`); each is
     /// optional.
     ///
     /// Deprecated: use `kits` (`harness_toolkit::WebKit` and
     /// `BrowserKit`); removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub web: crate::WebDeps,
     /// Where apps' presets are kept, so they outlast the host.
     pub presets: Arc<dyn crate::PresetStore>,
@@ -76,6 +81,7 @@ pub struct Deps {
     ///
     /// Deprecated: use `kits` (`harness_toolkit::ShellKit::new(exec,
     /// grants)`); removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
 }
 
@@ -188,8 +194,22 @@ pub struct Host(pub(crate) Arc<Inner>);
 impl Host {
     /// Build the host over the engine's traits, with the built-in presets,
     /// and start the watchdog.
+    ///
+    /// # Panics
+    ///
+    /// When two kits have one name: [`Host::try_new`] answers that.
     pub fn new(deps: Deps, cfg: HostConfig) -> Self {
+        match Self::try_new(deps, cfg) {
+            Ok(host) => host,
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+
+    /// A host, or `InvalidInput("kit name taken: <name>")` when two kits
+    /// have one name.
+    pub fn try_new(deps: Deps, cfg: HostConfig) -> Result<Self, HostError> {
         let kits = crate::kitset::kits(&deps);
+        crate::kitset::names_free(&kits).map_err(HostError::InvalidInput)?;
         let mut presets = BTreeMap::new();
         for (text, parsed) in harness_preset::builtins() {
             if let Some(p) = parsed.preset.clone() {
@@ -251,7 +271,7 @@ impl Host {
                 me.tick();
             }
         }));
-        Host(inner)
+        Ok(Host(inner))
     }
 
     /// The schema version and revision, for the SDK handshake.

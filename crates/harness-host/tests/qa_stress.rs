@@ -5,6 +5,7 @@
 //! a small thread-pool spawner, and isolation between apps under load.
 //! Every multi-threaded test is bounded by a deadline so it cannot hang.
 
+#![allow(deprecated)]
 use harness_core::future::{iter, BoxFuture, BoxStream};
 use harness_core::*;
 use harness_host::*;
@@ -174,6 +175,7 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         locale: Arc::new(FixedLocale),
         grants: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         files: None,
         skills: None,
         web: Default::default(),

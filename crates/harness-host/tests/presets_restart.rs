@@ -4,6 +4,7 @@
 //! An app's presets outlast the host: a restarted host runs each session
 //! on the preset it was created from, and never on another one.
 
+#![allow(deprecated)]
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
@@ -85,6 +86,7 @@ fn start(disk: &Disk, cfg: HostConfig) -> Rig {
         presets: disk.presets.clone(),
         exec: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
     };
     Rig {
         host: Host::new(deps, cfg),

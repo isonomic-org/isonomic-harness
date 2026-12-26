@@ -5,6 +5,7 @@
 //! while the store deletes the app's presets leaves the host holding none
 //! of them, and the app stores no preset until a removal ends.
 
+#![allow(deprecated)]
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
@@ -77,6 +78,7 @@ fn start() -> Rig {
         presets: presets.clone(),
         exec: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
     };
     Rig {
         host: Host::new(deps, memory_config()),

@@ -121,3 +121,33 @@ fn kit_stop_ends_the_calls_work() {
     kit.stop(&s, &c);
     assert_eq!(kit.running(&s, &c), 0);
 }
+
+#[test]
+fn memory_results_pass_the_store_suite() {
+    use harness_tools::results::contract;
+    let tally = contract::tally(MemoryResults::with_limits, true);
+    assert_eq!(check_tally(&tally, contract::CASES, &[]), Ok(()));
+}
+
+// T-TLS-15-1
+#[test]
+fn result_store_contract_limits_and_isolation() {
+    let st = MemoryResults::new();
+    let (s1, s2) = (SessionId::new("s1"), SessionId::new("s2"));
+    let mib = "x".repeat(1024 * 1024);
+    let c = |n: usize| CallId::new(format!("c{n}"));
+    for n in 1..=65 {
+        assert_eq!(wait(st.put(&s1, &c(n), &mib)), Ok(mib.len()));
+    }
+    assert_eq!(wait(st.read(&s1, &c(1))), Err(KeptError::Gone));
+    for n in 2..=65 {
+        assert!(wait(st.read(&s1, &c(n))).is_ok(), "c{n}");
+    }
+    let before = st.reads().len();
+    assert_eq!(wait(st.read(&s2, &c(2))), Err(KeptError::Unknown));
+    assert_eq!(st.reads().len(), before, "nothing of s1 was read");
+    wait(st.forget(std::slice::from_ref(&s1)));
+    for n in 1..=65 {
+        assert_eq!(wait(st.read(&s1, &c(n))), Err(KeptError::Unknown));
+    }
+}

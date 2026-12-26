@@ -21,11 +21,13 @@ mod batch;
 mod caught;
 mod client;
 pub mod contract;
+pub mod deadline;
 mod guard;
 mod kit;
 mod output;
 pub mod parts;
 mod registry;
+pub mod results;
 
 pub use ask::{admit_form, check_answer, AskField, AskForm, AskKind, AskReply, Asker};
 pub use batch::plan_batches;
@@ -35,6 +37,7 @@ pub use guard::{guard, GuardFailure, DEPTH_MAX, NODES_MAX};
 pub use kit::Kit;
 pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{Entry, Handler, Registry, RegistryError};
+pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 
 use harness_core::access::Access;
 use harness_core::future::BoxFuture;

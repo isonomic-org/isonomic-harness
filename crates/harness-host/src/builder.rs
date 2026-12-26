@@ -17,7 +17,7 @@ use harness_memory::{FakeMemoryStore, MemoryKit};
 use harness_toolkit::files::MemoryFs;
 use harness_toolkit::shell::ExecBackend;
 use harness_toolkit::{BrowserKit, FilesKit, MemoryGrants, ShellKit, WebKit};
-use harness_tools::Kit;
+use harness_tools::{Kit, ResultStore};
 use std::sync::Arc;
 
 /// The time a `MemoryHost` starts at: `2026-11-14T09:00Z`.
@@ -41,6 +41,7 @@ pub struct MemoryHostBuilder {
     store: Option<Arc<MemoryStore>>,
     over: Option<Over>,
     presets: Option<Arc<MemoryPresets>>,
+    results: Option<Arc<dyn ResultStore>>,
 }
 
 impl MemoryHost {
@@ -58,6 +59,7 @@ impl MemoryHost {
             store: None,
             over: None,
             presets: None,
+            results: None,
         }
     }
 
@@ -153,6 +155,18 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// Where cut results are kept; a new `MemoryResults` unless set.
+    pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
+        self.results = Some(results);
+        self
+    }
+
+    /// Engine tools of the configuration, after the ones it has.
+    pub fn tools(mut self, tools: Vec<Arc<dyn harness_tools::Tool>>) -> Self {
+        self.cfg.tools.extend(tools);
+        self
+    }
+
     /// The model.
     pub fn model(mut self, model: Arc<ScriptedModel>) -> Self {
         self.model = Some(model);
@@ -203,6 +217,11 @@ impl MemoryHostBuilder {
     }
 
     /// The host.
+    ///
+    /// # Panics
+    ///
+    /// On two kits of one name, as `Host::new` refuses them.
+    #[allow(deprecated)]
     pub fn build(self) -> MemoryHost {
         let mut cfg = self.cfg;
         if let Some(p) = self.profile {
@@ -240,6 +259,9 @@ impl MemoryHostBuilder {
             grants: Some(grants.clone()),
             presets: presets.clone(),
             kits,
+            results: self
+                .results
+                .unwrap_or_else(|| Arc::new(harness_tools::MemoryResults::new())),
             files: None,
             skills: None,
             web: Default::default(),

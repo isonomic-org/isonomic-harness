@@ -5,6 +5,7 @@
 //! flush, a fault while a model stream is in flight, and a session that
 //! cannot be loaded at engine start.
 
+#![allow(deprecated)]
 use harness_core::future::{BoxStream, Stream};
 use harness_core::*;
 use harness_host::*;
@@ -98,6 +99,7 @@ impl Rig {
             locale: Arc::new(FixedLocale),
             grants: None,
             kits: Vec::new(),
+            results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
             files: None,
             skills: None,
             web: Default::default(),

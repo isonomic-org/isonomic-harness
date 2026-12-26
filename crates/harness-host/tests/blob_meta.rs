@@ -5,6 +5,7 @@
 //! not for its bytes; a store that keeps no separate facts still works
 //! through the default, which reads the blob.
 
+#![allow(deprecated)]
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
@@ -85,6 +86,7 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
         web: Default::default(),
         exec: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         presets: Arc::new(harness_host::MemoryPresets::default()),
     };
     let host = Host::new(deps, memory_config());

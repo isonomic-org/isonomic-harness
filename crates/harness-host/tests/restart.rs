@@ -4,6 +4,7 @@
 //! What a session used is read back from its log when a restarted host
 //! loads it: a restart hands no budget back, to the session or its app.
 
+#![allow(deprecated)]
 use harness_core::*;
 use harness_host::*;
 use harness_log::MemoryStore;
@@ -34,6 +35,7 @@ fn start(store: Arc<MemoryStore>, cfg: HostConfig) -> Rig {
         locale: Arc::new(FixedLocale),
         grants: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         files: None,
         skills: None,
         web: Default::default(),
