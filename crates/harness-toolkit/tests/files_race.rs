@@ -95,6 +95,8 @@ fn edit(fs: &Arc<Racing>, call: &str) -> Result<String, String> {
         now: 0,
         child: None,
         result_cap: None,
+        turn: None,
+        asker: None,
     };
     wait(t.access(&input, &cx).unwrap()).map_err(|d| d.error.unwrap().code)?;
     match wait(t.call(&input, &cx)) {

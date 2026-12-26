@@ -82,6 +82,23 @@ pub trait Kit: Send + Sync {
     /// model's words. Runs inside the session's flush: must not block.
     fn heard(&self, _session: &SessionId, _content: &[Block]) {}
 
+    /// A child session was forked from `parent` at `seq`. Called before
+    /// [`open`](Self::open) of the child. Runs on the host's path: must
+    /// not block.
+    fn fork(&self, _parent: &SessionId, _seq: Seq, _child: &SessionId) {}
+
+    /// A `compacted` event was written in the session. Runs on the host's
+    /// path: must not block.
+    fn compacted(&self, _session: &SessionId) {}
+
+    /// A counter the kit raises when its tool set changed because of a
+    /// person or the engine's settings, never because of a call. The host
+    /// compares it at a turn boundary and offers the tools again when it
+    /// moved. 0 by default.
+    fn revision(&self) -> u64 {
+        0
+    }
+
     /// The kit itself, so a host that works with one kit's own type can
     /// find it among its kits by downcasting (`Some(self)`). `None` by
     /// default: the kit is then only reached through this trait.

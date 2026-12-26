@@ -172,6 +172,8 @@ fn client_calls_wait_time_out_and_resume() {
 fn engine_tools_run() {
     let cx = ToolCtx {
         result_cap: None,
+        turn: None,
+        asker: None,
         session: SessionId::from("s"),
         app: AppId::from("chat"),
         call: CallId::from("c"),

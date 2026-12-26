@@ -68,6 +68,8 @@ pub fn cx(session: &str, call: u32) -> ToolCtx {
         now: 0,
         child: None,
         result_cap: Some(2048),
+        turn: None,
+        asker: None,
     }
 }
 

@@ -505,6 +505,8 @@ fn long_output_fits_the_cap_with_its_head_and_tail() {
         let limit = cap.unwrap_or(8 * 1024).max(1024);
         let c = |n| ToolCtx {
             result_cap: cap,
+            turn: None,
+            asker: None,
             ..cx("s9", n)
         };
         let done = k.go("run_command", &run_in("seq"), &c(1));

@@ -275,6 +275,8 @@ impl Inner {
             now: self.now(),
             child: call.child.clone(),
             result_cap: slot.result_cap,
+            turn: None,
+            asker: None,
         }
     }
 

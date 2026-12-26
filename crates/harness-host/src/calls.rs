@@ -79,12 +79,7 @@ impl Inner {
             };
             let output = match out {
                 Ok(o) => o,
-                Err(m) => {
-                    let msg = format!("{} failed inside the host and did not finish.", call.tool);
-                    let mut d = ToolDone::error("tool.panic", &msg);
-                    d.content.push(Block::text(m));
-                    ToolOutput::Done(d)
-                }
+                Err(_) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
             };
             let input = LoopInput::Tool {
                 call: call.call.clone(),
