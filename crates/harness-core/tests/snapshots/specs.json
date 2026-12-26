@@ -284,15 +284,15 @@
   },
   {
     "name": "list_dir",
-    "description": "List a folder: one line per entry with its size and date. An empty path lists the linked folders.",
+    "description": "List a folder, one line per entry with size and date. An empty path lists the linked folders.",
     "input_schema": {
       "properties": {
         "after": {
-          "description": "Continue after this name, from the last listing",
+          "description": "Continue after this name",
           "type": "string"
         },
         "path": {
-          "description": "A folder, like Design/icons; empty for the linked folders",
+          "description": "Folder like Design/icons, or empty",
           "type": "string"
         }
       },
@@ -310,7 +310,7 @@
   },
   {
     "name": "read_file",
-    "description": "Read a text file, as much as fits. The header says which lines are shown and where to go on.",
+    "description": "Read a text file, as much as fits. The header says where to go on.",
     "input_schema": {
       "properties": {
         "from_line": {
@@ -318,11 +318,11 @@
           "type": "integer"
         },
         "lines": {
-          "description": "How many lines to show at most",
+          "description": "Most lines to show",
           "type": "integer"
         },
         "path": {
-          "description": "A linked folder's name, then the path inside it, like Design/notes.md",
+          "description": "Like Design/notes.md",
           "type": "string"
         }
       },
@@ -341,23 +341,23 @@
   },
   {
     "name": "search_files",
-    "description": "Find files by name, or lines that contain some plain text, under a folder.",
+    "description": "Find files by name, or lines by plain text, under a folder.",
     "input_schema": {
       "properties": {
         "after": {
-          "description": "Results already shown",
+          "description": "From the last result",
           "type": "integer"
         },
         "in": {
-          "description": "names or text; names when left out",
+          "description": "names or text",
           "type": "string"
         },
         "path": {
-          "description": "The folder to search, like Design",
+          "description": "Folder to search, like Design",
           "type": "string"
         },
         "query": {
-          "description": "The name or the text to find",
+          "description": "What to find",
           "type": "string"
         }
       },
@@ -381,15 +381,15 @@
     "input_schema": {
       "properties": {
         "append": {
-          "description": "Add to the end instead of replacing",
+          "description": "Add to the end",
           "type": "boolean"
         },
         "path": {
-          "description": "A linked folder's name, then the path inside it, like Design/notes.md",
+          "description": "Like Design/notes.md",
           "type": "string"
         },
         "text": {
-          "description": "The whole new text, or the text to add",
+          "description": "Whole new text, or text to add",
           "type": "string"
         }
       },
@@ -408,19 +408,19 @@
   },
   {
     "name": "edit_file",
-    "description": "Replace one place in a text file. find must match exactly one place; give more lines if it matches more.",
+    "description": "Replace one place in a text file. find must match one place; if not, give more lines.",
     "input_schema": {
       "properties": {
         "find": {
-          "description": "The text to find, copied from the file",
+          "description": "Text from the file",
           "type": "string"
         },
         "path": {
-          "description": "A linked folder's name, then the path inside it, like Design/notes.md",
+          "description": "Like Design/notes.md",
           "type": "string"
         },
         "replace": {
-          "description": "What to put in its place",
+          "description": "The new text",
           "type": "string"
         }
       },
@@ -471,7 +471,7 @@
     "input_schema": {
       "properties": {
         "path": {
-          "description": "A linked folder's name, then the path inside it, like Design/notes.md",
+          "description": "Like Design/notes.md",
           "type": "string"
         }
       },
@@ -493,7 +493,7 @@
     "input_schema": {
       "properties": {
         "path": {
-          "description": "The changed file or folder, like Design/notes.md; empty for the latest change",
+          "description": "Like Design/notes.md; empty: the latest",
           "type": "string"
         }
       },

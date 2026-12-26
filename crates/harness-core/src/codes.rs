@@ -4,13 +4,14 @@
 //! Every error code this crate defines, in one list, so a test can hold
 //! them in a snapshot: a code is model-facing text.
 
-use crate::kits::{browser_errors, files_errors, web_errors};
+use crate::kits::{browser_errors, connection_errors, files_errors, tool_errors, web_errors};
 use crate::{components, runtime, senses, shell};
 
 /// Every error code constant of the kit errors modules, of the component
-/// limits, of the runtime and of the senses, sorted, each once.
+/// limits, of the runtime, of the senses, of tool calls and of
+/// connection calls, sorted, each once.
 pub fn all_codes() -> Vec<&'static str> {
-    let lists: [&[&str]; 7] = [
+    let lists: [&[&str]; 9] = [
         files_errors::ALL,
         web_errors::ALL,
         browser_errors::ALL,
@@ -18,6 +19,8 @@ pub fn all_codes() -> Vec<&'static str> {
         components::CODES,
         runtime::errors::ALL,
         senses::errors::ALL,
+        tool_errors::ALL,
+        connection_errors::ALL,
     ];
     let mut codes: Vec<&'static str> = lists.concat();
     codes.sort_unstable();

@@ -1,0 +1,143 @@
+[
+  {
+    "name": "find_tool",
+    "description": "Find a tool you lack, or run one you found: give use and input.",
+    "input_schema": {
+      "properties": {
+        "input": {
+          "description": "That tool's input, as JSON text",
+          "type": "string"
+        },
+        "query": {
+          "description": "What you want to do",
+          "type": "string"
+        },
+        "use": {
+          "description": "A tool name from a result",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "parallel"
+  },
+  {
+    "name": "result_read",
+    "description": "Read more of a result that was cut short.",
+    "input_schema": {
+      "properties": {
+        "call": {
+          "description": "The call id named in the cut note",
+          "type": "string"
+        },
+        "find": {
+          "description": "Only lines containing this",
+          "type": "string"
+        },
+        "part": {
+          "description": "Part to show, from 1",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "parallel"
+  },
+  {
+    "name": "connections",
+    "description": "List the person's connected apps and their operations. Call it before the other connection tools.",
+    "input_schema": {
+      "properties": {
+        "find": {
+          "description": "Only operations matching these words",
+          "type": "string"
+        },
+        "part": {
+          "description": "Part to show, from 1",
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "parallel"
+  },
+  {
+    "name": "connection_read",
+    "description": "Run a connected app's operation that only reads.",
+    "input_schema": {
+      "properties": {
+        "connection": {
+          "description": "Handle from connections, like mail-1",
+          "type": "string"
+        },
+        "input": {
+          "description": "The operation's input, as JSON text",
+          "type": "string"
+        },
+        "operation": {
+          "description": "Operation name from connections",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection",
+        "operation"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "parallel"
+  },
+  {
+    "name": "connection_act",
+    "description": "Run a connected app's operation that changes or sends. The person is asked.",
+    "input_schema": {
+      "properties": {
+        "connection": {
+          "description": "Handle from connections, like mail-1",
+          "type": "string"
+        },
+        "input": {
+          "description": "The operation's input, as JSON text",
+          "type": "string"
+        },
+        "operation": {
+          "description": "Operation name from connections",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection",
+        "operation"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content",
+      "acts_outward"
+    ],
+    "concurrency": "serial"
+  }
+]

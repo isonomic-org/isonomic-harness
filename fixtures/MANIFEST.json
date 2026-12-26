@@ -91,56 +91,56 @@
       "sessions": 8
     },
     {
-      "bytes": 17174,
+      "bytes": 16715,
       "committed": true,
       "events": 51,
       "file": "kits-files-read.jsonl",
-      "fnv1a64": "ad328c697c9c9340",
+      "fnv1a64": "9e154b53b318a419",
       "name": "kits-files-read",
       "sessions": 1
     },
     {
-      "bytes": 23153,
+      "bytes": 22694,
       "committed": true,
       "events": 73,
       "file": "kits-files-write.jsonl",
-      "fnv1a64": "7c172d9ad9344029",
+      "fnv1a64": "9ef754e218a4f75a",
       "name": "kits-files-write",
       "sessions": 1
     },
     {
-      "bytes": 19938,
+      "bytes": 19853,
       "committed": true,
       "events": 60,
       "file": "skills-basic.jsonl",
-      "fnv1a64": "b391ad4301e7930a",
+      "fnv1a64": "6e87d7b7443b1fea",
       "name": "skills-basic",
       "sessions": 1
     },
     {
-      "bytes": 18653,
+      "bytes": 18507,
       "committed": true,
       "events": 69,
       "file": "kits-shell.jsonl",
-      "fnv1a64": "8663c82efaaff0a9",
+      "fnv1a64": "6df0b258c6e7a3e6",
       "name": "kits-shell",
       "sessions": 1
     },
     {
-      "bytes": 19958,
+      "bytes": 19764,
       "committed": true,
       "events": 72,
       "file": "kits-web.jsonl",
-      "fnv1a64": "72f1774d3488a52f",
+      "fnv1a64": "e333384b886b1f29",
       "name": "kits-web",
       "sessions": 1
     },
     {
-      "bytes": 18711,
+      "bytes": 18704,
       "committed": true,
       "events": 66,
       "file": "kits-browser.jsonl",
-      "fnv1a64": "e14113da013585db",
+      "fnv1a64": "52b24322ac62dbed",
       "name": "kits-browser",
       "sessions": 1
     },

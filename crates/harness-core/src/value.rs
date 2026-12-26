@@ -53,6 +53,13 @@ impl Value {
         }
     }
 
+    /// The value as compact JSON text, keys in order: what a model is sent.
+    pub fn to_json(&self) -> String {
+        let mut out = String::new();
+        write_json(self, &mut out);
+        out
+    }
+
     /// A field of an object.
     pub fn get(&self, key: &str) -> Option<&Value> {
         match self {
@@ -189,4 +196,59 @@ impl<'de> Visitor<'de> for ValueVisitor {
         }
         Ok(Value::Object(out))
     }
+}
+
+fn write_json(v: &Value, out: &mut String) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(Number::Unsigned(u)) => out.push_str(&u.to_string()),
+        Value::Number(Number::Signed(i)) => out.push_str(&i.to_string()),
+        Value::Number(Number::Float(f)) if !f.is_finite() => out.push_str("null"),
+        Value::Number(Number::Float(f)) if f.fract() == 0.0 && f.abs() < 1e16 => {
+            out.push_str(&format!("{f:.1}"))
+        }
+        Value::Number(Number::Float(f)) => out.push_str(&f.to_string()),
+        Value::String(s) => write_str(s, out),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_json(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (i, (k, item)) in map.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_str(k, out);
+                out.push(':');
+                write_json(item, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn write_str(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
 }

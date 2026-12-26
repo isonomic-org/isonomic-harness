@@ -11,8 +11,24 @@ use crate::display::SMALLEST_MODEL;
 use crate::kinds::Profile;
 use crate::payload::ToolSpec;
 
+pub mod bytes;
+pub mod left_out;
+
 /// The tool kits a preset may name in `[kits] use`, in no order.
-pub const KITS: &[&str] = &["files", "shell", "web", "browser", "computer"];
+pub const KITS: &[&str] = &[
+    "files",
+    "shell",
+    "web",
+    "browser",
+    "computer",
+    "documents",
+    "media",
+    "speech",
+    "meetings",
+    "memory",
+    "agents",
+    "connectors",
+];
 
 /// The most display tools an interactive preset offers.
 pub const MAX_DISPLAY_TOOLS: usize = 5;
@@ -37,6 +53,16 @@ pub struct Offer {
     /// low, 4,000 on high and when no profile is known. Set by profile
     /// alone, whatever else is offered.
     pub keep_user_tokens: u64,
+    /// Bytes the offered specs may take together, in the count of
+    /// [`bytes::spec_bytes`]: 2,048 intel, 6,144 standard, 12,288 high. 0
+    /// when no kit tool is offered: then no byte rule applies.
+    pub spec_bytes: usize,
+    /// Bytes the results of one step may take together: three times
+    /// `result_cap`. `None` with no result cap.
+    pub step_result_bytes: Option<usize>,
+    /// Calls of one parallel batch that run at once: 2 intel, 4 standard,
+    /// 8 high, 1 otherwise.
+    pub batch_width: usize,
 }
 
 /// Effective settings for trimming old tool results.
@@ -59,6 +85,9 @@ impl Offer {
         skill_entries: 0,
         skill_bytes: 0,
         keep_user_tokens: 4_000,
+        spec_bytes: 0,
+        step_result_bytes: None,
+        batch_width: 1,
     };
 
     /// The trim rule for this offer and a preset's three numbers.
@@ -108,10 +137,10 @@ pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer
     if model == SMALLEST_MODEL || !calls_tools {
         return none;
     }
-    let (kit_tools, cap, skill_entries, skill_bytes) = match profile {
-        Some(Profile::Intel) => (4, 2 * 1024, 8, 600),
-        Some(Profile::Standard) => (12, 8 * 1024, 24, 2 * 1024),
-        Some(Profile::High) => (20, 16 * 1024, 48, 4 * 1024),
+    let (kit_tools, cap, skill_entries, skill_bytes, spec_bytes, batch_width) = match profile {
+        Some(Profile::Intel) => (4, 2 * 1024, 8, 600, 2_048, 2),
+        Some(Profile::Standard) => (12, 8 * 1024, 24, 2 * 1024, 6_144, 4),
+        Some(Profile::High) => (20, 16 * 1024, 48, 4 * 1024, 12_288, 8),
         _ => return none,
     };
     Offer {
@@ -121,6 +150,9 @@ pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer
         skill_entries,
         skill_bytes,
         keep_user_tokens,
+        spec_bytes,
+        step_result_bytes: Some(3 * cap),
+        batch_width,
     }
 }
 

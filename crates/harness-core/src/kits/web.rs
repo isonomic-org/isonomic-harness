@@ -102,7 +102,7 @@ pub const BROWSER_SPECS: &[KitSpec] = &[
             field(
                 "action",
                 "string",
-                "click, type, select, submit, back or scroll",
+                "click/type/select/submit/back/scroll",
                 true,
             ),
             field("text", "string", "Text to type or select", false),

@@ -23,6 +23,12 @@
     {"fixture": "summary-prefix", "digest": "944f7e612ed63c8d", "release": "0.1.0", "reason": "its title step asks for at most 24 tokens"},
     {"fixture": "wrap-up", "digest": "82405e9ce983bcd9", "release": "0.1.0", "reason": "new: a turn its step limit ends with a closing answer that runs no tool, driven through the loop by a test"},
     {"fixture": "compact-request", "digest": "9e967f8be8b4d066", "release": "0.1.0", "reason": "new: a compaction the person asked for under the budget, driven through the loop by a test"},
-    {"fixture": "dictation", "digest": "9550c5db8a9b8768", "release": "0.1.0", "reason": "new: the capture events of schema revision 3, for dictations, for a spoken message inside a chat's turn and for a meeting"}
+    {"fixture": "dictation", "digest": "9550c5db8a9b8768", "release": "0.1.0", "reason": "new: the capture events of schema revision 3, for dictations, for a spoken message inside a chat's turn and for a meeting"},
+    {"fixture": "kits-files-read", "digest": "9e154b53b318a419", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
+    {"fixture": "kits-files-write", "digest": "9ef754e218a4f75a", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
+    {"fixture": "skills-basic", "digest": "6e87d7b7443b1fea", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
+    {"fixture": "kits-shell", "digest": "6df0b258c6e7a3e6", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
+    {"fixture": "kits-web", "digest": "e333384b886b1f29", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
+    {"fixture": "kits-browser", "digest": "52b24322ac62dbed", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"}
   ]
 }

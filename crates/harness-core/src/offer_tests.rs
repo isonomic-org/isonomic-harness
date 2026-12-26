@@ -231,3 +231,6 @@ fn the_offer_stays_inside_kits_grants_and_budget() {
         }
     }
 }
+
+#[path = "offer_tests/bytes.rs"]
+mod bytes_tests;
