@@ -4,6 +4,7 @@
 //! The tools one session may call.
 
 use crate::Tool;
+use harness_core::offer::bytes::{spec_bytes, CLIENT_SPEC_MAX};
 use harness_core::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -32,6 +33,17 @@ impl core::fmt::Debug for Handler {
     }
 }
 
+/// Where a tool of a session stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// In the tool list the model is sent.
+    #[default]
+    Offered,
+    /// Left out by the count or the bytes; found and run through
+    /// `find_tool`.
+    Findable,
+}
+
 /// A registered tool.
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -41,6 +53,8 @@ pub struct Entry {
     pub handler: Handler,
     /// Calls to it create a delegated child session.
     pub delegates: bool,
+    /// Offered, or reached only through `find_tool`.
+    pub place: Place,
 }
 
 /// Why a registration was refused.
@@ -48,8 +62,40 @@ pub struct Entry {
 pub enum RegistryError {
     /// A client registration contained a spec of another kind.
     NotClient(String),
-    /// The name is taken by a tool the caller does not own.
+    /// The name is taken by a tool the caller does not own, is reserved
+    /// for the engine, or is not a usable client tool name.
     Taken(String),
+    /// A client spec over the per-tool limit: its name and bytes.
+    SpecTooLarge(String, usize),
+}
+
+/// True for a name no client may register: every kit spec name, the
+/// runtime and connection tools, `now`, `todo`, `plan`, the skill tools
+/// and the display tools. The ask widgets are the apps' own to register.
+pub fn reserved(name: &str) -> bool {
+    use harness_core::{display, kits, skills};
+    !ask_widget(name)
+        && (kits::kit_spec(name).is_some()
+            || kits::RESERVED.contains(&name)
+            || skills::SKILL_SPECS.iter().any(|s| s.name == name)
+            || display::DISPLAY_SPECS.iter().any(|d| d.name == name))
+}
+
+/// An ask widget: the app registers it, its nested schema is bounded by
+/// the preset's ask list and not by the client spec limit.
+fn ask_widget(name: &str) -> bool {
+    harness_core::ask::ASK_SPECS.iter().any(|a| a.name == name)
+}
+
+/// True for a usable client tool name: `[a-z][a-z0-9_]{0,63}`, with no
+/// two underscores in a row.
+pub fn client_name_ok(name: &str) -> bool {
+    let mut chars = name.chars();
+    let first = chars.next().is_some_and(|c| c.is_ascii_lowercase());
+    let rest = name
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    first && rest && name.len() <= 64 && !name.contains("__")
 }
 
 /// The tools of one session, by name. Scoped per session: building one is
@@ -75,6 +121,7 @@ impl Registry {
                 spec,
                 handler: Handler::Engine(tool),
                 delegates: false,
+                place: Place::Offered,
             },
         );
     }
@@ -87,8 +134,10 @@ impl Registry {
         }
     }
 
-    /// Register `app`'s client tools, replacing its earlier set. Every spec
-    /// must be of kind `client`; names held by other tools are refused.
+    /// Register `app`'s client tools, replacing its earlier set whole, or
+    /// changing nothing. Every spec must be of kind `client`, at most
+    /// 800 bytes (an ask widget is exempt), with a usable name that no other tool holds and the
+    /// engine does not reserve.
     pub fn register_client(
         &mut self,
         app: &AppId,
@@ -97,6 +146,13 @@ impl Registry {
         for s in &specs {
             if s.kind != ToolKind::Client {
                 return Err(RegistryError::NotClient(s.name.clone()));
+            }
+            if !client_name_ok(&s.name) || reserved(&s.name) {
+                return Err(RegistryError::Taken(s.name.clone()));
+            }
+            let bytes = spec_bytes(s);
+            if bytes > CLIENT_SPEC_MAX && !ask_widget(&s.name) {
+                return Err(RegistryError::SpecTooLarge(s.name.clone(), bytes));
             }
             if let Some(e) = self.entries.get(&s.name) {
                 if !matches!(&e.handler, Handler::Client { app: a } if a == app) {
@@ -113,6 +169,7 @@ impl Registry {
                     spec,
                     handler: Handler::Client { app: app.clone() },
                     delegates: false,
+                    place: Place::Offered,
                 },
             );
         }
@@ -127,6 +184,7 @@ impl Registry {
                 spec,
                 handler: Handler::Cell,
                 delegates: false,
+                place: Place::Offered,
             },
         );
     }
@@ -144,9 +202,31 @@ impl Registry {
         });
     }
 
-    /// The specs offered to the model, by name.
+    /// The specs offered to the model, by name: findable tools are left
+    /// out.
     pub fn specs(&self) -> Vec<ToolSpec> {
-        self.entries.values().map(|e| e.spec.clone()).collect()
+        let offered = self.entries.values().filter(|e| e.place == Place::Offered);
+        offered.map(|e| e.spec.clone()).collect()
+    }
+
+    /// Marks the named tools findable and every other one offered.
+    pub fn place(&mut self, findable: &[String]) {
+        for (name, e) in &mut self.entries {
+            e.place = match findable.contains(name) {
+                true => Place::Findable,
+                false => Place::Offered,
+            };
+        }
+    }
+
+    /// Specs of findable tools, in the order of `names`.
+    pub fn findable(&self, names: &[String]) -> Vec<ToolSpec> {
+        names
+            .iter()
+            .filter_map(|n| self.entries.get(n))
+            .filter(|e| e.place == Place::Findable)
+            .map(|e| e.spec.clone())
+            .collect()
     }
 
     /// Whether the registry is empty.

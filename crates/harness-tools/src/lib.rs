@@ -36,7 +36,7 @@ pub use client::ClientCalls;
 pub use guard::{guard, GuardFailure, DEPTH_MAX, NODES_MAX};
 pub use kit::Kit;
 pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
-pub use registry::{Entry, Handler, Registry, RegistryError};
+pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
 pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 
 use harness_core::access::Access;
