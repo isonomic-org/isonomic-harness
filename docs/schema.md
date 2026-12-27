@@ -91,6 +91,7 @@ Ids are opaque strings. Compare them; never parse them.
 | `transcript` | `capture`, `n`, `source`, `start_ms`, `end_ms`, `text`, `said?`, `language?` | One finished stretch of speech; `n` is 1, 2, 3, … per capture. `said` is what the recogniser first wrote, where `text` differs. |
 | `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?}`, `cut?`, `error?` | Exactly one per `capture.start`. |
 | `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars?`, `outcome` (`ok`, `empty`, `refused`, `failed`, `unknown`), `polish?` (`rules`, `model`, `rules_fallback`), `text?`, `error?` | Where a dictation's text went. |
+| `browser.person_control` | `page`, `on`, `site?`, `signed_in?` | Revision 7. The person took over a page of the browser, or handed it back. Never model history. |
 
 ### Blocks
 
@@ -112,12 +113,14 @@ player synthesizes live deltas from them.
 ### Live deltas (not stored)
 
 `LiveDelta {session, turn, step, after_seq, block, kind (text, reasoning,
-tool_input, tool_output), text, call?, tool?}` on a separate, lossy
-channel. The durable `assistant` event that follows replaces them. A
+tool_input, tool_output, activity), text, call?, tool?}` on a separate,
+lossy channel. The durable `assistant` event that follows replaces them. A
 `tool_input` delta is a show or ask call's input while the model writes
 it, a `tool_output` delta a running call's output; both name `call` (the
 id the call is recorded with) and `tool`, and `block` is the call's
 place in its step. The call's `tool.call` and `tool.result` replace them.
+An `activity` delta is a page tool call's one-line status (revision 7);
+nothing replaces it and it is never logged.
 
 ## Order within a session
 

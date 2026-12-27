@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Checks of the browser kit against `docs/kits-web.md`: page ids, actions
+//! Checks of the browser kit against `docs/kits-browser.md`: page ids, actions
 //! and purges, links and forms to private addresses, and a page shown in
 //! parts.
 

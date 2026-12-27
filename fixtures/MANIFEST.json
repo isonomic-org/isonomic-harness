@@ -280,11 +280,11 @@
       "sessions": 1
     },
     {
-      "bytes": 10139,
+      "bytes": 10160,
       "committed": true,
       "events": 35,
       "file": "browser-control.jsonl",
-      "fnv1a64": "e2b9a26ff36cbe03",
+      "fnv1a64": "eb6720c0d1d998a1",
       "name": "browser-control",
       "sessions": 1
     },

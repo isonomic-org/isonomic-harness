@@ -117,6 +117,15 @@ pub fn record() -> Vec<SessionEvent> {
         remember: Remember::Once,
     };
     asked(&mut r, &mut s, ask, Decision::Allow, None);
+    // The judged effects: a page of a signed-in site also reads private
+    // data.
+    let card = r.events.iter_mut().rev().find_map(|e| match &mut e.event {
+        Event::ApprovalRequest(a) => Some(a),
+        _ => None,
+    });
+    card.expect("the ask")
+        .effects
+        .push(Effect::ReadsPrivateData);
     let done = format!(
         "The page changed.\nPage p1: Account\n{SHOP}\n- heading \"Account\" [level=1]\n\
          + - text: Reordered.\nOpen pages: p1 Account (shop.example, signed in).\n"

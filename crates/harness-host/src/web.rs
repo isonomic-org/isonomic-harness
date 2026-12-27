@@ -81,6 +81,8 @@ impl Inner {
             kit.opened(session, WebOpen { sites, browser });
         }
         if let Some(kit) = self.browser_kit() {
+            // The web kit's rules hold the person's refused sites too.
+            let sites = self.web_kit().map_or(sites, |w| w.sites(session));
             // A log whose last takeover was not handed back counts as
             // handed back: the pages are gone after a restart.
             kit.opened(session, &sites, log);
@@ -168,6 +170,9 @@ impl Host {
             check_sites(&deny, "deny").map_err(HostError::InvalidInput)?;
             if let Some(kit) = me.web_kit() {
                 kit.set_person_deny(deny);
+                if let Some(browser) = me.browser_kit() {
+                    browser.resite(|s| kit.sites(s));
+                }
             }
             Ok(())
         })

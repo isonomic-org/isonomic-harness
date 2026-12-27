@@ -316,7 +316,7 @@ pub struct Preset {
     /// are not listed in `tools.allow`.
     pub kits: Vec<String>,
     /// The sites the web and browser kits may and may not go to
-    /// (`docs/kits-web.md`, rule 3).
+    /// (`docs/kits-web.md`, "Site lists").
     pub web: WebTable,
     /// Skills (`docs/skills.md`).
     pub skills: SkillSettings,

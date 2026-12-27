@@ -70,7 +70,7 @@ pub fn is_web(url: &str) -> bool {
     scheme_of(url).is_none_or(|s| s == "https" || s == "http")
 }
 
-/// Read a web address apart, as rules 1.1 to 1.8 of `docs/kits-web.md`
+/// Read a web address apart, as the address rules of `docs/kits-web.md`
 /// say. `http://` and an address with no scheme are made `https://`, and
 /// say so; any other scheme is refused as insecure. More than
 /// [`MAX_ADDRESS`](super::MAX_ADDRESS) bytes is `tool.input`; a user name,

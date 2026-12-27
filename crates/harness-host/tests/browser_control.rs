@@ -114,3 +114,34 @@ fn activity_lines_do_not_enter_requests() {
         assert!(!wire.contains("Clicking"));
     }
 }
+
+/// The person's refused sites: only a press replaces them, and then
+/// both kits refuse the sites, in a session already open.
+#[test]
+fn only_a_press_replaces_the_refused_sites_and_both_kits_follow() {
+    let r = rig(false);
+    let s = r.create("supervised");
+    let host = &r.m.host;
+    let deny = vec!["example.org".to_owned()];
+    let forged = harness_policy::UserActionToken("uat_forged".into());
+    let tried =
+        r.m.block_on(host.set_web_deny(&r.shell, &s, deny.clone(), &forged));
+    assert_eq!(tried, Err(HostError::MissingUserAction));
+    let before = r.m.log(&s).len();
+    let open = format!("{{\"url\":\"{HOME}\"}}");
+    r.turn(&s, "Open the shop.", &[("page_open", &open)]);
+    assert_eq!(code(&r.results(&s)[0]), None, "not refused yet");
+    assert!(r.m.log(&s).len() > before);
+
+    let token = r.m.action_token(&r.shell, &s, Target::WebDeny);
+    r.m.block_on(host.set_web_deny(&r.shell, &s, deny, &token))
+        .unwrap();
+    let again = "{\"url\":\"https://shop.example.org/results\",\"page\":\"p1\"}";
+    r.turn(&s, "Open the results.", &[("page_open", again)]);
+    let tea = "{\"url\":\"https://example.org/tea\"}";
+    r.turn(&s, "Read about tea.", &[("read_url", tea)]);
+    let done = r.results(&s);
+    assert_eq!(code(&done[1]), Some("browser.site_blocked"));
+    assert_eq!(code(&done[2]), Some("web.site_blocked"));
+    assert_eq!(r.asked(&s).len(), 0);
+}

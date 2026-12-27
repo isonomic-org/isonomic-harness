@@ -54,7 +54,7 @@
     {"fixture": "kits-web", "digest": "fd5cf4963d8fa6f6", "release": "0.1.0", "reason": "web and browser: addresses are read over https, site lists, redirects, crawler rules, save_url, and pages that report what changed"},
     {"fixture": "kits-browser", "digest": "40c2f59f8d92b8e9", "release": "0.1.0", "reason": "web and browser: addresses are read over https, site lists, redirects, crawler rules, save_url, and pages that report what changed"},
     {"fixture": "web-chosen", "digest": "74fa6a754dbce0ce", "release": "0.1.0", "reason": "web and browser: new: a page the person named keeps chosen_by person"},
-    {"fixture": "browser-control", "digest": "e2b9a26ff36cbe03", "release": "0.1.0", "reason": "web and browser: new: the browser.person_control events of schema revision 7"},
+    {"fixture": "browser-control", "digest": "eb6720c0d1d998a1", "release": "0.1.0", "reason": "web and browser: new: the browser.person_control events of schema revision 7"},
     {"fixture": "browser-views", "digest": "aa80fd36d104c100", "release": "0.1.0", "reason": "web and browser: new: older page views that compaction trims first"}
   ]
 }

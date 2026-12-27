@@ -72,8 +72,8 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// reads. Revisions are additive: new event types, new optional fields and
 /// new enum values. Readers accept every revision of their version and
 /// render what they don't know generically. Revisions 2 to 8 add the
-/// items `docs/schema-revisions.md` lists under their names. A log file's header
-/// names the lowest revision that covers its events
+/// items `docs/schema-revisions.md` lists under their names. A log
+/// file's header names the lowest revision that covers its events
 /// ([`LogHeader::for_events`]), so a file with no later item still
 /// says 1.
 pub const SCHEMA_REVISION: u32 = 8;

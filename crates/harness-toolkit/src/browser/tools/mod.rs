@@ -110,6 +110,20 @@ impl BrowserKit {
         self.kit.surface.sites(session, sites);
     }
 
+    /// The site lists changed (the person's refused sites): each session
+    /// the kit knows takes `rules` of it, and so does the surface.
+    pub fn resite(&self, rules: impl Fn(&SessionId) -> SiteRules) {
+        let ids: Vec<SessionId> = {
+            let all = self.kit.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            all.keys().cloned().collect()
+        };
+        for id in ids {
+            let sites = rules(&id);
+            self.kit.with(&id, |s| s.sites = sites.clone());
+            self.kit.surface.sites(&id, &sites);
+        }
+    }
+
     /// A `browser.person_control` event was logged.
     pub fn controlled(&self, session: &SessionId, control: &BrowserControl) {
         if let (false, Some(true), Some(site)) = (control.on, control.signed_in, &control.site) {
