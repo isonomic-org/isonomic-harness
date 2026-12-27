@@ -134,17 +134,19 @@ const HOMES: &[&str] = &["~", "$HOME", "${HOME}"];
 /// lexically: `.` parts go, `..` takes off the part before it, trailing
 /// parts made only of globs and trailing `/` go; what is left is compared
 /// with the roots (`/**`, `/./*`, `/usr/../*`, `~/**` all name a root).
-/// Climbing above the home (`~/..`) names a root too; a relative path
+/// Climbing above the home (`~/..`, `~/../*`) names a root too, but a
+/// path below that (`~/../shared/tmp`) does not; a relative path
 /// that climbs out is not read.
 fn is_root(operand: &str) -> bool {
     let absolute = operand.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
+    let mut above_home = false;
     for part in operand.split('/').filter(|p| !p.is_empty()) {
         match part {
             "." => {}
             ".." => match parts.pop() {
                 Some(home) if !absolute && parts.is_empty() && HOMES.contains(&home) => {
-                    return true
+                    above_home = true
                 }
                 _ => {}
             },
@@ -153,6 +155,9 @@ fn is_root(operand: &str) -> bool {
     }
     while parts.last().is_some_and(|p| glob_only(p)) {
         parts.pop();
+    }
+    if above_home {
+        return parts.is_empty();
     }
     let path = parts.join("/");
     let path = if absolute { format!("/{path}") } else { path };
