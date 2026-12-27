@@ -22,6 +22,9 @@
     "retry-overflow": "0bd0bf02c7283098",
     "wrap-up": "857bd09af8dfa0fb",
     "compact-request": "5ae1d3c3e51518aa",
-    "dictation": "580b4745c83e6d48"
+    "dictation": "580b4745c83e6d48",
+    "tools-contract": "a9b3b1a0ee563eeb",
+    "tools-coerce": "e4d001777ab5ddd6",
+    "tools-find": "2977ccda08eb34e0"
   }
 }

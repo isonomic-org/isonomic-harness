@@ -206,6 +206,33 @@
       "fnv1a64": "9550c5db8a9b8768",
       "name": "dictation",
       "sessions": 3
+    },
+    {
+      "bytes": 5126,
+      "committed": true,
+      "events": 16,
+      "file": "tools-contract.jsonl",
+      "fnv1a64": "6efee080770b6ad7",
+      "name": "tools-contract",
+      "sessions": 1
+    },
+    {
+      "bytes": 7916,
+      "committed": true,
+      "events": 19,
+      "file": "tools-coerce.jsonl",
+      "fnv1a64": "a652ede559962e06",
+      "name": "tools-coerce",
+      "sessions": 1
+    },
+    {
+      "bytes": 11481,
+      "committed": true,
+      "events": 35,
+      "file": "tools-find.jsonl",
+      "fnv1a64": "1f500517540ea78c",
+      "name": "tools-find",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

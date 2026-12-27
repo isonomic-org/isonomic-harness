@@ -30,6 +30,9 @@
     {"fixture": "kits-shell", "digest": "6df0b258c6e7a3e6", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
     {"fixture": "kits-web", "digest": "e333384b886b1f29", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
     {"fixture": "kits-browser", "digest": "52b24322ac62dbed", "release": "0.1.0", "reason": "the kit and skill specs shortened to 400 bytes each"},
-    {"fixture": "faults-model", "digest": "8691f3ac376b7c84", "release": "0.1.0", "reason": "a call whose input text ends early is answered as cut off"}
+    {"fixture": "faults-model", "digest": "8691f3ac376b7c84", "release": "0.1.0", "reason": "a call whose input text ends early is answered as cut off"},
+    {"fixture": "tools-contract", "digest": "6efee080770b6ad7", "release": "0.1.0", "reason": "new: a shell result whose meta holds an exit code, which no model request carries"},
+    {"fixture": "tools-coerce", "digest": "a652ede559962e06", "release": "0.1.0", "reason": "new: a call whose input is coerced to its schema, logged as the model wrote it, and a tool name repaired"},
+    {"fixture": "tools-find", "digest": "1f500517540ea78c", "release": "0.1.0", "reason": "new: tools left out by bytes named in the system text, found and run through find_tool under one tool list"}
   ]
 }

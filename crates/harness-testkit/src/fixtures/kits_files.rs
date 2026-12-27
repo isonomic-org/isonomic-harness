@@ -164,3 +164,73 @@ pub(super) fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
     r.end_turn(s, TurnStop::Done, None);
     r.advance(20_000);
 }
+
+/// A call that asks, as the person sees it. `logged`: the call as the
+/// log holds it, when that is not the tool's own (a `find_tool` call
+/// forwarded to it).
+pub(super) struct Ask<'a> {
+    pub id: &'a str,
+    pub tool: &'a str,
+    pub input: Value,
+    pub folder: &'a str,
+    pub preview: Vec<PreviewItem>,
+    pub reversible: bool,
+    pub logged: Option<ToolCall>,
+}
+
+/// A call that asks; the person answers `decision`, remembering `kept`.
+pub(super) fn asked(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    ask: Ask<'_>,
+    decision: Decision,
+    kept: Option<Remember>,
+) {
+    let tool = spec(ask.tool);
+    let logged = ask.logged.clone();
+    r.call(
+        s,
+        logged.unwrap_or_else(|| call(ask.id, &tool, ask.input.clone(), None)),
+    );
+    let approval = ApprovalId::new(r.id("apv"));
+    let summary = format!(
+        "{} {}",
+        ask.tool,
+        serde_json::to_string(&ask.input).unwrap_or_default()
+    );
+    let offer = if ask.reversible {
+        Remember::Session
+    } else {
+        Remember::Once
+    };
+    r.emit(
+        s,
+        Event::ApprovalRequest(ApprovalRequest {
+            approval: approval.clone(),
+            call: Some(CallId::from(ask.id)),
+            summary,
+            rule: ApprovalRule::Grant,
+            effects: vec![Effect::ModifiesData],
+            expires_at: Some(r.now() + 300_000),
+            scope: Some(scope(ask.folder)),
+            preview: ask.preview,
+            reversible: Some(ask.reversible),
+            remember: Some(offer),
+            confirm: None,
+            calls: Vec::new(),
+        }),
+    );
+    r.advance(3_000);
+    r.emit(
+        s,
+        Event::ApprovalDecision(ApprovalDecision {
+            approval,
+            decision,
+            basis: Basis::User,
+            by: by(DeciderScope::Shell, None),
+            answer: None,
+            reason: None,
+            remember: kept,
+        }),
+    );
+}
