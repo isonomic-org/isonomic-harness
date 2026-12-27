@@ -268,3 +268,18 @@ from its first publication; every such change is also in `status.md`.
   and `policy` on `session.start`. On load a session's autonomy is the
   stricter of the logged level and the ceiling. `Host::activity` also
   lists the records of `AUDIT_KINDS`.
+- **Processes** (`docs/kits-shell.md`): five calls for the person, not
+  tools, for the shell or the session's owner (`NotFound` otherwise, the
+  backend not called): `processes` (`ProcessRow`), `stop_process`
+  (records `process.stopped`), `interrupt_process`, `read_process` (1,024
+  to 262,144 bytes, moves nothing) and `type_to_process`, which needs a
+  user-action token for `Target::ProcessInput { process }` (good for
+  10 s, `PROCESS_INPUT_TOKEN_MS`), takes 1 to 2,000 characters
+  (`TYPED_MAX`) with no hidden one, and records `process.typed` with the
+  length. `Update::Output(LiveOutput)` carries live command output on the
+  deltas' queue. A process that ends unread becomes `process.ended` in
+  its session; `send` ends the session's waiting reads first.
+  `MemoryHostBuilder::exec(backend)` registers the shell kit with the
+  host's result store, and a session offered `run_command` gets the shell
+  line in its system text (`harness_loop::Config.shell`). A backend on
+  Windows is not registered.

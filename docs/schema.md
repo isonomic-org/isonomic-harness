@@ -3,14 +3,14 @@
 The platform's main contract. Defined in `harness-core` (`SessionEvent`,
 `Event`), with a JSON Schema in `crates/harness-core/schema/`: the root
 `session-event.v1.json` (`harness_core::JSON_SCHEMA`: the envelope and the
-shared scalars) and five parts (`harness_core::SCHEMA_PARTS`):
+shared scalars) and six parts (`harness_core::SCHEMA_PARTS`):
 `events-session.v1.json`, `events-turn.v1.json`, `events-tool.v1.json`,
-`blocks.v1.json` and `capture.v1.json`. A `$ref` into
+`blocks.v1.json`, `capture.v1.json` and `process.v1.json`. A `$ref` into
 another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 3.
+single file did. Version 1, revision 5.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -20,7 +20,7 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (3) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (5) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
@@ -201,8 +201,7 @@ change: the `memory_ref` block (id, revision, salted hash), the `memory`
 event, the `contains_memory` tag on model requests, and the memory policy
 field (`used`, `withheld`, `off`) on the context record and the request
 record. All optional fields are omitted when empty, so existing logs and
-request digests are unchanged. The memory tools use them with no schema change
-(`docs/memory.md`); the chat-basic and memory fixtures produce them.
+request digests are unchanged (`docs/memory.md`).
 
 Refusals are `attempt` events with outcome `refused`: they are failed
 requests, never model history, and cannot be regenerated. A cancelled reply
@@ -234,11 +233,9 @@ revision 1 so that every existing log stays byte for byte, header included:
   session offers a folder tool.
 
 Every field is optional and omitted when empty, so a log with no kit calls
-is unchanged byte for byte. A revision-1 reader that predates these fields
-ignores them, since readers check the version only. The revision therefore
-does not say whether a log can carry kit fields; the fields themselves do.
-Scope kinds and remember values are open: a reader keeps a value it does
-not know.
+is unchanged byte for byte; an older reader ignores them, and the fields,
+not the revision, say a log carries them. Scope kinds and remember values
+are open: a reader keeps a value it does not know.
 
 Tools (`docs/tools.md`) add no field: `tool.result.meta` may hold
 `coerced`, `named`, `repaired`, `forwarded`, and for a connection
@@ -262,10 +259,8 @@ open.
 Additive: `limits?` on `session.start`, an object with any of `tokens`,
 `steps`, `wall_ms` and `cost_micros`. It records the limits a session was
 created with, which until now lived only in the host's memory and were
-lost when it restarted. A session created without limits writes no
-`limits`, so every existing log and fixture is unchanged byte for byte. A
-fork's `session.start` carries its parent's. A reader that predates the
-field ignores it.
+lost when it restarted. Without limits none is written,
+so every existing log is unchanged. A fork carries its parent's.
 
 ## Components on `session.start` (within revision 1)
 
@@ -273,10 +268,9 @@ Additive: `components?` on `session.start`, an object with any of `show`
 (at most 5 display widget names), `ask` (at most 5 ask widget names) and
 `catalog` (text, 1 to 4096 bytes). It records the UI components the app
 offered the session at creation (`docs/components.md`), so a restarted
-host and a fork offer the same ones and keep the same system text. A
-session created without a set writes no `components`, so every existing
-log and fixture is unchanged byte for byte. A reader keeps a name it does
-not know, and a reader that predates the field ignores it. The codes
+host and a fork offer the same ones and keep the same system text. Without a set
+none is written, so every existing log is unchanged. A reader keeps a name
+it does not know. The codes
 `display.limit` and `ask.limit` appear in `tool.result.error.code`, which
 is open.
 
@@ -338,3 +332,11 @@ are in `docs/captures.md`.
 Permissions: scope kinds `screen`, `app`, `store`; privacy tags
 `contains_screen`, `contains_transcript`; `outside_frame` and `policy` on
 `session.start`. The rules are in `docs/permissions.md`.
+
+## Revision 5
+
+Processes: `process.ended` (`process`, `code`, `reason`), `process.stopped`
+(`process`, `by`) and `process.typed` (`process`, `chars`; never the
+text). None holds output. The first two give the model one line in the
+next request. Shell result meta adds `terminal`, `waiting`, `ended`,
+`kept`, `lost` and `limits`. The rules are in `docs/kits-shell.md`.

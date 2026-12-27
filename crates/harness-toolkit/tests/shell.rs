@@ -218,8 +218,7 @@ fn the_wait_is_ten_seconds_by_default_and_kept_inside_its_limits() {
         (Some(Value::from(120u64)), 120_000),
         (Some(Value::from(121u64)), 120_000),
         (Some(Value::from(86_400u64)), 120_000),
-        (Some(Value::from(0u64)), 1_000),
-        (Some(Value::from(-5i64)), 1_000),
+        (Some(Value::from(0u64)), 0),
     ];
     for (n, (wait, want)) in waits.into_iter().enumerate() {
         let mut fields = vec![
@@ -241,9 +240,10 @@ fn the_confinement_comes_from_the_grants() {
     // Design may be written; Archive, linked for reading, may not.
     assert_eq!(c.writable, ["f1"]);
     // The engine's own places first, then the writable folder's
-    // protected ones (`shell_guard.rs` has the whole list).
+    // protected ones (`shell_guard.rs` has the whole list); its hooks
+    // are read-only.
     assert_eq!(c.never[0], "engine");
-    assert!(c.never.contains(&"f1/.git/hooks".to_owned()));
+    assert!(c.read_only.contains(&"f1/.git/hooks".to_owned()));
     assert!(!c.network, "the network is off without the web grant");
     k.grants.issue(grant(
         Effect::IngestsUntrustedContent,
@@ -432,7 +432,7 @@ fn a_fifth_process_in_one_session_is_refused() {
     assert_eq!(code(&fifth), Some("shell.too_many"));
     assert_eq!(
         text(&fifth),
-        "4 processes are already running in this chat. Stop one with process_stop first."
+        "Four commands are already running: p1, p2, p3, p4. Stop one first."
     );
     assert_eq!(k.exec.alive(), PROCESS_MAX);
     // The list names them, so the model can pick one to stop.

@@ -165,6 +165,7 @@ impl Session {
     pub(crate) fn start_step(&mut self, start: StepStart, summary: Option<(Vec<TurnId>, u64)>) {
         let id = StepId::new(self.next_id("stp"));
         let purpose = start.purpose.clone();
+        self.write_notices();
         self.emit(Some(id.clone()), Event::StepStart(start.clone()));
         if purpose != Purpose::Title {
             self.report_step(&id, &start);
@@ -294,6 +295,7 @@ impl Session {
         if let Some(t) = self.turn.as_mut() {
             t.phase = Phase::Between;
         }
+        self.write_notices();
     }
 
     /// A streamed event for `of`'s request. One for any step but the one

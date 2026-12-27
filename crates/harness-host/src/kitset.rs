@@ -31,7 +31,12 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
         kits.push(Arc::new(BrowserKit::new(surface.clone())));
     }
     match (&deps.exec, &deps.grants) {
-        (Some(x), Some(g)) => kits.push(ShellKit::new(x.clone(), g.clone())),
+        // A backend on Windows is left out: no danger reader for its shell.
+        (Some(x), _) if x.platform() == "Windows" => {}
+        (Some(x), Some(g)) => {
+            let kit = ShellKit::builder(x.clone(), g.clone()).results(deps.results.clone());
+            kits.push(kit.build());
+        }
         // No shell tool without grants, but the backend's commands still
         // end with their sessions.
         (Some(x), None) => kits.push(Arc::new(Ends(x.clone()))),
@@ -157,6 +162,7 @@ impl Inner {
     /// so what the kits heard while a session runs is always what its log
     /// holds.
     pub(crate) fn heard(&self, session: &SessionId, outs: &[Output]) {
+        self.live.done(session, outs);
         for o in outs {
             if let Output::Event(
                 e @ SessionEvent {

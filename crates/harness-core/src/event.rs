@@ -117,6 +117,15 @@ pub enum Event {
     /// Where a dictation's text went (revision 3).
     #[serde(rename = "capture.delivered")]
     CaptureDelivered(CaptureDelivered),
+    /// A process ended with no call waiting on it (revision 5).
+    #[serde(rename = "process.ended")]
+    ProcessEnded(crate::process::ProcessEnded),
+    /// The person stopped a process (revision 5).
+    #[serde(rename = "process.stopped")]
+    ProcessStopped(crate::process::ProcessStopped),
+    /// The person typed into a process; the length only (revision 5).
+    #[serde(rename = "process.typed")]
+    ProcessTyped(crate::process::ProcessTyped),
     /// An event type from a newer schema revision. Render it generically.
     #[serde(untagged)]
     Unknown(UnknownEvent),
@@ -149,6 +158,9 @@ pub const EVENT_TYPES: &[&str] = &[
     "transcript",
     "capture.end",
     "capture.delivered",
+    "process.ended",
+    "process.stopped",
+    "process.typed",
 ];
 
 impl Event {
@@ -180,6 +192,9 @@ impl Event {
             Event::Transcript(_) => "transcript",
             Event::CaptureEnd(_) => "capture.end",
             Event::CaptureDelivered(_) => "capture.delivered",
+            Event::ProcessEnded(_) => "process.ended",
+            Event::ProcessStopped(_) => "process.stopped",
+            Event::ProcessTyped(_) => "process.typed",
             Event::Unknown(u) => &u.kind.0,
         }
     }

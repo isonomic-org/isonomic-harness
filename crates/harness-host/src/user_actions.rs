@@ -62,9 +62,18 @@ pub enum Target {
         /// The first turn taken back.
         before: TurnId,
     },
+    /// Typing a line into one running process of the session, for the
+    /// person (`Host::type_to_process`). Good while the session is
+    /// loaded and good, for [`PROCESS_INPUT_TOKEN_MS`].
+    ProcessInput {
+        /// The process id, like `p1`.
+        process: String,
+    },
 }
 
-pub use harness_policy::token::{APPROVAL_TOKEN_MS, CAPTURE_TOKEN_MS, REWIND_TOKEN_MS};
+pub use harness_policy::token::{
+    APPROVAL_TOKEN_MS, CAPTURE_TOKEN_MS, PROCESS_INPUT_TOKEN_MS, REWIND_TOKEN_MS,
+};
 
 impl Target {
     /// How long a token for this is good, from minting; `None` for one
@@ -76,6 +85,7 @@ impl Target {
             }
             Target::Capture { .. } => Some(CAPTURE_TOKEN_MS),
             Target::Rewind { .. } => Some(REWIND_TOKEN_MS),
+            Target::ProcessInput { .. } => Some(PROCESS_INPUT_TOKEN_MS),
             Target::Result(_) | Target::Action(_) => None,
         }
     }

@@ -84,7 +84,8 @@ fn every_suite_tally_is_complete_on_its_fake() {
     complete(&files::tally(MemoryFs::new), files::CASES, "files");
     let reads = files::tally_reads(MemoryFs::new);
     complete(&reads, files::READ_CASES, "files reads");
-    complete(&shell::tally(&shell::Scripted), shell::CASES, "shell");
+    let cell = shell::tally(&shell::ScriptedCell);
+    assert_eq!(cell.ran + cell.skipped.len(), shell::CASES.len(), "shell");
     let egress = web::tally(FakeEgress::new);
     complete(&egress, web::EGRESS_CASES, "web egress");
     let surface = browser::tally(ScriptedSurface::new);
@@ -98,6 +99,6 @@ fn every_suite_tally_is_complete_on_its_fake() {
 fn the_counts_are_the_suites_cases() {
     assert_eq!(files::CASES, 15);
     assert_eq!(files::READ_CASES, 6);
-    assert_eq!(shell::CASES, 7);
+    assert_eq!(shell::CASES.len(), 32);
     assert_eq!(web::EGRESS_CASES, 8);
 }

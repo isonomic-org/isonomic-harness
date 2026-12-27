@@ -11,7 +11,6 @@ use super::super::refused::{keep, lines, REFUSED_MAX};
 use super::super::{confine, Enforcement, ExecBackend, Ran, RUNNER_FAILED};
 use super::{command, session, Bench, LONG, QUICK};
 use crate::files::protect::{home_secrets, never_for};
-use harness_core::contract::Tally;
 use harness_core::shell::errors as code;
 
 /// Writes into a folder's hooks: a confining backend must refuse it.
@@ -116,18 +115,14 @@ pub fn a_change_to_a_protected_place_fails_and_changes_nothing<B: Bench>(bench: 
     assert!(bench.unchanged(&x, "f1", ".git/hooks/pre-commit"));
 }
 
-/// Every row over `bench`, into `t`.
-pub(super) fn rows<B: Bench>(bench: &B, t: &mut Tally) {
-    t.case(CONFINE_CASES[0], || runner_failure_runs_nothing(bench));
-    t.case(CONFINE_CASES[1], || {
-        planted_secret_is_not_in_a_commands_environment(bench)
-    });
-    t.case(CONFINE_CASES[2], || refusals_are_capped_at_eight(bench));
-    t.case(CONFINE_CASES[3], || confined_equals_full_enforcement(bench));
-    t.case(CONFINE_CASES[4], || {
-        confinement_lists_the_protected_places(bench)
-    });
-    t.case(CONFINE_CASES[5], || {
-        a_change_to_a_protected_place_fails_and_changes_nothing(bench)
-    });
+/// One row by its place in [`CONFINE_CASES`].
+pub(super) fn row<B: Bench>(bench: &B, at: usize) {
+    match at {
+        0 => runner_failure_runs_nothing(bench),
+        1 => planted_secret_is_not_in_a_commands_environment(bench),
+        2 => refusals_are_capped_at_eight(bench),
+        3 => confined_equals_full_enforcement(bench),
+        4 => confinement_lists_the_protected_places(bench),
+        _ => a_change_to_a_protected_place_fails_and_changes_nothing(bench),
+    }
 }

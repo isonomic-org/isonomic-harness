@@ -106,6 +106,11 @@ pub enum Input {
     },
     /// A capture started, heard something, was stopped or was delivered.
     Capture(crate::CaptureInput),
+    /// An event the engine itself reports about the session (a process
+    /// ended, the person stopped one or typed into one). Written at once
+    /// when no step is open; otherwise held and written, in arrival
+    /// order, directly before the next `step.start`. Never starts a turn.
+    Notice(Event),
 }
 
 /// One output of the loop.

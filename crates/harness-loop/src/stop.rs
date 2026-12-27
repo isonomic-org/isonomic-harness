@@ -31,6 +31,9 @@ impl Session {
 
     pub(crate) fn mark_failed(&mut self, err: &ErrorInfo) {
         self.turn = None;
+        // Held notices go out before the session fails: a failed session
+        // takes no more input, so nothing would write them later.
+        self.write_notices();
         self.inbox.clear();
         self.out.retain(|o| {
             !matches!(

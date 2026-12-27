@@ -37,6 +37,7 @@ mod interceptors;
 mod io;
 mod machine;
 mod memory;
+mod notice;
 pub mod repeat;
 pub mod repeat_text;
 mod report;
@@ -116,6 +117,11 @@ pub struct Config {
     /// system prompt while the session offers skills, `None` otherwise.
     /// The host builds it once, when the session starts.
     pub skills: Option<String>,
+    /// The line that names the shell and the platform (`docs/kits.md`),
+    /// while the session is offered `run_command`; `None` otherwise. The
+    /// host builds it once, when the session starts. It is part of the
+    /// preset's `system` event, directly before the skill catalog.
+    pub shell: Option<String>,
     /// What the session may do with memory, when it has memory: the loop
     /// checks a change against it before asking (the host checks again
     /// when the tool runs).
@@ -167,6 +173,7 @@ impl Config {
             calls_tools: true,
             reasons: true,
             skills: None,
+            shell: None,
             memory: None,
             components: None,
             tokens_per_kchar: None,

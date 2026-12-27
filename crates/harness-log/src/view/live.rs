@@ -125,7 +125,11 @@ impl Live {
             Event::System(s) => s.origin == SystemOrigin::Context || wrap_up_notice(e, s),
             ev => matches!(
                 ev,
-                Event::User(_) | Event::Assistant(_) | Event::ToolCall(_)
+                Event::User(_)
+                    | Event::Assistant(_)
+                    | Event::ToolCall(_)
+                    | Event::ProcessEnded(_)
+                    | Event::ProcessStopped(_)
             ),
         };
         if pushes {
@@ -184,6 +188,12 @@ impl Live {
                 self.call_order.insert(c.call.clone(), n);
                 if let Some(s) = &e.step {
                     self.call_step.insert(c.call.clone(), s.clone());
+                }
+            }
+            Event::ProcessEnded(_) | Event::ProcessStopped(_) => {
+                // The one line a process notice gives the model.
+                if let Some(text) = harness_core::process::notice_line(&e.event) {
+                    self.add(Role::User, vec![Part::Text { text }], e.turn.clone());
                 }
             }
             Event::ToolResult(r) => self.result(e, r, g),

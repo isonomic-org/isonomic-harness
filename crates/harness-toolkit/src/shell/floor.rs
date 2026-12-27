@@ -229,3 +229,10 @@ pub fn check(command: &str) -> Option<Floor> {
         .any(|c| powers_off(&c.program))
         .then_some(Floor::PowersOff)
 }
+
+/// The floor text typed into a process hits: the text read whole, then
+/// each of its lines, since a shell runs each line it is given. A line
+/// that could not be read leaves the others to be checked.
+pub fn check_typed(text: &str) -> Option<Floor> {
+    check(text).or_else(|| text.lines().find_map(check))
+}

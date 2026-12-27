@@ -10,7 +10,9 @@
 //! the call through. Methods not named pass through without a count.
 
 use crate::files::{self, Change, ChangeId, Entry, FileSystem, FsError, FsResult, Hit, Linked};
-use crate::shell::{Command, ExecBackend, ExecError, ExecResult, Output, Process, Progress, Ran};
+use crate::shell::{
+    self, Command, ExecBackend, ExecError, ExecResult, Output, Process, Progress, Ran,
+};
 use crate::web::{self, Checked, Chosen, Egress, Page, WebError, WebResult};
 use harness_core::fault::{never, Fault, FaultPlan};
 use harness_core::future::{ready, BoxFuture};
@@ -249,6 +251,53 @@ impl<E: ExecBackend> ExecBackend for FaultyExec<E> {
     }
     fn end<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
         self.inner.end(sessions)
+    }
+    fn enforcement(&self) -> shell::Enforcement {
+        self.inner.enforcement()
+    }
+    fn refused(&self, session: &SessionId, call: &CallId) -> Vec<shell::refused::Refused> {
+        self.inner.refused(session, call)
+    }
+    fn shell(&self) -> &'static str {
+        self.inner.shell()
+    }
+    fn platform(&self) -> &'static str {
+        self.inner.platform()
+    }
+    fn limits(&self) -> shell::Limits {
+        self.inner.limits()
+    }
+    fn read_within<'a>(
+        &'a self,
+        session: &'a SessionId,
+        process: &'a str,
+        wait: shell::Wait,
+    ) -> BoxFuture<'a, ExecResult<Progress>> {
+        self.inner.read_within(session, process, wait)
+    }
+    fn write<'a>(
+        &'a self,
+        session: &'a SessionId,
+        process: &'a str,
+        typed: &'a shell::Typed,
+        by: shell::Typist,
+    ) -> BoxFuture<'a, ExecResult<()>> {
+        self.inner.write(session, process, typed, by)
+    }
+    fn peek(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
+        self.inner.peek(session, process, max_bytes)
+    }
+    fn glance(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
+        self.inner.glance(session, process, max_bytes)
+    }
+    fn take_ended(&self) -> Vec<(SessionId, String, shell::Ended)> {
+        self.inner.take_ended()
+    }
+    fn watch(&self, sink: Option<Arc<dyn shell::LiveSink>>) {
+        self.inner.watch(sink);
+    }
+    fn heard(&self, session: &SessionId) {
+        self.inner.heard(session);
     }
 }
 

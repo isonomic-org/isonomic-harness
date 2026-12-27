@@ -142,6 +142,7 @@ impl Session {
             pending_tools: None,
             compact_mark: false,
             captures: Vec::new(),
+            notices: Vec::new(),
             findings: Vec::new(),
         }
     }

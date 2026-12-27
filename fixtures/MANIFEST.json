@@ -118,11 +118,11 @@
       "sessions": 1
     },
     {
-      "bytes": 18507,
+      "bytes": 19361,
       "committed": true,
       "events": 69,
       "file": "kits-shell.jsonl",
-      "fnv1a64": "6df0b258c6e7a3e6",
+      "fnv1a64": "d93a6fe82d334e64",
       "name": "kits-shell",
       "sessions": 1
     },
@@ -208,11 +208,11 @@
       "sessions": 3
     },
     {
-      "bytes": 5126,
+      "bytes": 5813,
       "committed": true,
       "events": 16,
       "file": "tools-contract.jsonl",
-      "fnv1a64": "6efee080770b6ad7",
+      "fnv1a64": "8dfcc608d2f794dc",
       "name": "tools-contract",
       "sessions": 1
     },
@@ -226,17 +226,26 @@
       "sessions": 1
     },
     {
-      "bytes": 11481,
+      "bytes": 11587,
       "committed": true,
       "events": 35,
       "file": "tools-find.jsonl",
-      "fnv1a64": "1f500517540ea78c",
+      "fnv1a64": "a0f777b29edd84fa",
       "name": "tools-find",
+      "sessions": 1
+    },
+    {
+      "bytes": 19773,
+      "committed": true,
+      "events": 66,
+      "file": "kits-shell-input.jsonl",
+      "fnv1a64": "7f957cc364362db6",
+      "name": "kits-shell-input",
       "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 3,
+  "revision": 5,
   "version": 1
 }

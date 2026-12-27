@@ -245,6 +245,13 @@ impl Inner {
                 s.last_progress.store(last, SeqCst);
             }
         }
+        self.live.flush(now);
+        let mut slots = slots;
+        for s in self.notices() {
+            if !slots.iter().any(|o| Arc::ptr_eq(o, &s)) {
+                slots.push(s);
+            }
+        }
         for s in slots {
             let me = self.clone();
             self.deps

@@ -34,7 +34,8 @@ Notes on each step:
   The command floor (`shell::floor`) refuses, at every autonomy level and
   whatever was granted: deleting a system or home folder, making a file
   system, writing straight to a disk, a fork bomb, shutting down or
-  restarting. Program names count in any case and by their last path
+  restarting. It holds for text typed into a process too
+  (`process_write`), read whole and line by line (`floor::check_typed`). Program names count in any case and by their last path
   part (`RM`, `/bin/rm`). A delete's operand is read lexically before it
   is compared with the roots: `.` parts go, `..` takes off the part
   before it, and trailing parts made only of globs (`*`, `?`, `[...]`,
@@ -48,6 +49,8 @@ Notes on each step:
   before anything is asked: an earlier "allow for this session" does not
   beat it. A tool a rule forbids outright (`*`) is not offered. A rule
   for a tool whose input cannot be read refuses with `policy.unreadable`.
+  A rule on `run_command` also covers `process_write`, and the other way
+  round, so a command typed into a running shell is refused as if run.
   For `run_command` the subjects are each simple command it would run,
   nested scripts included, as its words joined by one space and again
   as its program after prefixes such as `sudo`, and again with that

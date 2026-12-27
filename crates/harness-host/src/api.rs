@@ -75,6 +75,7 @@ impl Host {
                 }
                 acting = Some(key);
             }
+            me.shell_heard(&id);
             let queued = lock(&slot.lp).running();
             let context = me
                 .deps

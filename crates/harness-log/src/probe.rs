@@ -10,6 +10,7 @@
 //! field whose value is at fault. It runs only on the failure path.
 
 use harness_core::capture::{CaptureDelivered, CaptureEnd, CaptureStart, Transcript};
+use harness_core::process::{ProcessEnded, ProcessStopped, ProcessTyped};
 use harness_core::*;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -78,6 +79,9 @@ fn probe(kind: &str) -> Option<Probe> {
         "transcript" => culprit::<Transcript>,
         "capture.end" => culprit::<CaptureEnd>,
         "capture.delivered" => culprit::<CaptureDelivered>,
+        "process.ended" => culprit::<ProcessEnded>,
+        "process.stopped" => culprit::<ProcessStopped>,
+        "process.typed" => culprit::<ProcessTyped>,
         _ => return None,
     })
 }

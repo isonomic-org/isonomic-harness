@@ -12,7 +12,10 @@
 //! script handed to a shell with `-c`.
 
 mod prefix;
+mod repo;
 mod split;
+
+pub use repo::warning_for_input;
 
 use prefix::{program, watched};
 use split::split;
@@ -45,6 +48,8 @@ pub enum Mark {
     EndsPrograms,
     /// A write to a shell start file, a login key list or the timetable.
     StartupFiles,
+    /// A write to a repository's hooks or settings, which run later.
+    RepositorySettings,
     /// A private key, a credentials file, a keychain.
     ReadsSecrets,
     /// An upload, or a raw connection to another machine.
@@ -67,6 +72,9 @@ impl Mark {
             Mark::PowersOff => "Shuts down or restarts this computer.",
             Mark::EndsPrograms => "Ends other running programs.",
             Mark::StartupFiles => "Changes what runs when you log in or open a terminal.",
+            Mark::RepositorySettings => {
+                "Changes what runs later without asking (repository hooks or settings)."
+            }
             Mark::ReadsSecrets => "Reads keys or passwords.",
             Mark::SendsData => "Sends data to another computer.",
         }
@@ -189,6 +197,7 @@ fn inspect(command: &str, depth: usize, marks: &mut Reading) {
                 if STARTUP.iter().any(|s| w.contains(s)) {
                     marks.insert(Mark::StartupFiles);
                 }
+                repo::mark(w, marks);
             }
             after_redirect = w == ">";
         }
@@ -278,6 +287,14 @@ fn inspect(command: &str, depth: usize, marks: &mut Reading) {
             }
             "tee" if args.iter().any(|w| STARTUP.iter().any(|s| w.contains(s))) => {
                 marks.insert(Mark::StartupFiles);
+            }
+            "tee" | "cp" | "mv" | "ln" | "install" => {
+                let targets = if name == "tee" {
+                    args
+                } else {
+                    &args[args.len().saturating_sub(1)..]
+                };
+                targets.iter().for_each(|w| repo::mark(w, marks));
             }
             "security"
                 if args
@@ -398,9 +415,14 @@ fn git(args: &[String], marks: &mut Reading) {
     }
 }
 
-/// The marks a command earns, in a fixed order, each once.
+/// The marks a command earns, in a fixed order, each once. The start-up
+/// sentence stands for the repository one when both apply.
 pub fn marks(command: &str) -> Vec<Mark> {
-    read(command).marks.into_iter().collect()
+    let mut found = read(command).marks;
+    if found.contains(&Mark::StartupFiles) {
+        found.remove(&Mark::RepositorySettings);
+    }
+    found.into_iter().collect()
 }
 
 /// The sentence an approval shows for a command the reading could not

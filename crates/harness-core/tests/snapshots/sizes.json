@@ -149,19 +149,23 @@
   "shell": {
     "specs": [
       {
-        "bytes": 333,
+        "bytes": 399,
         "name": "run_command"
       },
       {
-        "bytes": 233,
+        "bytes": 287,
         "name": "process_read"
       },
       {
-        "bytes": 212,
+        "bytes": 191,
         "name": "process_stop"
+      },
+      {
+        "bytes": 379,
+        "name": "process_write"
       }
     ],
-    "total": 778
+    "total": 1256
   },
   "skills": {
     "specs": [

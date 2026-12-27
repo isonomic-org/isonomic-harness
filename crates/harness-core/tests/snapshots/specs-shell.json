@@ -8,12 +8,16 @@
           "description": "Max 2,000 characters",
           "type": "string"
         },
+        "input": {
+          "description": "Takes input later",
+          "type": "boolean"
+        },
         "path": {
           "description": "Linked folder",
           "type": "string"
         },
         "wait_seconds": {
-          "description": "Default 10; 1 to 120",
+          "description": "Default 10; 0: background",
           "type": "integer"
         }
       },
@@ -40,8 +44,12 @@
     "input_schema": {
       "properties": {
         "process": {
-          "description": "The process id run_command gave, like p1",
+          "description": "Process id, like p1",
           "type": "string"
+        },
+        "wait_seconds": {
+          "description": "Wait for output, 0 to 60",
+          "type": "integer"
         }
       },
       "required": [
@@ -63,7 +71,7 @@
     "input_schema": {
       "properties": {
         "process": {
-          "description": "The process id run_command gave, like p1",
+          "description": "Process id, like p1",
           "type": "string"
         }
       },
@@ -73,6 +81,40 @@
       "type": "object"
     },
     "kind": "engine",
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
+    "name": "process_write",
+    "description": "Send text and a key (enter, none, tab, escape, up, down, ctrl-c, ctrl-d) to the input of a running process.",
+    "input_schema": {
+      "properties": {
+        "key": {
+          "description": "Key after the text; enter if left out",
+          "type": "string"
+        },
+        "process": {
+          "description": "Process id, like p1",
+          "type": "string"
+        },
+        "text": {
+          "description": "Max 2,000 characters",
+          "type": "string"
+        }
+      },
+      "required": [
+        "process"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "executes_code",
+      "reads_private_data",
+      "ingests_untrusted_content",
+      "modifies_data",
+      "acts_outward"
+    ],
     "concurrency": "serial",
     "scope": "folder"
   }

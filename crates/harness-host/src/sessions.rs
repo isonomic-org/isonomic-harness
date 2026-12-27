@@ -104,6 +104,7 @@ impl Inner {
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
         }
+        cfg.shell = self.shell_line(&cfg);
         cfg
     }
 
