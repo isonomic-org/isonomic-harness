@@ -60,7 +60,8 @@ impl Driver {
         cfg.offer_asks();
         cfg.offer_display();
         let start = SessionStart {
-            outside_frame: false,
+            // A config that frames says so in its start, as the host does.
+            outside_frame: cfg.outside_frame,
             policy: None,
             class: SessionClass::Interactive,
             app: AppId::from("chat"),

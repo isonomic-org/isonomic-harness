@@ -57,6 +57,13 @@ impl Session {
             Some((text, kept)) => (text, Some(kept)),
             None => (String::new(), None),
         };
+        // A session no one can be asked in says so after the date. Only
+        // sessions whose start records the revision-4 fields: a log written
+        // before them is written again as it was.
+        let unattended = self.cfg.preset.class != SessionClass::Interactive;
+        if unattended && self.cfg.outside_frame && !text.is_empty() {
+            text = crate::context::with_unattended_line(&text);
+        }
         let (refs, policy) = match memory {
             Some(m) if m.policy == MemoryPolicy::Used => {
                 if m.more > 0 {

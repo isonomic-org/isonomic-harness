@@ -9,7 +9,8 @@ use crate::machine::Session;
 use crate::tools::State;
 use crate::*;
 use harness_core::access::{Access, GrantAnswer, PreviewItem};
-use harness_policy::{confirm, rememberable, Resolved, Verdict};
+use harness_core::policy_codes;
+use harness_policy::{breaker, confirm, rememberable, unattended, Resolved, Verdict};
 
 impl Session {
     /// Ask the host to resolve a kit call.
@@ -57,6 +58,16 @@ impl Session {
             Verdict::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
             Verdict::Ask(rule) => rule,
         };
+        // No one to ask: refused, nothing written for the person.
+        if self.cfg.preset.class != SessionClass::Interactive {
+            let (code, text) = (policy_codes::POLICY_UNATTENDED, unattended::NO_ONE_TEXT);
+            return self.finish(&id, ToolDone::denied_as(code, text), false);
+        }
+        // Too many refusals in this turn: not asked again.
+        if self.turn.as_ref().is_some_and(|t| t.breaker.blocks()) {
+            let (code, text) = (policy_codes::POLICY_BREAKER, breaker::BLOCK_TEXT);
+            return self.finish(&id, ToolDone::denied_as(code, text), false);
+        }
         // A call to a tool already turned down in this step, on the same
         // scope, is not asked again.
         let before = self.calls_mut().and_then(|c| {
