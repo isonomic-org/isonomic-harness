@@ -68,7 +68,8 @@ impl Hub {
             delta_cap: (cap / 4).max(8),
         });
         // Under the feeds' lock, so no delta is both in what it starts
-        // with and published to it.
+        // with and published to it. What it starts with is not held to
+        // `delta_cap`: one delta per open text, so a handful.
         let mut feeds = lock(&self.feeds);
         lock(&feed.live).deltas.extend(
             lock(&self.open)
@@ -140,8 +141,15 @@ impl Hub {
         push(&lock(&self.feeds), after, update);
     }
 
+    /// The session failed: no event will replace what its open step had
+    /// streamed, so a later subscriber does not get it.
+    pub(crate) fn forget_open(&self) {
+        lock(&self.open).clear();
+    }
+
     /// The session is gone (purged): subscribers end.
     pub(crate) fn close(&self) {
+        self.forget_open();
         for f in lock(&self.feeds).iter().filter_map(Weak::upgrade) {
             let mut l = lock(&f.live);
             l.closed = true;

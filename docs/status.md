@@ -75,8 +75,9 @@ A subscription that starts while a reply is being written first gets
 what the open step has written so far, one delta per block or running
 call, then the live pieces (`harness_host::events::open`). The durable
 event that replaces a text (the step's `assistant` or `attempt`, its
-`step.end`, the call's result, the turn's end) drops it. Nothing is
-stored; no schema or API change.
+`step.end`, the call's result, the turn's end) drops it, and so does a
+fault of the session. A running call keeps only the last 16 KiB of its
+output for this. Nothing is stored; no schema or API change.
 
 ## 2026-12-23 — Captures: the loop and the host
 

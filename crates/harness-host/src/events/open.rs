@@ -5,9 +5,14 @@
 //! the middle of a reply starts with its beginning. One merged delta per
 //! block (or per running call's output); each is dropped once a durable
 //! event replaces it: the step's `assistant` or `attempt`, its `step.end`,
-//! the call's result, or the turn's end.
+//! the call's result, or the turn's end. A running call's output keeps
+//! only its last `OUTPUT_TAIL` bytes, so a call that streams for hours
+//! holds little.
 
 use harness_core::*;
+
+/// The most of a running call's output kept for a subscriber that joins.
+pub(crate) const OUTPUT_TAIL: usize = 16 * 1024;
 
 /// The open step's deltas so far, merged.
 #[derive(Default)]
@@ -23,10 +28,29 @@ fn same_text(a: &LiveDelta, b: &LiveDelta) -> bool {
 impl OpenStep {
     /// Add a published delta to what its text has so far.
     pub(crate) fn note(&mut self, d: &LiveDelta) {
-        match self.parts.iter_mut().find(|p| same_text(p, d)) {
-            Some(p) => p.text.push_str(&d.text),
-            None => self.parts.push(d.clone()),
+        let part = match self.parts.iter_mut().position(|p| same_text(p, d)) {
+            Some(i) => {
+                self.parts[i].text.push_str(&d.text);
+                &mut self.parts[i]
+            }
+            None => {
+                self.parts.push(d.clone());
+                self.parts.last_mut().expect("just pushed")
+            }
+        };
+        if part.kind == DeltaKind::ToolOutput && part.text.len() > OUTPUT_TAIL {
+            let mut cut = part.text.len() - OUTPUT_TAIL;
+            while !part.text.is_char_boundary(cut) {
+                cut += 1;
+            }
+            part.text.drain(..cut);
         }
+    }
+
+    /// Forget everything: the session failed or is gone, and no event will
+    /// replace what it had streamed.
+    pub(crate) fn clear(&mut self) {
+        self.parts.clear();
     }
 
     /// Drop what a durable event replaces.
@@ -87,6 +111,55 @@ mod tests {
         let texts: Vec<&str> = open.so_far().map(|d| d.text.as_str()).collect();
         assert_eq!(texts, ["1, 2, 3", "count"]);
         assert_eq!(open.so_far().next().map(|d| d.after_seq), Some(3));
+    }
+
+    #[test]
+    fn a_running_call_keeps_only_the_tail_of_its_output() {
+        let mut open = OpenStep::default();
+        let line = "é".repeat(1000);
+        for _ in 0..20 {
+            open.note(&delta("stp_1", DeltaKind::ToolOutput, Some("cal_1"), &line));
+        }
+        let kept = &open.so_far().next().expect("kept").text;
+        assert!(kept.len() <= OUTPUT_TAIL && kept.len() > OUTPUT_TAIL - 4);
+        assert!(kept.ends_with('é'));
+    }
+
+    #[test]
+    fn a_retry_starts_the_text_again_and_output_after_the_reply_stays() {
+        let mut open = OpenStep::default();
+        open.note(&delta("stp_1", DeltaKind::Text, None, "first try"));
+        open.settle(&event(
+            "stp_1",
+            Event::Attempt(Attempt {
+                outcome: AttemptOutcome::Error,
+                error: None,
+                content: Vec::new(),
+                usage: None,
+                retry: 0,
+                will_retry: true,
+            }),
+        ));
+        open.note(&delta("stp_1", DeltaKind::Text, None, "again"));
+        let texts: Vec<&str> = open.so_far().map(|d| d.text.as_str()).collect();
+        assert_eq!(texts, ["again"]);
+        open.settle(&event(
+            "stp_1",
+            Event::Assistant(Assistant {
+                content: Vec::new(),
+                stop: StopReason::ToolUse,
+                stream: Vec::new(),
+                usage: None,
+                continues: None,
+            }),
+        ));
+        open.note(&delta(
+            "stp_1",
+            DeltaKind::ToolOutput,
+            Some("cal_1"),
+            "building",
+        ));
+        assert_eq!(open.so_far().count(), 1);
     }
 
     #[test]

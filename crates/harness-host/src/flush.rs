@@ -231,6 +231,7 @@ impl Inner {
         slot.failed.store(true, SeqCst);
         self.stop_work(slot);
         lock(&slot.outbox).clear();
+        slot.hub.forget_open();
         let record = AuditRecord {
             session: slot.id.clone(),
             app: slot.app.clone(),
