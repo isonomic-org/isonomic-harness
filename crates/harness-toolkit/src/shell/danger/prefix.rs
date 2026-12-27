@@ -4,7 +4,7 @@
 //! The prefixes a command may stand behind (`sudo`, `env`, `nice` and the
 //! like), with their own flags, so the program after them is found.
 
-use super::base;
+use super::program_name;
 
 const PREFIXES: &[&str] = &[
     "sudo",
@@ -106,7 +106,7 @@ fn after_flags(prefix: &str, words: &[String], mut at: usize) -> usize {
 /// after its flags, joined. `None` for any other command.
 pub(super) fn watched(words: &[String]) -> Option<String> {
     let first = words.first()?;
-    if !base(first).eq_ignore_ascii_case("watch") {
+    if program_name(first) != "watch" {
         return None;
     }
     let at = after_flags("watch", words, 1);
@@ -129,7 +129,7 @@ pub(super) fn program(words: &[String]) -> (&[String], bool) {
         });
         if is_assignment || KEYWORDS.contains(&w) {
             at += 1;
-        } else if let Some(p) = PREFIXES.iter().find(|p| base(w).eq_ignore_ascii_case(p)) {
+        } else if let Some(p) = PREFIXES.iter().find(|p| program_name(w) == **p) {
             admin |= matches!(*p, "sudo" | "doas");
             at = after_flags(p, words, at + 1);
             // `timeout` takes its duration before the program.

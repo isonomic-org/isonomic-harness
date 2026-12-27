@@ -56,6 +56,16 @@ pub fn secret_name(name: &str) -> bool {
     SECRET_WORDS.iter().any(|w| upper.contains(w))
 }
 
+/// Whether `value`, assigned to `name`, is withheld: the name says it is
+/// secret, and the value is 8 characters or more and does not start like
+/// a reference (`$`, `~`, `/`, `<`, `[`). Text (`NAME=value`) and JSON
+/// fields (`"name": "value"`) are judged alike.
+pub fn assigned_secret(name: &str, value: &str) -> bool {
+    secret_name(name)
+        && value.chars().count() >= VALUE_MIN
+        && !value.starts_with(['$', '~', '/', '<', '['])
+}
+
 /// The text with secrets replaced, and how many were replaced.
 pub fn redact(text: &str) -> (String, u32) {
     let lines: Vec<&str> = text.split('\n').collect();
@@ -156,8 +166,7 @@ fn assigned_at(s: &str, prev: Option<char>) -> Option<(usize, usize)> {
         .chars()
         .take_while(|c| !c.is_whitespace() && Some(*c) != quote)
         .collect();
-    let starts_safe = value.starts_with(['$', '~', '/', '<', '[']);
-    if value.chars().count() < VALUE_MIN || starts_safe {
+    if !assigned_secret(&s[..name_len], &value) {
         return None;
     }
     Some((at, at + value.len()))

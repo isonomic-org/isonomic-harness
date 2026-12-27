@@ -62,13 +62,23 @@ fn redact_text(text: &mut String) -> u32 {
     n
 }
 
-/// Withhold the secrets of every string in a JSON value, at any depth;
-/// keys are left as they are.
+/// Withhold the secrets of every string in a JSON value, at any depth,
+/// and the whole string of a field whose name says it is secret
+/// ([`secrets::assigned_secret`]); keys are left as they are.
 fn redact_value(value: &mut Value) -> u32 {
     match value {
         Value::String(text) => redact_text(text),
         Value::Array(items) => items.iter_mut().map(redact_value).sum(),
-        Value::Object(map) => map.values_mut().map(redact_value).sum(),
+        Value::Object(map) => map
+            .iter_mut()
+            .map(|(name, v)| match v {
+                Value::String(text) if secrets::assigned_secret(name, text) => {
+                    *text = secrets::WITHHELD.to_owned();
+                    1
+                }
+                v => redact_value(v),
+            })
+            .sum(),
         _ => 0,
     }
 }
@@ -163,5 +173,31 @@ mod tests {
         assert_eq!(all.matches(secrets::WITHHELD).count(), 3, "{all}");
         let meta = done.meta.unwrap();
         assert_eq!(meta.get("secrets_withheld"), Some(&Value::from(3_i64)));
+    }
+
+    #[test]
+    fn json_fields_named_as_secrets_are_withheld_whole() {
+        let value = Value::object([
+            ("password", Value::from("hunter22 is long")),
+            ("api_key", Value::from("plain-value-123")),
+            ("Token", Value::from("abcdefgh")),
+            ("token_path", Value::from("~/.config/x")),
+            ("secret", Value::from("short")),
+            ("title", Value::from("plain-value-123")),
+        ]);
+        let mut done = ToolDone::ok("");
+        done.content.push(Block::Json { value });
+        let effects = [Effect::IngestsUntrustedContent];
+        assert_eq!(withhold("read_url", &effects, &mut done), 3);
+        let Block::Json { value } = &done.content[1] else {
+            panic!("json block");
+        };
+        let field = |k: &str| value.get(k).and_then(Value::as_str).unwrap().to_owned();
+        for k in ["password", "api_key", "Token"] {
+            assert_eq!(field(k), secrets::WITHHELD, "{k}");
+        }
+        assert_eq!(field("token_path"), "~/.config/x");
+        assert_eq!(field("secret"), "short");
+        assert_eq!(field("title"), "plain-value-123");
     }
 }

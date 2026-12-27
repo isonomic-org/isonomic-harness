@@ -120,8 +120,11 @@ const HARMLESS_DEVICES: &[&str] = &[
 /// How deep a script inside a script is followed.
 const DEPTH: usize = 3;
 
-fn base(program: &str) -> &str {
-    program.rsplit('/').next().unwrap_or(program)
+/// A program word as the shell finds it: its last path part, lower-cased,
+/// since a file system that ignores case finds `RM` as `rm`.
+pub(crate) fn program_name(program: &str) -> String {
+    let base = program.rsplit('/').next().unwrap_or(program);
+    base.to_ascii_lowercase()
 }
 
 /// Whether a flag word holds the short flag `f` (`-rf` holds `r`), or is
@@ -193,8 +196,7 @@ fn inspect(command: &str, depth: usize, marks: &mut Reading) {
             before = None;
             continue;
         };
-        // A file system that ignores case finds `RM` as `rm`.
-        let lower = base(first).to_ascii_lowercase();
+        let lower = program_name(first);
         let name = lower.as_str();
         let args = &words[1..];
         // What the command before handed over.
@@ -413,8 +415,10 @@ pub fn read_whole(command: &str) -> bool {
 
 /// Each simple command in `command`, nested scripts included, as its
 /// words joined by one space, and again as its program after any prefixes
-/// when that differs (`sudo git push` is also `git push`). `None` when
-/// the command could not be read whole.
+/// when that differs (`sudo git push` is also `git push`), and again with
+/// the program named as the shell finds it ([`program_name`]:
+/// `/usr/bin/git push` is also `git push`). `None` when the command could
+/// not be read whole.
 pub fn simple_commands(command: &str) -> Option<Vec<String>> {
     let reading = read(command);
     if !reading.whole {
@@ -422,7 +426,15 @@ pub fn simple_commands(command: &str) -> Option<Vec<String>> {
     }
     let mut out: Vec<String> = Vec::new();
     for c in &reading.commands {
-        for words in [&c.words, &c.program] {
+        let named = c.program.split_first().map(|(p, rest)| {
+            let mut w = vec![program_name(p)];
+            w.extend_from_slice(rest);
+            w
+        });
+        for words in [Some(&c.words), Some(&c.program), named.as_ref()]
+            .into_iter()
+            .flatten()
+        {
             let line = words.join(" ");
             if !line.is_empty() && !out.contains(&line) {
                 out.push(line);
