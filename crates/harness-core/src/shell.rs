@@ -108,8 +108,10 @@ pub mod errors {
     pub const TOO_MANY: &str = "shell.too_many";
     /// The confinement could not be applied, so the command did not run.
     pub const UNCONFINED: &str = "shell.unconfined";
+    /// The command floor: the assistant never runs this command.
+    pub const FORBIDDEN: &str = "shell.forbidden";
     /// Every code of this module.
-    pub const ALL: &[&str] = &[TOO_LONG, UNKNOWN_PROCESS, TOO_MANY, UNCONFINED];
+    pub const ALL: &[&str] = &[TOO_LONG, UNKNOWN_PROCESS, TOO_MANY, UNCONFINED, FORBIDDEN];
 }
 
 #[cfg(test)]

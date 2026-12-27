@@ -83,6 +83,7 @@ impl Revised for ScopeKind {
     fn revision(&self) -> u32 {
         match self {
             ScopeKind::Audio | ScopeKind::Typing => 3,
+            ScopeKind::Screen | ScopeKind::App | ScopeKind::Store => 4,
             _ => 1,
         }
     }

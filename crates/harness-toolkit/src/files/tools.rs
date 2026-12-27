@@ -8,7 +8,7 @@
 
 use super::text::clip;
 use super::{resolve, Change, ChangeId, FileSystem, FsError, Place};
-use harness_core::access::{Access, PreviewItem, Scope};
+use harness_core::access::{Access, PreviewItem, Scope, Subjects};
 use harness_core::kits::{files_errors as code, kit_spec, KitSpec};
 use harness_core::offer::KitMember;
 use harness_core::{future::BoxFuture, CallId, Number, Remember, ScopeKind, SessionId, Value};
@@ -308,6 +308,14 @@ impl Tool for FilesTool {
 
     fn offered(&self, app: &harness_core::AppId) -> bool {
         !self.fs.linked(app).is_empty()
+    }
+
+    /// The logical path of each place the call touches (both for a move).
+    /// A path that does not resolve touches nothing: the call fails at
+    /// resolving.
+    fn subjects(&self, input: &Value, cx: &ToolCtx) -> Subjects {
+        let places = self.places(input, cx).unwrap_or_default();
+        Subjects::Listed(places.iter().map(Place::logical).collect())
     }
 
     fn access<'a>(
