@@ -293,9 +293,5 @@ fn named(allowed: &[Value]) -> String {
 }
 
 fn shorten(raw: &str) -> String {
-    let mut end = raw.len().min(80);
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    raw[..end].to_owned()
+    crate::results::head(raw, 80).to_owned()
 }

@@ -164,7 +164,8 @@ impl Session {
         for _ in 0..w.steps {
             turn.meter.step();
         }
-        turn.repeats = crate::repeat::Record::from_log(&self.events, &w.turn);
+        let sig = |c: &ToolCall| self.run_signature(c);
+        turn.repeats = crate::repeat::Record::from_log_by(&self.events, &w.turn, sig);
         turn.phase = Phase::Tools(calls);
         self.turn = Some(turn);
         true

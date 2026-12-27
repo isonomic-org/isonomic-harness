@@ -23,6 +23,7 @@
 //!   never reach history.
 
 mod ask;
+mod calls;
 mod capture;
 mod client_status;
 mod compact;

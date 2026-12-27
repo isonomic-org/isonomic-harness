@@ -23,11 +23,13 @@ mod client;
 mod coerce;
 pub mod contract;
 pub mod deadline;
+pub mod find;
 mod guard;
 mod kit;
 mod output;
 pub mod parts;
 mod registry;
+pub mod repair;
 pub mod results;
 
 pub use ask::{admit_form, check_answer, AskField, AskForm, AskKind, AskReply, Asker};
@@ -39,6 +41,7 @@ pub use guard::{field_names, guard, with_fields, GuardFailure, DEPTH_MAX, NODES_
 pub use kit::Kit;
 pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
+pub use repair::{hint, parse_input, repair_name, InputText};
 pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 
 use harness_core::access::Access;

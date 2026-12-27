@@ -39,7 +39,7 @@ fn calls_that_end_at_once_do_not_grow_the_stack() {
         d.user("Look everything up.");
         let kinds = [
             ("no_such_tool", "{}"),
-            ("lookup", "not json"),
+            ("lookup", "{not json}"),
             ("lookup", "{}"),
         ];
         let calls: Vec<(&str, &str)> = (0..CALLS).map(|n| kinds[n % kinds.len()]).collect();

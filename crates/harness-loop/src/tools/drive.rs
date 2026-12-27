@@ -7,7 +7,12 @@
 use super::State;
 use crate::machine::Session;
 use crate::*;
-use harness_tools::{guard, ToolDone};
+use harness_core::kits::runtime::tool_errors;
+use harness_tools::{guard, with_fields, ToolDone};
+
+/// The text of `tool.repeat`.
+pub(crate) const REPEAT_REFUSED: &str =
+    "This exact call was made 5 times in a row. It was not run again.";
 
 impl Session {
     /// Dispatch batches, one after another, for as long as the one before
@@ -27,7 +32,11 @@ impl Session {
             }
             if c.next >= c.batches.len() {
                 let (step, usage) = (c.step.clone(), c.usage);
+                let valid = c.calls.values().any(|x| x.valid);
                 self.end_step(step, StepOutcome::ToolCalls, Some(usage));
+                if self.strike(valid) {
+                    return;
+                }
                 return self.reply_step();
             }
             let batch = c.batches[c.next].clone();
@@ -58,11 +67,11 @@ impl Session {
                 "Only the first {most} tool calls of a step run. Make this call again, \
                  or fewer calls at a time."
             );
-            return self.finish(
-                &id,
-                ToolDone::error(runtime::errors::TOOL_TOO_MANY, &msg),
-                false,
-            );
+            return self.refused(&id, ToolDone::error(runtime::errors::TOOL_TOO_MANY, &msg));
+        }
+        let forwarded = call.notes.forwarded.is_some();
+        if let Some(done) = call.answer.clone() {
+            return self.finish(&id, done, false);
         }
         let Some(spec) = call.spec.clone() else {
             let msg = format!("There is no tool named {}.", rec.tool);
@@ -80,7 +89,15 @@ impl Session {
             }
         }
         if let Err(g) = guard(&spec, &rec.input, rec.input_raw.as_deref()) {
-            return self.finish(&id, ToolDone::error("tool.input", &g.message), false);
+            let g = match forwarded {
+                true => with_fields(g, &spec),
+                false => g,
+            };
+            return self.refused(&id, ToolDone::error("tool.input", &g.message));
+        }
+        if self.repeats_too_often(&rec) {
+            let done = ToolDone::error(tool_errors::REPEAT, REPEAT_REFUSED);
+            return self.refused(&id, done);
         }
         if spec.scope.is_some() {
             return self.resolve(id, rec, spec);
@@ -94,5 +111,20 @@ impl Session {
             None => policy.policy.evaluate(&spec, &flags),
         };
         self.judged(id, &rec, &spec, verdict);
+    }
+
+    /// Answer a call refused before it ran: it is no valid call.
+    fn refused(&mut self, id: &CallId, done: ToolDone) {
+        if let Some(call) = self.calls_mut().and_then(|c| c.calls.get_mut(id)) {
+            call.valid = false;
+        }
+        self.finish(id, done, false);
+    }
+
+    /// Whether the turn's last four results are of this very call, with
+    /// one result: a fifth would not help.
+    fn repeats_too_often(&self, rec: &ToolCall) -> bool {
+        let sig = crate::repeat::call_signature(rec);
+        self.turn.as_ref().is_some_and(|t| t.repeats.refuses(sig))
     }
 }
