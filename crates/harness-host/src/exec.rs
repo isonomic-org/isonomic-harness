@@ -163,7 +163,7 @@ impl MemorySpawner {
 
     /// Drive `fut` to completion, running background tasks meanwhile.
     pub fn block_on<T>(&self, fut: impl Future<Output = T>) -> T {
-        let mut fut = Box::pin(fut);
+        let mut fut = std::pin::pin!(fut);
         let flag = Arc::new(Task {
             fut: Mutex::new(None),
             woken: AtomicBool::new(true),
