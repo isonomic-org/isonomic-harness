@@ -247,6 +247,7 @@ impl Inner {
         };
         if *how != Remember::Session {
             g.remember(owner, session, &effect, scope, how);
+            self.audit_remember(session, owner, request, &effect, how);
             return;
         }
         // A session answer stands for a grant that asks first. One given
@@ -257,6 +258,7 @@ impl Inner {
             return;
         }
         g.remember(owner, session, &effect, scope, how);
+        self.audit_remember(session, owner, request, &effect, how);
         let slot = lock(&self.state).sessions.get(session).cloned();
         let tool = slot.and_then(|s| {
             let call = request.call.as_ref()?;
