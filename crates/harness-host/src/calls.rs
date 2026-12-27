@@ -13,6 +13,7 @@
 //! ends the command, or the process the command became, before it ends.
 
 use crate::cancel::{unless_cancelled, CancelToken};
+use crate::deadline::{timed_out, Timing};
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
 use harness_core::*;
@@ -23,10 +24,12 @@ use std::sync::Arc;
 
 /// An engine tool call still running.
 pub(crate) struct Open {
-    token: CancelToken,
+    pub(crate) token: CancelToken,
     /// The call is of a kit that ends it when asked to stop (the shell
     /// kit): it is not dropped.
-    stops_itself: bool,
+    pub(crate) stops_itself: bool,
+    /// Its deadline, armed when it started to run.
+    pub(crate) timing: Option<Timing>,
 }
 
 impl Inner {
@@ -55,6 +58,7 @@ impl Inner {
         let open = Open {
             token: token.clone(),
             stops_itself,
+            timing: Timing::arm(&spec, tool.timeout_ms(&call.input), self.now()),
         };
         {
             // Under the lock `stop_work` takes the calls with: a session
@@ -75,12 +79,24 @@ impl Inner {
             let run = CatchUnwind(Box::pin(run));
             let out = unless_cancelled(&token, s.tools.work(run)).await;
             let Some(Some(out)) = out else {
+                // Stopped at its deadline: the timeout is its result.
+                if let Some(output) = timed_out(&s, &call.call, &token) {
+                    me.apply(
+                        &s,
+                        LoopInput::Tool {
+                            call: call.call.clone(),
+                            output,
+                        },
+                    )
+                    .await;
+                }
                 settle(&s, &call.call, &token);
                 return;
             };
-            let output = match out {
-                Ok(o) => o,
-                Err(_) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
+            let output = match (timed_out(&s, &call.call, &token), out) {
+                (Some(late), _) => late,
+                (None, Ok(o)) => o,
+                (None, Err(_)) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
             };
             let input = LoopInput::Tool {
                 call: call.call.clone(),
@@ -123,8 +139,16 @@ impl Inner {
     /// stopped and answered with a timeout the model reads. False when no
     /// engine call was running.
     pub(crate) fn time_out_calls(self: &Arc<Self>, slot: &Arc<Slot>) -> bool {
-        let running = std::mem::take(&mut *lock(&slot.calls));
-        if running.is_empty() {
+        // A call with its own deadline is not hung before it: the deadline
+        // answers it.
+        let (running, timed): (Vec<_>, Vec<_>) = {
+            let mut calls = lock(&slot.calls);
+            let all = std::mem::take(&mut *calls);
+            all.into_iter().partition(|(_, o)| o.timing.is_none())
+        };
+        let any = !running.is_empty() || !timed.is_empty();
+        lock(&slot.calls).extend(timed);
+        if !any {
             return false;
         }
         for (call, open) in running {
