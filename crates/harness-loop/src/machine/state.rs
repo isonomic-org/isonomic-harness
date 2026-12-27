@@ -42,6 +42,8 @@ pub(crate) struct Turn {
     pub(crate) repeats: crate::repeat::Record,
     /// Steps in a row whose calls were all refused before they could run.
     pub(crate) strikes: u32,
+    /// Denials in a row in this turn.
+    pub(crate) breaker: harness_policy::breaker::Breaker,
 }
 
 impl Turn {
@@ -66,6 +68,7 @@ impl Turn {
             wrap_up: None,
             repeats: Default::default(),
             strikes: 0,
+            breaker: Default::default(),
         }
     }
 }

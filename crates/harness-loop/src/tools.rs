@@ -319,6 +319,28 @@ impl Session {
         answer
     }
 
+    /// Count a finished call on the turn's breaker; the third denial in a
+    /// row tells the model to stop.
+    fn note_breaker(&mut self, asked: Option<&ApprovalId>, ran: bool, done: &mut ToolDone) {
+        let basis = asked.and_then(|a| {
+            self.events.iter().rev().find_map(|e| match &e.event {
+                Event::ApprovalDecision(d) if &d.approval == a => Some(d.basis.clone()),
+                _ => None,
+            })
+        });
+        let Some(t) = self.turn.as_mut() else { return };
+        if let Some(stop) = t.breaker.note(&done.outcome, basis.as_ref(), ran) {
+            for b in &mut done.content {
+                if let Block::Text { text } = b {
+                    text.push_str("\n\n");
+                    text.push_str(stop);
+                    return;
+                }
+            }
+            done.content.push(Block::text(stop));
+        }
+    }
+
     /// Record a call's result (once) and move on when its batch is done.
     pub(crate) fn finish(&mut self, id: &CallId, done: ToolDone, ran: bool) {
         self.finish_as(id, done, ran, None);
@@ -342,6 +364,10 @@ impl Session {
         if call.state == State::Done {
             return;
         }
+        let asked = match &call.state {
+            State::Approval(a, _) => Some(a.clone()),
+            _ => None,
+        };
         call.state = State::Done;
         let (rec, began, notes) = (call.record.clone(), call.began, call.notes.clone());
         let effects = Access::narrow(call.access.as_ref(), &rec.effects);
@@ -369,6 +395,9 @@ impl Session {
         if repeat == Repeat::Note {
             done.content = repeat::with_note(done.content);
         }
+        // Counted after the repeat check, which reads the result as the
+        // tool gave it.
+        self.note_breaker(asked.as_ref(), ran, &mut done);
         let refused = done
             .error
             .as_ref()

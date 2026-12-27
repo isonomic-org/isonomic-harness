@@ -87,3 +87,19 @@ pub fn context_text(
     }
     Some((parts.join(" "), kept))
 }
+
+/// The context text with the unattended line after the date line (or
+/// first, without one).
+pub(crate) fn with_unattended_line(text: &str) -> String {
+    let line = harness_policy::unattended::CONTEXT_LINE;
+    match text
+        .strip_prefix("Current date: ")
+        .and_then(|_| text.find(")."))
+    {
+        Some(at) => {
+            let (date, rest) = text.split_at(at + 2);
+            format!("{date} {line}{rest}")
+        }
+        None => format!("{line} {text}"),
+    }
+}

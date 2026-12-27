@@ -20,6 +20,7 @@
 //!   of what an approval showed.
 
 mod approvals;
+pub mod breaker;
 mod budget;
 pub mod capture;
 pub mod deny;
@@ -27,6 +28,7 @@ pub mod memory;
 pub mod never_store;
 mod never_store_words;
 pub mod token;
+pub mod unattended;
 
 pub use approvals::{Approvals, PendingApproval};
 pub use budget::{Limits, Meter};
