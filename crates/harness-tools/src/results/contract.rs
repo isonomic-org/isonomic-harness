@@ -10,7 +10,7 @@ use harness_core::contract::{wait, Tally};
 use harness_core::*;
 
 /// Cases of [`tally`].
-pub const CASES: usize = 8;
+pub const CASES: usize = 9;
 /// The result limit the suite builds the store with.
 pub const SMALL_RESULT: usize = 4_096;
 /// The session limit the suite builds the store with.
@@ -64,13 +64,24 @@ pub fn tally<S: ResultStore>(make: impl Fn(usize, usize) -> S, limits: bool) -> 
     t.case("linked_child_reads_parent", || {
         let st = fresh();
         wait(st.put(&s1, &c(1), "parent's")).unwrap();
-        wait(st.link(&s1, &s2));
+        wait(st.link(&s1, &s2, &[c(1)]));
         assert_eq!(wait(st.read(&s2, &c(1))).as_deref(), Ok("parent's"));
+    });
+    t.case("linked_child_reads_nothing_after_the_fork", || {
+        let st = fresh();
+        wait(st.put(&s1, &c(1), "before")).unwrap();
+        wait(st.put(&s1, &c(2), "after, kept already")).unwrap();
+        wait(st.link(&s1, &s2, &[c(1)]));
+        wait(st.put(&s1, &c(3), "after")).unwrap();
+        assert_eq!(wait(st.read(&s2, &c(1))).as_deref(), Ok("before"));
+        assert_eq!(wait(st.read(&s2, &c(2))), Err(KeptError::Unknown));
+        assert_eq!(wait(st.read(&s2, &c(3))), Err(KeptError::Unknown));
+        assert_eq!(wait(st.read(&s1, &c(3))).as_deref(), Ok("after"));
     });
     t.case("forget_removes_text_and_links", || {
         let st = fresh();
         wait(st.put(&s1, &c(1), "a")).unwrap();
-        wait(st.link(&s1, &s2));
+        wait(st.link(&s1, &s2, &[c(1)]));
         wait(st.forget(std::slice::from_ref(&s1)));
         assert_eq!(wait(st.read(&s1, &c(1))), Err(KeptError::Unknown));
         assert_eq!(wait(st.read(&s2, &c(1))), Err(KeptError::Unknown));

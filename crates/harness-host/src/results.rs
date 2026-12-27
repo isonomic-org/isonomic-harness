@@ -12,6 +12,7 @@ use harness_core::offer::bytes::allowance;
 use harness_core::offer::offer;
 use harness_core::*;
 use harness_tools::{kept_text, limit_kept, limit_output, ToolDone, ToolOutput};
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::SeqCst;
 
 /// How a result is limited.
@@ -47,17 +48,16 @@ impl Inner {
             model,
             self.deps.model.caps(model).tools,
         );
-        let used = slot.step_bytes.load(SeqCst);
-        let room = match o.step_result_bytes {
+        let room = reserve(&slot.step_bytes, |used| match o.step_result_bytes {
             Some(budget) => allowance(cap, budget, used),
             None => cap,
-        };
+        });
         let done = self.cut(slot, call, limits.keeps, done, room).await;
         let bytes = match &done.truncated {
             Some(t) => (t.head_bytes + t.tail_bytes) as usize,
             None => content_bytes(&done),
         };
-        slot.step_bytes.fetch_add(bytes, SeqCst);
+        settle(&slot.step_bytes, room, bytes);
         ToolOutput::Done(done)
     }
 
@@ -86,15 +86,35 @@ impl Inner {
     /// Whether a client call's results are kept: any client tool's but an
     /// ask's, by the tool its logged call names.
     pub(crate) fn client_limits(&self, slot: &Slot, call: &CallId) -> Limits {
-        let lp = lock(&slot.lp);
-        let tool = lp.events().iter().rev().find_map(|e| match &e.event {
-            Event::ToolCall(c) if &c.call == call => Some(c.tool.clone()),
-            _ => None,
-        });
+        let tool = crate::allows::tool_of(lock(&slot.lp).events(), call);
         let ask = tool.is_some_and(|t| harness_core::ask::ask_spec(&t).is_some());
         Limits {
             kit: false,
             keeps: !ask,
+        }
+    }
+}
+
+/// Take the room `room_at(used)` gives out of the step's bytes in one
+/// step, so results that end at once never share the same room.
+fn reserve(step: &AtomicUsize, room_at: impl Fn(usize) -> usize) -> usize {
+    let used = update(step, |used| used.saturating_add(room_at(used)));
+    room_at(used)
+}
+
+/// The result took `bytes` of the `room` it reserved: the rest goes back
+/// (never below 0, the step's count being reset at a new step).
+fn settle(step: &AtomicUsize, room: usize, bytes: usize) {
+    update(step, |used| used.saturating_sub(room).saturating_add(bytes));
+}
+
+/// Set `a` to `f` of its value at once; the value it had.
+fn update(a: &AtomicUsize, f: impl Fn(usize) -> usize) -> usize {
+    let mut old = a.load(SeqCst);
+    loop {
+        match a.compare_exchange_weak(old, f(old), SeqCst, SeqCst) {
+            Ok(was) => return was,
+            Err(now) => old = now,
         }
     }
 }
@@ -108,4 +128,35 @@ fn content_bytes(done: &ToolDone) -> usize {
             other => harness_log::json_len(other),
         })
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use harness_core::offer::bytes::RESULT_FLOOR;
+
+    /// Results that end at once each reserve before the next reads the
+    /// count: together they stay within the budget and one floor each
+    /// past it, never the whole cap each.
+    #[test]
+    fn parallel_results_share_the_step_budget() {
+        let (cap, budget) = (64 * 1024, 100 * 1024);
+        let step = AtomicUsize::new(0);
+        let rooms: Vec<usize> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| reserve(&step, |used| allowance(cap, budget, used))))
+                .collect();
+            all.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let total: usize = rooms.iter().sum();
+        assert!(total <= budget + 8 * RESULT_FLOOR, "{total}");
+        assert_eq!(step.load(SeqCst), total);
+        // Each took its whole room but the first, which used 10 bytes.
+        settle(&step, rooms[0], 10);
+        assert_eq!(step.load(SeqCst), total - rooms[0] + 10);
+        // A count reset between reserve and settle stays at 0 or above.
+        step.store(0, SeqCst);
+        settle(&step, rooms[1], 0);
+        assert_eq!(step.load(SeqCst), 0);
+    }
 }

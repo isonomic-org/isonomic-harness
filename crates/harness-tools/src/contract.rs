@@ -46,7 +46,9 @@ pub fn odd_inputs() -> Vec<Value> {
     ]
 }
 
-/// Rule 5.2 for an engine tool's spec, as one sentence on failure.
+/// The spec limits of an engine tool (a short snake-case name, a one-line
+/// description, at most four flat fields with short descriptions, and the
+/// spec size), as one sentence on failure.
 pub fn check_spec_limits(spec: &ToolSpec) -> Result<(), String> {
     let name_ok = spec.name.len() <= 24
         && spec
@@ -86,7 +88,7 @@ pub fn check_spec_limits(spec: &ToolSpec) -> Result<(), String> {
     }
 }
 
-/// The tool suite: the spec fits rule 5.2, and `call` answers every one of
+/// The tool suite: the spec fits the spec limits, and `call` answers every one of
 /// `inputs` and of [`odd_inputs`] with `Done` or `Ask`, without unwinding.
 pub fn tool_tally(tool: &dyn Tool, cx: &ToolCtx, inputs: &[Value]) -> Tally {
     let mut all: Vec<Value> = inputs.to_vec();

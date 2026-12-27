@@ -58,8 +58,15 @@ pub trait ResultStore: Send + Sync {
         session: &'a SessionId,
         call: &'a CallId,
     ) -> BoxFuture<'a, Result<String, KeptError>>;
-    /// A fork: `child` may read what `parent` kept.
-    fn link<'a>(&'a self, parent: &'a SessionId, child: &'a SessionId) -> BoxFuture<'a, ()>;
+    /// A fork: `child` may read what `parent` kept for `calls`, the calls
+    /// its history holds up to the fork point, and nothing kept for a
+    /// later one.
+    fn link<'a>(
+        &'a self,
+        parent: &'a SessionId,
+        child: &'a SessionId,
+        calls: &'a [CallId],
+    ) -> BoxFuture<'a, ()>;
     /// Deletes everything kept for the sessions, and their links.
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()>;
 }

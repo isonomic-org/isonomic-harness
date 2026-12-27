@@ -466,7 +466,7 @@ impl Host {
                 title: parent_meta.title.clone(),
                 ..parent_meta
             };
-            me.forked(&id, seq, &child).await;
+            me.forked(&id, seq, &child, prefix).await;
             let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
             let new = me.new_slot(meta, lp, cfg, opt_in, &slot.cfg.preset, Some(&id));
             lock(&new.outbox).extend(outs);

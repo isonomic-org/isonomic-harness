@@ -82,6 +82,8 @@ fn one(want: &str, v: &Value) -> Option<Value> {
         },
         ("array", Value::String(s)) => match Value::parse_json(s.trim()) {
             Some(a @ Value::Array(_)) => Some(a),
+            // A list written as text is left for the guard to refuse.
+            _ if s.contains([',', '\n', '[', ']']) => None,
             _ => Some(Value::Array(vec![v.clone()])),
         },
         ("array", Value::Number(_) | Value::Bool(_)) => Some(Value::Array(vec![v.clone()])),

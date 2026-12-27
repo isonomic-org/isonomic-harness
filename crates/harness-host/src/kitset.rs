@@ -113,13 +113,27 @@ impl Inner {
         self.kits.iter().filter(of).any(|k| k.stops_calls())
     }
 
-    /// A child was forked from `parent` at `seq`: before its `open`, every
-    /// kit hears of it and the child may read its parent's kept results.
-    pub(crate) async fn forked(&self, parent: &SessionId, seq: Seq, child: &SessionId) {
+    /// A child was forked from `parent` at `seq` with the history
+    /// `prefix`: before its `open`, every kit hears of it and the child may
+    /// read the results kept for the calls that history holds.
+    pub(crate) async fn forked(
+        &self,
+        parent: &SessionId,
+        seq: Seq,
+        child: &SessionId,
+        prefix: &[SessionEvent],
+    ) {
         for k in &self.kits {
             k.fork(parent, seq, child);
         }
-        self.deps.results.link(parent, child).await;
+        let calls: Vec<CallId> = prefix
+            .iter()
+            .filter_map(|e| match &e.event {
+                Event::ToolCall(c) => Some(c.call.clone()),
+                _ => None,
+            })
+            .collect();
+        self.deps.results.link(parent, child, &calls).await;
     }
 
     /// A session was created or loaded, or forked from `from`.

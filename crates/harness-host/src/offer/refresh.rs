@@ -85,8 +85,11 @@ impl Inner {
                 .filter(|t| t.kind == ToolKind::Client);
             all.filter(|_| cfg.preset.tools.client).collect()
         };
-        let model = Some(cfg.preset.model.id.as_str());
-        let o = self.session_offer(&cfg.preset, ids, (cfg.profile.as_ref(), model), &clients);
+        // The session's own model: the one it was started on, else the
+        // preset's.
+        let model = lock(&slot.meta).model.clone();
+        let picked = (cfg.profile.as_ref(), model.as_deref());
+        let o = self.session_offer(&cfg.preset, ids, picked, &clients);
         self.place_offer(slot, &o);
         let found = o.findable.clone();
         let input = LoopInput::Offer {

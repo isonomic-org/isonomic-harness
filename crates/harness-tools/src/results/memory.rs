@@ -7,7 +7,7 @@
 use super::{head, KeptError, ResultStore, RESULT_MAX, SESSION_MAX};
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 /// The fake store: in memory, keyed by session first.
@@ -24,8 +24,8 @@ struct Kept {
     texts: BTreeMap<SessionId, Vec<(CallId, String)>>,
     /// Per session, the calls dropped for its size limit.
     gone: BTreeMap<SessionId, Vec<CallId>>,
-    /// Child to parent.
-    links: BTreeMap<SessionId, SessionId>,
+    /// Child to parent, with the calls the child may read there.
+    links: BTreeMap<SessionId, (SessionId, BTreeSet<CallId>)>,
     reads: Vec<(SessionId, CallId)>,
 }
 
@@ -89,6 +89,12 @@ impl ResultStore for MemoryResults {
         call: &'a CallId,
     ) -> BoxFuture<'a, Result<String, KeptError>> {
         let mut k = self.lock();
+        // Through a link only a call from before the fork, which the
+        // session's own link names: its history holds its ancestors' too.
+        let forked_before = k
+            .links
+            .get(session)
+            .is_some_and(|(_, calls)| calls.contains(call));
         let mut at = Some(session.clone());
         let mut seen = 0;
         while let Some(s) = at {
@@ -104,14 +110,29 @@ impl ResultStore for MemoryResults {
             if k.gone.get(&s).is_some_and(|g| g.contains(call)) {
                 return ready(Err(KeptError::Gone));
             }
+            if !forked_before {
+                break;
+            }
             seen += 1;
-            at = k.links.get(&s).cloned().filter(|_| seen < 64);
+            at = k
+                .links
+                .get(&s)
+                .map(|(p, _)| p.clone())
+                .filter(|_| seen < 64);
         }
         ready(Err(KeptError::Unknown))
     }
 
-    fn link<'a>(&'a self, parent: &'a SessionId, child: &'a SessionId) -> BoxFuture<'a, ()> {
-        self.lock().links.insert(child.clone(), parent.clone());
+    fn link<'a>(
+        &'a self,
+        parent: &'a SessionId,
+        child: &'a SessionId,
+        calls: &'a [CallId],
+    ) -> BoxFuture<'a, ()> {
+        let calls = calls.iter().cloned().collect();
+        self.lock()
+            .links
+            .insert(child.clone(), (parent.clone(), calls));
         ready(())
     }
 
@@ -122,7 +143,7 @@ impl ResultStore for MemoryResults {
             k.gone.remove(s);
             k.links.remove(s);
         }
-        k.links.retain(|_, parent| !sessions.contains(parent));
+        k.links.retain(|_, (parent, _)| !sessions.contains(parent));
         ready(())
     }
 }

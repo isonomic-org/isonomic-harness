@@ -95,6 +95,10 @@ pub const RESERVED: &[&str] = &[
     "todo",
     "plan",
     "ask_user",
+    "find_widget",
+    "memory_search",
+    "memory_write",
+    "memory_forget",
 ];
 
 /// The model-facing value of an empty input: `{}`.
