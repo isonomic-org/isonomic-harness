@@ -95,10 +95,12 @@ fn a_deny_rule_on_commands_refuses_each_simple_command_it_names() {
     let (m, exec, a, s) = shell(ScriptedExec::host());
     let rule = DenyRule::new("run_command", "git push*");
     m.grants.deny(&AppId::from("chat"), rule).unwrap();
-    for (n, command) in ["git push origin main", "make && sudo git push"]
-        .iter()
-        .enumerate()
-    {
+    let commands = [
+        "git push origin main",
+        "make && sudo git push",
+        "/usr/bin/git push origin",
+    ];
+    for (n, command) in commands.iter().enumerate() {
         run(&m, &a, &s, command);
         let r = results(&m, &s);
         assert_eq!(code(&r[n]), Some("policy.denied"), "{command}");
@@ -106,7 +108,7 @@ fn a_deny_rule_on_commands_refuses_each_simple_command_it_names() {
     }
     assert!(requests(&m, &s).is_empty(), "nothing asked");
     run(&m, &a, &s, "git status");
-    assert_eq!(results(&m, &s).len(), 2, "git status is not refused");
+    assert_eq!(results(&m, &s).len(), 3, "git status is not refused");
     assert_eq!(requests(&m, &s).len(), 1, "it asks as any command does");
     assert!(exec.ran().is_empty());
 }

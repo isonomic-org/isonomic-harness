@@ -102,6 +102,45 @@ fn the_contents_of_a_root_are_a_root_delete() {
     }
 }
 
+#[test]
+fn glob_and_dot_spellings_of_a_root_are_a_root_delete() {
+    for command in [
+        "rm -rf /**",
+        "rm -rf /usr/**",
+        "rm -rf ~/**",
+        "rm -rf /?*",
+        "rm -rf /./*",
+        "rm -rf /usr/../*",
+        "rm -rf /[a-z]*",
+        "rm -rf /etc/./",
+        "rm -rf ~/..",
+    ] {
+        assert_eq!(check(command), Some(RootDelete), "{command}");
+    }
+    for command in [
+        "rm -rf ./build",
+        "rm -rf /tmp/x/*",
+        "rm -rf /usr/local/**",
+        "rm -rf ../*",
+        "rm -rf /tmp/../tmp/x",
+    ] {
+        assert_eq!(check(command), None, "{command}");
+    }
+}
+
+#[test]
+fn floor_programs_are_found_in_any_case() {
+    for (command, floor) in [
+        ("RM -rf /", RootDelete),
+        ("/BIN/Rm -rf /", RootDelete),
+        ("MKFS.ext4 /dev/sdb1", MakesFileSystem),
+        ("Dd if=/dev/zero of=/dev/sda", WritesDisk),
+        ("SHUTDOWN -h now", PowersOff),
+    ] {
+        assert_eq!(check(command), Some(floor), "{command}");
+    }
+}
+
 // T-PRM-16-2
 #[test]
 fn quoted_text_arguments_and_unread_commands_pass() {
