@@ -49,6 +49,12 @@ still has to pass the three filters. The context record lists the linked
 folders' names when a folder tool is offered, and the model's context text
 says "Linked folders: …", so the model need not spend a call to learn them.
 
+The offer table's count is followed by byte admission per profile: a
+kit tool that does not fit is findable through `find_tool` and named in
+the system text's last line (`docs/tools.md`). The `connectors` kit's
+tools have no scope; see `docs/tools.md` for their listing, routing and
+the connector gate.
+
 ## A call
 
 1. The loop puts the call in the **resolving** state and asks the host.

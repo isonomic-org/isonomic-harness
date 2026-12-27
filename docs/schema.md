@@ -240,6 +240,12 @@ does not say whether a log can carry kit fields; the fields themselves do.
 Scope kinds and remember values are open: a reader keeps a value it does
 not know.
 
+Tools (`docs/tools.md`) add no field: `tool.result.meta` may hold
+`coerced`, `named`, `repaired`, `forwarded`, and for a connection
+`connection`, `label`, `operation`, `needs`. A cut text says
+`[cut: N bytes left out]`, kept or not. New codes: `tool.cut`,
+`tool.repeat`, `tool.too_many`, `result.*`, `connection.*`.
+
 ## Ask widgets (within revision 1)
 
 Per "Ask widgets: spec v1" (`docs/ask.md`): the `AskSpec` set in

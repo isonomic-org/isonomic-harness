@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Verdicts on the tools package 03 adds: a client tool with no declared
+//! Verdicts on the newer tools: a client tool with no declared
 //! effect under the switch, a call forwarded by `find_tool`, and a
 //! connection act under the three-flag rule.
 

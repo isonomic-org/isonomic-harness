@@ -130,8 +130,12 @@ impl Inner {
             // A kit tool comes in only through the offer filters and a
             // skill tool only with a catalog, never by being named in
             // `tools.allow`.
-            let free =
-                t.kit().is_none() && !is_skill_tool(&name) && !crate::recall::is_memory_tool(&name);
+            // The connection tools have no scope: a preset may still name
+            // them in `tools.allow`, as the built-in chat preset does.
+            let kitless = t
+                .kit()
+                .is_none_or(|k| k.kit == harness_core::kits::connectors::KIT);
+            let free = kitless && !is_skill_tool(&name) && !crate::recall::is_memory_tool(&name);
             let allowed = free && preset.tools.allow.contains(&name);
             if (allowed || named.contains(&name)) && t.offered(app) {
                 r.add_engine(t.clone());

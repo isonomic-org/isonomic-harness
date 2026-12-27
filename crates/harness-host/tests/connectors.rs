@@ -248,3 +248,26 @@ fn unverified_connection_always_asks() {
         }
     }
 }
+
+/// The built-in chat preset names the three tools in `tools.allow`, and
+/// still gets them from the kit.
+#[test]
+fn the_chat_preset_is_offered_the_connection_tools() {
+    let svc = ScriptedConnections::new();
+    mail(&svc);
+    let m = MemoryHost::builder()
+        .profile(Some(Profile::Standard))
+        .connections(svc.clone())
+        .build();
+    let app = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let made = m
+        .host
+        .create_session(&app, &PresetId::from("chat"), CreateOptions::default());
+    let s = m.block_on(made).unwrap();
+    let r = Rig { m, app, s };
+    r.turn("Hello.", &[]);
+    let first = r.offered().remove(0);
+    for n in NAMES {
+        assert!(first.iter().any(|t| t == n), "{n} in {first:?}");
+    }
+}

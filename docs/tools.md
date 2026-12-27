@@ -1,0 +1,140 @@
+# Tools: the offer, a call's way in, its result, and connected apps
+
+How the harness hands tools to the model and takes their calls back.
+`docs/kits.md` covers kits, grants and the verdict table; this page
+covers what is the same for every tool. No schema revision changes:
+every new value is a meta key, a result text or an error code.
+
+## The offer
+
+A session's tools are chosen once, when it is created or loaded, and
+again at a turn boundary when a kit's `revision()` moved
+(`harness_host::offer`). The loop holds the list a turn started with
+until the turn ends, so no `step.start.tools` changes inside a turn.
+
+1. The kit filters and count of `docs/kits.md` pick the kit tools.
+2. Byte admission (`harness_core::offer::admit_split`) fits the specs
+   in `Offer.spec_bytes` of the profile: Intel 2,048, standard 6,144,
+   high 12,288. Classes go in order: `result_read`, kit core tools,
+   tools the preset allows, the other kit tools, skill tools, client
+   tools. `find_tool` counts 320 bytes and is offered when anything is
+   left out. Ask tools are outside the bytes; their count bounds them.
+3. The offered list is sorted by name, then `result_read` and
+   `find_tool` follow the last engine tool.
+4. What did not fit is *findable*: the registry keeps it, the model
+   reaches it through `find_tool`, and the tools section of the system
+   text ends with one line: `More tools through find_tool: a, b, c.`
+   On Intel the line holds names only, within 240 bytes; elsewhere
+   `name (summary)`, within 1,024 bytes. A client tool's words never
+   enter the system text.
+
+Parallel calls of one step run a few at a time: 2 on Intel, 4 on
+standard, 8 on high (`Config.width`). The rest wait, already approved.
+
+## A call's way in
+
+Each call of a reply goes through these steps, in order
+(`harness_loop::calls`):
+
+| Step | What happens | Result when refused |
+| --- | --- | --- |
+| Too many | past the step's limit | `tool.too_many` |
+| Cut reply | the reply stopped at its limit and the input is incomplete | `tool.cut` |
+| Name | a spelling of an offered name is repaired (`meta.named` holds what was written); else unknown | `tool.unknown`, with up to two near names and a `find_tool` pointer for a findable one |
+| Input text | fences and trailing commas are taken off (`meta.repaired`) | `tool.input`, or `tool.cut` for text that ends early |
+| `find_tool` | `query` searches the findable tools; `use` and `input` run one (`meta.forwarded`) | `tool.input` |
+| Coerce | unambiguous type mistakes repaired (`meta.coerced` lists the fields) | — |
+| Guard | the schema; an engine tool takes no field its schema does not name | `tool.input` |
+| Repeat | a fifth identical call in a row | `tool.repeat` |
+| Policy | the verdict table | denied, or an approval |
+
+The logged `tool.call` holds what the model wrote; the run call holds
+the found tool and the coerced input. Three steps in a row whose calls
+are all refused end the turn (`loop.bad_calls`).
+
+`find_tool {query}` answers one line per hit, `name: description;
+fields: f type required, g type`, then `Run one with use and input.`
+A forwarded call is judged under the found tool's effects, as if it
+were called directly.
+
+## Deadlines
+
+A call's deadline is armed when it starts to run, never while it waits
+for an approval: its tool's own `timeout_ms`, else 30 s for
+`result_read` and a kit tool that only reads, 60 s for a connection
+tool; other calls have none of their own and fall to the host's hang
+watch. At the deadline the call is
+told to stop; it times out when it settles or 2 s later, as
+`tool.timeout`: `<tool> did not finish in <N> s and was stopped.` and
+`Nothing was changed.` for a tool that only reads, else `It may or may
+not have had an effect.`
+
+## A long result
+
+A text result over its cap keeps its head and tail, three quarters and
+one quarter, cut at line ends, with one line between them:
+`[cut: N bytes left out]`. A step's results share one budget: each
+takes at most what is left of the step's `step_result_bytes`. A tool
+whose results are kept (`Tool::keeps`) puts the whole text in the
+host's `ResultStore` first, and its marker says
+`[cut: N bytes left out; kept as call <id>; use result_read]`.
+`result_read {call, part, find}` reads a kept result a part at a time
+or its lines holding some text, in the calling session only; another
+session's call is `result.unknown`.
+
+## Client tools
+
+An app's call waits until its answer time (`policy.client_timeout_ms`)
+and times out as `client.timeout`; an app that is gone times its calls
+out at its own deadline as `client.gone`. Client tools take part in byte
+admission like any other; one over the budget is findable.
+
+## Connected apps
+
+The connectors kit (`harness_toolkit::ConnectorsKit`) offers
+`connections`, `connection_read` and `connection_act` when
+`Connections::offered(owner)` is true. It fetches the owner's
+connections and operations at most once a turn and answers the listing
+and every call of the turn from that snapshot. It is never logged.
+
+`connections` answers one header per connection, `handle: label
+[state]` (`ready`, `needs sign-in` or `offline`, and `, unverified`
+for a connector the engine does not vouch for), and one line per
+operation, `handle.operation (read|act): description; fields: ...`.
+Descriptions are made one line of at most 160 characters. The list is
+paged at line ends to the result cap; a part that is not the last ends
+`part P of N; give part P+1 for more`.
+
+A call is checked before the service sees it: the handle, the
+operation (exact, or the one name that differs by case, hyphen or
+underscore), the routing, the state, then the input against the
+operation's schema. `connection_read` takes only the operations of a
+verified connection marked read-only; `connection_act` takes the rest.
+A connection that needs sign-in or is offline is not called. The
+result's meta is `{connection, label, operation}`; with sign-in needed
+`{connection, label, needs: "sign_in"}`. A service error gets the
+prefix `connection.` and its message cut to 500 bytes.
+
+Everything a connector says is outside content: listing and calling
+set both session flags, so an outward call after them asks under the
+three-flag rule. The host adds one link per session, the connector
+gate: a `connection_act` call, direct or forwarded, to a connection
+that is unverified or not in the session's latest listing answers
+`Link::Ask`, so even under trusted autonomy it is asked first.
+
+A service may ask the person a question during a call through
+`ConnCall.asker`. `admit_form` declines unasked a form of more than 4
+fields, a nested field, a choice of more than 8 options, or nothing to
+answer. Until the host's asker is built, no session has one: every
+question is declined and the call fails as `connection.declined`.
+
+## Tests
+
+`harness-tools/tests` (`repair.rs`, `coerce.rs`, `guard_fields.rs`,
+`find.rs`, `cut.rs`, `client.rs`, `batches.rs`, `results.rs`);
+`harness-loop/tests` (`bad_calls.rs`, `forward.rs`, `repeat_refusal.rs`,
+`width.rs`); `harness-host/tests` (`offer_bytes.rs`, `deadlines.rs`,
+`cancel_races.rs`, `kept_results.rs`, `connectors.rs`);
+`harness-toolkit/tests/connectors.rs` with the connections suite
+(`connectors::contract`, 9 cases) over `ScriptedConnections`; the
+fixtures `tools-contract`, `tools-coerce` and `tools-find`.

@@ -83,7 +83,7 @@ fn closed_client_schema_refuses_unknown_field() {
     );
 }
 
-/// A seeded generator, as package 01's.
+/// A small seeded generator.
 struct Rng(u64);
 impl Rng {
     fn below(&mut self, n: u64) -> u64 {
