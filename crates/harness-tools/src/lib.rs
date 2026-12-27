@@ -85,7 +85,7 @@ pub trait Tool: Send + Sync {
 
     /// The call's own deadline in milliseconds. `None` or `Some(0)`: the
     /// default of its kind applies.
-    fn timeout_ms(&self, _input: &Value) -> Option<u64> {
+    fn timeout_ms(&self, _input: &Value, _cx: &ToolCtx) -> Option<u64> {
         None
     }
 

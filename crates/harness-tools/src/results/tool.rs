@@ -35,7 +35,7 @@ impl Tool for ResultRead {
             .unwrap_or_else(|| unreachable!())
     }
 
-    fn timeout_ms(&self, _: &Value) -> Option<u64> {
+    fn timeout_ms(&self, _: &Value, _: &ToolCtx) -> Option<u64> {
         Some(crate::deadline::READ_MS)
     }
 

@@ -271,3 +271,26 @@ fn the_chat_preset_is_offered_the_connection_tools() {
         assert!(first.iter().any(|t| t == n), "{n} in {first:?}");
     }
 }
+
+/// Under the trusted preset, a reviewed connector's call runs without
+/// asking, judged on the turn's own view of the connections, and each
+/// turn fetches the connections once for its gate, listing and calls.
+#[test]
+fn verified_connection_runs_without_asking_and_lists_once() {
+    let svc = ScriptedConnections::new();
+    mail(&svc);
+    let trusted = "wall_ms = 600000\n[policy]\nautonomy = \"trusted\"\n";
+    let r = rig_with(&svc, &PRESET.replace("wall_ms = 600000\n", trusted));
+    let act = "{\"connection\":\"mail-1\",\"operation\":\"send\",\"input\":\"{}\"}";
+    let before = svc.lists();
+    r.turn("Send it.", &[("connection_act", act)]);
+    assert_eq!(r.asked(), Vec::<ApprovalRule>::new());
+    assert_eq!(svc.calls().len(), 1, "the call was sent");
+    assert_eq!(
+        svc.lists() - before,
+        1,
+        "one fetch for the gate and the call"
+    );
+    r.turn("What is connected?", &[("connections", "{}")]);
+    assert_eq!(svc.lists() - before, 2, "one fetch a turn");
+}

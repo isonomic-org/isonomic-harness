@@ -13,7 +13,6 @@ use harness_core::kits::connectors::{connection_errors as code, connection_spec,
 use harness_core::kits::tool_errors;
 use harness_core::offer::KitMember;
 use harness_core::*;
-use harness_tools::deadline::CONNECTION_MS;
 use harness_tools::repair::{cut_text, distance};
 use harness_tools::{coerce, guard, parse_input, InputText, Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
@@ -128,7 +127,9 @@ impl ConnTool {
         }
     }
 
-    /// The routing refusal of rule 23.1, if any.
+    /// The refusal of a call sent to the wrong tool, if any: only a
+    /// reviewed connector's reading operations go through
+    /// `connection_read`, and those never through `connection_act`.
     fn misrouted(&self, conn: &Connection, op: &Operation) -> Option<String> {
         let label = &conn.label;
         let name = &op.name;
@@ -248,9 +249,7 @@ impl ConnTool {
             handle: handle.into(),
             operation: op.name.clone(),
             input: args,
-            deadline_ms: service
-                .deadline_ms(&cx.app, handle)
-                .unwrap_or(CONNECTION_MS),
+            deadline_ms: self.shared.deadline_ms(&cx.app, Some(handle)),
             asker: cx.asker.clone(),
         };
         match service.call_with(call).await {
@@ -318,8 +317,9 @@ impl Tool for ConnTool {
         self.which != Which::List
     }
 
-    fn timeout_ms(&self, _: &Value) -> Option<u64> {
-        Some(CONNECTION_MS)
+    fn timeout_ms(&self, input: &Value, cx: &ToolCtx) -> Option<u64> {
+        let handle = input.get("connection").and_then(Value::as_str);
+        Some(self.shared.deadline_ms(&cx.app, handle))
     }
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {

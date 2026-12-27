@@ -64,9 +64,14 @@ impl Inner {
                     return;
                 }
             };
+            // Taken while the reply comes, before the loop reads it.
+            let mut connections = me.connections_for(&s, &step);
             let mut stream = model.stream(request, token.clone());
             while let Some(item) = unless_cancelled(&token, next(&mut stream)).await {
                 let Some(item) = item else { break };
+                if let Some(fetch) = connections.take() {
+                    unless_cancelled(&token, fetch).await;
+                }
                 if token.is_cancelled() || s.gen.load(SeqCst) != gen {
                     return;
                 }

@@ -6,8 +6,9 @@
 //! operation a reviewed connector marks as only reading, and
 //! `connection_act` runs every other one, which policy asks about.
 //!
-//! The kit fetches the owner's connections and operations at most once a
-//! turn and answers the listing and every call of that turn from it.
+//! The kit fetches the owner's connections and operations once a turn
+//! and answers the listing, every call of that turn and the host's gate
+//! from it.
 //! Everything a connector says is outside content: it reaches the model
 //! only in results.
 
@@ -23,6 +24,7 @@ pub use list::{fields_text, is_read, list_text, name_ok, Listed};
 use crate::services::{Connections, Operation};
 use harness_core::future::BoxFuture;
 use harness_core::*;
+use harness_tools::deadline::{clamp_connection, CONNECTION_MS};
 use harness_tools::{Kit, Tool};
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -76,6 +78,14 @@ impl Shared {
         }
         snap
     }
+
+    /// The deadline of a call to `handle`: the engine's for it, clamped
+    /// to 1 s to 10 min, else 60 s. A listing has the 60 s.
+    pub(crate) fn deadline_ms(&self, app: &AppId, handle: Option<&str>) -> u64 {
+        handle
+            .and_then(|h| self.service.deadline_ms(app, h))
+            .map_or(CONNECTION_MS, clamp_connection)
+    }
 }
 
 /// An operation known only by its name: it acts, and takes any input.
@@ -108,12 +118,27 @@ impl ConnectorsKit {
 }
 
 impl ConnectorsKit {
+    /// Take the session's snapshot of `turn` now, unless it has one: the
+    /// host does it while a step's model reply comes, so the turn's calls
+    /// and the gate share one fetch.
+    pub fn prime(&self, app: AppId, session: SessionId, turn: TurnId) -> BoxFuture<'static, ()> {
+        let shared = self.shared.clone();
+        Box::pin(async move {
+            shared.snapshot(&app, &session, Some(&turn)).await;
+        })
+    }
+
     /// The label of `handle` and whether the engine vouches for it, from
-    /// the session's latest snapshot; `None` when the snapshot does not
-    /// hold it (or the session has none).
-    pub fn known(&self, session: &SessionId, handle: &str) -> Option<(String, bool)> {
+    /// the session's snapshot of `turn`; `None` when that snapshot does
+    /// not hold it, or the session has none taken in that turn.
+    pub fn known(
+        &self,
+        session: &SessionId,
+        turn: &TurnId,
+        handle: &str,
+    ) -> Option<(String, bool)> {
         let held = lock(&self.shared.snapshots);
-        let (_, snap) = held.get(session)?;
+        let (_, snap) = held.get(session).filter(|(at, _)| at == turn)?;
         let l = snap.iter().find(|l| l.connection.handle == handle)?;
         Some((l.connection.label.clone(), l.connection.verified))
     }

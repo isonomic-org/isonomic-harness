@@ -54,12 +54,13 @@ impl Inner {
             );
             return;
         }
+        let ctx = self.tool_ctx(slot, &call);
         let token = CancelToken::new();
         let stops_itself = self.stops_itself(tool.as_ref());
         let open = Open {
             token: token.clone(),
             stops_itself,
-            timing: Timing::arm(&spec, tool.timeout_ms(&call.input), self.now()),
+            timing: Timing::arm(&spec, tool.timeout_ms(&call.input, &ctx), self.now()),
         };
         {
             // Under the lock `stop_work` takes the calls with: a session
@@ -71,7 +72,6 @@ impl Inner {
             }
             calls.insert(call.call.clone(), open);
         }
-        let ctx = self.tool_ctx(slot, &call);
         let limits = Limits {
             kit: tool.kit().is_some(),
             keeps: tool.keeps(),
@@ -100,6 +100,10 @@ impl Inner {
             };
             let output = match (timed_out(&s, &call.call, &token), out) {
                 (Some(late), _) => late,
+                // Answered already (given up at its time limit): the
+                // tool's own answer is dropped, kept nowhere, and takes
+                // none of the step's bytes.
+                (None, _) if !still_open(&s, &call.call, &token) => return,
                 (None, Ok(o)) => o,
                 (None, Err(_)) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
             };
@@ -176,6 +180,13 @@ impl Inner {
             open.token.cancel();
         }
     }
+}
+
+/// Whether `call` is still open under `token`.
+fn still_open(slot: &Slot, call: &CallId, token: &CancelToken) -> bool {
+    lock(&slot.calls)
+        .get(call)
+        .is_some_and(|o| o.token.same(token))
 }
 
 /// A call that is over is no longer running: it goes from the open calls,

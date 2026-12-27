@@ -492,3 +492,41 @@ fn the_scripted_service_passes_the_connections_suite() {
     let t = tally(&mut Scripted::default());
     check_tally(&t, CASES, &[]).unwrap();
 }
+
+/// The gate's view: a connection is known from the snapshot of the turn
+/// asked about, never from an earlier turn's.
+#[test]
+fn known_is_only_this_turns_snapshot() {
+    let svc = mail();
+    let kit = ConnectorsKit::new(svc.clone());
+    let (app, s) = (AppId::from("chat"), SessionId::from("ses_1"));
+    let tools = kit.tools(&app, &s, &SessionClass::Interactive);
+    let list = tools
+        .iter()
+        .find(|t| t.spec().name == "connections")
+        .unwrap();
+    let (t1, t2) = (TurnId::new("trn_0001"), TurnId::new("trn_0002"));
+    assert_eq!(kit.known(&s, &t1, "mail-1"), None, "nothing taken yet");
+    run(list, empty(), &cx());
+    let seen = Some(("Work mail".to_owned(), true));
+    assert_eq!(kit.known(&s, &t1, "mail-1"), seen);
+    assert_eq!(kit.known(&s, &t1, "mail-9"), None);
+    assert_eq!(kit.known(&s, &t2, "mail-1"), None, "an earlier turn's");
+}
+
+/// A call's time limit is the engine's for its connection, held to 1 s
+/// to 10 min, else 60 s.
+#[test]
+fn call_time_limit_follows_the_connection() {
+    let svc = mail();
+    let act = tool(&svc, "connection_act");
+    let limit = |v: Value| act.timeout_ms(&v, &cx());
+    assert_eq!(limit(on("mail-1", "send")), Some(60_000));
+    svc.set_deadline("mail-1", 5_000);
+    assert_eq!(limit(on("mail-1", "send")), Some(5_000));
+    svc.set_deadline("mail-1", 10);
+    assert_eq!(limit(on("mail-1", "send")), Some(1_000));
+    svc.set_deadline("mail-1", 3_600_000);
+    assert_eq!(limit(on("mail-1", "send")), Some(600_000));
+    assert_eq!(limit(empty()), Some(60_000));
+}

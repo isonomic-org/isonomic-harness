@@ -62,7 +62,7 @@ impl Tool for Slow {
             ToolOutput::Done(ToolDone::ok("late"))
         })
     }
-    fn timeout_ms(&self, _: &Value) -> Option<u64> {
+    fn timeout_ms(&self, _: &Value, _: &harness_tools::ToolCtx) -> Option<u64> {
         Some(30_000)
     }
 }

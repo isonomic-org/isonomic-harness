@@ -67,20 +67,25 @@ watch. At the deadline the call is
 told to stop; it times out when it settles or 2 s later, as
 `tool.timeout`: `<tool> did not finish in <N> s and was stopped.` and
 `Nothing was changed.` for a tool that only reads, else `It may or may
-not have had an effect.`
+not have had an effect.` A connection call's own deadline is the one
+the engine sets for its connection, held to 1 s to 10 min. An answer the
+tool gives after its timeout is dropped: it is not kept and takes none
+of the step's bytes.
 
 ## A long result
 
 A text result over its cap keeps its head and tail, three quarters and
 one quarter, cut at line ends, with one line between them:
 `[cut: N bytes left out]`. A step's results share one budget: each
-takes at most what is left of the step's `step_result_bytes`. A tool
+takes at most what is left of the step's `step_result_bytes`, reserved
+at once so results that end together never share the same room. A tool
 whose results are kept (`Tool::keeps`) puts the whole text in the
 host's `ResultStore` first, and its marker says
 `[cut: N bytes left out; kept as call <id>; use result_read]`.
 `result_read {call, part, find}` reads a kept result a part at a time
 or its lines holding some text, in the calling session only; another
-session's call is `result.unknown`.
+session's call is `result.unknown`. A fork reads what its parent kept
+for the calls its history holds, and nothing kept for a later one.
 
 ## Client tools
 
@@ -94,8 +99,10 @@ admission like any other; one over the budget is findable.
 The connectors kit (`harness_toolkit::ConnectorsKit`) offers
 `connections`, `connection_read` and `connection_act` when
 `Connections::offered(owner)` is true. It fetches the owner's
-connections and operations at most once a turn and answers the listing
-and every call of the turn from that snapshot. It is never logged.
+connections and operations once a turn and answers the listing, every
+call of the turn and the connector gate from that snapshot. The host has
+it taken while a step's model reply comes, when the session may call
+`connection_act`. It is never logged.
 
 `connections` answers one header per connection, `handle: label
 [state]` (`ready`, `needs sign-in` or `offline`, and `, unverified`
@@ -119,7 +126,7 @@ Everything a connector says is outside content: listing and calling
 set both session flags, so an outward call after them asks under the
 three-flag rule. The host adds one link per session, the connector
 gate: a `connection_act` call, direct or forwarded, to a connection
-that is unverified or not in the session's latest listing answers
+that is unverified or not in this turn's snapshot answers
 `Link::Ask`, so even under trusted autonomy it is asked first.
 
 A service may ask the person a question during a call through
