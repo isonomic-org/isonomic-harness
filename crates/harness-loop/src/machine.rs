@@ -327,12 +327,8 @@ impl Session {
     }
 
     pub(crate) fn link_pre_step(&mut self, info: &StepInfo) -> Link {
-        for l in &mut self.links {
-            if let Link::Deny(r) = l.pre_step(info) {
-                return Link::Deny(r);
-            }
-        }
-        Link::Pass
+        use crate::interceptors::{ask_all, strict};
+        strict(ask_all(&mut self.links, |l| l.pre_step(info)))
     }
 
     // ----- turns -----

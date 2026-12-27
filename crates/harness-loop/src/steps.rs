@@ -173,11 +173,10 @@ impl Session {
             Ok(r) => r,
             Err(err) => return self.fail_step(id, purpose, err),
         };
-        for l in &mut self.links {
-            if let Link::Deny(reason) = l.request(&request) {
-                let err = ErrorInfo::new("interceptor.denied", reason);
-                return self.fail_step(id, purpose, err);
-            }
+        let said = crate::interceptors::ask_all(&mut self.links, |l| l.request(&request));
+        if let Link::Deny(reason) = crate::interceptors::strict(said) {
+            let err = ErrorInfo::new(harness_core::policy_codes::INTERCEPTOR_DENIED, reason);
+            return self.fail_step(id, purpose, err);
         }
         let estimate = request.estimate_with(view_options(&self.cfg).rate);
         self.send_request(id.clone(), &purpose, request);

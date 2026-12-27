@@ -8,7 +8,7 @@
 use crate::machine::Session;
 use crate::tools::State;
 use crate::*;
-use harness_core::access::{Access, GrantAnswer};
+use harness_core::access::{Access, GrantAnswer, PreviewItem};
 use harness_policy::{confirm, rememberable, Resolved, Verdict};
 
 impl Session {
@@ -67,6 +67,23 @@ impl Session {
             let said = crate::decide::skipped(&rec.tool, &reason);
             return self.finish(&id, ToolDone::denied(&said), false);
         }
+        // The interceptors may only tighten: a deny ends the call, an ask
+        // adds its reason to the card.
+        let screened = self
+            .calls_mut()
+            .and_then(|c| c.calls.get(&id))
+            .and_then(|c| c.screened.clone());
+        let warning = match screened {
+            Some(w) => w,
+            None => match self.screen(&id, rec) {
+                Link::Deny(reason) => {
+                    let code = harness_core::policy_codes::INTERCEPTOR_DENIED;
+                    return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+                }
+                Link::Ask(r) => Some(r),
+                Link::Pass => None,
+            },
+        };
         let (access, typed) = self
             .calls_mut()
             .and_then(|c| c.calls.get(&id))
@@ -90,6 +107,7 @@ impl Session {
             .as_ref()
             .map(|a| a.preview.clone())
             .unwrap_or_default();
+        preview.extend(warning.map(|w| PreviewItem::warning(&w)));
         preview.extend(crate::guard::finding_warning(&rule, &self.findings));
         let request = ApprovalRequest {
             approval: approval.clone(),
