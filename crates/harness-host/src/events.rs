@@ -5,7 +5,11 @@
 //! the store accepted it. Each subscriber has a bounded live queue; when it
 //! fills, the subscriber is marked lagging and reads from the store until it
 //! catches up, so the loop never waits for a subscriber. Live deltas go on
-//! a separate, smaller, lossy queue.
+//! a separate, smaller, lossy queue. A subscriber that joins while a reply
+//! is being written first gets what the open step has written so far
+//! (`events/open.rs`), then the live pieces.
+
+mod open;
 
 use crate::exec::lock;
 use harness_core::future::BoxFuture;
@@ -52,6 +56,8 @@ pub(crate) struct Hub {
     last: AtomicU64,
     /// Who waits for an event to be saved.
     waiting: Mutex<Vec<Waker>>,
+    /// What the open step has streamed so far.
+    open: Mutex<open::OpenStep>,
 }
 
 impl Hub {
@@ -61,7 +67,16 @@ impl Hub {
             cap: cap.max(1),
             delta_cap: (cap / 4).max(8),
         });
-        lock(&self.feeds).push(Arc::downgrade(&feed));
+        // Under the feeds' lock, so no delta is both in what it starts
+        // with and published to it. What it starts with is not held to
+        // `delta_cap`: one delta per open text, so a handful.
+        let mut feeds = lock(&self.feeds);
+        lock(&feed.live).deltas.extend(
+            lock(&self.open)
+                .so_far()
+                .map(|d| (d.after_seq, Update::Delta(d.clone()))),
+        );
+        feeds.push(Arc::downgrade(&feed));
         feed
     }
 
@@ -103,7 +118,9 @@ impl Hub {
     /// Publish a live delta; dropped when a subscriber's delta queue is full.
     /// A queued delta wakes the subscriber, as a durable event does.
     pub(crate) fn delta(&self, d: &LiveDelta) {
-        self.live(d.after_seq, &Update::Delta(d.clone()));
+        let feeds = lock(&self.feeds);
+        lock(&self.open).note(d);
+        push(&feeds, d.after_seq, &Update::Delta(d.clone()));
     }
 
     /// Publish live news of a capture, on the queue of the deltas.
@@ -120,20 +137,42 @@ impl Hub {
     }
 
     fn live(&self, after: Seq, update: &Update) {
-        for f in lock(&self.feeds).iter().filter_map(Weak::upgrade) {
-            let mut l = lock(&f.live);
-            if l.deltas.len() < f.delta_cap {
-                l.deltas.push_back((after, update.clone()));
-                Feed::wake(&mut l);
-            }
+        push(&lock(&self.feeds), after, update);
+    }
+
+    /// Drop what events about to be saved replace. Called before the
+    /// append, so a reader that has the events in the log and then
+    /// subscribes is never handed the text they replaced.
+    pub(crate) fn settle_open(&self, events: &[SessionEvent]) {
+        let mut open = lock(&self.open);
+        for e in events {
+            open.settle(e);
         }
+    }
+
+    /// The session failed: no event will replace what its open step had
+    /// streamed, so a later subscriber does not get it.
+    pub(crate) fn forget_open(&self) {
+        lock(&self.open).clear();
     }
 
     /// The session is gone (purged): subscribers end.
     pub(crate) fn close(&self) {
+        self.forget_open();
         for f in lock(&self.feeds).iter().filter_map(Weak::upgrade) {
             let mut l = lock(&f.live);
             l.closed = true;
+            Feed::wake(&mut l);
+        }
+    }
+}
+
+/// Queue a live update on every feed with room for it.
+fn push(feeds: &[Weak<Feed>], after: Seq, update: &Update) {
+    for f in feeds.iter().filter_map(Weak::upgrade) {
+        let mut l = lock(&f.live);
+        if l.deltas.len() < f.delta_cap {
+            l.deltas.push_back((after, update.clone()));
             Feed::wake(&mut l);
         }
     }
@@ -230,7 +269,9 @@ impl Subscription {
     /// Durable events keep their order with no gaps or duplicates. Deltas
     /// stay lossy. A delta is delivered after the event its `after_seq`
     /// names and before the next one, so it never follows the `assistant`
-    /// event that replaces it. Safe to drop between polls.
+    /// event that replaces it. A subscription that starts while a reply is
+    /// being written first gets what it has so far, one delta per block.
+    /// Safe to drop between polls.
     pub fn next_update(&mut self) -> BoxFuture<'_, Option<Update>> {
         Box::pin(self.advance(true))
     }
@@ -405,5 +446,32 @@ mod tests {
         assert_eq!(count.0.load(Ordering::SeqCst), 2);
         drop(next);
         assert_eq!(sub.deltas(), [delta("lo")]);
+    }
+
+    #[test]
+    fn a_subscriber_joining_mid_reply_starts_with_its_beginning() {
+        let hub = Hub::default();
+        let store: Arc<dyn SessionStore> = Arc::new(MemoryStore::new());
+        hub.delta(&delta("1, 2, "));
+        hub.delta(&delta("3, "));
+        let mut sub =
+            Subscription::new(store.clone(), SessionId::from("ses_0001"), 0, hub.join(64));
+        hub.delta(&delta("4"));
+        assert_eq!(sub.deltas(), [delta("1, 2, 3, "), delta("4")]);
+
+        // Once the reply is recorded, a new subscriber reads it from the log.
+        let mut end = status(1);
+        end.step = Some(StepId::from("stp_0001"));
+        end.event = Event::StepEnd(StepEnd {
+            outcome: StepOutcome::Complete,
+            duration_ms: 0,
+            usage: None,
+        });
+        // Settled before it is saved: a subscriber that joins between the
+        // save and the publish reads the reply from the log only.
+        hub.settle_open(std::slice::from_ref(&end));
+        let mut late = Subscription::new(store, SessionId::from("ses_0001"), 0, hub.join(64));
+        hub.event(&end);
+        assert!(late.deltas().is_empty());
     }
 }

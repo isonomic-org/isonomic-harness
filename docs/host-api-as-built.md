@@ -128,6 +128,11 @@ from its first publication; every such change is also in `status.md`.
   the load answers `HostError::PresetMissing(PresetRef)` (new), and
   `InvalidPreset` when it no longer passes; it never runs on another
   preset. `recover()` records either as `session.recover_failed`.
+- **A question survives a restart.** Loading a session whose open turn
+  waits only on an `ask_user` question (the step's other calls all have
+  their results, no approval is open) keeps the turn open:
+  `open_session` lists the question and `answer_question` goes on with
+  the turn. Any other open turn is sealed as `interrupted`, as before.
 - **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
   so they hold after a restart and for forks. Limits that set nothing
   record nothing.
@@ -162,7 +167,7 @@ from its first publication; every such change is also in `status.md`.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. With a model
   request open, the request is cancelled and fails with a transient
-  `model.timeout`, and the session stays open. With engine tool calls
+  `model.timeout`, tried again once at most, and the session stays open. With engine tool calls
   running, each is stopped and answered with a `tool.timeout` error,
   and the session stays open; otherwise the session fails. A request's
   token is dropped once its stream has nothing more to deliver, so
