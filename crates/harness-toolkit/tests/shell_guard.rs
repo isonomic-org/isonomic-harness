@@ -68,7 +68,7 @@ fn confinement_lists_the_protected_places() {
     let c = k.exec.last_confinement().unwrap();
     assert_eq!(c.writable, ["f1"]);
     for place in never_for("f1").iter().chain(&home_secrets()) {
-        assert!(c.never.contains(place), "{place}");
+        assert!(c.never.contains(place), "a protected place is not in never");
     }
     assert!(
         !c.never.iter().any(|n| n.starts_with("f2/")),
