@@ -71,6 +71,7 @@ fn expired_takes_only_due_approvals() {
 #[test]
 fn screen_action_is_remembered_once_only() {
     let access = Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::App,
             id: "com.example.editor".into(),
@@ -87,6 +88,7 @@ fn screen_action_is_remembered_once_only() {
         assert_eq!(rememberable(&rule, Some(&access)), Remember::Once);
     }
     let undoable = Access {
+        sensitive: false,
         reversible: true,
         ..access
     };

@@ -98,91 +98,16 @@ forgets the purged sessions' approvals.
 
 ## The files kit
 
-Eight tools over the host's `FileSystem` (`FilesKit` in `Deps.kits`; `MemoryFs` is the
-fake), specified in `harness_core::kits::FILES_SPECS`: `list_dir`,
-`read_file` and `search_files` (core, parallel, reads), then `write_file`,
-`edit_file`, `move_path`, `trash_path` and `undo_change` (serial,
-`modifies_data`). Paths are logical: a linked folder's label, then the
-path inside it. Errors are
-the `files.*` codes in `harness_core::kits::files_errors`.
-
-- **Resolving.** `access` resolves every path once, refuses what is not
-  plainly inside a linked folder, read-only folders for changes, and
-  protected names, and keeps the places for that session's call. The
-  approval preview shows whole values: the path, the text of a write, the
-  find and replace of an edit.
-- **The service checks again.** A `Place` names the app. Whatever a caller
-  puts in one, the service refuses a folder that is not linked for that
-  app now, a change in a folder linked for reading only now, a link that
-  leads out, and a protected place. Changes are tied to their call and can
-  be undone (`FileSystem::undo`), where the service says so for each
-  place the change touches (`reversible_at`, the folder's answer by
-  default), asked once at access and handed to the change itself
-  (`write_with`, `rename_with`, `trash_with`: kept or not, as that
-  call's approval said); an undo waits, with
-  `files.changed_since`, for a later change on the same places to be
-  undone first, and refuses, with `files.undo_conflict`, while a place
-  it would put back holds anything but what the change left there
-  (changed outside the engine since), or a folder above one is no longer
-  a folder. Once the person confirms, `undo_with(.., overwrite: true)`
-  puts the places back over such a change (what is there now goes to the
-  Trash, never away; a removed folder above what comes back is made
-  again) and notes that it overwrote, with what it moved. It checks
-  every place first and changes nothing if one fails; every other
-  refusal stays, a folder above that is now a file included. A purge drops what was kept for the
-  undo of the purged sessions' changes (`FileSystem::forget`): a kept
-  file's content is the person's data. `files::contract` is the suite;
-  the engine's service runs it too.
-- **`undo_change`** lets the person undo a change by asking in the chat.
-  Its one field, `path`, names a changed file or folder; empty means the
-  latest change. `access` picks the change once, from
-  `FileSystem::changes` (this session's changes that are not undone,
-  newest first; the tool asks for 32): the latest at, under or above
-  `path`, or the latest of all. The call undoes exactly that change
-  (`FileSystem::undo`), after checking it is still undoable (another
-  undo may have taken it since; then it says so, and undoes nothing).
-  Only this session's changes are found, never another session's or
-  app's, so a fork does not find its parent's. The approval names the change's folder, shows
-  "Undo" (like "Edit of Design/notes.md", "Move of A to B", "Move of A
-  to the Trash") and "Restores" for each path ("as it was before", or
-  "removed (it did not exist)"), and is not reversible (there is no
-  redo): it asks even under a standing allow, and only once. Refused at
-  access, without asking: `files.nothing_to_undo` (no such change; the
-  message names up to ten paths this chat can undo), `files.changed_since`
-  (a later change, by any session, touched its places),
-  `files.not_undoable` (made with nothing kept), `files.undo_conflict`
-  (its places were changed outside the engine since, or a folder above
-  one is no longer a folder), and the read-only,
-  not-linked and protected checks of the folder as it is linked now. The
-  result reads like "Undid the edit of Design/notes.md; it is as it was
-  before." Offered with the other changes, last: on the smallest tool
-  budget it is the first to go.
-- **Lines.** A line longer than 512 bytes is shown as several display
-  lines, and every line number counts display lines: `read_file`'s header
-  and `from_line`, `search_files` hits and `edit_file` results agree.
-- **Results fit the cap** (at least 1 KiB): listings and searches page
-  with `after`, reads with `from_line`, and pages cover the content
-  with no gap or overlap. A search's `after` is how many results were
-  already shown; its closing line counts the rest and names the value.
-- **`edit_file`** finds its place with the match ladder (`files::ladder`):
-  exact text, then whole lines ignoring trailing spaces, then ignoring
-  spaces at both ends, then with typographic punctuation folded. Each step
-  must find exactly one place. The result says which step matched and
-  shows the changed lines. Line endings and a byte order mark are kept.
-  It writes with the text it read as `FileSystem::write`'s `expect`: when
-  the file no longer holds it, nothing is written and the result is
-  `files.changed`, telling the model to read the file again. `write_file`
-  gives none; it sets the whole text, or adds to the end, by itself.
-  (`files.changed` is about a file and the caller's read of it;
-  `files.changed_since` is about an undo and a later change.)
-- **Result meta** (for the person's view, never the model): `scope` (the
-  folder's id), `backend` (`host`), `path`, `to` for a move, and
-  `pre_image` (the call id) for a change that was made and can be undone;
-  for `undo_change`, `undid` (the undone change's call id) and no
-  `pre_image`.
-  The service keeps changes by session and call.
-
-Differences from the references are in `docs/kits-deviations.md`.
+Eight tools over the host's `FileSystem`: `list_dir`, `read_file` and
+`search_files` (core, parallel, reads), then `write_file`, `edit_file`,
+`move_path`, `trash_path` and `undo_change` (serial, `modifies_data`).
+Paths are logical: a linked folder's label, then the path inside it.
+`access` resolves every path once, refuses what is not plainly inside a
+linked folder, read-only folders for changes and protected names, and
+keeps the places for that session's call; the approval preview shows
+whole values. Specs, result texts, codes, the guard, the wildcard and
+pattern subsets, documents, attachments and the two suites are in
+`kits-files.md`.
 
 ## The web and browser kits
 

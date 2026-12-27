@@ -291,6 +291,10 @@
           "description": "Continue after this name",
           "type": "string"
         },
+        "depth": {
+          "description": "Levels to show, 1 to 3",
+          "type": "integer"
+        },
         "path": {
           "description": "Folder like Design/icons, or empty",
           "type": "string"
@@ -310,11 +314,11 @@
   },
   {
     "name": "read_file",
-    "description": "Read a text file, as much as fits. The header says where to go on.",
+    "description": "Read a text file or a document as text, as much as fits. The header says where to go on.",
     "input_schema": {
       "properties": {
         "from_line": {
-          "description": "First line to show, from 1",
+          "description": "First line; -N for the last N",
           "type": "integer"
         },
         "lines": {
@@ -341,19 +345,19 @@
   },
   {
     "name": "search_files",
-    "description": "Find files by name, or lines by plain text, under a folder.",
+    "description": "Find files by name or wildcard, or lines by text or pattern, under a folder.",
     "input_schema": {
       "properties": {
         "after": {
           "description": "From the last result",
-          "type": "integer"
+          "type": "string"
         },
         "in": {
-          "description": "names or text",
+          "description": "names, text or regex",
           "type": "string"
         },
         "path": {
-          "description": "Folder to search, like Design",
+          "description": "Folder or file; may end *.md",
           "type": "string"
         },
         "query": {
@@ -411,12 +415,16 @@
     "description": "Replace one place in a text file. find must match one place; if not, give more lines.",
     "input_schema": {
       "properties": {
+        "all": {
+          "description": "Every exact match",
+          "type": "boolean"
+        },
         "find": {
           "description": "Text from the file",
           "type": "string"
         },
         "path": {
-          "description": "Like Design/notes.md",
+          "description": "Like Design/a.md",
           "type": "string"
         },
         "replace": {
@@ -433,7 +441,9 @@
     },
     "kind": "engine",
     "effects": [
-      "modifies_data"
+      "modifies_data",
+      "reads_private_data",
+      "ingests_untrusted_content"
     ],
     "concurrency": "serial",
     "scope": "folder"

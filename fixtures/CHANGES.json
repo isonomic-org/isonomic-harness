@@ -37,6 +37,16 @@
     {"fixture": "tools-contract", "digest": "8dfcc608d2f794dc", "release": "0.1.0", "reason": "the shell specs gain process_write, input and waits"},
     {"fixture": "tools-find", "digest": "a0f777b29edd84fa", "release": "0.1.0", "reason": "process_write joins the shell tools that find_tool offers"},
     {"fixture": "kits-shell", "digest": "d93a6fe82d334e64", "release": "0.1.0", "reason": "the shell specs gain process_write, input and waits, and the first result of a session names the process limits"},
-    {"fixture": "kits-shell-input", "digest": "7f957cc364362db6", "release": "0.1.0", "reason": "new: the process events of schema revision 5, input to a running command, a notice of a process that ended, a password left to the person and a cut result kept"}
+    {"fixture": "kits-shell-input", "digest": "7f957cc364362db6", "release": "0.1.0", "reason": "new: the process events of schema revision 5, input to a running command, a notice of a process that ended, a password left to the person and a cut result kept"},
+    {"fixture": "kits-files-read", "digest": "311c3457a16094ae", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
+    {"fixture": "kits-files-write", "digest": "cbfd1029e79e96fb", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
+    {"fixture": "kits-web", "digest": "8816c38c5f460c0e", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
+    {"fixture": "tools-coerce", "digest": "3fd43a78649d80bd", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
+    {"fixture": "tools-find", "digest": "e0b9ca9dd34fc10e", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
+    {"fixture": "kits-files-read", "digest": "d54a3f604569a1a3", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"},
+    {"fixture": "kits-files-write", "digest": "5a8344d12264d4f1", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"},
+    {"fixture": "kits-web", "digest": "326a91dc03a6e0eb", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"},
+    {"fixture": "files-guard", "digest": "8193e6b305f4f88e", "release": "0.1.0", "reason": "new"},
+    {"fixture": "files-attachment", "digest": "250687b22e4d2ea4", "release": "0.1.0", "reason": "new"}
   ]
 }

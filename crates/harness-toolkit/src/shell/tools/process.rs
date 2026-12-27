@@ -78,6 +78,7 @@ impl ShellTool {
         let wait = if reads { read_wait(input)? } else { 0 };
         let p = self.named(input, cx)?;
         let access = Access {
+            sensitive: false,
             scope: self.scope_of(cx, &p.folder),
             preview: vec![
                 item("Process", p.id.as_str()),

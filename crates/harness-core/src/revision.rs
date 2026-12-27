@@ -77,7 +77,11 @@ impl Revised for StepStart {
 
 impl Revised for ApprovalRequest {
     fn revision(&self) -> u32 {
-        self.scope.as_ref().map_or(1, |s| s.kind.revision())
+        let scope = self.scope.as_ref().map_or(1, |s| s.kind.revision());
+        match self.rule {
+            crate::ApprovalRule::Sensitive => scope.max(6),
+            _ => scope,
+        }
     }
 }
 

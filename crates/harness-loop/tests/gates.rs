@@ -118,6 +118,7 @@ fn decide(d: &mut Driver, approval: &ApprovalId, decision: Decision) -> Vec<Outp
 
 fn access(reversible: bool) -> Access {
     Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "fld_1".into(),

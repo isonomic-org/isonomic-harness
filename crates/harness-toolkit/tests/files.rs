@@ -6,7 +6,7 @@
 use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;
 use harness_core::*;
-use harness_toolkit::files::{files_kit, MemoryFs};
+use harness_toolkit::files::{FilesKit, MemoryFs};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
@@ -34,7 +34,7 @@ fn kit() -> Kit {
     fs.put("f1", ".git/config", "[core]");
     fs.put("f2", "todo.md", "milk\n");
     Kit {
-        tools: files_kit(fs.clone()),
+        tools: FilesKit::new(fs.clone()).tools(),
         fs,
         next: std::cell::Cell::new(0),
     }
@@ -220,6 +220,8 @@ fn one_session_never_drops_the_places_another_resolved() {
 #[test]
 fn a_folder_unlinked_or_made_read_only_after_resolving_is_refused_at_run() {
     let k = kit();
+    // A replace needs the whole file read first.
+    call(&k, "read_file", args([("path", s("Design/notes.md"))])).unwrap();
     let w = tool(&k, "write_file");
     let input = args([("path", s("Design/notes.md")), ("text", s("x"))]);
     let c = cx(&k, None);
@@ -255,7 +257,7 @@ fn paths_outside_links_read_only_and_protected_are_refused() {
     let bad = call(
         &k,
         "search_files",
-        args([("path", s("Design")), ("query", s("x")), ("in", s("regex"))]),
+        args([("path", s("Design")), ("query", s("x")), ("in", s("glob"))]),
     );
     assert_eq!(bad, Err("tool.input".into()));
 }
@@ -347,7 +349,10 @@ fn search_edit_and_read_count_lines_the_same_way() {
         ]),
     )
     .unwrap();
-    assert_eq!(found, "Design/wide.txt:4: needle here\n");
+    // One hit shows two lines each side; the wide line is three pieces.
+    let piece = format!("{}...", "y".repeat(197));
+    let want = format!("Design/wide.txt-2- {piece}\nDesign/wide.txt-3- {piece}\nDesign/wide.txt:4: needle here\nDesign/wide.txt-5- end\n");
+    assert_eq!(found, want);
     let page = call(
         &k,
         "read_file",
@@ -387,7 +392,7 @@ fn search_edit_and_read_count_lines_the_same_way() {
         ]),
     )
     .unwrap();
-    assert!(found.starts_with("Design/late.txt:3: "), "{found}");
+    assert!(found.contains("\nDesign/late.txt:3: "), "{found}");
     let page = call(
         &k,
         "read_file",
@@ -442,7 +447,10 @@ fn search_by_name_and_text_skips_vcs() {
         args([("path", s("Design")), ("query", s("tw")), ("in", s("text"))]),
     )
     .unwrap();
-    assert_eq!(found, "Design/notes.md:2: two\n");
+    assert_eq!(
+        found,
+        "Design/notes.md-1- one\nDesign/notes.md:2: two\nDesign/notes.md-3- three\n"
+    );
     let vcs = call(
         &k,
         "search_files",
@@ -468,16 +476,26 @@ fn search_goes_on_after_the_results_shown_and_refuses_a_bad_after() {
             ("after", after),
         ])
     };
+    // A few hits show context; a search that goes on shows none.
     let all = call(&k, "search_files", q(Value::Null)).unwrap();
-    assert_eq!(all, "Design/more.md:1: one more\nDesign/notes.md:1: one\n");
-    let rest = call(&k, "search_files", q(Value::from(1u64))).unwrap();
+    let context = "Design/more.md:1: one more\n--\nDesign/notes.md:1: one\nDesign/notes.md-2- two\nDesign/notes.md-3- three\n";
+    assert_eq!(all, context);
+    let rest = call(&k, "search_files", q(s("Design/more.md:1"))).unwrap();
     assert_eq!(rest, "Design/notes.md:1: one\n");
-    assert_eq!(call(&k, "search_files", q(s(" 1 "))).unwrap(), rest);
-    for bad in [s("one"), Value::from(-1i64), Value::from(true)] {
+    assert_eq!(
+        call(&k, "search_files", q(s(" Design/more.md:1 "))).unwrap(),
+        rest
+    );
+    for bad in [
+        s("one"),
+        Value::from(-1i64),
+        Value::from(true),
+        s("Notes/todo.md:1"),
+    ] {
         assert_eq!(call(&k, "search_files", q(bad)).unwrap_err(), "tool.input");
     }
-    let past = call(&k, "search_files", q(Value::from(2u64))).unwrap_err();
-    assert_eq!(past, "tool.input");
+    let past = call(&k, "search_files", q(s("Design/notes.md:1"))).unwrap();
+    assert_eq!(past, "Nothing under Design matches.\n");
 }
 
 #[test]
@@ -544,7 +562,8 @@ fn edit_uses_the_ladder_and_needs_one_place() {
     );
     assert_eq!(
         k.fs.get("f1", "notes.md").as_deref(),
-        Some("a = 1\r\nb = 2\r\nc\r\n")
+        // The replacement takes the matched line's indentation.
+        Some("  a = 1\r\n  b = 2\r\nc\r\n")
     );
 }
 

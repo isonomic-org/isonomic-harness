@@ -86,9 +86,27 @@ impl Inner {
             return Admitted::default();
         }
         let engine = self.engine_tools(app, session, &preset.class);
+        // The session's own attachments: its read tools, under a grant
+        // that covers that folder only (rule 26.6 of the files doc).
+        let attached = self.files().is_some_and(|f| f.has_attachments(session));
+        let reads = |t: &std::sync::Arc<dyn harness_tools::Tool>| {
+            attached && t.kit().is_some_and(|k| k.kit == "files" && k.core)
+        };
+        let mut held = grants.held(app, session);
+        if attached {
+            held.push(harness_core::access::HeldGrant {
+                effect: Effect::ReadsPrivateData,
+                scope: harness_core::access::Scope {
+                    kind: ScopeKind::Folder,
+                    id: harness_toolkit::files::attach::folder_id(session),
+                    label: harness_toolkit::files::attach::LABEL.into(),
+                },
+                ask_first: false,
+            });
+        }
         let tools: Vec<_> = engine
             .iter()
-            .filter(|t| t.offered(app))
+            .filter(|t| t.offered(app) || reads(t))
             .filter_map(|t| t.kit().map(|k| (t.spec(), k)))
             .collect();
         let candidates: Vec<KitCandidate<'_>> = tools
@@ -99,12 +117,7 @@ impl Inner {
                 core: k.core,
             })
             .collect();
-        let mut got = admit_split(
-            &preset.kits,
-            &candidates,
-            &grants.held(app, session),
-            budget,
-        );
+        let mut got = admit_split(&preset.kits, &candidates, &held, budget);
         // Reading and stopping a process is of no use to a session that
         // cannot start one: without `run_command` offered, no other shell
         // tool is offered or findable.
@@ -137,7 +150,10 @@ impl Inner {
                 .is_none_or(|k| k.kit == harness_core::kits::connectors::KIT);
             let free = kitless && !is_skill_tool(&name) && !crate::recall::is_memory_tool(&name);
             let allowed = free && preset.tools.allow.contains(&name);
-            if (allowed || named.contains(&name)) && t.offered(app) {
+            // A session's attachments bring the read tools without a
+            // linked folder: `named` holds them only then.
+            let core = t.kit().is_some_and(|k| k.core && k.kit == "files");
+            if (allowed || named.contains(&name)) && (t.offered(app) || core) {
                 r.add_engine(t.clone());
             }
         }

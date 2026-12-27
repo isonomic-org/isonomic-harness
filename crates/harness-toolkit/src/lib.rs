@@ -40,8 +40,8 @@ pub use browser::BrowserKit;
 #[allow(deprecated)]
 pub use connected::connected;
 pub use connectors::{ConnTool, ConnectorsKit};
+pub use files::FilesKit;
 pub use grants::{Grants, MemoryGrants, Standing};
-pub use kits::FilesKit;
 pub use now::{FixedZone, LocalZone, Now};
 pub use shell::ShellKit;
 pub use state::{PlanTool, Todo};

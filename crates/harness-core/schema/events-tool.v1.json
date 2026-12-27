@@ -76,7 +76,7 @@
         "approval": { "$ref": "session-event.v1.json#/$defs/id" },
         "call": { "$ref": "session-event.v1.json#/$defs/id" },
         "summary": { "type": "string" },
-        "rule": { "enum": ["acts_outward", "executes_code", "three_flag", "autonomy", "grant"] },
+        "rule": { "enum": ["acts_outward", "executes_code", "three_flag", "autonomy", "grant", "sensitive"] },
         "effects": { "$ref": "#/$defs/effects" },
         "expires_at": { "$ref": "session-event.v1.json#/$defs/millis" },
         "scope": { "$ref": "#/$defs/scope" },

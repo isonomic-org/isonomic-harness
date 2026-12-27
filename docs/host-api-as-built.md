@@ -283,3 +283,17 @@ from its first publication; every such change is also in `status.md`.
   host's result store, and a session offered `run_command` gets the shell
   line in its system text (`harness_loop::Config.shell`). A backend on
   Windows is not registered.
+
+## MemoryHost
+
+`harness_host::MemoryHost` is a `Host` over in-memory implementations of
+every trait: `MemoryStore`, `MemoryBlobs`, `MemoryClients`, `MemoryScopes`,
+a runtime-free `MemorySpawner`, `ManualClock`, and a `ModelClient` you supply
+(the testkit's scripted model by default). It is a public, documented type;
+the SDK's testkit exposes it through the SDK client API.
+
+Test helpers on `MemoryHost`: `app_token(app, kind)`, `shell_token()`,
+`user_action(caller, session, approval)`, `answer_action(caller, session,
+question)`, `disconnect(app)`, `reconnect(app)`,
+`advance(ms)`, `inject_panic(session)`, `inject_hang(session)`, and
+`log(session)` to read a session's events directly.

@@ -183,6 +183,8 @@ fn a_change_marked_ask_first_shows_the_whole_change_and_a_denial_keeps_the_file(
     ]);
     let long = "line\\n".repeat(600);
     let input = format!("{{\"path\":\"Design/notes.md\",\"text\":\"{long}\"}}");
+    // A whole rewrite needs the file read first.
+    b.calls(&[("read_file", "{\"path\":\"Design/notes.md\"}")]);
     b.calls(&[("write_file", &input)]);
     let req = b.requests().pop().expect("the write asks");
     assert_eq!(req.rule, ApprovalRule::Grant);
@@ -190,7 +192,7 @@ fn a_change_marked_ask_first_shows_the_whole_change_and_a_denial_keeps_the_file(
     assert_eq!(req.reversible, Some(true));
     assert_eq!(req.preview[1].value, "line\n".repeat(600));
     b.decide(false);
-    assert_eq!(b.results()[0].outcome, ToolOutcome::Denied);
+    assert_eq!(b.results()[1].outcome, ToolOutcome::Denied);
     assert_eq!(b.fs.get("f1", "notes.md").as_deref(), Some("one\ntwo\n"));
 }
 

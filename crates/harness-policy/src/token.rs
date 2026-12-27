@@ -29,6 +29,7 @@ fn rule_name(rule: &ApprovalRule) -> &str {
         ApprovalRule::ThreeFlag => "three_flag",
         ApprovalRule::Autonomy => "autonomy",
         ApprovalRule::Grant => "grant",
+        ApprovalRule::Sensitive => "sensitive",
         ApprovalRule::Other(name) => name,
     }
 }

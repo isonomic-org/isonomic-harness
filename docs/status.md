@@ -75,6 +75,37 @@ session event schema or the SDK wire.
     context carries the screen, instructions and transcript tail; the
     shell's cards for `policy.*` refusals and the Activity view of the
     new audit kinds.
+13. **Files, what is left**: the engine's service and reader run the two
+    suites; the app shows `session_changes` and the Undo control.
+
+## 2026-12-27 — Files: paged reads, guarded edits, search that goes on, undo for the person [nm]
+
+The second files round (`docs/kits-files.md`). Reads give versions and
+windows up to 64 MiB; a rewrite needs a whole read, and a change to a
+file in another state than the session saw is refused. Searches take
+wildcards and a pattern subset, go on from a cursor and show context
+when short. Edits re-indent, hint at near misses, refuse left-out
+placeholders, warn when JSON stops parsing and report a diff. Documents
+and notebooks read as text; long attachments are read on demand from
+`Attachments`. Secret-like files ask every time. The person can undo one
+change and list what a turn changed.
+
+**Schema revision 6**: the approval rule `sensitive`. Fixtures
+`files-guard` and `files-attachment` are new; `kits-files-read`,
+`kits-files-write`, `kits-web`, `tools-find` and `tools-coerce` change
+(`fixtures/CHANGES.json`). Deviations: `docs/kits-deviations-files.md`.
+
+API changes other repositories must follow:
+
+- `FileSystem` gains `open`, `read_window`, `version`, `find`, `write_if`,
+  `undo_check` and `undo_keep`, each with a default; `FileSystem::search`
+  and `files_kit(fs)` are deprecated (`FilesKit::new`, `with_reader`).
+- `DocumentReader` is a new trait; the engine's service runs
+  `contract::v2::run_v2` and its reader `run_reader`, naming its skips.
+- The rule `sensitive` only adds an ask and loosens nothing.
+- `Host::undo_change`, `Host::session_changes`, `UndoReport`,
+  `ChangedFile`, `ChangeState`, `HostError::Tool`, `Target::Undo`;
+  `FilesKit::protect`, `reader`, `attached`, `has_attachments`, `undone`.
 
 ## 2026-12-27 — Shell: input to running commands, waits, notices, limits and the person's own controls [nm]
 

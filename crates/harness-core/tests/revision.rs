@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 5; only the header rule keeps old
+    // The writer's own revision is 6; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 5);
+    assert_eq!(SCHEMA_REVISION, 6);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 5);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 6);
     // The process events are revision 5.
     let ended = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"process.ended","process":"p1","code":0,"reason":"exit"}"#,

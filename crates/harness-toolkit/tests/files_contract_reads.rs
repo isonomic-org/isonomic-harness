@@ -32,6 +32,7 @@ impl FileSystem for ReadsOnly {
     fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>> {
         self.0.read(at, max)
     }
+    #[allow(deprecated)]
     fn search<'a>(
         &'a self,
         at: &'a Place,

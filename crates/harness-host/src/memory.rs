@@ -219,7 +219,7 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
             // No rewind is offered here yet.
             Target::Rewind { .. } => None,
             // Not tied to anything pending: it expires instead.
-            Target::Capture { .. } | Target::ProcessInput { .. } => {
+            Target::Capture { .. } | Target::ProcessInput { .. } | Target::Undo { .. } => {
                 let slot = st.sessions.get(s)?;
                 (!slot.failed.load(SeqCst)).then(|| Open {
                     owner: slot.app.clone(),

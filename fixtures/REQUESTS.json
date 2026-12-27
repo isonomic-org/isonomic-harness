@@ -10,11 +10,11 @@
     "asks": "e6322eb90754d103",
     "components": "c837127cd92f2e40",
     "kits-offer": "dbbabbf48ddae57e",
-    "kits-files-read": "82a8fecc46406fba",
-    "kits-files-write": "fcd7b79271074c4c",
+    "kits-files-read": "c61db15fa39af013",
+    "kits-files-write": "9809a90b5416a064",
     "skills-basic": "34de34909d058e95",
     "kits-shell": "3ebf0693af28ad8d",
-    "kits-web": "996351478aec0b03",
+    "kits-web": "32eee956ea4f451e",
     "kits-browser": "afe17ed7ed631452",
     "memory": "7ab3dcc9ec933e0b",
     "faults-model": "91160f3882ab8dfc",
@@ -24,8 +24,10 @@
     "compact-request": "5ae1d3c3e51518aa",
     "dictation": "580b4745c83e6d48",
     "tools-contract": "bcd511f39cc2883e",
-    "tools-coerce": "e4d001777ab5ddd6",
-    "tools-find": "21e6f9a5bf33bafb",
-    "kits-shell-input": "267e824a61880be6"
+    "tools-coerce": "bfdb6824969566e7",
+    "tools-find": "6785c7c3b37a7858",
+    "kits-shell-input": "267e824a61880be6",
+    "files-guard": "1d266caf8c7523bb",
+    "files-attachment": "605cd10119e7ade8"
   }
 }

@@ -9,7 +9,7 @@
 
 use harness_core::*;
 use harness_toolkit::files::contract::wait;
-use harness_toolkit::files::{files_kit, MemoryFs, MIN_CAP};
+use harness_toolkit::files::{FilesKit, MemoryFs, MIN_CAP};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
@@ -120,7 +120,8 @@ fn read_pages_fit_the_cap_and_cover_the_file_exactly() {
         } else {
             "d".into()
         };
-        let path = format!("{dir}/{}", g.name());
+        // A text extension: a random one may name a binary kind.
+        let path = format!("{dir}/{}.txt", g.name());
         let content = g.content();
         read_covers(&format!("case {case}"), &path, &content, g.cap());
     }
@@ -132,7 +133,7 @@ fn read_covers(case: &str, path: &str, content: &str, cap: usize) {
     let fs = Arc::new(MemoryFs::new());
     fs.link("chat", "f1", "Design", false);
     fs.put("f1", path, content);
-    let tools = files_kit(fs);
+    let tools = FilesKit::new(fs).tools();
     let mut from = 1u64;
     let mut seen = String::new();
     let mut n = 0;
@@ -143,7 +144,9 @@ fn read_covers(case: &str, path: &str, content: &str, cap: usize) {
             ("from_line", Value::from(from)),
         ]);
         let page = body(&run(&tools, n, "read_file", input, cap));
-        let (header, text) = page.split_once('\n').unwrap();
+        let (header, text) = page
+            .split_once('\n')
+            .unwrap_or_else(|| panic!("{case}: {path}: {page}"));
         seen.push_str(text);
         match header.split("from_line = ").nth(1) {
             Some(next) => {
@@ -177,7 +180,7 @@ fn list_covers(case: &str, mut names: Vec<String>, cap: usize) -> u32 {
         fs.put("f1", &format!("d/{name}"), "x");
     }
     fs.mkdir("f1", "d");
-    let tools = files_kit(fs);
+    let tools = FilesKit::new(fs).tools();
     let mut after = String::new();
     let mut rows = 0;
     let mut n = 0;
@@ -290,7 +293,7 @@ fn search_pages_cover_every_hit_once_in_order() {
             let path = format!("{}/{}", g.name(), g.name());
             fs.put("f1", &path, &g.content());
         }
-        let tools = files_kit(fs);
+        let tools = FilesKit::new(fs).tools();
         let cap = g.cap();
         let text = g.below(2) == 0;
         // Every generated name starts with `n`, so a name search pages.
@@ -359,7 +362,7 @@ fn roots_cover(case: &str, linked: &[&str], cap: usize) -> u32 {
     }
     let mut labels: Vec<&str> = linked.to_vec();
     labels.sort_unstable();
-    let tools = files_kit(fs);
+    let tools = FilesKit::new(fs).tools();
     let mut after = String::new();
     let mut seen = Vec::new();
     let mut n = 0;
@@ -398,7 +401,7 @@ fn a_long_name_takes_a_page_of_its_own_or_is_named_as_too_long() {
     for (i, label) in ["Alpha", "Beta", long.as_str(), "Zeta"].iter().enumerate() {
         fs.link("chat", &format!("f{i}"), label, false);
     }
-    let tools = files_kit(fs.clone());
+    let tools = FilesKit::new(fs.clone()).tools();
     let list = |n: u32, after: &str| {
         let input = Value::object([("path", s("")), ("after", s(after))]);
         run(&tools, n, "list_dir", input, MIN_CAP)
@@ -440,7 +443,7 @@ fn every_other_result_fits_the_cap() {
             fs.put("f0", &path, &g.content());
             paths.push(path);
         }
-        let tools = files_kit(fs);
+        let tools = FilesKit::new(fs).tools();
         let cap = g.cap();
         let path = format!("{label}/{}", paths[0]);
         let query = g.word(3000);

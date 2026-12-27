@@ -52,6 +52,8 @@ every such change is also in `status.md`.
 | `presets.put(preset)` | `put_preset(caller, toml)` → `PresetRef` | app (own namespace) | Validates and stores a new version. Limits and policy may only be tightened from the host defaults. A preset whose text, or whose composed prompt, is over `MESSAGE_MAX` as JSON is `InvalidPreset`, with a diagnostic at the top or at `prompt`; a text over the bound is not stored, nor is one under a built-in's id. |
 | `artifacts.get(id, version)` | `get_artifact(caller, id, version)` → `ArtifactVersion` | owner app, shell | Metadata from the log, body from `BlobStore`. |
 | `artifacts.list(session)` | `list_artifacts(caller, session)` → `Vec<ArtifactMeta>` | owner app, shell | |
+| `files.undo(session, call, user_action_token, overwrite)` *(proposed)* | `undo_change(caller, session, call, token, overwrite)` → `UndoReport` | shell; the owning first-party app | Undoes one file change with the person's Undo token; `overwrite` sends newer content to the Trash. Writes no event (`kits-files.md`). |
+| `files.changes(session, turn)` *(proposed)* | `session_changes(caller, session, turn)` → `Vec<ChangedFile>` | owner app, shell | The files a turn or the session changed, from the log. |
 | `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK session decides whether it rides on `agents`. |
 
 ### Engine-only calls (not in the SDK)
@@ -97,7 +99,7 @@ pub struct PurgeReport { pub sessions: u64, pub events: u64, pub blobs: u64 }
 `ClassNotSupported`, `InvalidPreset(diagnostics)`, `NotAtTurnBoundary`,
 `ContinueRefused(reason)`, `NotAllowedToDecide`, `MissingUserAction`,
 `AlreadyDecided`, `SessionFailed`, `InvalidTools(reason)`,
-`InvalidInput(reason)`, `Store(..)`, `Model(..)`. Errors inside a
+`InvalidInput(reason)`, `Tool { code, message }`, `Store(..)`, `Model(..)`. Errors inside a
 turn are not call errors: they are recorded in the log (`attempt`, a
 `tool.result` with outcome `error`, `turn.end(failed)`).
 
@@ -260,17 +262,8 @@ harness-log are the export format.
 
 ## MemoryHost
 
-`harness_host::MemoryHost` is a `Host` over in-memory implementations of
-every trait: `MemoryStore`, `MemoryBlobs`, `MemoryClients`, `MemoryScopes`,
-a runtime-free `MemorySpawner`, `ManualClock`, and a `ModelClient` you supply
-(the testkit's scripted model by default). It is a public, documented type;
-the SDK's testkit exposes it through the SDK client API.
-
-Test helpers on `MemoryHost`: `app_token(app, kind)`, `shell_token()`,
-`user_action(caller, session, approval)`, `answer_action(caller, session,
-question)`, `disconnect(app)`, `reconnect(app)`,
-`advance(ms)`, `inject_panic(session)`, `inject_hang(session)`, and
-`log(session)` to read a session's events directly.
+`harness_host::MemoryHost`, a `Host` over in-memory traits, and its test
+helpers: `host-api-as-built.md`.
 
 ## As built
 

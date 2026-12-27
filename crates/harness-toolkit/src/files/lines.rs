@@ -194,39 +194,98 @@ fn around(piece: &str, at: usize) -> String {
 /// case: each one's number (from 1) and the text around its first match.
 /// A match belongs to the display line it starts on.
 pub fn matching_lines(content: &str, needle: &str) -> Vec<(usize, String)> {
-    let mut out = Vec::new();
     if needle.is_empty() {
-        return out;
+        return Vec::new();
     }
+    let mut out = Vec::new();
+    each_line(content, |first, line, pieces| {
+        let (low, from) = lowered(line);
+        let starts = low.match_indices(needle).map(|(at, _)| from[at]);
+        place(first, pieces, starts, &mut out);
+    });
+    out
+}
+
+/// Like [`matching_lines`], with the matcher given: it returns the byte
+/// offset of the leftmost match in a whole line, without its ending.
+pub fn matching_lines_by(
+    content: &str,
+    find: &dyn Fn(&str) -> Option<usize>,
+) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    each_line(content, |first, line, pieces| {
+        let bare = line.trim_end_matches(['\r', '\n']);
+        place(first, pieces, find(bare).into_iter(), &mut out);
+    });
+    out
+}
+
+/// Each whole line with the display line it starts on and its pieces.
+fn each_line(content: &str, mut f: impl FnMut(usize, &str, &[&str])) {
     let mut number = 0;
     let mut pieces = Vec::new();
     for line in whole_lines(content) {
         pieces.clear();
         cut(line, &mut pieces);
-        let first = number + 1;
+        f(number + 1, line, &pieces);
         number += pieces.len();
-        let (low, from) = lowered(line);
-        let mut piece = 0;
-        let mut start = 0;
-        let mut last = None;
-        for (at, _) in low.match_indices(needle) {
-            let at = from[at];
-            while at >= start + pieces[piece].len() {
-                start += pieces[piece].len();
-                piece += 1;
-            }
-            if last != Some(piece) {
-                out.push((first + piece, around(pieces[piece], at - start)));
-                last = Some(piece);
-            }
+    }
+}
+
+/// One row per display line that holds a match start.
+fn place(
+    first: usize,
+    pieces: &[&str],
+    starts: impl Iterator<Item = usize>,
+    out: &mut Vec<(usize, String)>,
+) {
+    let (mut piece, mut start, mut last) = (0, 0, None);
+    for at in starts {
+        while at >= start + pieces[piece].len() && piece + 1 < pieces.len() {
+            start += pieces[piece].len();
+            piece += 1;
+        }
+        if last != Some(piece) {
+            out.push((first + piece, around(pieces[piece], at - start)));
+            last = Some(piece);
         }
     }
-    out
+}
+
+/// A display line as a context row shows it: without its ending, at most
+/// [`SHOWN_HIT`] bytes, with `...` at the end when cut.
+pub fn context_text(line: &str) -> String {
+    let bare = line.trim_end_matches(['\r', '\n']);
+    if bare.len() <= SHOWN_HIT {
+        return bare.to_owned();
+    }
+    let mut end = SHOWN_HIT - 3;
+    while !bare.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &bare[..end])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // T-FIL-03-1
+    #[test]
+    fn a_1300_byte_line_is_three_display_lines() {
+        let content = format!("{}\nb\n", "a".repeat(1300));
+        let lens: Vec<usize> = display_lines(&content).iter().map(|l| l.len()).collect();
+        assert_eq!(lens, [512, 512, 277, 2]);
+        assert_eq!(display_starts(&content), [1, 4]);
+    }
+
+    #[test]
+    fn a_matcher_finds_lines_as_the_plain_search_does() {
+        let content = "Alpha\nbeta\r\nalphabet\n";
+        let by = matching_lines_by(content, &|l: &str| l.to_lowercase().find("alpha"));
+        assert_eq!(by, matching_lines(content, "alpha"));
+        assert_eq!(context_text(&format!("{}\n", "x".repeat(300))).len(), 200);
+    }
 
     #[test]
     fn endings_are_kept_and_the_first_is_preferred() {

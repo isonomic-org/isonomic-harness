@@ -5,31 +5,42 @@
 //! models what the tools rely on a real service for: links per app, checked
 //! again at every call; read-only folders; protected names; links on disk,
 //! followed only while they stay in the folder; never replacing on a move;
-//! a Trash; the text check; and pre-images, so every change can be undone,
-//! unless it was told to keep nothing.
-//! It passes [`super::contract`].
+//! a Trash; text detection; a version per place; a search walk with ignore
+//! rules and limits; and pre-images, so every change can be undone, unless
+//! it was told to keep nothing. Knobs let a test make a folder case-blind,
+//! a walk slow or yielding, and a second writer step into a change.
+//! It passes [`super::contract`] and [`super::contract::v2`].
 
-use super::lines::matching_lines;
-use super::{ChangeId, ChangeKind, Entry, FsError, FsResult, Hit, Linked, Place};
-use harness_core::kits::files_errors as code;
-use harness_core::AppId;
+use super::contract::v2::{Meddle, Moment};
+use super::{ChangeId, ChangeKind, Linked};
+use harness_core::{AppId, Millis};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
+mod find;
+mod ops;
+mod search;
 mod service;
 mod undo;
+mod window;
 
-/// A node: a file's text, a folder, or a link to a path.
+/// A node: a file's bytes, a folder, a link to a path, a file whose size
+/// is all there is of it, or something that is not a regular file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Node {
-    File(String),
+    File(Vec<u8>),
     Dir,
     /// A link on disk: to a path in a folder, or `None` for anywhere
     /// outside every linked folder.
     Link(Option<(String, String)>),
+    /// A file of this size with no content to read (for size refusals).
+    Hollow(u64),
+    /// A device, a pipe or a socket.
+    Special,
 }
 
-type Nodes = BTreeMap<(String, String), Node>;
+type Key = (String, String);
+type Nodes = BTreeMap<Key, Node>;
 
 /// What a change replaced, for its undo: the places it touched as they
 /// were, and nothing else in the folder.
@@ -59,6 +70,25 @@ struct PreImage {
     forgotten: bool,
 }
 
+/// The walk's limits and its virtual costs.
+struct Walk {
+    entries: u64,
+    seconds: u32,
+    cost_ms: u64,
+    yield_every: usize,
+}
+
+impl Default for Walk {
+    fn default() -> Self {
+        Walk {
+            entries: 50_000,
+            seconds: 10,
+            cost_ms: 0,
+            yield_every: 0,
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     links: HashMap<AppId, Vec<Linked>>,
@@ -70,6 +100,18 @@ struct State {
     /// with what it moved to the Trash.
     overwrote: Vec<(ChangeId, Vec<String>)>,
     clock: i64,
+    /// One counter per place, kept when the place is removed.
+    versions: HashMap<Key, u64>,
+    /// Modification times: when a writer put the file, or put by a test.
+    mtimes: HashMap<Key, Millis>,
+    /// Folders whose names compare without letter case.
+    blind: Vec<String>,
+    /// What the next change does at a moment, once.
+    meddles: Vec<(Moment, Meddle)>,
+    walk: Walk,
+    visited: u64,
+    dropped: u32,
+    opened: Vec<String>,
 }
 
 /// Folders in memory.
@@ -92,29 +134,6 @@ fn join(dir: &str, name: &str) -> String {
     } else {
         format!("{dir}/{name}")
     }
-}
-
-/// A forgiving name match: every character of `query`, in order, without
-/// case. More when the characters run together and start early; `None`
-/// when they are not all there.
-fn score(name: &str, query: &str) -> Option<u32> {
-    let name: Vec<char> = name.to_lowercase().chars().collect();
-    let mut at = 0;
-    let (mut score, mut last): (u32, Option<usize>) = (0, None);
-    for q in query.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
-        let i = (at..name.len()).find(|&i| name[i] == q)?;
-        score += if last == Some(i.wrapping_sub(1)) {
-            8
-        } else {
-            1
-        };
-        if i == 0 {
-            score += 4;
-        }
-        last = Some(i);
-        at = i + 1;
-    }
-    Some(score)
 }
 
 impl MemoryFs {
@@ -154,7 +173,35 @@ impl MemoryFs {
 
     /// Put a file, making its parent folders.
     pub fn put(&self, folder: &str, path: &str, text: &str) {
-        self.insert(folder, path, Node::File(text.into()));
+        self.put_bytes(folder, path, text.as_bytes());
+    }
+
+    /// Put a file of any bytes, making its parent folders.
+    pub fn put_bytes(&self, folder: &str, path: &str, bytes: &[u8]) {
+        self.insert(folder, path, Node::File(bytes.to_vec()));
+    }
+
+    /// Put a file with its modification time.
+    pub fn put_at(&self, folder: &str, path: &str, text: &str, modified: Millis) {
+        self.put(folder, path, text);
+        let key = (folder.to_owned(), path.to_owned());
+        self.state().mtimes.insert(key, modified);
+    }
+
+    /// Put an entry with a size and no content, for the size refusals.
+    pub fn put_hollow(&self, folder: &str, path: &str, size: u64) {
+        self.insert(folder, path, Node::Hollow(size));
+    }
+
+    /// Put an entry that is not a regular file (a pipe).
+    pub fn special(&self, folder: &str, path: &str) {
+        self.insert(folder, path, Node::Special);
+    }
+
+    /// Names in `folder` compare without letter case from now on;
+    /// listings show the stored spelling.
+    pub fn case_blind(&self, folder: &str) {
+        self.state().blind.push(folder.into());
     }
 
     /// Make a folder and its parents.
@@ -171,16 +218,72 @@ impl MemoryFs {
 
     fn insert(&self, folder: &str, path: &str, node: Node) {
         let mut s = self.state();
-        Self::make_parents(&mut s.nodes, folder, path);
-        s.nodes.insert((folder.into(), path.into()), node);
+        Self::set(&mut s, (folder.into(), path.into()), node);
     }
 
-    /// A file's text.
+    /// Put a node as a writer does: its parents made, its version moved on.
+    fn set(s: &mut State, key: Key, node: Node) {
+        Self::make_parents(&mut s.nodes, &key.0, &key.1);
+        Self::touch(s, &key);
+        // Written now: its time stays when the clock moves on.
+        s.mtimes.insert(key.clone(), s.clock.max(0) as u64);
+        s.nodes.insert(key, node);
+    }
+
+    /// The place's next version.
+    fn touch(s: &mut State, key: &Key) {
+        *s.versions.entry(key.clone()).or_insert(0) += 1;
+    }
+
+    /// A file's text, when it is UTF-8.
     pub fn get(&self, folder: &str, path: &str) -> Option<String> {
+        self.bytes(folder, path)
+            .and_then(|b| String::from_utf8(b).ok())
+    }
+
+    /// A file's bytes.
+    pub fn bytes(&self, folder: &str, path: &str) -> Option<Vec<u8>> {
         match self.state().nodes.get(&(folder.into(), path.into())) {
-            Some(Node::File(t)) => Some(t.clone()),
+            Some(Node::File(b)) => Some(b.clone()),
             _ => None,
         }
+    }
+
+    /// The next change's `at` moment does `what`, once.
+    pub fn meddle(&self, at: Moment, what: Meddle) {
+        self.state().meddles.push((at, what));
+    }
+
+    /// The walk stops after `entries` entries or `seconds` seconds.
+    pub fn walk_limits(&self, entries: u64, seconds: u32) {
+        let mut s = self.state();
+        s.walk.entries = entries;
+        s.walk.seconds = seconds;
+    }
+
+    /// Each visited entry costs this much virtual time.
+    pub fn walk_cost_ms(&self, per_entry: u64) {
+        self.state().walk.cost_ms = per_entry;
+    }
+
+    /// The walk's future is pending once after every `every` entries.
+    pub fn walk_yield(&self, every: usize) {
+        self.state().walk.yield_every = every;
+    }
+
+    /// Entries visited by all walks.
+    pub fn visited(&self) -> u64 {
+        self.state().visited
+    }
+
+    /// Walks dropped before their end.
+    pub fn dropped_walks(&self) -> u32 {
+        self.state().dropped
+    }
+
+    /// Paths (`folder/path`) whose content was read since the last call.
+    pub fn opened(&self) -> Vec<String> {
+        std::mem::take(&mut self.state().opened)
     }
 
     /// The undos that overwrote what was changed outside the engine since
@@ -199,7 +302,7 @@ impl MemoryFs {
             .filter(|((f, _), _)| f == folder)
             .map(|((_, p), n)| {
                 let body = match n {
-                    Node::File(t) => Some(t.clone()),
+                    Node::File(t) => Some(String::from_utf8_lossy(t).into_owned()),
                     _ => None,
                 };
                 (p.clone(), body)
@@ -218,351 +321,5 @@ impl MemoryFs {
             nodes.entry((folder.into(), p.into())).or_insert(Node::Dir);
             p = parent(p);
         }
-    }
-
-    /// Where `at` really is: the folder must still be linked for the app,
-    /// and every link on the way must stay inside the folder.
-    fn locate(s: &State, at: &Place) -> FsResult<String> {
-        let linked = s
-            .links
-            .get(&at.app)
-            .and_then(|l| l.iter().find(|f| f.id == at.folder));
-        if linked.is_none() {
-            return Err(FsError::new(
-                code::NOT_LINKED,
-                format!("Permission denied: {} is not a linked folder.", at.label),
-            ));
-        }
-        let outside = || {
-            FsError::new(
-                code::OUTSIDE_FOLDER,
-                format!("{} leads out of {}.", at.logical(), at.label),
-            )
-        };
-        let mut path = at.path.clone();
-        for _ in 0..16 {
-            let mut so_far = String::new();
-            let mut jumped = None;
-            for seg in path.split('/').filter(|s| !s.is_empty()) {
-                so_far = join(&so_far, seg);
-                match s.nodes.get(&(at.folder.clone(), so_far.clone())) {
-                    Some(Node::Link(Some((f, to)))) if *f == at.folder => {
-                        jumped = Some((so_far.len(), to.clone()));
-                        break;
-                    }
-                    Some(Node::Link(_)) => return Err(outside()),
-                    Some(Node::File(_)) if so_far.len() < path.len() => {
-                        return Err(FsError::new(
-                            code::NOT_FOUND,
-                            format!("{so_far} in {} is a file, not a folder.", at.label),
-                        ))
-                    }
-                    _ => {}
-                }
-            }
-            match jumped {
-                None => {
-                    let real = Place {
-                        path: path.clone(),
-                        ..at.clone()
-                    };
-                    if real.in_vcs() {
-                        return Err(FsError::new(
-                            code::PROTECTED,
-                            "Version-control metadata is not read or changed by these tools.",
-                        ));
-                    }
-                    return Ok(path);
-                }
-                Some((len, to)) => {
-                    let joined = format!("{to}{}", &path[len..]);
-                    path = joined.trim_start_matches('/').to_owned();
-                }
-            }
-        }
-        Err(outside())
-    }
-
-    fn writable(s: &State, at: &Place) -> FsResult<String> {
-        let path = Self::locate(s, at)?;
-        let read_only = s.links[&at.app]
-            .iter()
-            .find(|f| f.id == at.folder)
-            .is_some_and(|f| f.read_only);
-        if read_only {
-            return Err(FsError::new(
-                code::READ_ONLY,
-                format!("{} is linked for reading only.", at.label),
-            ));
-        }
-        let real = Place {
-            path: path.clone(),
-            ..at.clone()
-        };
-        if at.protected() || real.protected() || path.is_empty() {
-            return Err(FsError::new(
-                code::PROTECTED,
-                format!("{} is not changed by these tools.", at.logical()),
-            ));
-        }
-        Ok(path)
-    }
-
-    /// A folder that holds a protected place is not moved or trashed.
-    fn holds_no_protected(s: &State, at: &Place, path: &str) -> FsResult<()> {
-        let held = s.nodes.keys().any(|(f, p)| {
-            let inside = Place {
-                path: p.clone(),
-                ..at.clone()
-            };
-            *f == at.folder && under(p, path) && inside.protected()
-        });
-        if held {
-            return Err(FsError::new(
-                code::PROTECTED,
-                format!("{} holds a protected place.", at.logical()),
-            ));
-        }
-        Ok(())
-    }
-
-    fn node(s: &State, folder: &str, path: &str) -> Option<Node> {
-        if path.is_empty() {
-            return Some(Node::Dir);
-        }
-        s.nodes.get(&(folder.to_owned(), path.to_owned())).cloned()
-    }
-
-    fn missing(at: &Place) -> FsError {
-        FsError::new(code::NOT_FOUND, format!("Nothing is at {}.", at.logical()))
-    }
-
-    fn entry(name: &str, n: &Node, clock: i64) -> Entry {
-        Entry {
-            name: name.to_owned(),
-            dir: matches!(n, Node::Dir),
-            size: match n {
-                Node::File(t) => t.len() as u64,
-                _ => 0,
-            },
-            modified: clock,
-        }
-    }
-
-    fn stat_now(&self, at: &Place) -> FsResult<Option<Entry>> {
-        let s = self.state();
-        let path = Self::locate(&s, at)?;
-        Ok(Self::node(&s, &at.folder, &path).map(|n| Self::entry(at.name(), &n, s.clock)))
-    }
-
-    fn list_now(&self, at: &Place) -> FsResult<Vec<Entry>> {
-        let s = self.state();
-        let path = Self::locate(&s, at)?;
-        match Self::node(&s, &at.folder, &path) {
-            None => return Err(Self::missing(at)),
-            Some(Node::Dir) => {}
-            Some(_) => {
-                return Err(FsError::new(
-                    code::NOT_FOUND,
-                    format!("{} is a file, not a folder.", at.logical()),
-                ))
-            }
-        }
-        Ok(s.nodes
-            .iter()
-            .filter(|((f, p), _)| *f == at.folder && !p.is_empty() && parent(p) == path)
-            .map(|((_, p), n)| Self::entry(p.rsplit('/').next().unwrap_or(p), n, s.clock))
-            .collect())
-    }
-
-    fn read_now(&self, at: &Place, max: usize) -> FsResult<String> {
-        let s = self.state();
-        let path = Self::locate(&s, at)?;
-        match Self::node(&s, &at.folder, &path) {
-            Some(Node::File(t)) if t.len() > max => Err(FsError::new(
-                code::TOO_LARGE,
-                format!("{} is {} bytes; the limit is {max}.", at.logical(), t.len()),
-            )),
-            Some(Node::File(t)) if t.contains('\0') => Err(FsError::new(
-                code::NOT_TEXT,
-                format!("{} is not a text file.", at.logical()),
-            )),
-            Some(Node::File(t)) => Ok(t),
-            Some(_) => Err(FsError::new(
-                code::NOT_TEXT,
-                format!("{} is a folder.", at.logical()),
-            )),
-            None => Err(Self::missing(at)),
-        }
-    }
-
-    fn search_now(&self, at: &Place, query: &str, text: bool) -> FsResult<Vec<Hit>> {
-        let s = self.state();
-        let root = Self::locate(&s, at)?;
-        match Self::node(&s, &at.folder, &root) {
-            Some(Node::Dir) => {}
-            Some(_) => {
-                return Err(FsError::new(
-                    code::NOT_FOUND,
-                    format!("{} is a file; search a folder.", at.logical()),
-                ))
-            }
-            None => return Err(Self::missing(at)),
-        }
-        let mut ranked: Vec<(u32, Hit)> = Vec::new();
-        let needle = query.to_lowercase();
-        for ((f, p), n) in &s.nodes {
-            let inside = Place {
-                path: p.clone(),
-                ..at.clone()
-            };
-            if *f != at.folder || p.is_empty() || !under(p, &root) || inside.in_vcs() {
-                continue;
-            }
-            let rest = p[root.len()..].trim_start_matches('/');
-            let shown = if rest.is_empty() {
-                at.path.trim_start_matches('/').to_owned()
-            } else {
-                join(&at.path, rest).trim_start_matches('/').to_owned()
-            };
-            match (n, text) {
-                (Node::File(body), true) if !body.contains('\0') => {
-                    for (number, piece) in matching_lines(body, &needle) {
-                        let hit = Hit {
-                            path: shown.clone(),
-                            dir: false,
-                            line: Some((number, piece)),
-                        };
-                        ranked.push((0, hit));
-                    }
-                }
-                (Node::Link(_), _) | (_, true) => {}
-                (node, false) => {
-                    let name = p.rsplit('/').next().unwrap_or(p);
-                    if let Some(sc) = score(name, query) {
-                        ranked.push((
-                            sc,
-                            Hit {
-                                path: shown,
-                                dir: matches!(node, Node::Dir),
-                                line: None,
-                            },
-                        ));
-                    }
-                }
-            }
-        }
-        ranked.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.path.cmp(&y.path)));
-        Ok(ranked.into_iter().map(|(_, h)| h).collect())
-    }
-
-    fn write_now(
-        &self,
-        at: &Place,
-        text: &str,
-        append: bool,
-        expect: Option<&str>,
-        by: &ChangeId,
-        keep: bool,
-    ) -> FsResult<()> {
-        let mut s = self.state();
-        let path = Self::writable(&s, at)?;
-        let key = (at.folder.clone(), path.clone());
-        let now = s.nodes.get(&key);
-        if matches!(now, Some(Node::Dir)) {
-            return Err(FsError::new(
-                code::EXISTS,
-                format!("{} is a folder.", at.logical()),
-            ));
-        }
-        // Checked under the same lock as the write, so nothing comes between.
-        if let Some(read) = expect {
-            if !matches!(now, Some(Node::File(t)) if t == read) {
-                return Err(FsError::new(
-                    code::CHANGED,
-                    format!(
-                        "{} changed since it was read. Read it again, then make the change.",
-                        at.logical()
-                    ),
-                ));
-            }
-        }
-        let new = match (now, append) {
-            (Some(Node::File(old)), true) => format!("{old}{text}"),
-            _ => text.to_owned(),
-        };
-        Self::keep(&mut s, at, by, &[&path], None, (ChangeKind::Write, keep));
-        Self::make_parents(&mut s.nodes, &at.folder, &path);
-        s.nodes.insert(key, Node::File(new));
-        Self::left(&mut s);
-        Ok(())
-    }
-
-    fn rename_now(&self, from: &Place, to: &Place, by: &ChangeId, keep: bool) -> FsResult<()> {
-        if from.folder != to.folder {
-            return Err(FsError::new(
-                code::CROSS_FOLDER,
-                "Moves stay inside one linked folder.",
-            ));
-        }
-        let mut s = self.state();
-        let (src, dst) = (Self::writable(&s, from)?, Self::writable(&s, to)?);
-        if Self::node(&s, &from.folder, &src).is_none() {
-            return Err(Self::missing(from));
-        }
-        if Self::node(&s, &to.folder, &dst).is_some() {
-            return Err(FsError::new(
-                code::EXISTS,
-                format!("Something is already at {}.", to.logical()),
-            ));
-        }
-        Self::holds_no_protected(&s, from, &src)?;
-        if under(&dst, &src) {
-            return Err(FsError::new(
-                code::EXISTS,
-                "A folder cannot move inside itself.",
-            ));
-        }
-        Self::keep(
-            &mut s,
-            from,
-            by,
-            &[&src, &dst],
-            None,
-            (ChangeKind::Move, keep),
-        );
-        let moved: Vec<(String, String)> = s
-            .nodes
-            .keys()
-            .filter(|(f, p)| *f == from.folder && under(p, &src))
-            .cloned()
-            .collect();
-        Self::make_parents(&mut s.nodes, &to.folder, &dst);
-        for key in moved {
-            if let Some(n) = s.nodes.remove(&key) {
-                let rest = &key.1[src.len()..];
-                s.nodes
-                    .insert((to.folder.clone(), format!("{dst}{rest}")), n);
-            }
-        }
-        Self::left(&mut s);
-        Ok(())
-    }
-
-    fn trash_now(&self, at: &Place, by: &ChangeId, keep: bool) -> FsResult<()> {
-        let mut s = self.state();
-        let path = Self::writable(&s, at)?;
-        if Self::node(&s, &at.folder, &path).is_none() {
-            return Err(Self::missing(at));
-        }
-        Self::holds_no_protected(&s, at, &path)?;
-        let name = format!("{}/{}", at.folder, path);
-        let how = (ChangeKind::Trash, keep);
-        Self::keep(&mut s, at, by, &[&path], Some(name.clone()), how);
-        s.nodes
-            .retain(|(f, p), _| !(*f == at.folder && under(p, &path)));
-        s.trash.push(name);
-        Self::left(&mut s);
-        Ok(())
     }
 }

@@ -7,7 +7,7 @@
 use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;
 use harness_core::*;
-use harness_toolkit::files::{files_kit, ChangeId, FileSystem, MemoryFs, READ_MAX};
+use harness_toolkit::files::{ChangeId, FileSystem, FilesKit, MemoryFs, READ_MAX};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::cell::Cell;
 use std::sync::Arc;
@@ -36,7 +36,7 @@ fn kit() -> Kit {
     fs.put("f1", "sub/AGENTS.md", "rules");
     fs.put("f2", "todo.md", "milk\n");
     Kit {
-        tools: files_kit(fs.clone()),
+        tools: FilesKit::new(fs.clone()).tools(),
         fs,
         next: Cell::new(0),
     }
@@ -289,6 +289,8 @@ fn links_on_disk_never_lead_out_or_to_a_protected_place() {
     let list = args([("path", s("Design/to-notes"))]);
     assert_eq!(err(k.go("list_dir", list)), code::OUTSIDE_FOLDER);
     assert_eq!(err(k.read("Design/vcs/config")), code::PROTECTED);
+    // A replace needs a full read first; the service then refuses it.
+    k.read("Design/rules").unwrap();
     assert_eq!(err(k.write("Design/rules", "x")), code::PROTECTED);
     assert_eq!(err(k.read("Design/loop-a")), code::OUTSIDE_FOLDER);
     assert_eq!(k.fs.get("f2", "todo.md").as_deref(), Some("milk\n"));
@@ -326,12 +328,13 @@ fn an_edit_on_crlf_text_keeps_crlf_line_endings_at_the_line_steps() {
     k.edit("Design/w.txt", "two\nthree", "2\n3\n4").unwrap();
     assert_eq!(
         k.fs.get("f1", "w.txt").as_deref(),
-        Some("one\r\n2\r\n3\r\n4\r\n")
+        // The replacement takes the matched lines' indentation.
+        Some("one\r\n  2\r\n  3\r\n  4\r\n")
     );
     // Lone carriage returns too.
     k.fs.put("f1", "m.txt", "a\r b \rc");
     k.edit("Design/m.txt", "b\nc", "B\nC").unwrap();
-    assert_eq!(k.fs.get("f1", "m.txt").as_deref(), Some("a\rB\rC"));
+    assert_eq!(k.fs.get("f1", "m.txt").as_deref(), Some("a\r B\r C"));
 }
 
 #[test]
@@ -374,7 +377,7 @@ fn empty_files_and_empty_text() {
     assert_eq!(k.fs.get("f1", "e.md").as_deref(), Some(""));
     assert_eq!(k.read("Design/e.md").unwrap(), "Design/e.md is empty.\n");
     assert_eq!(err(k.edit("Design/e.md", "x", "y")), code::NO_MATCH);
-    assert_eq!(err(k.edit("Design/notes.md", "", "y")), code::NO_MATCH);
+    assert_eq!(err(k.edit("Design/notes.md", "", "y")), "tool.input");
     let add = args([
         ("path", s("Design/e.md")),
         ("text", s("tail")),
@@ -386,7 +389,7 @@ fn empty_files_and_empty_text() {
         .starts_with("Appended 4 bytes"));
     assert_eq!(k.fs.get("f1", "e.md").as_deref(), Some("tail"));
     // A write over a folder is refused and the folder stays.
-    assert_eq!(err(k.write("Design/sub", "x")), code::EXISTS);
+    assert_eq!(err(k.write("Design/sub", "x")), code::IS_FOLDER);
     assert_eq!(k.fs.get("f1", "sub/AGENTS.md").as_deref(), Some("rules"));
     // A file used as a folder.
     assert_eq!(err(k.write("Design/notes.md/x", "x")), code::NOT_FOUND);
@@ -468,14 +471,14 @@ fn large_files_page_and_files_over_the_limit_are_refused() {
     assert!(page(60_001).contains("past the end"));
     let huge = "a\n".repeat(READ_MAX / 2 + 1);
     k.fs.put("f1", "huge.txt", &huge);
-    assert_eq!(err(k.read("Design/huge.txt")), code::TOO_LARGE);
-    assert_eq!(err(k.edit("Design/huge.txt", "a", "b")), code::TOO_LARGE);
-    let r = k.go_cap(
-        "read_file",
-        args([("path", s("Design/huge.txt"))]),
-        Some(1024),
+    // Over the whole-read limit a file is read by window; it is still
+    // too large to change.
+    let window = k.read("Design/huge.txt").unwrap();
+    assert!(
+        window.starts_with("Design/huge.txt, lines 1 to "),
+        "{window}"
     );
-    assert_eq!(err(r), code::TOO_LARGE);
+    assert_eq!(err(k.edit("Design/huge.txt", "a", "b")), code::TOO_LARGE);
 }
 
 #[test]
@@ -530,7 +533,8 @@ fn search_fits_the_cap_and_counts_what_it_leaves_out() {
     let shown = r.lines().filter(|l| l.starts_with("Design/s/")).count();
     let last = r.lines().last().unwrap();
     let left: usize = last.split(' ').next().unwrap().parse().unwrap();
-    assert_eq!(shown + left, 600, "{last}");
+    // A content search asks the service for 250 lines at most.
+    assert_eq!(shown + left, 250, "{last}");
 }
 
 #[test]
@@ -541,6 +545,7 @@ fn every_change_is_undone_by_its_call_only_for_its_app() {
         call: CallId::from(call.as_str()),
     };
     let before = k.fs.snapshot("f1");
+    k.read("Design/notes.md").unwrap();
     let w = by(k.next_call());
     k.write("Design/notes.md", "gone").unwrap();
     let e = by(k.next_call());
@@ -567,6 +572,7 @@ fn every_change_is_undone_by_its_call_only_for_its_app() {
     // Undoing again, or after the session is forgotten, changes nothing.
     poll(k.fs.undo(&app, &w)).unwrap();
     assert_eq!(k.fs.snapshot("f1"), before);
+    k.read("Design/notes.md").unwrap();
     let w2 = by(k.next_call());
     k.write("Design/notes.md", "later").unwrap();
     poll(k.fs.forget(&[SessionId::from("s1")])).unwrap();

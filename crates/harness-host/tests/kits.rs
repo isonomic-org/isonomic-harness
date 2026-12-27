@@ -72,6 +72,7 @@ impl Tool for FolderTool {
                 return Err(ToolDone::error("files.no_folder", "Name a folder."));
             }
             Ok(Access {
+                sensitive: false,
                 scope: folder(&id),
                 preview: Vec::new(),
                 reversible: true,

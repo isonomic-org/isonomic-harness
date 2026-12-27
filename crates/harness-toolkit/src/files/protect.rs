@@ -9,7 +9,7 @@
 //! service compares what it opened.
 
 /// Version-control metadata folders, at any depth.
-pub const VCS: &[&str] = &[".git", ".hg", ".svn", ".jj"];
+pub const VCS: &[&str] = &[".git", ".hg", ".svn", ".jj", ".bzr", ".sl"];
 /// Folders of settings and keys, at any depth.
 pub const SETTINGS: &[&str] = &[".vscode", ".idea", ".isonomic", ".ssh"];
 /// Files that are protected wherever they are: the instruction file and

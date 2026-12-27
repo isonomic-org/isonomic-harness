@@ -218,6 +218,11 @@ impl Policy {
         if let Some(GrantAnswer::Deny(reason)) = resolved.map(|r| r.grant) {
             return Verdict::Deny(reason.clone());
         }
+        // A file that usually holds secrets: asked every time, whatever
+        // grant or autonomy would allow.
+        if resolved.is_some_and(|r| r.access.sensitive) {
+            return Verdict::Ask(ApprovalRule::Sensitive);
+        }
         let access = resolved.map(|r| r.access);
         let undeclared = [Effect::ActsOutward, Effect::IngestsUntrustedContent];
         let effects = match self.undeclared(spec) {
@@ -289,7 +294,10 @@ pub fn confirm(resolved: Option<Resolved<'_>>) -> Confirm {
 pub fn rememberable(rule: &ApprovalRule, access: Option<&Access>) -> Remember {
     let once_rule = matches!(
         rule,
-        ApprovalRule::ThreeFlag | ApprovalRule::ExecutesCode | ApprovalRule::Autonomy
+        ApprovalRule::ThreeFlag
+            | ApprovalRule::ExecutesCode
+            | ApprovalRule::Autonomy
+            | ApprovalRule::Sensitive
     );
     match access {
         Some(a) if a.scope.kind == ScopeKind::App => Remember::Once,

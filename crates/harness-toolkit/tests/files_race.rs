@@ -11,7 +11,7 @@ use harness_core::kits::files_errors as code;
 use harness_core::*;
 use harness_toolkit::files::contract::wait;
 use harness_toolkit::files::{
-    files_kit, ChangeId, Entry, FileSystem, FsResult, Hit, Linked, MemoryFs, Place,
+    ChangeId, Entry, FileSystem, FilesKit, FsResult, Hit, Linked, MemoryFs, Place,
 };
 use harness_tools::{ToolCtx, ToolOutput};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +40,7 @@ impl FileSystem for Racing {
         }
         Box::pin(std::future::ready(read))
     }
+    #[allow(deprecated)]
     fn search<'a>(
         &'a self,
         at: &'a Place,
@@ -81,7 +82,7 @@ impl FileSystem for Racing {
 }
 
 fn edit(fs: &Arc<Racing>, call: &str) -> Result<String, String> {
-    let tools = files_kit(fs.clone());
+    let tools = FilesKit::new(fs.clone()).tools();
     let t = tools.iter().find(|t| t.spec().name == "edit_file").unwrap();
     let input = Value::object([
         ("path", Value::from("Design/notes.md")),

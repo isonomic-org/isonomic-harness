@@ -87,6 +87,7 @@ impl<F: FileSystem> FileSystem for FaultyFiles<F> {
         self.fault("read")
             .unwrap_or_else(|| self.inner.read(at, max))
     }
+    #[allow(deprecated)]
     fn search<'a>(
         &'a self,
         at: &'a files::Place,

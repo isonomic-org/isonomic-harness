@@ -15,6 +15,7 @@
 use crate::history::{summary_text, trim_text, NOT_SHOWN};
 use crate::model::*;
 use crate::tokens::{message_twelfths, part_twelfths, Rate, MESSAGE_TWELFTHS};
+use harness_core::block::attachment_names;
 use harness_core::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,6 +82,9 @@ pub(crate) struct Live {
     framed: bool,
     /// The calls of such tools, with the tool's name.
     outside: BTreeMap<CallId, String>,
+    /// The person's attachments so far, without their text: each one's
+    /// name in the `Attachments` folder counts the ones before it.
+    attached: Vec<Attachment>,
 }
 
 fn loose() -> StepId {
@@ -103,6 +107,11 @@ impl Live {
 
     /// Takes one event under `g`.
     pub fn push(&mut self, e: &SessionEvent, g: &Globals, purposes: &BTreeMap<StepId, Purpose>) {
+        // Named over the whole log, as the files kit names them.
+        let names = match &e.event {
+            Event::User(u) => self.note_attachments(&u.content),
+            _ => Vec::new(),
+        };
         if let Some(t) = &e.turn {
             if g.dropped.contains(t) {
                 return;
@@ -137,7 +146,21 @@ impl Live {
         }
         match &e.event {
             Event::User(u) => {
-                let i = self.add(Role::User, parts(&u.content), e.turn.clone());
+                let mut content = parts(&u.content);
+                let lines = u.content.iter().filter_map(|b| match b {
+                    Block::Attachment(a) => Some(a),
+                    _ => None,
+                });
+                let mut slots = content.iter_mut().filter_map(|p| match p {
+                    Part::Attachment { text, .. } => Some(text),
+                    _ => None,
+                });
+                for (a, name) in lines.zip(&names) {
+                    if let Some(text) = slots.next() {
+                        *text = harness_core::block::attachment_line(name, a);
+                    }
+                }
+                let i = self.add(Role::User, content, e.turn.clone());
                 if let Some(t) = &e.turn {
                     self.turn_user.insert(t.clone(), i);
                 }
@@ -381,6 +404,19 @@ impl Live {
     /// Index of the message holding the reply of `step`.
     pub fn step_message(&self, step: &StepId) -> Option<usize> {
         self.step_msg.get(step).copied()
+    }
+
+    /// The folder names of the attachments in `blocks`, noting them.
+    fn note_attachments(&mut self, blocks: &[Block]) -> Vec<String> {
+        let before = self.attached.len();
+        for b in blocks {
+            if let Block::Attachment(a) = b {
+                let text = None;
+                self.attached.push(Attachment { text, ..a.clone() });
+            }
+        }
+        let all: Vec<&Attachment> = self.attached.iter().collect();
+        attachment_names(&all).split_off(before)
     }
 
     fn add(&mut self, role: Role, content: Vec<Part>, owner: Option<TurnId>) -> usize {

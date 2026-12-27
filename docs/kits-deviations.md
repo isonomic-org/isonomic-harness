@@ -154,17 +154,10 @@ the memory store.
    through the same trait method; the contract fixes only that a slip
    still finds the name and that the exact name comes first. No D1
    dependency is added to the harness.
-10. **Search pages with a fourth input, `after`** (closed; the design's
-    table gives `search_files` three inputs). A page shows the results
-    that fit, then "N more. Call again with after = M to go on.", where M
-    is how many results were shown so far; the next call skips that many.
-    Hits come in one fixed order (names best first then by path, text by
-    path then line), so a count names one place. It is short where a
-    path is not: a path in the closing line takes room, and one clipped
-    to 160 bytes could not name a hit for sure. `after` is a
-    whole number, also accepted as text; anything else, or a value at or
-    past the number of results, is `tool.input`. Files that change
-    between pages can make one hit show twice or not at all.
+10. **Search pages with a fourth input, `after`** (closed by the second
+    files round). The spec now names `after`; a text or pattern search
+    goes on from the last hit's `PATH:LINE`, a name search by count, and
+    the service gives a cursor (`FileSystem::find`). See `kits-files.md`.
 11. **`list_dir` shows dates as UTC minutes** (`2026-11-28 06:04`). The
     harness has the person's zone only inside the `now` tool; R4 prints the
     full timestamp.
@@ -173,16 +166,12 @@ the memory store.
     and the run uses them; a call that runs
     without its access check, or with another app's places, is refused
     (`tool.unresolved`). The service still checks every place itself.
-13. **`edit_file` writes only over what it read** (closed). It passes
-    the text it read as `expect` to `FileSystem::write`; the service
-    checks and writes as one step, all or nothing, and refuses a file
-    that no longer holds that text (or is gone) with `files.changed`, so
-    a change another session made between the read and the write is
-    kept. The matcher stays in the toolkit; the trait gains an argument,
-    not an `edit` method. `write_file` passes none: it reads nothing in
-    its call, its text is the whole new file or an addition to its end,
-    and a check against an earlier read would need that read's text,
-    which the tool does not have.
+13. **`edit_file` writes only over what it read** (closed by the second
+    files round). Every read gives a version and the kit keeps what each
+    session saw; `write_file` and `edit_file` write with
+    `FileSystem::write_if` against that version, and a file in another
+    state is `files.stale`. `files.changed` stays for callers of the old
+    `expect`.
 14. **Invariant 9 is tested over generated inputs from a seeded generator,
     not a property-testing crate** (`tests/files_caps.rs`), for the reason
     in the frame's entry 6: no new dependency. The design names D4 for
@@ -271,5 +260,9 @@ the memory store.
 
 ## Skills (harness #51)
 
-Entries 26 to 44 are in `docs/kits-deviations-skills.md`: this file is at
+Entries 26 to 52 are in `docs/kits-deviations-skills.md`: this file is at
 the size limit for a doc. The numbering runs on.
+
+## The files kit, second round
+
+Entries 53 on are in `docs/kits-deviations-files.md`.
