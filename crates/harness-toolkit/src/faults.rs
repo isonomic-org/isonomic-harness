@@ -287,6 +287,9 @@ impl<E: ExecBackend> ExecBackend for FaultyExec<E> {
     fn peek(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
         self.inner.peek(session, process, max_bytes)
     }
+    fn glance(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
+        self.inner.glance(session, process, max_bytes)
+    }
     fn take_ended(&self) -> Vec<(SessionId, String, shell::Ended)> {
         self.inner.take_ended()
     }

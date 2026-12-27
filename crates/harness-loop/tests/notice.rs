@@ -75,6 +75,26 @@ fn a_notice_during_a_step_waits_for_its_end() {
     d.check();
 }
 
+#[test]
+fn a_notice_held_when_the_session_fails_is_written_before_the_failure() {
+    let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);
+    for in_tools in [true, false] {
+        let mut d = Driver::new(vec![now.clone()]);
+        d.user("What time is it?");
+        if in_tools {
+            d.call_tools(&[("now", "{}")]);
+        }
+        d.send(Input::Notice(ended("p3", 0)));
+        assert!(!d.types().iter().any(|t| t == "process.ended"), "held");
+        d.send(Input::Fail(ErrorInfo::new("loop.hang", "It hung.")));
+        let types = d.types();
+        let at = types.iter().position(|t| t == "process.ended");
+        let failed = types.iter().rposition(|t| t == "session.status");
+        assert!(at.is_some() && at < failed, "{types:?}");
+        assert_eq!(types.iter().filter(|t| *t == "process.ended").count(), 1);
+    }
+}
+
 // T-SHL-25-1
 #[test]
 fn the_shell_line_is_built_from_the_backend() {

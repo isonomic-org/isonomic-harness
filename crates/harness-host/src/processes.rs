@@ -107,7 +107,8 @@ impl Host {
             };
             let backend = kit.backend();
             let rows = backend.processes(&id).into_iter().map(|p| {
-                let tail = clean(&backend.peek(&id, &p.id, PROMPT_PEEK));
+                // A look for the list is not activity: it keeps nothing alive.
+                let tail = clean(&backend.glance(&id, &p.id, PROMPT_PEEK));
                 let last = tail.lines().rev().find(|l| !l.trim().is_empty());
                 ProcessRow {
                     folder: me.folder_label(&slot, &p.folder),
@@ -140,8 +141,10 @@ impl Host {
                 kit.backend().read(&id, &process).await.map_err(failed)?;
                 return Ok(());
             }
-            kit.stopped(&id, &process);
             kit.backend().stop(&id, &process).await.map_err(failed)?;
+            // Only a stop that worked is the person's: one that failed
+            // leaves the process listed and running.
+            kit.stopped(&id, &process);
             let notice = Event::ProcessStopped(ProcessStopped {
                 process,
                 by: StoppedBy::Person,

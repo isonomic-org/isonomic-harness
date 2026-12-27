@@ -149,3 +149,105 @@ fn a_write_asks_with_its_card_and_gives_what_followed() {
     );
     assert_eq!(meta(&done, "ended"), Some(&Value::from(true)));
 }
+
+#[test]
+fn a_floored_command_typed_into_a_process_is_refused_before_the_card() {
+    let k = three("$ ");
+    for typed in ["rm -rf ~", "cd /tmp\nrm -rf /", "x = 'open\nreboot"] {
+        let done = write(&k, args([("process", "p3"), ("text", typed)]));
+        assert_eq!(code(&done), Some("shell.forbidden"), "{typed}");
+        assert!(text(&done).starts_with("The assistant never runs this:"));
+    }
+    let fine = args([("process", "p3"), ("text", "rm -rf build")]);
+    assert!(k.access("process_write", &fine, &cx("s1", 9)).is_ok());
+    assert!(k.exec.writes().is_empty());
+}
+
+#[test]
+fn a_password_prompt_that_came_while_the_card_waited_is_not_answered() {
+    let k = three("Continue? [y/N] ");
+    k.exec.on(
+        "sh login.sh",
+        Step::Stay {
+            first: "ready\n".into(),
+            later: vec!["Password: ".into()],
+            exit: None,
+        },
+    );
+    let started = Value::object([
+        ("path", Value::from("Design")),
+        ("command", Value::from("sh login.sh")),
+        ("input", Value::from(true)),
+        ("wait_seconds", Value::from(0u64)),
+    ]);
+    let done = k.go("run_command", &started, &cx("s1", 4));
+    assert_eq!(meta(&done, "process"), Some(&Value::from("p4")));
+    let input = args([("process", "p4"), ("text", "letmein")]);
+    assert!(k.access("process_write", &input, &cx("s1", 9)).is_ok());
+    // The prompt comes after the card was built.
+    let read = k.go("process_read", &args([("process", "p4")]), &cx("s1", 5));
+    assert!(text(&read).contains("Password: "), "{}", text(&read));
+    let done = k.call("process_write", &input, &cx("s1", 9));
+    assert_eq!(code(&done), Some("shell.secret_prompt"));
+    assert!(k.exec.writes().is_empty());
+}
+
+// T-SHL-19-3
+#[test]
+fn the_write_card_holds_the_seven_items_in_order() {
+    let k = kit();
+    let mut first: String = (1..=11).map(|n| format!("step {n}\n")).collect();
+    first.push_str("Continue? [y/N] ");
+    k.exec.on(
+        "sh install.sh",
+        Step::Prompt {
+            first,
+            replies: vec![("y".into(), "ok\n".into())],
+            exit: Some(0),
+        },
+    );
+    k.exec.on("make serve", stays());
+    k.run(1, "make serve");
+    k.run(2, "make serve");
+    let started = Value::object([
+        ("path", Value::from("Design")),
+        ("command", Value::from("sh install.sh")),
+        ("input", Value::from(true)),
+    ]);
+    let at = k.exec.now();
+    let done = k.go("run_command", &started, &cx("s1", 3));
+    assert_eq!(meta(&done, "process"), Some(&Value::from("p3")));
+    let c = harness_tools::ToolCtx {
+        now: at + 240_000,
+        ..cx("s1", 9)
+    };
+    let access = k
+        .access(
+            "process_write",
+            &args([("process", "p3"), ("text", "y")]),
+            &c,
+        )
+        .unwrap();
+    let items: Vec<(&str, &str)> = access
+        .preview
+        .iter()
+        .map(|i| (i.label.as_str(), i.value.as_str()))
+        .collect();
+    let waiting: String = (3..=11).map(|n| format!("step {n}\n")).collect();
+    assert_eq!(
+        items,
+        [
+            ("Process", "p3: sh install.sh"),
+            ("Running for", "4 min"),
+            ("Waiting on", format!("{waiting}Continue? [y/N] ").as_str()),
+            ("Text", "y"),
+            ("Key", "Enter"),
+            (
+                "Note",
+                "The process may have changed folder or state since its command was approved."
+            ),
+            ("Warning", "This text runs as code in sh."),
+        ]
+    );
+    assert_eq!(access.remember, Remember::Once);
+}

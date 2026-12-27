@@ -10,6 +10,7 @@ use harness_core::*;
 use harness_host::user_actions::Target;
 use harness_host::*;
 use harness_policy::UserActionToken;
+use harness_toolkit::shell::Limits;
 use shell_bench::*;
 
 fn typing(b: &Bench, s: &SessionId) -> UserActionToken {
@@ -137,4 +138,44 @@ fn a_typed_secret_is_nowhere_in_the_log() {
         let text = String::from_utf8_lossy(&r.bytes()).into_owned();
         assert!(!text.contains("hunter2secret"));
     }
+}
+
+#[test]
+fn listing_processes_keeps_no_silent_process_alive() {
+    let b = bench();
+    b.exec.set_limits(Limits {
+        silence_s: 10,
+        ..Limits::DEFAULT
+    });
+    let s = b.create(&b.a);
+    b.run(&s, "make serve", "");
+    for _ in 0..3 {
+        b.exec.advance(4_000);
+        b.m.block_on(b.m.host.processes(&b.shell, &s)).unwrap();
+    }
+    let rows = b.m.block_on(b.m.host.processes(&b.shell, &s)).unwrap();
+    assert!(
+        !rows[0].running,
+        "ended for silence: the list is no activity"
+    );
+    assert!(b.exec.peeks().is_empty());
+}
+
+#[test]
+fn a_stop_that_failed_is_not_the_persons() {
+    let b = bench();
+    let s = b.create(&b.a);
+    b.run(&s, "make serve", "");
+    b.exec.stop_fails(true);
+    let stopped = b.m.block_on(b.m.host.stop_process(&b.shell, &s, "p1"));
+    assert!(matches!(stopped, Err(HostError::InvalidInput(_))));
+    let by_person = |e: &SessionEvent| matches!(e.event, Event::ProcessStopped(_));
+    assert!(!b.m.log(&s).iter().any(by_person));
+    b.exec.stop_fails(false);
+    b.calls(&s, "process_stop", "{\"process\":\"p1\"}");
+    let said = b.results(&s).pop().unwrap();
+    assert!(said.starts_with("Stopped process p1."), "{said}");
+    b.calls(&s, "process_read", "{\"process\":\"p1\"}");
+    let read = b.results(&s).pop().unwrap();
+    assert!(!read.contains("person"), "the model stopped it: {read}");
 }

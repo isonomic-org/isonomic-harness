@@ -86,7 +86,12 @@ kept_s}`).
 - **A password prompt is the person's**: a write to a process whose last
   line asks for a password or passphrase is refused without asking
   (`shell.secret_prompt`: `p1 is asking for a password. The person can
-  type it; wait with process_read.`).
+  type it; wait with process_read.`). The check is made when the card is
+  built and again just before the text is sent.
+- **Typed text is held to the floor**: text for `process_write` is read
+  as a command, whole and line by line. A line the command floor forbids
+  is refused before any card (`shell.forbidden`, the floor's sentence),
+  and a deny rule on `process_write` matches each simple command in it.
 - **A waiting read** ends at the first output, at the end, at its wait, or
   when the person sends a message (`Host::send` calls `ShellKit::heard`).
 - **Stops**: a cancelled call ends the command it waits on and has one
@@ -109,8 +114,9 @@ kept_s}`).
   (`shell_line(backend.shell(), backend.platform())`), written once.
 - **The person's controls** (not tools; the shell or the owner app, else
   `NotFound`): `Host::processes` (`ProcessRow`s, `asks_secret` from the
-  last line), `stop_process` (records `process.stopped`; the model's next
-  request says the person stopped it), `interrupt_process`,
+  last line, looked at with `ExecBackend::glance`, so listing keeps no
+  silent process alive), `stop_process` (records `process.stopped` once
+  the stop worked; the model's next request says the person stopped it), `interrupt_process`,
   `read_process` (a look that moves nothing) and `type_to_process`, which
   needs a user-action token for the session and process
   (`Target::ProcessInput`), writes the text and Enter, keeps no echo, and

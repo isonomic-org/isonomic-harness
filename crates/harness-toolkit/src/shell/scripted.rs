@@ -541,7 +541,11 @@ impl ExecBackend for ScriptedExec {
     }
 
     fn peek(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
-        input::peek(&mut lock(&self.state), session, process, max_bytes)
+        input::peek(&mut lock(&self.state), session, process, max_bytes, true)
+    }
+
+    fn glance(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
+        input::peek(&mut lock(&self.state), session, process, max_bytes, false)
     }
 
     fn take_ended(&self) -> Vec<(SessionId, String, Ended)> {

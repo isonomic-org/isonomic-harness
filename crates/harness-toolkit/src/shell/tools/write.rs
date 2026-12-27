@@ -5,6 +5,7 @@
 //! checked whole before any approval, then the output it gave until it
 //! settled.
 
+use super::super::floor::check_typed;
 use super::super::keys::{key_bytes, Key, KeyBytes};
 use super::super::prompt::is_secret_prompt;
 use super::super::{ExecError, Typed, Typist, Wait};
@@ -17,7 +18,8 @@ use harness_core::Value;
 use harness_tools::{ToolCtx, ToolDone};
 
 impl ShellTool {
-    /// The ten checks of a write, in order, then the card.
+    /// The checks of a write, in order, then the card: the ten of the
+    /// contract, with the command floor before the password prompt.
     pub(super) fn resolve_write(&self, input: &Value, cx: &ToolCtx) -> Result<Access, ExecError> {
         let p = self.named(input, cx)?;
         let id = p.id.as_str();
@@ -50,14 +52,12 @@ impl ShellTool {
             })?,
         };
         shown_whole("text", typed)?;
-        let tail = tail_lines(&self.kit.backend.peek(&cx.session, id, CARD_BYTES * 4));
-        let last = tail.lines().rev().find(|l| !l.trim().is_empty());
-        if last.is_some_and(is_secret_prompt) {
-            return Err(ExecError::new(
-                code::SECRET_PROMPT,
-                format!("{id} is asking for a password. The person can type it; wait with process_read."),
-            ));
+        // Typed text runs where a shell reads it: the floor holds for it
+        // as for a command.
+        if let Some(floor) = check_typed(typed) {
+            return Err(ExecError::new(code::FORBIDDEN, floor.refusal()));
         }
+        let tail = self.waiting_on(cx, id)?;
         let preview = write_card(&p, cx.now, &tail, typed, key);
         let access = self
             .kit
@@ -71,6 +71,21 @@ impl ShellTool {
         };
         self.kit.keep(cx, plan);
         Ok(access)
+    }
+
+    /// The cleaned end of what the process shows, for the card; refused
+    /// when its last line asks for a password, which only the person
+    /// types.
+    fn waiting_on(&self, cx: &ToolCtx, id: &str) -> Result<String, ExecError> {
+        let tail = tail_lines(&self.kit.backend.peek(&cx.session, id, CARD_BYTES * 4));
+        let last = tail.lines().rev().find(|l| !l.trim().is_empty());
+        if last.is_some_and(is_secret_prompt) {
+            return Err(ExecError::new(
+                code::SECRET_PROMPT,
+                format!("{id} is asking for a password. The person can type it; wait with process_read."),
+            ));
+        }
+        Ok(tail)
     }
 
     /// What is sent: the text with the key's bytes, or the text and then
@@ -111,6 +126,10 @@ impl ShellTool {
             ("process", Value::from(id.as_str())),
             ("terminal", Value::Bool(terminal)),
         ];
+        // The process may have asked for a password while the card waited.
+        if let Err(e) = self.waiting_on(cx, &id) {
+            return fail(e);
+        }
         for typed in Self::typed(&text, key, terminal) {
             match backend.write(&cx.session, &id, &typed, Typist::Model).await {
                 Ok(()) => {}

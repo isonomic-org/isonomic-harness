@@ -151,15 +151,26 @@ pub(super) fn write(
     Ok(())
 }
 
-/// The raw end of what a process wrote.
-pub(super) fn peek(st: &mut State, session: &SessionId, id: &str, max: usize) -> String {
+/// The raw end of what a process wrote; a peek that `touches` is
+/// activity and is recorded, a glance is neither.
+pub(super) fn peek(
+    st: &mut State,
+    session: &SessionId,
+    id: &str,
+    max: usize,
+    touches: bool,
+) -> String {
     st.settle();
-    st.knobs.peeks.push((session.clone(), id.to_owned()));
+    if touches {
+        st.knobs.peeks.push((session.clone(), id.to_owned()));
+    }
     let now = st.clock;
     let Some(p) = st.proc(session, id) else {
         return String::new();
     };
-    p.touched = now;
+    if touches {
+        p.touched = now;
+    }
     let mut from = p.tail.len().saturating_sub(max);
     while !p.tail.is_char_boundary(from) {
         from += 1;

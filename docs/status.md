@@ -108,7 +108,8 @@ result's id is the call id; `ShellKit::shell_tools` names the four tools
 API changes other repositories must follow:
 
 - `ExecBackend` gains `shell`, `platform`, `limits`, `read_within`,
-  `write`, `peek`, `take_ended`, `watch` and `heard`, each with a default;
+  `write`, `peek`, `glance`, `take_ended`, `watch` and `heard`, each with a
+  default;
   `Command.env` and `Command.input`; `Confinement.read_only`; `Ran::Running`
   gains `terminal` and `waiting`; `Progress`, `Ended` and `Process` gain
   fields; `shell_kit` is deprecated (`ShellKit::builder`); `wait_seconds` 0

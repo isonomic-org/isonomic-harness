@@ -219,6 +219,13 @@ pub trait ExecBackend: Send + Sync {
         String::new()
     }
 
+    /// The end of what a process wrote, as [`peek`](Self::peek) gives it,
+    /// for a look that is not activity: the silence clock is left as it
+    /// was. A backend that cannot look without touching peeks.
+    fn glance(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
+        self.peek(session, process, max_bytes)
+    }
+
     /// Processes that ended while no call was waiting on them, each once,
     /// in the order they ended. A process whose end a read, a stop or a
     /// write reported is never listed, nor one the person stopped.

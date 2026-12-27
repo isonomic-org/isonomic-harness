@@ -6,7 +6,10 @@
 //! when no step is open; otherwise it is held and written, in arrival
 //! order, when that step ends (or, at the latest, directly before the next
 //! `step.start`), so it never falls between a step's start and its end. A
-//! notice never starts a turn.
+//! notice never starts a turn. A session that fails writes what it holds
+//! before its failed status. A loop that panicked is rebuilt from its
+//! log, so what it held is gone with it; a notice says only that a
+//! process ended, which the next read of that process says again.
 
 use crate::machine::Phase;
 use crate::Session;
