@@ -167,17 +167,6 @@ fn a_stop_before_the_deadline_keeps_the_command_from_becoming_a_process() {
 }
 
 /// A small generator, so the walk below is the same on every run.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self, below: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % below
-    }
-}
-
 /// Over generated sequences of commands, reads, stops and stop requests
 /// at every moment of a call: each call ends with exactly one result, a
 /// stopped call's command is not left running, and a session never has

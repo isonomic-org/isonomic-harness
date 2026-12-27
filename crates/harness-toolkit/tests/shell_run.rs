@@ -197,3 +197,40 @@ fn a_permissions_field_on_a_command_is_refused() {
     );
     assert!(k.exec.ran().is_empty());
 }
+
+fn labels(access: &harness_core::access::Access) -> Vec<&str> {
+    access.preview.iter().map(|i| i.label.as_str()).collect()
+}
+
+// T-SHL-15-4
+#[test]
+fn a_background_start_adds_the_keeps_running_item() {
+    let k = kit();
+    let input = Value::object([
+        ("path", Value::from("Design")),
+        ("command", Value::from("npm run dev")),
+        ("wait_seconds", Value::from(0u64)),
+    ]);
+    let access = k.access("run_command", &input, &cx("s1", 1)).unwrap();
+    assert_eq!(labels(&access), ["Command", "Folder", "Keeps running"]);
+    assert_eq!(access.remember, Remember::Once);
+}
+
+// T-SHL-18-3
+#[test]
+fn the_card_of_an_input_command_says_takes_input() {
+    let k = kit();
+    k.exec.on("python3", Step::Reads { exit: 0 });
+    let input = Value::object([
+        ("path", Value::from("Design")),
+        ("command", Value::from("python3")),
+        ("input", Value::from(true)),
+    ]);
+    let access = k.access("run_command", &input, &cx("s1", 1)).unwrap();
+    assert_eq!(labels(&access), ["Command", "Folder", "Takes input"]);
+    // The kept plan is seen in the command it runs.
+    k.call("run_command", &input, &cx("s1", 1));
+    let ran = k.exec.ran().pop().unwrap();
+    assert_eq!(ran.input, harness_toolkit::shell::Stdin::Terminal);
+    assert!(ran.env.contains(&("TERM".to_owned(), "xterm".to_owned())));
+}

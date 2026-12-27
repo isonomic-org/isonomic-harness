@@ -136,3 +136,16 @@ pub fn stays() -> Step {
         exit: None,
     }
 }
+
+/// A small seeded source of numbers for the random cases.
+pub struct Rng(pub u64);
+
+impl Rng {
+    /// A number below `below`.
+    pub fn next(&mut self, below: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % below
+    }
+}

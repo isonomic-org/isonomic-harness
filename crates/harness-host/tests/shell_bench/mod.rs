@@ -46,6 +46,25 @@ pub fn bench() -> Bench {
     );
     let backend = exec.clone() as Arc<dyn ExecBackend>;
     let m = MemoryHost::with_backends(memory_config(), None, None, Some(backend));
+    linked(m, exec, true)
+}
+
+/// The host started again over `before`'s stores with a fresh backend:
+/// nothing runs, and the same folder is linked.
+pub fn restarted(before: &Bench, exec: Arc<ScriptedExec>) -> Bench {
+    let backend = exec.clone() as Arc<dyn ExecBackend>;
+    let m = MemoryHost::builder()
+        .restarted(before.m.store.clone(), before.m.presets.clone())
+        .exec(backend)
+        .build();
+    let b = linked(m, exec, false);
+    b.m.block_on(b.m.host.recover()).unwrap();
+    b
+}
+
+/// Design linked to `chat` for commands, the callers, and the preset
+/// when it is not stored yet.
+fn linked(m: MemoryHost, exec: Arc<ScriptedExec>, put: bool) -> Bench {
     m.model.allow_empty_system();
     let scope = Scope {
         kind: ScopeKind::Folder,
@@ -67,7 +86,7 @@ pub fn bench() -> Bench {
     let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
     let b = m.caller(&m.app_token("other", AppKind::FirstParty));
     let shell = m.caller(&m.shell_token());
-    for c in [&a, &b] {
+    for c in [&a, &b].into_iter().filter(|_| put) {
         m.block_on(m.host.put_preset(c, PRESET.to_owned())).unwrap();
     }
     Bench {
