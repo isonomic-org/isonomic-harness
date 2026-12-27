@@ -54,7 +54,7 @@ every such change is also in `status.md`.
 | `artifacts.list(session)` | `list_artifacts(caller, session)` → `Vec<ArtifactMeta>` | owner app, shell | |
 | `files.undo(session, call, user_action_token, overwrite)` *(proposed)* | `undo_change(caller, session, call, token, overwrite)` → `UndoReport` | shell; the owning first-party app | Undoes one file change with the person's Undo token; `overwrite` sends newer content to the Trash. Writes no event (`kits-files.md`). |
 | `files.changes(session, turn)` *(proposed)* | `session_changes(caller, session, turn)` → `Vec<ChangedFile>` | owner app, shell | The files a turn or the session changed, from the log. |
-| `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK session decides whether it rides on `agents`. |
+| `activity.list(filter)` *(proposed)* | `activity(caller, filter)` → `Page<AuditRecord>` | shell | The audit record of every tool call and approval, for the Activity tab. The SDK decides whether it rides on `agents`. |
 
 ### Engine-only calls (not in the SDK)
 
