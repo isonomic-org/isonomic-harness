@@ -40,6 +40,8 @@ pub struct Session {
     pub(crate) now: Millis,
     pub(crate) links: Vec<Box<dyn Interceptor>>,
     pub(crate) flags: Flags,
+    /// The tools whose results read like instructions (`guard::scan`).
+    pub(crate) findings: Vec<String>,
     pub(crate) counters: BTreeMap<&'static str, u32>,
     pub(crate) turn: Option<Turn>,
     pub(crate) inbox: VecDeque<(Vec<Block>, Option<RequestContext>, Option<Placed>)>,

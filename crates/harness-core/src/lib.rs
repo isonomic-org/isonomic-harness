@@ -30,6 +30,7 @@ pub mod fault;
 pub mod frame;
 pub mod future;
 pub mod ids;
+pub mod injection;
 pub mod kits;
 pub mod live;
 mod memory;

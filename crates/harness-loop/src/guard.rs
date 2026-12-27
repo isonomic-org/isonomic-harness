@@ -4,8 +4,9 @@
 //! What the loop guards around a call (`docs/permissions.md`): the text a
 //! denial gives the model, and the size of what an approval may show.
 
+use harness_core::access::PreviewItem;
 use harness_core::safe::one_line;
-use harness_core::{secrets, ApprovalRequest, Block, Effect, Value};
+use harness_core::{injection, secrets, ApprovalRequest, ApprovalRule, Block, Effect, Value};
 use harness_tools::ToolDone;
 
 /// The most an approval may show, in bytes: labels, values and summary.
@@ -52,6 +53,49 @@ pub(crate) fn withhold(tool: &str, effects: &[Effect], done: &mut ToolDone) -> u
         }
     }
     count
+}
+
+/// Note in meta the patterns of a result that took in outside content and
+/// reads like instructions. True when it does; the text is not changed.
+pub(crate) fn scan(effects: &[Effect], done: &mut ToolDone) -> bool {
+    if !effects.contains(&Effect::IngestsUntrustedContent) {
+        return false;
+    }
+    let text: Vec<&str> = done
+        .content
+        .iter()
+        .filter_map(|b| match b {
+            Block::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let ids = injection::scan(&text.join("\n"));
+    if ids.is_empty() {
+        return false;
+    }
+    let list = Value::Array(ids.into_iter().map(Value::from).collect());
+    match &mut done.meta {
+        Some(Value::Object(map)) => {
+            map.insert("injection".to_owned(), list);
+        }
+        meta => *meta = Some(Value::object([("injection", list)])),
+    }
+    true
+}
+
+/// Keep `tool` among the session's findings: each once, at most
+/// [`injection::FINDINGS_MAX`].
+pub(crate) fn found(findings: &mut Vec<String>, tool: &str) {
+    if !findings.iter().any(|t| t == tool) && findings.len() < injection::FINDINGS_MAX {
+        findings.push(tool.to_owned());
+    }
+}
+
+/// The warning an outward approval gains once the session holds a
+/// finding.
+pub(crate) fn finding_warning(rule: &ApprovalRule, findings: &[String]) -> Option<PreviewItem> {
+    let outward = matches!(rule, ApprovalRule::ThreeFlag | ApprovalRule::ActsOutward);
+    (outward && !findings.is_empty()).then(|| PreviewItem::warning(&injection::warning(findings)))
 }
 
 /// What an approval shows, in bytes.
