@@ -240,7 +240,10 @@ fn the_confinement_comes_from_the_grants() {
     let c = k.exec.last_confinement().unwrap();
     // Design may be written; Archive, linked for reading, may not.
     assert_eq!(c.writable, ["f1"]);
-    assert_eq!(c.never, ["engine"]);
+    // The engine's own places first, then the writable folder's
+    // protected ones (`shell_guard.rs` has the whole list).
+    assert_eq!(c.never[0], "engine");
+    assert!(c.never.contains(&"f1/.git/hooks".to_owned()));
     assert!(!c.network, "the network is off without the web grant");
     k.grants.issue(grant(
         Effect::IngestsUntrustedContent,

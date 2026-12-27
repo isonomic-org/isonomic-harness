@@ -10,6 +10,10 @@
 //! A backend gives the suite a [`Bench`]: a fresh backend per case, and a
 //! way to drive its futures.
 
+mod confine;
+
+pub use confine::*;
+
 use super::{Command, Confinement, ExecBackend, ExecResult, Output, Ran, ScriptedExec, Step};
 use harness_core::contract::{check_tally, Tally};
 use harness_core::future::BoxFuture;
@@ -54,6 +58,36 @@ pub trait Bench {
     /// Let a little time pass between two reads of a process.
     fn pause(&self) {
         std::thread::yield_now();
+    }
+
+    /// Whether the backend confines: then the rows of [`CONFINE_CASES`]
+    /// run too.
+    fn confines(&self) -> bool {
+        false
+    }
+
+    /// Make the backend's confinement program fail.
+    fn break_runner(&self, backend: &Self::Backend) {
+        let _ = backend;
+        panic!("the bench cannot do this");
+    }
+
+    /// Put a variable in the backend's own environment.
+    fn plant(&self, backend: &Self::Backend, name: &str, value: &str) {
+        let _ = (backend, name, value);
+        panic!("the bench cannot do this");
+    }
+
+    /// Make the next command touch `n` places the confinement forbids.
+    fn refuse_many(&self, backend: &Self::Backend, n: usize) {
+        let _ = (backend, n);
+        panic!("the bench cannot do this");
+    }
+
+    /// Whether a file of a folder is as it was before the suite ran.
+    fn unchanged(&self, backend: &Self::Backend, folder: &str, path: &str) -> bool {
+        let _ = (backend, folder, path);
+        true
     }
 }
 
@@ -114,6 +148,42 @@ impl Bench for Scripted {
 
     fn backend(&self) -> ScriptedExec {
         scripted(ScriptedExec::host())
+    }
+}
+
+/// The scripted backend that confines exactly, with its knobs.
+pub struct ScriptedCell;
+
+impl Bench for ScriptedCell {
+    type Backend = ScriptedExec;
+
+    fn backend(&self) -> ScriptedExec {
+        let fake = scripted(ScriptedExec::cell());
+        let refused = "sh: .git/hooks/pre-commit: Operation not permitted\n";
+        fake.on(
+            PROTECTED,
+            Step::Exit {
+                code: 1,
+                output: refused.into(),
+            },
+        );
+        fake
+    }
+
+    fn confines(&self) -> bool {
+        true
+    }
+
+    fn break_runner(&self, backend: &ScriptedExec) {
+        backend.runner_fails(true);
+    }
+
+    fn plant(&self, backend: &ScriptedExec, name: &str, value: &str) {
+        backend.plant(name, value);
+    }
+
+    fn refuse_many(&self, backend: &ScriptedExec, n: usize) {
+        backend.refuse_many(n);
     }
 }
 
@@ -342,6 +412,9 @@ pub fn tally<B: Bench>(bench: &B) -> Tally {
     t.case("ending_sessions_ends_their_processes", || {
         ending_sessions_ends_their_processes(bench)
     });
+    if bench.confines() {
+        confine::rows(bench, &mut t);
+    }
     t
 }
 
@@ -349,16 +422,70 @@ pub fn tally<B: Bench>(bench: &B) -> Tally {
 /// name first, and when a case did not run.
 pub fn run<B: Bench>(bench: &B) {
     let t = tally(bench);
-    check_tally(&t, CASES, &[]).unwrap_or_else(|e| panic!("shell contract: {e}"));
+    let cases = CASES
+        + if bench.confines() {
+            CONFINE_CASES.len()
+        } else {
+            0
+        };
+    check_tally(&t, cases, &[]).unwrap_or_else(|e| panic!("shell contract: {e}"));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // T-PRM-17-2, T-PRM-19-3, T-PRM-20-2
     #[test]
     fn the_scripted_backend_passes_the_contract() {
         run(&Scripted);
+        run(&ScriptedCell);
+        assert_eq!(tally(&ScriptedCell).ran, CASES + 6);
+    }
+
+    /// A cell that says it confines only in part breaks the contract.
+    #[test]
+    #[should_panic(expected = "confined_equals_full_enforcement")]
+    fn a_cell_that_enforces_in_part_fails_the_contract() {
+        struct Partly;
+        impl Bench for Partly {
+            type Backend = ScriptedExec;
+            fn backend(&self) -> ScriptedExec {
+                let fake = ScriptedCell.backend();
+                fake.enforce(super::super::Enforcement::Partial);
+                fake
+            }
+            fn confines(&self) -> bool {
+                true
+            }
+            fn break_runner(&self, b: &ScriptedExec) {
+                b.runner_fails(true);
+            }
+            fn plant(&self, b: &ScriptedExec, name: &str, value: &str) {
+                b.plant(name, value);
+            }
+            fn refuse_many(&self, b: &ScriptedExec, n: usize) {
+                b.refuse_many(n);
+            }
+        }
+        tally(&Partly);
+    }
+
+    /// A bench that cannot break its runner fails the first row.
+    #[test]
+    #[should_panic(expected = "runner_failure_runs_nothing: the bench cannot do this")]
+    fn a_bench_without_its_hooks_fails_the_rows() {
+        struct Bare;
+        impl Bench for Bare {
+            type Backend = ScriptedExec;
+            fn backend(&self) -> ScriptedExec {
+                ScriptedCell.backend()
+            }
+            fn confines(&self) -> bool {
+                true
+            }
+        }
+        tally(&Bare);
     }
 
     /// The suite bites: a backend that forgets the limit fails it.

@@ -148,17 +148,26 @@ fn runs_text(name: &str) -> bool {
     SHELLS.contains(&name) || INTERPRETERS.contains(&name)
 }
 
-fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
+fn inspect(command: &str, depth: usize, marks: &mut Reading) {
+    if depth > DEPTH {
+        marks.whole = false;
+        return;
+    }
     let squeezed: String = command.chars().filter(|c| !c.is_whitespace()).collect();
     if squeezed.contains(":(){:|:&};:") {
         marks.insert(Mark::ForkBomb);
     }
-    let commands = split(command);
+    let (commands, whole) = split(command);
+    marks.whole &= whole;
     let mut before: Option<(String, bool)> = None;
     for simple in &commands {
         let (words, admin) = program(&simple.words);
+        marks.commands.push(Read {
+            program: words.to_vec(),
+            words: simple.words.clone(),
+        });
         // `watch 'rm -rf x'` runs its words as a script.
-        if let Some(script) = watched(&simple.words).filter(|_| depth < DEPTH) {
+        if let Some(script) = watched(&simple.words) {
             inspect(&script, depth + 1, marks);
         }
         if admin {
@@ -297,14 +306,14 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
             "rsync" if args.iter().any(|w| !w.starts_with('-') && w.contains(':')) => {
                 marks.insert(Mark::SendsData);
             }
-            "eval" if depth < DEPTH => inspect(&args.join(" "), depth + 1, marks),
-            "trap" if depth < DEPTH => {
+            "eval" => inspect(&args.join(" "), depth + 1, marks),
+            "trap" => {
                 let script = args.iter().find(|w| *w != "--");
                 if let Some(script) = script {
                     inspect(script, depth + 1, marks);
                 }
             }
-            n if SHELLS.contains(&n) && depth < DEPTH => {
+            n if SHELLS.contains(&n) => {
                 // The script after `-c` (and a `--`), read as a command of
                 // its own.
                 let c = args
@@ -337,7 +346,7 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
     }
 }
 
-fn git(args: &[String], marks: &mut BTreeSet<Mark>) {
+fn git(args: &[String], marks: &mut Reading) {
     // The subcommand is the first word that is not a flag or a flag's value.
     let mut at = 0;
     while at < args.len() && args[at].starts_with('-') {
@@ -389,9 +398,51 @@ fn git(args: &[String], marks: &mut BTreeSet<Mark>) {
 
 /// The marks a command earns, in a fixed order, each once.
 pub fn marks(command: &str) -> Vec<Mark> {
-    let mut found = BTreeSet::new();
-    inspect(command, 0, &mut found);
-    found.into_iter().collect()
+    read(command).marks.into_iter().collect()
+}
+
+/// The sentence an approval shows for a command the reading could not
+/// finish (`read_whole` false).
+pub const UNREAD: &str = "This command could not be read completely, so its marks may be missing.";
+
+/// Whether the command was read to its end: no quote or substitution left
+/// open, and no script nested deeper than three levels.
+pub fn read_whole(command: &str) -> bool {
+    read(command).whole
+}
+
+/// One simple command as read: the program and its words after any
+/// prefixes, and every word as written, redirects included.
+#[derive(Debug)]
+pub(crate) struct Read {
+    pub(crate) program: Vec<String>,
+    pub(crate) words: Vec<String>,
+}
+
+/// What reading a command found: its marks, whether it was read whole,
+/// and every simple command in it, nested scripts included.
+#[derive(Debug)]
+pub(crate) struct Reading {
+    pub(crate) marks: BTreeSet<Mark>,
+    pub(crate) whole: bool,
+    pub(crate) commands: Vec<Read>,
+}
+
+impl Reading {
+    fn insert(&mut self, mark: Mark) {
+        self.marks.insert(mark);
+    }
+}
+
+/// Read a command the way the marks and the floor see it.
+pub(crate) fn read(command: &str) -> Reading {
+    let mut r = Reading {
+        marks: BTreeSet::new(),
+        whole: true,
+        commands: Vec::new(),
+    };
+    inspect(command, 0, &mut r);
+    r
 }
 
 /// The marks as the approval shows them: one sentence per line. `None`
