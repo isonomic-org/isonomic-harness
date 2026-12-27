@@ -10,7 +10,7 @@ use crate::tools::State;
 use crate::*;
 use harness_core::access::{Access, GrantAnswer, PreviewItem};
 use harness_core::policy_codes;
-use harness_policy::{breaker, confirm, rememberable, unattended, Resolved, Verdict};
+use harness_policy::{breaker, confirm, rememberable, tighten, unattended, Resolved, Verdict};
 
 impl Session {
     /// Ask the host to resolve a kit call.
@@ -32,10 +32,11 @@ impl Session {
             self.out.push(Output::Refused(Refusal::NotOpen));
             return;
         };
-        let (access, grant) = match result {
+        let (mut access, grant) = match result {
             Ok(pair) => pair,
             Err(done) => return self.finish(&id, done, false),
         };
+        tighten(&mut access, &self.flags);
         let policy = self.cfg.preset.policy.policy.clone();
         let resolved = Resolved {
             access: &access,
@@ -53,16 +54,17 @@ impl Session {
 
     /// Act on a verdict: run, refuse, or ask the person.
     pub(crate) fn judged(&mut self, id: CallId, rec: &ToolCall, spec: &ToolSpec, verdict: Verdict) {
-        let rule = match verdict {
+        let asks = matches!(verdict, Verdict::Ask(_));
+        let rule = match unattended::settle(&self.cfg.preset.class, verdict) {
             Verdict::Allow => return self.run(id),
+            // No one to ask: refused, nothing written for the person.
+            Verdict::Deny(reason) if asks => {
+                let code = policy_codes::POLICY_UNATTENDED;
+                return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+            }
             Verdict::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
             Verdict::Ask(rule) => rule,
         };
-        // No one to ask: refused, nothing written for the person.
-        if self.cfg.preset.class != SessionClass::Interactive {
-            let (code, text) = (policy_codes::POLICY_UNATTENDED, unattended::NO_ONE_TEXT);
-            return self.finish(&id, ToolDone::denied_as(code, text), false);
-        }
         // Too many refusals in this turn: not asked again.
         if self.turn.as_ref().is_some_and(|t| t.breaker.blocks()) {
             let (code, text) = (policy_codes::POLICY_BREAKER, breaker::BLOCK_TEXT);
