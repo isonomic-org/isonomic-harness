@@ -7,16 +7,21 @@
 //! A call made through `find_tool` reaches the gate as the call it
 //! forwards. Policy's own verdict still stands when it asks already.
 //!
-//! While a step's model reply comes, the host has the kit take the turn's
-//! view when the session may call `connection_act`, so the gate judges a
-//! call on this turn's connections even when the turn lists none.
+//! When a step's reply makes its first call of `connection_act`, directly
+//! or through `find_tool`, the host has the kit take the turn's view
+//! before the loop reads that call, so the gate judges it on this turn's
+//! connections even when the turn lists none. The fetch is bounded by the
+//! connections' deadline; when it fails or runs out, the view holds
+//! nothing and the gate asks. A reply that calls no connector fetches
+//! nothing.
 
 use crate::exec::lock;
 use crate::host::{Inner, Slot};
-use harness_core::future::BoxFuture;
 use harness_core::*;
+use harness_log::ModelEvent;
 use harness_loop::{Interceptor, Link, Session, StepInfo};
 use harness_toolkit::ConnectorsKit;
+use harness_tools::deadline::CONNECTION_MS;
 use std::sync::Arc;
 
 /// The tool the gate looks at.
@@ -27,6 +32,21 @@ struct Gate {
     session: SessionId,
     /// The turn the session's steps run in.
     turn: Option<TurnId>,
+}
+
+/// The tool a `find_tool` call forwards to.
+const FIND: &str = "find_tool";
+
+/// Whether `event` is a call of `connection_act`, made directly or
+/// forwarded by `find_tool`.
+pub(crate) fn calls_act(event: &ModelEvent) -> bool {
+    let ModelEvent::ToolCall { tool, input } = event else {
+        return false;
+    };
+    tool == ACT
+        || tool == FIND
+            && Value::parse_json(input.trim())
+                .is_some_and(|v| v.get("use").and_then(Value::as_str) == Some(ACT))
 }
 
 /// The connection a call of `connection_act` names.
@@ -72,27 +92,32 @@ impl Inner {
         })
     }
 
-    /// The fetch of the turn's view of the connections for `step`, when
-    /// the session may call `connection_act`.
-    pub(crate) fn connections_for(
-        &self,
-        slot: &Slot,
-        step: &StepId,
-    ) -> Option<BoxFuture<'static, ()>> {
-        lock(&slot.registry).get(ACT)?;
-        let kit = self
-            .connectors()?
-            .as_any()?
-            .downcast_ref::<ConnectorsKit>()?;
-        let turn = lock(&slot.lp)
-            .events()
-            .iter()
-            .rev()
-            .find_map(|e| match &e.step {
-                Some(s) if s == step => e.turn.clone(),
-                _ => None,
-            })?;
-        Some(kit.prime(slot.app.clone(), slot.id.clone(), turn))
+    /// Take the turn's view of the connections for `step`, when the
+    /// session may call `connection_act`: done, failed or past the
+    /// connections' deadline, the step goes on.
+    pub(crate) async fn take_connections(&self, slot: &Slot, step: &StepId) {
+        let fetch = {
+            let Some(kit) = self.connectors().and_then(|k| k.as_any()) else {
+                return;
+            };
+            let Some(kit) = kit.downcast_ref::<ConnectorsKit>() else {
+                return;
+            };
+            if lock(&slot.registry).get(ACT).is_none() {
+                return;
+            }
+            let turn = lock(&slot.lp)
+                .events()
+                .iter()
+                .rev()
+                .find_map(|e| match &e.step {
+                    Some(s) if s == step => e.turn.clone(),
+                    _ => None,
+                });
+            let Some(turn) = turn else { return };
+            kit.prime(slot.app.clone(), slot.id.clone(), turn)
+        };
+        self.within(CONNECTION_MS, fetch).await;
     }
 
     /// `lp` with the connector gate, when the host has the connectors kit.

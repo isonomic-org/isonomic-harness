@@ -28,16 +28,23 @@ use harness_tools::deadline::{clamp_connection, CONNECTION_MS};
 use harness_tools::{Kit, Tool};
 use std::any::Any;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 /// A turn's view of the owner's connections.
 type Snapshot = Arc<Vec<Listed>>;
 
-/// What the three tools share: the service and each session's snapshot,
-/// by the turn it was taken in.
+/// A session's snapshot: the turn it was taken in, and the order its
+/// fetch started in.
+type Held = (TurnId, u64, Snapshot);
+
+/// What the three tools share: the service and each session's latest
+/// snapshot.
 pub(crate) struct Shared {
     pub(crate) service: Arc<dyn Connections>,
-    snapshots: Mutex<BTreeMap<SessionId, (TurnId, Snapshot)>>,
+    snapshots: Mutex<BTreeMap<SessionId, Held>>,
+    /// Counts fetches as they start.
+    started: AtomicU64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -47,6 +54,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Shared {
     /// The owner's connections for this call: the turn's snapshot, taken
     /// now when the turn has none. A call outside a turn fetches afresh.
+    /// A fetch that started before the held one's replaces nothing, so a
+    /// late call of an earlier turn never takes the place of this turn's.
     pub(crate) async fn snapshot(
         &self,
         app: &AppId,
@@ -54,12 +63,13 @@ impl Shared {
         turn: Option<&TurnId>,
     ) -> Snapshot {
         if let Some(t) = turn {
-            if let Some((at, snap)) = lock(&self.snapshots).get(session) {
+            if let Some((at, _, snap)) = lock(&self.snapshots).get(session) {
                 if at == t {
                     return snap.clone();
                 }
             }
         }
+        let order = self.started.fetch_add(1, SeqCst);
         let mut all = Vec::new();
         for connection in self.service.list(app).await {
             let mut operations = self.service.operations(app, &connection.handle).await;
@@ -74,7 +84,9 @@ impl Shared {
         let snap = Arc::new(all);
         if let Some(t) = turn {
             let mut held = lock(&self.snapshots);
-            held.insert(session.clone(), (t.clone(), snap.clone()));
+            if held.get(session).is_none_or(|(_, o, _)| *o < order) {
+                held.insert(session.clone(), (t.clone(), order, snap.clone()));
+            }
         }
         snap
     }
@@ -111,6 +123,7 @@ impl ConnectorsKit {
         let shared = Arc::new(Shared {
             service,
             snapshots: Mutex::new(BTreeMap::new()),
+            started: AtomicU64::new(0),
         });
         let tools = call::tools(&shared);
         Arc::new(Self { shared, tools })
@@ -119,8 +132,8 @@ impl ConnectorsKit {
 
 impl ConnectorsKit {
     /// Take the session's snapshot of `turn` now, unless it has one: the
-    /// host does it while a step's model reply comes, so the turn's calls
-    /// and the gate share one fetch.
+    /// host does it at a reply's first call of `connection_act`, before
+    /// the call runs, so the turn's calls and the gate share one fetch.
     pub fn prime(&self, app: AppId, session: SessionId, turn: TurnId) -> BoxFuture<'static, ()> {
         let shared = self.shared.clone();
         Box::pin(async move {
@@ -138,7 +151,7 @@ impl ConnectorsKit {
         handle: &str,
     ) -> Option<(String, bool)> {
         let held = lock(&self.shared.snapshots);
-        let (_, snap) = held.get(session).filter(|(at, _)| at == turn)?;
+        let (_, _, snap) = held.get(session).filter(|(at, _, _)| at == turn)?;
         let l = snap.iter().find(|l| l.connection.handle == handle)?;
         Some((l.connection.label.clone(), l.connection.verified))
     }

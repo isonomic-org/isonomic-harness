@@ -14,7 +14,9 @@ use harness_core::*;
 use harness_loop::Input as LoopInput;
 use harness_tools::deadline::{deadline_for, timeout_text, GRACE_MS};
 use harness_tools::{ToolDone, ToolOutput};
+use std::future::Future;
 use std::sync::Arc;
+use std::task::Poll;
 
 /// A running call's deadline.
 #[derive(Clone, Debug)]
@@ -49,6 +51,17 @@ impl Timing {
 }
 
 impl Inner {
+    /// `fut`, or `None` after `ms` of the host's clock.
+    pub(crate) async fn within<F: Future>(&self, ms: u64, fut: F) -> Option<F::Output> {
+        let mut sleep = self.deps.spawner.sleep(ms);
+        let mut fut = std::pin::pin!(fut);
+        std::future::poll_fn(move |cx| match fut.as_mut().poll(cx) {
+            Poll::Ready(v) => Poll::Ready(Some(v)),
+            Poll::Pending => sleep.as_mut().poll(cx).map(|()| None),
+        })
+        .await
+    }
+
     /// Calls whose deadline passed are stopped; those whose grace passed
     /// too are answered with their timeout.
     pub(crate) fn tick_deadlines(self: &Arc<Self>, slot: &Arc<Slot>, now: Millis) {

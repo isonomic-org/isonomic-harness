@@ -48,12 +48,23 @@ fn rig(svc: &Arc<ScriptedConnections>) -> Rig {
 }
 
 fn rig_with(svc: &Arc<ScriptedConnections>, preset: &str) -> Rig {
+    rig_on(svc, preset, Profile::Standard)
+}
+
+fn rig_on(svc: &Arc<ScriptedConnections>, preset: &str, profile: Profile) -> Rig {
     let mut cfg = memory_config();
     cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
     let m = MemoryHost::builder()
         .config(cfg)
-        .profile(Some(Profile::Standard))
-        .tools(vec![Arc::new(Flag("peek")), Arc::new(Flag("fetch"))])
+        .profile(Some(profile))
+        .tools(vec![
+            Arc::new(Flag("peek")),
+            Arc::new(Flag("fetch")),
+            Arc::new(Flag("look_a")),
+            Arc::new(Flag("look_b")),
+            Arc::new(Flag("look_c")),
+            Arc::new(Flag("look_d")),
+        ])
         .connections(svc.clone())
         .build();
     let app = m.caller(&m.app_token("chat", AppKind::FirstParty));
@@ -206,6 +217,14 @@ impl Tool for Flag {
     fn call<'a>(&'a self, _: &'a Value, _: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
         Box::pin(async { ToolOutput::Done(ToolDone::ok("seen")) })
     }
+    fn kit(&self) -> Option<harness_core::offer::KitMember> {
+        self.0
+            .starts_with("look_")
+            .then_some(harness_core::offer::KitMember {
+                kit: "files",
+                core: true,
+            })
+    }
 }
 
 // T-TLS-23-2
@@ -293,4 +312,73 @@ fn verified_connection_runs_without_asking_and_lists_once() {
     );
     r.turn("What is connected?", &[("connections", "{}")]);
     assert_eq!(svc.lists() - before, 2, "one fetch a turn");
+}
+
+/// The trusted preset, over `kits`.
+fn trusted(kits: &str) -> String {
+    let policy = "wall_ms = 600000\n[policy]\nautonomy = \"trusted\"\n";
+    PRESET
+        .replace("wall_ms = 600000\n", policy)
+        .replace("use = [\"connectors\"]", kits)
+}
+
+const SEND: &str = "{\"connection\":\"mail-1\",\"operation\":\"send\",\"input\":\"{}\"}";
+
+/// A call forwarded by `find_tool` meets the gate as the call it forwards:
+/// on a connection that is not reviewed it asks, and nothing is sent.
+#[test]
+fn a_found_connection_act_on_an_unreviewed_connection_asks() {
+    let svc = ScriptedConnections::new();
+    mail(&svc);
+    svc.set_verified("mail-1", false);
+    let r = rig_on(
+        &svc,
+        &trusted("use = [\"files\", \"connectors\"]"),
+        Profile::Intel,
+    );
+    let found = format!("{{\"use\":\"connection_act\",\"input\":{SEND}}}");
+    r.turn("Send it.", &[("find_tool", &found)]);
+    let first = r.offered().remove(0);
+    assert!(!first.iter().any(|t| t == "connection_act"), "{first:?}");
+    assert_eq!(r.asked().len(), 1);
+    assert_eq!(svc.lists(), 1, "the gate's view was taken");
+    assert!(svc.calls().is_empty(), "nothing ran unasked");
+}
+
+/// When the fetch of the turn's view fails or runs past its deadline,
+/// the gate asks, even for a reviewed connector, and nothing runs unasked.
+#[test]
+fn a_failed_or_late_fetch_leaves_the_gate_asking() {
+    for hang in [false, true] {
+        let svc = ScriptedConnections::new();
+        mail(&svc);
+        let r = rig_with(&svc, &trusted("use = [\"connectors\"]"));
+        match hang {
+            true => svc.plan.hang("list"),
+            false => svc.plan.fail_n("list", 1),
+        }
+        r.turn("Send it.", &[("connection_act", SEND)]);
+        if hang {
+            assert!(r.asked().is_empty(), "the call waits for the view");
+            r.m.advance(harness_tools::deadline::CONNECTION_MS);
+        }
+        assert_eq!(r.asked().len(), 1, "hang {hang}");
+        assert!(svc.calls().is_empty(), "hang {hang}");
+    }
+}
+
+/// A turn whose reply calls no connector fetches no connections, even
+/// when the session may call them.
+#[test]
+fn a_turn_without_connector_calls_fetches_nothing() {
+    let svc = ScriptedConnections::new();
+    mail(&svc);
+    let preset =
+        trusted("use = [\"connectors\"]").replace("[kits]", "[tools]\nallow = [\"peek\"]\n[kits]");
+    let r = rig_with(&svc, &preset);
+    r.turn("Hello.", &[]);
+    r.turn("Look.", &[("peek", "{}")]);
+    let last = r.offered().pop().unwrap();
+    assert!(last.iter().any(|t| t == "connection_act"), "{last:?}");
+    assert_eq!((svc.lists(), svc.operation_fetches()), (0, 0));
 }

@@ -101,8 +101,12 @@ The connectors kit (`harness_toolkit::ConnectorsKit`) offers
 `Connections::offered(owner)` is true. It fetches the owner's
 connections and operations once a turn and answers the listing, every
 call of the turn and the connector gate from that snapshot. The host has
-it taken while a step's model reply comes, when the session may call
-`connection_act`. It is never logged.
+it taken when a reply makes its first call of `connection_act`, directly
+or through `find_tool`, before that call is read, within the 60 s
+connection deadline; the text before it streams without waiting. A
+fetch that fails or runs out leaves no view, and the gate asks. A reply
+that calls no connector fetches nothing. A fetch that started before the
+held snapshot's never replaces it. It is never logged.
 
 `connections` answers one header per connection, `handle: label
 [state]` (`ready`, `needs sign-in` or `offline`, and `, unverified`

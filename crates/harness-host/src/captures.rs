@@ -23,10 +23,8 @@ use harness_senses::transcript::{Source, Term};
 use harness_senses::{
     Focus, ListenSpec, Listener, SenseError, SenseResult, SensesKit, SpeechRole, TextSink,
 };
-use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
-use std::task::Poll;
 
 mod listening;
 use listening::{listening, Reply};
@@ -144,17 +142,6 @@ fn granted(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> bool {
 }
 
 impl Inner {
-    /// `fut`, or `None` after `ms`.
-    async fn within<F: Future>(&self, ms: u64, fut: F) -> Option<F::Output> {
-        let mut sleep = self.deps.spawner.sleep(ms);
-        let mut fut = std::pin::pin!(fut);
-        std::future::poll_fn(move |cx| match fut.as_mut().poll(cx) {
-            Poll::Ready(v) => Poll::Ready(Some(v)),
-            Poll::Pending => sleep.as_mut().poll(cx).map(|()| None),
-        })
-        .await
-    }
-
     /// A dictation starts only where it could type, and never while a
     /// password field has the keyboard: what is said then may be the
     /// password.

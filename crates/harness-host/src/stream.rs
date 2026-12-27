@@ -6,6 +6,7 @@
 //! stream that never yields again. Task handles the host keeps.
 
 use crate::cancel::unless_cancelled;
+use crate::connector_gate::calls_act;
 use crate::exec::lock;
 use crate::host::{Inner, Slot};
 use crate::traits::*;
@@ -64,13 +65,15 @@ impl Inner {
                     return;
                 }
             };
-            // Taken while the reply comes, before the loop reads it.
-            let mut connections = me.connections_for(&s, &step);
+            // The turn's view of the connections, taken at the reply's
+            // first connector call, before the loop reads it.
+            let mut viewed = false;
             let mut stream = model.stream(request, token.clone());
             while let Some(item) = unless_cancelled(&token, next(&mut stream)).await {
                 let Some(item) = item else { break };
-                if let Some(fetch) = connections.take() {
-                    unless_cancelled(&token, fetch).await;
+                if !viewed && item.as_ref().is_ok_and(calls_act) {
+                    viewed = true;
+                    unless_cancelled(&token, me.take_connections(&s, &step)).await;
                 }
                 if token.is_cancelled() || s.gen.load(SeqCst) != gen {
                     return;
