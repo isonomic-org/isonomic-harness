@@ -173,8 +173,8 @@ Three things a consumer should know:
   back to reading from the store until it catches up; the loop never waits
   for a subscriber.
 - `LiveDelta`s go on a separate lossy channel, dropped first under pressure.
-  The durable `assistant` event replaces them. A queued delta wakes the
-  task waiting on `Subscription::next()`, as a durable event does.
+  The durable `assistant` event replaces them. A delta wakes a waiting
+  `next()`. Joining mid-reply starts with the reply so far.
 - `Subscription::next_update()` awaits either kind and returns
   `Update::Event(SessionEvent)` or `Update::Delta(LiveDelta)`. Durable
   events keep their order with no gaps or duplicates; deltas stay lossy. A
