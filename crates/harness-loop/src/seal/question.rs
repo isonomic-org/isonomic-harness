@@ -20,7 +20,9 @@ struct Waiting {
     steps: u32,
     /// Whether the turn has made a summary step.
     summarized: bool,
-    /// What the turn and its open step have used so far.
+    /// What the turn and its open step have used so far, as recorded. A
+    /// reply that reported no usage was metered on an estimate the log
+    /// does not keep; after a restart it counts as nothing.
     usage: (Usage, Usage),
     step: StepId,
     step_started: Millis,
@@ -46,6 +48,8 @@ fn counted_steps(turn_events: &[&SessionEvent]) -> (u32, bool) {
     let (mut steps, mut summarized, mut free) = (0, false, false);
     for e in turn_events {
         match &e.event {
+            // A continue opens its turn as summarised (`Turn::open`).
+            Event::TurnStart(t) => summarized |= t.cause == Cause::Continue,
             Event::StepStart(s) if s.purpose == Purpose::Summary => summarized = true,
             Event::StepStart(s) if s.purpose == Purpose::Reply => {
                 if !std::mem::take(&mut free) {
@@ -53,8 +57,12 @@ fn counted_steps(turn_events: &[&SessionEvent]) -> (u32, bool) {
                 }
             }
             Event::Attempt(a) => {
+                // Owed until the next reply step, whatever attempts come
+                // between (a summary step's retry, say).
                 let code = a.error.as_ref().map(|e| e.code.as_str());
-                free = code == Some(runtime::errors::CONTEXT_OVERFLOW) && a.will_retry;
+                if code == Some(runtime::errors::CONTEXT_OVERFLOW) && a.will_retry {
+                    free = true;
+                }
             }
             _ => {}
         }
@@ -213,11 +221,20 @@ mod tests {
 
     #[test]
     fn steps_count_as_the_step_limit_counts_them() {
+        let retried = event(Event::Attempt(Attempt {
+            outcome: AttemptOutcome::Error,
+            error: Some(ErrorInfo::new(runtime::errors::MODEL_EMPTY, "empty")),
+            content: Vec::new(),
+            usage: None,
+            retry: 0,
+            will_retry: true,
+        }));
         let events = [
             start(Purpose::Reply),
             start(Purpose::Reply),
             overflow(true),
             start(Purpose::Summary),
+            retried,
             start(Purpose::Reply),
             start(Purpose::Reply),
         ];
