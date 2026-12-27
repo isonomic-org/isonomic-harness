@@ -155,6 +155,7 @@ impl Session {
             if e.session == s.id {
                 s.seq = s.seq.max(e.seq);
             }
+            crate::flags::from_event(&mut s.flags, &e.event);
             let key = match &e.event {
                 Event::TurnStart(_) => "trn",
                 Event::StepStart(_) => "stp",

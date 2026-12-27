@@ -30,6 +30,7 @@ mod compact;
 mod context;
 mod decide;
 mod display;
+mod flags;
 mod gates;
 mod guard;
 mod io;
@@ -136,6 +137,10 @@ pub struct Config {
     /// The line naming the findable tools, at the end of the preset's
     /// tools section.
     pub left_out_line: Option<String>,
+    /// Whether outside content is framed (the session's start says so):
+    /// the system text then ends with `harness_core::frame::FRAME_NOTE`
+    /// while a tool that takes in outside content is offered.
+    pub outside_frame: bool,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -167,6 +172,7 @@ impl Config {
             findable: Vec::new(),
             width: tools::MAX_STEP_CALLS,
             left_out_line: None,
+            outside_frame: false,
         };
         cfg.offer_asks();
         cfg.offer_display();

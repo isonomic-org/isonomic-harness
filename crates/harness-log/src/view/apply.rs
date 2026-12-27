@@ -37,6 +37,16 @@ impl HistoryView {
             }
         }
         self.last = Some((event.session.clone(), event.seq));
+        match &event.event {
+            Event::SessionStart(s) => {
+                self.framed = s.outside_frame;
+                self.live.set_frame(s.outside_frame);
+            }
+            Event::TurnStart(t) => {
+                self.captured |= crate::history::outside::is_capture(&t.cause);
+            }
+            _ => {}
+        }
         self.track_session(event);
         self.count_overflow(event);
         if !read_by_history(&event.event) {
@@ -141,6 +151,7 @@ impl HistoryView {
     pub(super) fn rebuild(&mut self) {
         self.globals = Globals::of(&self.log, None, &self.purposes);
         let mut live = Live::new(Some(self.options.rate));
+        live.set_frame(self.framed);
         live.cache = std::mem::take(&mut self.live.cache);
         for e in &self.log {
             live.push(e, &self.globals, &self.purposes);

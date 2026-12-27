@@ -13,6 +13,7 @@ const PICKED: &str = "local:picked";
 
 fn start(model: Option<&str>) -> SessionStart {
     SessionStart {
+        outside_frame: false,
         class: SessionClass::Interactive,
         app: AppId::from("chat"),
         principal: Principal {

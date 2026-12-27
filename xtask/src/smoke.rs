@@ -199,6 +199,7 @@ pub fn run() -> Result<(), String> {
     preset.tools.allow = vec!["now".into()];
     let cfg = Config::new(preset.clone(), Some(Profile::Intel), vec![now_tool.spec()]);
     let start = SessionStart {
+        outside_frame: false,
         class: SessionClass::Interactive,
         app: AppId::from("smoke"),
         principal: Principal {

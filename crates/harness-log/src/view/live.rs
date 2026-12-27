@@ -77,6 +77,10 @@ pub(crate) struct Live {
     pub tangled: bool,
     /// Twelfths of results measured before, by call, seq and trim.
     pub cache: BTreeMap<(CallId, Seq, bool), Cost>,
+    /// Whether results of tools that take in outside content are framed.
+    framed: bool,
+    /// The calls of such tools, with the tool's name.
+    outside: BTreeMap<CallId, String>,
 }
 
 fn loose() -> StepId {
@@ -84,6 +88,11 @@ fn loose() -> StepId {
 }
 
 impl Live {
+    /// Frame outside content from now on, or not.
+    pub fn set_frame(&mut self, framed: bool) {
+        self.framed = framed;
+    }
+
     /// Empty; `rate` keeps the twelfths of every message.
     pub fn new(rate: Option<Rate>) -> Self {
         Live {
@@ -162,6 +171,9 @@ impl Live {
                     Some(&i) => i,
                     None => self.add(Role::Assistant, vec![], e.turn.clone()),
                 };
+                if c.effects.contains(&Effect::IngestsUntrustedContent) {
+                    self.outside.insert(c.call.clone(), c.tool.clone());
+                }
                 self.msgs[i].content.push(Part::ToolCall {
                     call: c.call.clone(),
                     tool: c.tool.clone(),
@@ -219,6 +231,14 @@ impl Live {
             content = vec![Part::Text {
                 text: trim_text(&texts(&r.content), head, tail),
             }];
+        }
+        // Framed after any trim, so both frame lines always remain.
+        if let Some(tool) = self.outside.get(&r.call).filter(|_| self.framed) {
+            for p in &mut content {
+                if let Part::Text { text } = p {
+                    *text = harness_core::frame::frame(tool, text);
+                }
+            }
         }
         let part = Part::ToolResult {
             call: r.call.clone(),

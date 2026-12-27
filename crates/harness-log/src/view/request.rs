@@ -5,7 +5,7 @@
 
 use super::numbers::Weigh;
 use super::HistoryView;
-use crate::history::{hold_memory, request_for, HistoryError};
+use crate::history::{hold_memory, outside, request_for, HistoryError};
 use crate::model::ModelRequest;
 use harness_core::offer::TrimRule;
 use harness_core::*;
@@ -54,6 +54,7 @@ impl HistoryView {
             hints: Default::default(),
         };
         hold_memory(&mut req, ss.memory_policy.as_ref());
+        outside::apply(&mut req, self.captured);
         Ok(req)
     }
 

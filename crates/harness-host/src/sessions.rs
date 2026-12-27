@@ -256,6 +256,7 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
+                outside_frame: me.cfg.frame_outside,
                 class: p.class.clone(),
                 app: owner.clone(),
                 principal: caller.principal.clone(),

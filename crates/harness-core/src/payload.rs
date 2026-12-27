@@ -49,6 +49,11 @@ pub struct SessionStart {
     /// (`docs/components.md`). Absent: the preset's, as listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub components: Option<crate::components::Components>,
+    /// Whether this session's requests frame outside content
+    /// (`harness_core::frame`). Left out when false: a log without it
+    /// builds its requests as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside_frame: bool,
 }
 
 /// Limits a session was created with: each one given is the most a turn
