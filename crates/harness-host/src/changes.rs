@@ -168,13 +168,14 @@ impl Host {
         let me = self.0.clone();
         Box::pin(async move {
             let slot = me.load(caller, session).await?;
-            let undone: BTreeSet<CallId> = lock(&me.state)
+            let lp = lock(&slot.lp);
+            let mut undone: BTreeSet<CallId> = lock(&me.state)
                 .undone
                 .iter()
                 .filter(|(s, _)| s == session)
                 .map(|(_, c)| c.clone())
                 .collect();
-            let lp = lock(&slot.lp);
+            undone.extend(crate::files_undo::undone_by_model(lp.events()));
             Ok(changed_files(lp.events(), turn, &undone))
         })
     }

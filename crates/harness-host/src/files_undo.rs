@@ -43,17 +43,17 @@ fn refused(e: harness_toolkit::files::FsError) -> HostError {
     }
 }
 
-/// Whether a successful `undo_change` call of the model undid `call`.
-fn undone_by_model(log: &[SessionEvent], call: &CallId) -> bool {
-    log.iter().any(|e| match &e.event {
-        Event::ToolResult(r) if r.outcome == ToolOutcome::Ok => {
-            r.meta
-                .as_ref()
-                .and_then(|m| m.get("undid"))
-                .and_then(Value::as_str)
-                == Some(call.as_str())
-        }
-        _ => false,
+/// The calls whose changes a successful `undo_change` call of the model
+/// undid.
+pub(crate) fn undone_by_model(log: &[SessionEvent]) -> impl Iterator<Item = CallId> + '_ {
+    log.iter().filter_map(|e| match &e.event {
+        Event::ToolResult(r) if r.outcome == ToolOutcome::Ok => r
+            .meta
+            .as_ref()
+            .and_then(|m| m.get("undid"))
+            .and_then(Value::as_str)
+            .map(CallId::from),
+        _ => None,
     })
 }
 
@@ -101,7 +101,7 @@ impl Host {
                 let lp = lock(&slot.lp);
                 // Already undone, by the person or by the model: nothing
                 // is left to put back, so it is refused, not reported done.
-                if undone || undone_by_model(lp.events(), call) {
+                if undone || undone_by_model(lp.events()).any(|c| &c == call) {
                     return Err(not_kept());
                 }
                 result_meta(lp.events(), call).ok_or_else(not_kept)?
@@ -116,6 +116,13 @@ impl Host {
             };
             // What an undo without overwrite would refuse: with
             // `overwrite`, that newer content goes to the Trash.
+            // The service keeps the change only while it can be undone: one
+            // it no longer lists (forgotten, lost over a restart, undone)
+            // has nothing to put back.
+            let listed = kit.fs().changes(&slot.app, session, usize::MAX).await;
+            if !listed.iter().any(|c| c.by == by) {
+                return Err(not_kept());
+            }
             let check = kit.fs().undo_check(&slot.app, &by).await;
             let conflict = matches!(check, Err(e) if e.code == code::UNDO_CONFLICT);
             let fs = kit.fs();

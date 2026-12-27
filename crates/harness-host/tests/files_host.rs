@@ -187,6 +187,34 @@ fn the_person_cannot_undo_what_the_model_undid() {
     assert!(not_kept(person_undo(&b, &s, &call)));
 }
 
+#[test]
+fn an_undo_the_service_no_longer_keeps_is_refused() {
+    use harness_toolkit::files::FileSystem;
+    let b = bench(&[("a.md", "one\n")]);
+    let (s, call) = edited(&b);
+    let after = b.fs.get("f1", "a.md");
+    b.m.block_on(b.fs.forget(std::slice::from_ref(&s))).unwrap();
+    assert!(not_kept(person_undo(&b, &s, &call)));
+    assert_eq!(b.fs.get("f1", "a.md"), after, "nothing was put back");
+}
+
+#[test]
+fn what_the_model_undid_is_not_offered_to_undo() {
+    let b = bench(&[("a.md", "one\n")]);
+    let (s, _) = edited(&b);
+    b.turn(
+        &s,
+        "Undo that.",
+        &[("undo_change", r#"{"path":"Design/a.md"}"#)],
+    );
+    b.decide(&s, true);
+    let rows =
+        b.m.block_on(b.m.host.session_changes(&b.app, &s, None))
+            .unwrap();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|r| !r.undoable), "{rows:?}");
+}
+
 // T-FIL-21-3
 #[test]
 fn session_changes_lists_files_from_the_log() {
