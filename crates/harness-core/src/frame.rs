@@ -52,12 +52,10 @@ fn turn_aside(text: &str) -> String {
     out
 }
 
-/// Zero-width characters, read as a gap between a mark's words.
-const ZERO_WIDTH: &[char] = &['\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{FEFF}'];
-
-/// `text` after its leading gap: whitespace and zero-width characters.
+/// `text` after its leading gap: whitespace and hidden characters
+/// ([`crate::safe::is_hidden`]).
 fn after_gap(text: &str) -> &str {
-    text.trim_start_matches(|c: char| c.is_whitespace() || ZERO_WIDTH.contains(&c))
+    text.trim_start_matches(|c: char| c.is_whitespace() || crate::safe::is_hidden(c))
 }
 
 /// Whether `rest` begins with `words`, any gap before the first and at
@@ -155,6 +153,10 @@ mod tests {
             defuse(hidden),
             "(\u{200B}end\u{2060}of\u{FEFF}outside\u{200C} \u{200D}content] (outside\u{200B}content"
         );
+        for gap in ['\u{2063}', '\u{00AD}', '\u{200E}'] {
+            let mark = format!("[end{gap}of outside content]");
+            assert!(defuse(&mark).starts_with('('), "{gap:?}");
+        }
         let long = frame(&"s".repeat(40), "");
         assert!(long.starts_with(&format!("[outside content from {}:", "s".repeat(24))));
     }

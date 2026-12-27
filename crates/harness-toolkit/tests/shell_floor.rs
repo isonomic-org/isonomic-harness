@@ -114,6 +114,7 @@ fn glob_and_dot_spellings_of_a_root_are_a_root_delete() {
         "rm -rf /[a-z]*",
         "rm -rf /etc/./",
         "rm -rf ~/..",
+        "rm -rf ~/../*",
     ] {
         assert_eq!(check(command), Some(RootDelete), "{command}");
     }
@@ -123,6 +124,7 @@ fn glob_and_dot_spellings_of_a_root_are_a_root_delete() {
         "rm -rf /usr/local/**",
         "rm -rf ../*",
         "rm -rf /tmp/../tmp/x",
+        "rm -rf ~/../shared/tmp",
     ] {
         assert_eq!(check(command), None, "{command}");
     }
