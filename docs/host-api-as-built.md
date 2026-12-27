@@ -162,7 +162,7 @@ from its first publication; every such change is also in `status.md`.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. With a model
   request open, the request is cancelled and fails with a transient
-  `model.timeout`, and the session stays open. With engine tool calls
+  `model.timeout`, tried again once at most, and the session stays open. With engine tool calls
   running, each is stopped and answered with a `tool.timeout` error,
   and the session stays open; otherwise the session fails. A request's
   token is dropped once its stream has nothing more to deliver, so

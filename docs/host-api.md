@@ -193,7 +193,7 @@ session's: the request is cancelled and the loop gets a transient
 the retry limit, then the turn fails), and the session stays open. So is a
 hang while engine tool calls run: each is stopped and answered with a
 `tool.timeout` error the model reads. A model
-that never answers holds its turn for up to (retries + 1) × `hang_ms`,
+that never answers holds its turn for up to 2 × `hang_ms` (one retry),
 within the turn's `wall_ms`. Milestone 0 ships an in-process executor; the
 trait lets loops move into a supervised worker process later.
 

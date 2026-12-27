@@ -75,9 +75,13 @@ A request that timed out (`model.timeout`: the model server's own, or
 the hang watch's after `policy.hang_ms` of silence) is tried again only
 once in a step, where other transient errors are tried twice. With the
 built-in presets a silent model now ends the turn after about ten
-minutes instead of fifteen, failed with `model.timeout`, which stays
-transient so an app offers Retry. The engine's own gateway may retry
+minutes instead of fifteen (a server that times out itself after two
+minutes: about four), failed with `model.timeout`, which stays
+transient so an app offers Retry. Open: ending within five minutes
+when the hang watch fires needs either no retry after it or a shorter
+`hang_ms` for remote models; both are the owner's call. The engine's own gateway may retry
 inside one request; that is the engine's. No schema or API change.
+
 ## 2026-12-27 — Following a session mid-reply starts with its beginning (#178)
 
 A subscription that starts while a reply is being written first gets
