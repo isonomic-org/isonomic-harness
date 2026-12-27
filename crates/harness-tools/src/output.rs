@@ -106,4 +106,4 @@ pub struct QuestionSpec {
 }
 
 mod cut;
-pub use cut::limit_output;
+pub use cut::{kept_text, limit_kept, limit_output};

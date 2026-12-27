@@ -16,6 +16,40 @@ use harness_core::*;
 /// stands where it stood between the blocks that stay. The result
 /// records what was cut.
 pub fn limit_output(done: ToolDone, max_bytes: usize) -> ToolDone {
+    limit_with(done, max_bytes, None)
+}
+
+/// [`limit_output`], for a result whose whole text was kept as `call`:
+/// the marker names `result_read`.
+pub fn limit_kept(done: ToolDone, max_bytes: usize, call: &CallId) -> ToolDone {
+    limit_with(done, max_bytes, Some(call))
+}
+
+/// The text a store keeps for a result: its text blocks joined by a
+/// newline. `None` when there is no text.
+pub fn kept_text(done: &ToolDone) -> Option<String> {
+    let texts: Vec<&str> = done
+        .content
+        .iter()
+        .filter_map(|b| match b {
+            Block::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    (!texts.is_empty()).then(|| texts.join("\n"))
+}
+
+/// The marker between head and tail.
+fn marker(left_out: usize, kept: Option<&CallId>) -> String {
+    match kept {
+        None => format!("\n[cut: {left_out} bytes left out]\n"),
+        Some(c) => {
+            format!("\n[cut: {left_out} bytes left out; kept as call {c}; use result_read]\n")
+        }
+    }
+}
+
+fn limit_with(done: ToolDone, max_bytes: usize, kept: Option<&CallId>) -> ToolDone {
     let total: usize = done.content.iter().map(block_bytes).sum();
     let all_text = done.content.iter().all(|b| matches!(b, Block::Text { .. }));
     // Joined text has a line break between blocks.
@@ -54,7 +88,7 @@ pub fn limit_output(done: ToolDone, max_bytes: usize) -> ToolDone {
     }
     let room = max_bytes - (max_bytes / 2 - room);
     let mut texts: Vec<&mut String> = parts.iter_mut().filter_map(|p| p.as_mut().ok()).collect();
-    let (head, tail) = cut(&mut texts, room);
+    let (head, tail) = cut(&mut texts, room, kept);
     let content = parts.into_iter().filter_map(|p| match p {
         Ok(text) if text.is_empty() => None,
         Ok(text) => Some(Block::text(text)),
@@ -75,7 +109,7 @@ pub fn limit_output(done: ToolDone, max_bytes: usize) -> ToolDone {
 /// each where it was, with a marker where the head ends. A text that
 /// falls wholly between them is left empty. Returns how many bytes of
 /// head and tail were kept; text that fits is kept whole.
-fn cut(texts: &mut [&mut String], max: usize) -> (usize, usize) {
+fn cut(texts: &mut [&mut String], max: usize, kept: Option<&CallId>) -> (usize, usize) {
     let total: usize = texts.iter().map(|t| t.len()).sum();
     if total <= max {
         return (total, 0);
@@ -106,7 +140,7 @@ fn cut(texts: &mut [&mut String], max: usize) -> (usize, usize) {
             continue;
         }
         let marker = match marked {
-            false => format!("\n[… {omitted} bytes omitted …]\n"),
+            false => marker(omitted, kept),
             true => String::new(),
         };
         marked = true;

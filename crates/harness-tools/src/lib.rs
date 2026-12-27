@@ -39,7 +39,7 @@ pub use client::ClientCalls;
 pub use coerce::coerce;
 pub use guard::{field_names, guard, with_fields, GuardFailure, DEPTH_MAX, NODES_MAX};
 pub use kit::Kit;
-pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
+pub use output::{kept_text, limit_kept, limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
 pub use repair::{hint, parse_input, repair_name, InputText};
 pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};

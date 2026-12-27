@@ -88,6 +88,7 @@ impl Inner {
             calls: Mutex::default(),
             captures: Mutex::default(),
             revisions: Mutex::new(self.revisions()),
+            step_bytes: Default::default(),
         })
     }
 

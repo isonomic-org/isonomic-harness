@@ -16,6 +16,7 @@ use crate::cancel::{unless_cancelled, CancelToken};
 use crate::deadline::{timed_out, Timing};
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
+use crate::results::Limits;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
 use harness_tools::{Handler, ToolDone, ToolOutput};
@@ -71,6 +72,10 @@ impl Inner {
             calls.insert(call.call.clone(), open);
         }
         let ctx = self.tool_ctx(slot, &call);
+        let limits = Limits {
+            kit: tool.kit().is_some(),
+            keeps: tool.keeps(),
+        };
         let (me, s) = (self.clone(), slot.clone());
         let task = async move {
             // A purge stops the run where it waits, and so does a cancel:
@@ -98,6 +103,7 @@ impl Inner {
                 (None, Ok(o)) => o,
                 (None, Err(_)) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
             };
+            let output = me.fit_result(&s, &call.call, limits, output).await;
             let input = LoopInput::Tool {
                 call: call.call.clone(),
                 output,

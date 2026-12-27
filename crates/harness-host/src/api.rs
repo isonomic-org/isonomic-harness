@@ -390,6 +390,8 @@ impl Host {
                 return Ok(());
             }
             let output = crate::early::done(outcome);
+            let limits = me.client_limits(&slot, &call);
+            let output = me.fit_result(&slot, &call, limits, output).await;
             me.apply(&slot, LoopInput::Tool { call, output }).await;
             Ok(())
         })

@@ -23,6 +23,9 @@ impl Inner {
         step: StepId,
         request: harness_log::ModelRequest,
     ) {
+        // A new step: its results share the step's bytes afresh.
+        slot.step_bytes
+            .store(0, std::sync::atomic::Ordering::SeqCst);
         let token = CancelToken::new();
         let gen = {
             // Under the lock `stop_work` takes the tokens with: a session

@@ -137,6 +137,10 @@ impl Inner {
                 r.add_engine(t.clone());
             }
         }
+        // `result_read` runs over the host's store, in the calling session.
+        if named.iter().any(|n| n == RESULT_READ) {
+            r.add_engine(harness_tools::ResultRead::new(self.deps.results.clone()));
+        }
         r
     }
 

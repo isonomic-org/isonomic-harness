@@ -210,7 +210,7 @@ fn the_output_limit_measures_every_block() {
         panic!("text first: {:?}", cut.content[0]);
     };
     assert!(text.contains("[A json block of 5"), "{text}");
-    assert!(text.contains("bytes omitted"), "{text}");
+    assert!(text.contains("bytes left out]"), "{text}");
     assert_eq!(cut.content[1..], [Block::Json { value: small }]);
     let t = cut.truncated.unwrap();
     assert!(t.original_bytes > 7_000);
@@ -257,7 +257,7 @@ fn a_result_over_the_limit_keeps_its_blocks_in_order() {
     assert_eq!(cut.content[1], first);
     let middle = text(&cut.content[2]);
     assert!(middle.starts_with("mmm"), "{middle}");
-    assert!(middle.contains("bytes omitted"), "{middle}");
+    assert!(middle.contains("bytes left out]"), "{middle}");
     assert!(middle.ends_with("between"), "{middle}");
     assert_eq!(cut.content[3], second);
     assert_eq!(text(&cut.content[4]), "after");
@@ -279,7 +279,7 @@ fn a_result_over_the_limit_keeps_its_blocks_in_order() {
     };
     let cut = limit_output(done, 1_000);
     assert_eq!(cut.content.len(), 4, "{:?}", cut.content);
-    assert!(text(&cut.content[0]).ends_with("bytes omitted …]\n"));
+    assert!(text(&cut.content[0]).ends_with("bytes left out]\n"));
     assert_eq!(cut.content[1..3], [first, second]);
     assert_eq!(
         text(&cut.content[3]),

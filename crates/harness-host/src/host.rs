@@ -169,6 +169,8 @@ pub(crate) struct Slot {
     pub(crate) captures: Mutex<BTreeMap<CaptureId, CancelToken>>,
     /// The kits' revisions the offer was made at.
     pub(crate) revisions: Mutex<Vec<u64>>,
+    /// Content bytes the results of the current step took.
+    pub(crate) step_bytes: std::sync::atomic::AtomicUsize,
 }
 
 pub(crate) struct Inner {
