@@ -86,6 +86,11 @@ impl Session {
                 (format!("{n} calls to {}", rec.tool), calls)
             }
         };
+        let mut preview = access
+            .as_ref()
+            .map(|a| a.preview.clone())
+            .unwrap_or_default();
+        preview.extend(crate::guard::finding_warning(&rule, &self.findings));
         let request = ApprovalRequest {
             approval: approval.clone(),
             call: Some(id.clone()),
@@ -94,10 +99,7 @@ impl Session {
             effects,
             expires_at: Some(expires),
             scope: access.as_ref().map(|a| a.scope.clone()),
-            preview: access
-                .as_ref()
-                .map(|a| a.preview.clone())
-                .unwrap_or_default(),
+            preview,
             reversible: access.as_ref().map(|a| a.reversible),
             remember,
             confirm: typed.then_some(Confirm::Typed),

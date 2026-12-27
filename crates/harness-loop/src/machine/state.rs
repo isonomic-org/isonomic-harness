@@ -139,6 +139,7 @@ impl Session {
             pending_tools: None,
             compact_mark: false,
             captures: Vec::new(),
+            findings: Vec::new(),
         }
     }
 
@@ -176,6 +177,9 @@ impl Session {
                     if crate::tools::notes_flags(&r.outcome, r.duration_ms.is_some()) =>
                 {
                     if let Some((tool, fx)) = effects.get(&r.call) {
+                        if r.meta.as_ref().and_then(|m| m.get("injection")).is_some() {
+                            crate::guard::found(&mut s.findings, tool);
+                        }
                         s.flags.note(fx);
                         s.flags.untrusted |= skills::personal_text(tool, r.meta.as_ref());
                     }

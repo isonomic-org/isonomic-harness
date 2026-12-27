@@ -332,6 +332,9 @@ impl Session {
             }
         }
         crate::guard::withhold(&rec.tool, &rec.effects, &mut done);
+        if crate::guard::scan(&rec.effects, &mut done) {
+            crate::guard::found(&mut self.findings, &rec.tool);
+        }
         let mut done = limit_output(done, max);
         let repeat = match self.turn.as_mut() {
             Some(t) => {
