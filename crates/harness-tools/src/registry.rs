@@ -202,6 +202,12 @@ impl Registry {
         });
     }
 
+    /// Drop every kit tool, so a new offer can add its own.
+    pub fn drop_kit_tools(&mut self) {
+        self.entries
+            .retain(|_, e| !matches!(&e.handler, Handler::Engine(t) if t.kit().is_some()));
+    }
+
     /// The specs offered to the model, by name: findable tools are left
     /// out.
     pub fn specs(&self) -> Vec<ToolSpec> {

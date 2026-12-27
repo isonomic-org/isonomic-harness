@@ -232,5 +232,71 @@ fn the_offer_stays_inside_kits_grants_and_budget() {
     }
 }
 
+fn every_grant() -> Vec<HeldGrant> {
+    vec![
+        held(Effect::ReadsPrivateData, ScopeKind::Folder),
+        held(Effect::ModifiesData, ScopeKind::Folder),
+        held(Effect::IngestsUntrustedContent, ScopeKind::Web),
+        held(Effect::ActsOutward, ScopeKind::Site),
+        held(Effect::ExecutesCode, ScopeKind::Folder),
+    ]
+}
+
+// T-TLS-04-1
+#[test]
+fn admit_never_exceeds_filters_or_count() {
+    let mut specs = files();
+    let mut plain = spec("todo", ScopeKind::Folder, vec![]);
+    plain.scope = None;
+    specs.push(plain);
+    specs.push(spec("now", ScopeKind::Other("session".into()), vec![]));
+    let mut c = cands(&specs);
+    c[5].kit = "files";
+    c[6].kit = "web";
+    let pool = every_grant();
+    for mask in 0u32..32 {
+        let h: Vec<HeldGrant> = (0..5)
+            .filter(|i| mask & (1 << i) != 0)
+            .map(|i| pool[i].clone())
+            .collect();
+        for budget in [0, 1, 4, 12, 20] {
+            let kits: Vec<String> = ["files", "web", "shell"].map(String::from).to_vec();
+            let got = admit_split(&kits, &c, &h, budget);
+            assert!(got.offered.len() <= budget);
+            for name in got.offered.iter().chain(&got.left_out) {
+                let cand = c.iter().find(|x| &x.spec.name == name).unwrap();
+                match grant_effect(cand.spec.scope.as_ref(), &cand.spec.effects) {
+                    Some(e) => assert!(h.iter().any(|g| g.effect == e)),
+                    None => assert!(matches!(name.as_str(), "todo" | "now")),
+                }
+            }
+            // Rule 4.3: no scope, or a kind with no grant, always passes.
+            let all: Vec<&String> = got.offered.iter().chain(&got.left_out).collect();
+            assert!(all.iter().any(|n| *n == "todo") && all.iter().any(|n| *n == "now"));
+        }
+    }
+}
+
+// T-TLS-04-2
+#[test]
+fn left_out_set_is_filtered_candidates_minus_admitted() {
+    let specs = files();
+    let c = cands(&specs);
+    let kits: Vec<String> = ["files", "web", "shell"].map(String::from).to_vec();
+    let all = every_grant();
+    let wide = admit_split(&kits, &c, &all, 20);
+    assert!(wide.left_out.is_empty());
+    for budget in 0..=wide.offered.len() {
+        let got = admit_split(&kits, &c, &all, budget);
+        assert_eq!(got.offered, wide.offered[..budget]);
+        assert_eq!(got.left_out, wide.offered[budget..]);
+        assert_eq!(got.offered, admit(&kits, &c, &all, budget));
+    }
+    // A tool that failed a filter is neither offered nor findable.
+    let read = [held(Effect::ReadsPrivateData, ScopeKind::Folder)];
+    let got = admit_split(&kits, &c, &read, 0);
+    assert_eq!(got.left_out, ["list_dir"]);
+}
+
 #[path = "offer_tests/bytes.rs"]
 mod bytes_tests;

@@ -59,14 +59,8 @@ impl Inner {
         from: Option<&SessionId>,
     ) -> Arc<Slot> {
         let now = self.now();
-        let kits: Vec<String> = cfg
-            .tools
-            .iter()
-            .filter(|t| crate::recall::offered_by_name(t))
-            .map(|t| t.name.clone())
-            .collect();
         let result_cap = self.result_cap(&cfg);
-        let registry = self.registry_for(preset, (&meta.app, &meta.id), &kits);
+        let registry = self.slot_registry(preset, (&meta.app, &meta.id), &cfg);
         self.opened(&meta.id, from, lp.events());
         Arc::new(Slot {
             id: meta.id.clone(),
@@ -93,6 +87,7 @@ impl Inner {
             tools: Default::default(),
             calls: Mutex::default(),
             captures: Mutex::default(),
+            revisions: Mutex::new(self.revisions()),
         })
     }
 
@@ -104,8 +99,9 @@ impl Inner {
         limits: Option<harness_policy::Limits>,
     ) -> harness_loop::Config {
         let kits = self.kit_tools(preset, app, session, profile.as_ref(), model);
-        let specs = self.registry_for(preset, (app, session), &kits).specs();
-        let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs);
+        let specs = self.registry_for(preset, (app, session), &kits.offered);
+        let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs.specs());
+        cfg.findable = self.findable(preset, (app, session), &kits.left_out);
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
         }

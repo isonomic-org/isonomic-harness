@@ -85,6 +85,7 @@ impl Host {
                 ..context
             };
             let memory = me.place_memory(&slot).await;
+            me.refresh_offer(&slot).await;
             let outs = me
                 .apply(
                     &slot,

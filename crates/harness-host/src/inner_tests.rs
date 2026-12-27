@@ -273,7 +273,9 @@ fn only_an_interactive_session_is_offered_the_shell_kit() {
         let parsed = harness_preset::parse(&text);
         let preset = parsed.preset.expect("the preset is valid");
         let (app, session) = (AppId::from("chat"), SessionId::from("s1"));
-        inner.kit_tools(&preset, &app, &session, Some(&Profile::Standard), None)
+        inner
+            .kit_tools(&preset, &app, &session, Some(&Profile::Standard), None)
+            .offered
     };
     assert_eq!(
         offered("interactive"),

@@ -178,34 +178,59 @@ pub struct KitCandidate<'a> {
 
 /// The kit tools a session is offered, by name, in admission order. A tool
 /// passes when its kit is in `kits` (the preset's order) and a held grant
-/// could cover its act on its scope kind. Core tools are admitted first, kit
-/// by kit in the preset's order, then the rest in the same order, up to
-/// `budget`.
+/// could cover its act on its scope kind; a tool with no scope, or a scope
+/// kind no grant is held for by design, passes too. Core tools are admitted
+/// first, kit by kit in the preset's order, then the rest in the same order,
+/// up to `budget`.
 pub fn admit(
     kits: &[String],
     candidates: &[KitCandidate<'_>],
     held: &[HeldGrant],
     budget: usize,
 ) -> Vec<String> {
-    let usable = |c: &KitCandidate<'_>| {
-        let effect = grant_effect(c.spec.scope.as_ref(), &c.spec.effects);
-        effect.is_some_and(|e| {
-            held.iter()
-                .any(|h| h.effect == e && Some(&h.scope.kind) == c.spec.scope.as_ref())
-        })
+    admit_split(kits, candidates, held, budget).offered
+}
+
+/// What [`admit_split`] decided: the tools offered and the ones that passed
+/// every filter but not the count, both in admission order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Admitted {
+    /// Offered, at most the budget.
+    pub offered: Vec<String>,
+    /// Passed the filters, left out by the count: findable.
+    pub left_out: Vec<String>,
+}
+
+/// [`admit`], keeping the tools the count left out. A tool that failed a
+/// filter is in neither list.
+pub fn admit_split(
+    kits: &[String],
+    candidates: &[KitCandidate<'_>],
+    held: &[HeldGrant],
+    budget: usize,
+) -> Admitted {
+    let usable = |c: &KitCandidate<'_>| match grant_effect(c.spec.scope.as_ref(), &c.spec.effects) {
+        None => true,
+        Some(e) => held
+            .iter()
+            .any(|h| h.effect == e && Some(&h.scope.kind) == c.spec.scope.as_ref()),
     };
-    let mut out: Vec<String> = Vec::new();
+    let mut passed: Vec<String> = Vec::new();
     for core in [true, false] {
         for kit in kits {
             for c in candidates {
-                let fits = out.len() < budget && !out.contains(&c.spec.name);
-                if fits && c.core == core && c.kit == kit && usable(c) {
-                    out.push(c.spec.name.clone());
+                let new = !passed.contains(&c.spec.name);
+                if new && c.core == core && c.kit == kit && usable(c) {
+                    passed.push(c.spec.name.clone());
                 }
             }
         }
     }
-    out
+    let left_out = passed.split_off(budget.min(passed.len()));
+    Admitted {
+        offered: passed,
+        left_out,
+    }
 }
 
 #[cfg(test)]

@@ -85,9 +85,20 @@ fn nested_input_that_fits_passes() {
             "edits",
             Value::Array(vec![edit("a".into()), edit("b".into())]),
         ),
-        ("other", Value::Null),
     ]);
     assert_eq!(guard(&spec(), &input, None), Ok(()));
+    // A field the schema does not name is the tool's business only when the
+    // schema is open: a client tool's is, an engine tool's is not.
+    let mut open = input.clone();
+    if let Value::Object(m) = &mut open {
+        m.insert("other".into(), Value::Null);
+    }
+    let client = ToolSpec {
+        kind: ToolKind::Client,
+        ..spec()
+    };
+    assert_eq!(guard(&client, &open, None), Ok(()));
+    assert!(guard(&spec(), &open, None).is_err());
     let no_edits = obj([("options", obj([("mode", "slow".into())]))]);
     assert_eq!(guard(&spec(), &no_edits, None), Ok(()));
 }

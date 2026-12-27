@@ -10,7 +10,7 @@ use crate::allows::SessionAllow;
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
 use harness_core::access::{grant_effect, Access, GrantAnswer, Scope};
-use harness_core::offer::{admit, offer, KitCandidate};
+use harness_core::offer::{admit_split, offer, Admitted, KitCandidate};
 use harness_core::skills::is_skill_tool;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
@@ -22,7 +22,8 @@ fn no_grant(scope: &Scope) -> GrantAnswer {
 }
 
 impl Inner {
-    /// The kit tools a new session of `app` is offered, by name: the
+    /// The kit tools a new session of `app` is offered, by name, and the
+    /// ones that passed every filter but the count (findable): the
     /// preset's kits, kept to what the app's grants could cover and the
     /// capability table's budget. Interactive sessions only: host backends
     /// are not confined.
@@ -33,24 +34,23 @@ impl Inner {
         session: &SessionId,
         profile: Option<&Profile>,
         model: Option<&str>,
-    ) -> Vec<String> {
+    ) -> Admitted {
         let Some(grants) = &self.deps.grants else {
-            return Vec::new();
+            return Admitted::default();
         };
         if preset.kits.is_empty() || preset.class != SessionClass::Interactive {
-            return Vec::new();
+            return Admitted::default();
         }
         let model = model.unwrap_or(&preset.model.id);
         let budget = offer(profile, model, self.deps.model.caps(model).tools).kit_tools;
         if budget == 0 {
-            return Vec::new();
+            return Admitted::default();
         }
         let engine = self.engine_tools(app, session, &preset.class);
         let tools: Vec<_> = engine
             .iter()
             .filter(|t| t.offered(app))
             .filter_map(|t| t.kit().map(|k| (t.spec(), k)))
-            .filter(|(s, _)| s.scope.is_some())
             .collect();
         let candidates: Vec<KitCandidate<'_>> = tools
             .iter()
@@ -60,19 +60,21 @@ impl Inner {
                 core: k.core,
             })
             .collect();
-        let mut names = admit(
+        let mut got = admit_split(
             &preset.kits,
             &candidates,
             &grants.held(app, session),
             budget,
         );
         // Reading and stopping a process is of no use to a session that
-        // cannot start one.
+        // cannot start one: without `run_command` offered, no other shell
+        // tool is offered or findable.
         let shell = |n: &String| harness_core::kits::kit_spec(n).is_some_and(|k| k.kit == "shell");
-        if !names.iter().any(|n| n == "run_command") {
-            names.retain(|n| !shell(n));
+        if !got.offered.iter().any(|n| n == "run_command") {
+            got.offered.retain(|n| !shell(n));
+            got.left_out.retain(|n| n == "run_command" || !shell(n));
         }
-        names
+        got
     }
 
     /// The engine tools a session of `app` may call: the preset's

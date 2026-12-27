@@ -20,6 +20,7 @@ pub mod ask;
 mod batch;
 mod caught;
 mod client;
+mod coerce;
 pub mod contract;
 pub mod deadline;
 mod guard;
@@ -33,7 +34,8 @@ pub use ask::{admit_form, check_answer, AskField, AskForm, AskKind, AskReply, As
 pub use batch::plan_batches;
 pub use caught::{call_caught, panicked};
 pub use client::ClientCalls;
-pub use guard::{guard, GuardFailure, DEPTH_MAX, NODES_MAX};
+pub use coerce::coerce;
+pub use guard::{field_names, guard, with_fields, GuardFailure, DEPTH_MAX, NODES_MAX};
 pub use kit::Kit;
 pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
