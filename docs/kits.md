@@ -193,82 +193,13 @@ session although the action cannot be undone.
 
 ## The shell kit
 
-Three tools over the host's `ExecBackend` (`ShellKit` in `Deps.kits`; `ScriptedExec` is
-the fake), specified in `harness_core::shell::SHELL_SPECS`. All are serial
-and act on the linked folder a command starts in.
-
-| Tool | Input | Result | Effects |
-| --- | --- | --- | --- |
-| `run_command` (core) | `path`, `command`, `wait_seconds` | The exit code and output; or, still running at the deadline, a process id and the output so far | every effect |
-| `process_read` | `process` | The output since the last read, and whether it has ended | reads private data, ingests untrusted content |
-| `process_stop` | `process` | "Stopped", with the last output | none |
-
-- **Offered** to interactive sessions whose app holds the grant to run
-  commands in a folder. Without it no shell tool is offered, the process
-  tools included. A command's grant check is for execute on its folder;
-  the process tools' is for read.
-- **Refused before any approval**: a command over 2,000 characters
-  (`shell.too_long`: write a script file and run that, so the person can
-  read both), an empty command, a command or `path` holding a character
-  that is not shown or that changes how it is shown (terminal controls
-  other than newline and tab, text-direction marks, invisible format
-  characters; `tool.input`, naming the character and where), and a `path` that is not plainly inside a
-  folder the session's grants name. `wait_seconds` is 10 when left out
-  and is kept between 1 and 120.
-- **The command floor** (`shell::floor`): a command that deletes a
-  system or home folder, makes a file system, writes straight to a disk,
-  is a fork bomb or shuts the computer down is never run, at any
-  autonomy level and whatever was granted (`shell.forbidden`). Writes to
-  the start-up files of shells and the home's secrets folders are refused
-  (`files::protect`, `files.protected`). See `docs/permissions.md`.
-- **Every command asks on the person's machine**, under `executes_code`,
-  or under `three_flag` once both session flags are set, and a command
-  that ran sets both. The request shows the whole command and the folder,
-  is not reversible, and offers "once" only. Reading and stopping a
-  process do not ask.
-- **The danger mark** (`shell::danger`): a command that matches a pattern
-  known to do harm (a recursive delete, a download piped into a shell,
-  administrator rights, a write to a disk, a forced push and others) gets
-  a `Warning` item on the request, one sentence per pattern. It helps the
-  person read; it never approves or blocks, and no mark does not mean
-  safe.
-- **Confinement.** Every command reaches the backend with a
-  `Confinement` worked out from the grants: the folders it may write, the
-  places it may never read or write (the backend's `never`), and whether
-  the network is allowed (the app holds a web grant). A backend that
-  cannot apply it runs nothing (`shell.unconfined`). A backend that
-  enforces it exactly says so (`confined`); its commands skip the code
-  rule, and with no network they do not act outward, so they run without
-  asking even with both flags set.
-- **Processes.** A command that outlives its wait stays on as a process
-  with an id unique in its session (`p1`). At most four run per session;
-  one more command is refused (`shell.too_many`). An id the session does
-  not have is `shell.unknown_process`. A foreground command the backend
-  ends at its hard limit has outcome `timeout`. Commands run with their
-  input closed.
-- **Stops.** When a call is cancelled the host passes a stop to the kit:
-  a command the call waits on is ended through `ExecBackend::cancel`, one
-  that has not started never starts, and the call has one result,
-  cancelled. A command that had become a process at its deadline before
-  the stop came, with its call not yet given the id, is ended by the
-  call: a cancelled result names no process. A run that is dropped stops
-  its command too. `ExecBackend::end` ends a session's processes and
-  waiting commands: for the purged sessions before a purge deletes, for
-  a session when it is archived, and for every session when the engine
-  stops (`shutdown`).
-- **Results** are one text block that fits the cap (at least 1 KiB):
-  a first line, then the output. Output that does not fit keeps its
-  beginning and end around a line that counts what was left out. **Meta**
-  (for the person's view): `scope`, `backend` (`host` or `cell`), `path`,
-  `exit_code`, `process`, and `processes`, the session's running
-  processes with their commands.
-  `enforcement` (`full` or `partial`; left out when the backend enforces
-  nothing), and `refused`, `refused_count` when the backend refused
-  something (`ExecBackend::refused`); the text shows up to three such
-  lines. A command's environment holds only the names
-  `shell::env::filter` keeps, never one that reads like a secret.
-- `shell::contract` is the suite every backend passes, written over plain
-  shell commands so a backend that runs real ones passes it as it is.
+Four tools over the host's `ExecBackend`: `run_command`, `process_read`,
+`process_stop` and `process_write`, which types into a running command.
+Every command and every write asks on the person's machine and offers
+"once" only; a password prompt is left to the person. Processes have
+limits, end with their session, and become a notice in the log when they
+end unread. The person lists, stops, reads and types into them through
+the host, and sees their output live. All of it is in `kits-shell.md`.
 
 ## Tests
 
