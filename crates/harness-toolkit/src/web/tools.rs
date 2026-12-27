@@ -313,9 +313,15 @@ impl WebKit {
         })
     }
 
+    /// Whether `save_url` is registered: a file service, and an egress
+    /// service that saves.
+    pub(crate) fn saves(&self) -> bool {
+        self.files.is_some() && self.egress.saves()
+    }
+
     /// `read_url`; `web_search` with a provider; `save_url` with files.
     pub fn tools(self: &Arc<Self>) -> Vec<Arc<dyn Tool>> {
-        let saves = self.files.is_some() && self.egress.saves();
+        let saves = self.saves();
         WEB_SPECS
             .iter()
             .filter_map(|s| kit_spec(s.name))

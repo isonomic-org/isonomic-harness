@@ -132,7 +132,15 @@ impl WebTool {
         let cap = cap(cx);
         let (page, cached) = match self.page(input, cx, url, chosen).await {
             Ok(p) => p,
-            Err(e) => return fail(e, cap),
+            Err(mut e) => {
+                // What is not read as text can still be kept as a file.
+                let keepable = e.code == web_errors::TOO_LARGE
+                    || (e.code == web_errors::NOT_TEXT && !e.message.contains("no content type"));
+                if keepable && self.kit.saves() {
+                    e.message.push_str(" Use save_url to keep it.");
+                }
+                return fail(e, cap);
+            }
         };
         let mut head = String::new();
         if !page.title.trim().is_empty() {

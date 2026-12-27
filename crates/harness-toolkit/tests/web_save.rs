@@ -27,3 +27,26 @@ fn existing_path_is_refused_before_any_request() {
     assert!(w.web.lookups().is_empty());
     assert!(w.web.connections().is_empty());
 }
+
+#[test]
+fn what_is_not_read_as_text_points_to_save_url() {
+    let w = world(&[]);
+    w.web
+        .serve_raw("https://files.example/a.png", Some("image/png"), 100, true);
+    w.web.serve_raw(
+        "https://files.example/big",
+        Some("text/plain"),
+        6 << 20,
+        true,
+    );
+    let done = w.read("https://files.example/a.png", &[], 0);
+    assert_eq!(
+        text(&done),
+        "https://files.example/a.png is image/png, not text. Use save_url to keep it."
+    );
+    let done = w.read("https://files.example/big", &[], 0);
+    assert_eq!(
+        text(&done),
+        "https://files.example/big is over 5 MiB. Use save_url to keep it."
+    );
+}
