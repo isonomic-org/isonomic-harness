@@ -57,6 +57,8 @@ pub(crate) struct Call {
     pub(crate) notes: Notes,
     /// It got past the checks of its input: the step is no strike.
     pub(crate) valid: bool,
+    /// The interceptors were asked: their warning, if they asked.
+    pub(crate) screened: Option<Option<String>>,
 }
 
 impl Calls {
@@ -92,6 +94,7 @@ impl Calls {
                 answer: None,
                 notes: Notes::default(),
                 valid: true,
+                screened: None,
             };
             (call.record.call.clone(), call)
         });
@@ -209,6 +212,7 @@ impl Session {
                     answer,
                     notes,
                     valid,
+                    screened: None,
                 },
             );
         }
@@ -263,10 +267,15 @@ impl Session {
         call.began = now;
         let approved = matches!(call.state, State::Approval(..)) || call.allowed.is_some();
         let (rec, spec) = (call.record.clone(), call.spec.clone());
+        let screened = call.screened.is_some();
         let mut ask = false;
-        for l in &mut self.links {
-            match l.pre_tool(&rec) {
-                Link::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
+        // A call screened before it was asked is not screened again.
+        if !screened {
+            match self.screen(&id, &rec) {
+                Link::Deny(reason) => {
+                    let code = harness_core::policy_codes::INTERCEPTOR_DENIED;
+                    return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+                }
                 Link::Ask(_) => ask = true,
                 Link::Pass => {}
             }
@@ -296,6 +305,42 @@ impl Session {
         self.out.push(Output::RunTool { call: rec, spec });
     }
 
+    /// Ask the interceptors about a call, once: their merged answer, and
+    /// the warning of an ask kept on the call.
+    pub(crate) fn screen(&mut self, id: &CallId, rec: &ToolCall) -> Link {
+        let answer = crate::interceptors::ask_all(&mut self.links, |l| l.pre_tool(rec));
+        let warning = match &answer {
+            Link::Ask(r) => Some(r.clone()),
+            _ => None,
+        };
+        if let Some(call) = self.calls_mut().and_then(|c| c.calls.get_mut(id)) {
+            call.screened = Some(warning);
+        }
+        answer
+    }
+
+    /// Count a finished call on the turn's breaker; the third denial in a
+    /// row tells the model to stop.
+    fn note_breaker(&mut self, asked: Option<&ApprovalId>, ran: bool, done: &mut ToolDone) {
+        let basis = asked.and_then(|a| {
+            self.events.iter().rev().find_map(|e| match &e.event {
+                Event::ApprovalDecision(d) if &d.approval == a => Some(d.basis.clone()),
+                _ => None,
+            })
+        });
+        let Some(t) = self.turn.as_mut() else { return };
+        if let Some(stop) = t.breaker.note(&done.outcome, basis.as_ref(), ran) {
+            for b in &mut done.content {
+                if let Block::Text { text } = b {
+                    text.push_str("\n\n");
+                    text.push_str(stop);
+                    return;
+                }
+            }
+            done.content.push(Block::text(stop));
+        }
+    }
+
     /// Record a call's result (once) and move on when its batch is done.
     pub(crate) fn finish(&mut self, id: &CallId, done: ToolDone, ran: bool) {
         self.finish_as(id, done, ran, None);
@@ -319,6 +364,10 @@ impl Session {
         if call.state == State::Done {
             return;
         }
+        let asked = match &call.state {
+            State::Approval(a, _) => Some(a.clone()),
+            _ => None,
+        };
         call.state = State::Done;
         let (rec, began, notes) = (call.record.clone(), call.began, call.notes.clone());
         let effects = Access::narrow(call.access.as_ref(), &rec.effects);
@@ -331,6 +380,10 @@ impl Session {
                 }
             }
         }
+        crate::guard::withhold(&rec.tool, &rec.effects, &mut done);
+        if crate::guard::scan(&rec.effects, &mut done) {
+            crate::guard::found(&mut self.findings, &rec.tool);
+        }
         let mut done = limit_output(done, max);
         let repeat = match self.turn.as_mut() {
             Some(t) => {
@@ -342,6 +395,9 @@ impl Session {
         if repeat == Repeat::Note {
             done.content = repeat::with_note(done.content);
         }
+        // Counted after the repeat check, which reads the result as the
+        // tool gave it.
+        self.note_breaker(asked.as_ref(), ran, &mut done);
         let refused = done
             .error
             .as_ref()

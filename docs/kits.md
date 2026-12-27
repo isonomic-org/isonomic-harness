@@ -215,6 +215,12 @@ and act on the linked folder a command starts in.
   characters; `tool.input`, naming the character and where), and a `path` that is not plainly inside a
   folder the session's grants name. `wait_seconds` is 10 when left out
   and is kept between 1 and 120.
+- **The command floor** (`shell::floor`): a command that deletes a
+  system or home folder, makes a file system, writes straight to a disk,
+  is a fork bomb or shuts the computer down is never run, at any
+  autonomy level and whatever was granted (`shell.forbidden`). Writes to
+  the start-up files of shells and the home's secrets folders are refused
+  (`files::protect`, `files.protected`). See `docs/permissions.md`.
 - **Every command asks on the person's machine**, under `executes_code`,
   or under `three_flag` once both session flags are set, and a command
   that ran sets both. The request shows the whole command and the folder,
@@ -256,6 +262,11 @@ and act on the linked folder a command starts in.
   (for the person's view): `scope`, `backend` (`host` or `cell`), `path`,
   `exit_code`, `process`, and `processes`, the session's running
   processes with their commands.
+  `enforcement` (`full` or `partial`; left out when the backend enforces
+  nothing), and `refused`, `refused_count` when the backend refused
+  something (`ExecBackend::refused`); the text shows up to three such
+  lines. A command's environment holds only the names
+  `shell::env::filter` keeps, never one that reads like a secret.
 - `shell::contract` is the suite every backend passes, written over plain
   shell commands so a backend that runs real ones passes it as it is.
 

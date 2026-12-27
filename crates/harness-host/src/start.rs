@@ -79,3 +79,74 @@ impl Inner {
             .with_rate(caps.tokens_per_kchar)
     }
 }
+
+/// The preset's policy as a session's start records it.
+pub(crate) fn policy_of(p: &harness_preset::PolicySettings) -> harness_core::StartPolicy {
+    harness_core::StartPolicy {
+        autonomy: autonomy_word(p.policy.autonomy).to_owned(),
+        allow_outward: p.policy.allow_outward.clone(),
+        deny: p.deny.clone(),
+    }
+}
+
+/// An autonomy level's word.
+pub(crate) fn autonomy_word(a: harness_policy::Autonomy) -> &'static str {
+    match a {
+        harness_policy::Autonomy::Strict => "strict",
+        harness_policy::Autonomy::Supervised => "supervised",
+        harness_policy::Autonomy::Trusted => "trusted",
+    }
+}
+
+/// The autonomy a loaded session runs on: the level its start recorded
+/// (else its preset's), never looser than the host's ceiling.
+pub(crate) fn loaded_autonomy(
+    id: &SessionId,
+    events: &[SessionEvent],
+    preset: harness_policy::Autonomy,
+    ceiling: harness_policy::Autonomy,
+) -> harness_policy::Autonomy {
+    use harness_policy::Autonomy::*;
+    let logged = events.iter().find_map(|e| match &e.event {
+        Event::SessionStart(s) if &e.session == id => s.policy.as_ref(),
+        _ => None,
+    });
+    let level = match logged.map(|p| p.autonomy.as_str()) {
+        Some("strict") => Strict,
+        Some("supervised") => Supervised,
+        Some("trusted") => Trusted,
+        // An unknown word is read as the strictest.
+        Some(_) => Strict,
+        None => preset,
+    };
+    level.stricter(ceiling)
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+    use harness_policy::Autonomy::*;
+
+    fn start(policy: Option<&str>) -> Vec<SessionEvent> {
+        let line = match policy {
+            Some(a) => format!(
+                r#"{{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{{"kind":"user"}},"preset":{{"id":"chat","version":1}},"policy":{{"autonomy":"{a}"}}}}"#
+            ),
+            None => r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1}}"#.to_owned(),
+        };
+        vec![serde_json::from_str(&line).unwrap()]
+    }
+
+    // T-PRM-28-2
+    #[test]
+    fn a_loaded_session_runs_on_the_stricter_of_its_record_and_the_ceiling() {
+        let id = SessionId::from("ses_1");
+        let load = |p, preset, ceiling| loaded_autonomy(&id, &start(p), preset, ceiling);
+        assert_eq!(load(Some("trusted"), Trusted, Supervised), Supervised);
+        assert_eq!(load(Some("strict"), Trusted, Trusted), Strict);
+        assert_eq!(load(Some("supervised"), Strict, Trusted), Supervised);
+        assert_eq!(load(Some("loose"), Trusted, Trusted), Strict);
+        assert_eq!(load(None, Trusted, Supervised), Supervised);
+        assert_eq!(load(None, Strict, Trusted), Strict);
+    }
+}

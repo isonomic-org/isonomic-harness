@@ -195,6 +195,7 @@ impl Inner {
         if o.spec_bytes == 0 {
             let mut specs: Vec<ToolSpec> = all.into_iter().map(|(t, _)| t).chain(asks).collect();
             specs.sort_by(|a, b| a.name.cmp(&b.name));
+            self.unblocked(ids.0, &preset.policy.deny, &mut specs);
             return SessionOffer {
                 offered: listed(specs, read, false),
                 ..SessionOffer::default()
@@ -233,6 +234,10 @@ impl Inner {
             .collect();
         // Today's order: by name.
         offered.sort_by(|a, b| a.name.cmp(&b.name));
+        // A tool a rule forbids outright is neither offered nor findable.
+        let mut findable = findable;
+        self.unblocked(ids.0, &preset.policy.deny, &mut offered);
+        self.unblocked(ids.0, &preset.policy.deny, &mut findable);
         let read = offered.iter().any(|t| t.name == RESULT_READ);
         let small = matches!(profile, Some(Profile::Intel));
         let line = got.find_tool.then(|| {

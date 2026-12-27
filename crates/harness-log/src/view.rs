@@ -74,6 +74,10 @@ pub struct HistoryView {
     pending: Option<anchor::Pending>,
     /// The session the view was made for.
     session: SessionId,
+    /// Whether the session's start asked for outside content framed.
+    framed: bool,
+    /// Whether a turn was started by a capture.
+    captured: bool,
     /// The session of the newest event, and whether it compacted.
     own: Option<SessionId>,
     compacted_here: bool,
@@ -123,6 +127,8 @@ impl HistoryView {
             held: None,
             pending: None,
             session,
+            framed: false,
+            captured: false,
             own: None,
             compacted_here: false,
             key: None,

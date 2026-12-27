@@ -15,13 +15,20 @@
 //! - [`Approvals`]: the pending approvals of a host.
 //! - [`memory`]: the memory rules, in the order the host checks them.
 //! - [`never_store`]: what memory never keeps, and the sensitive categories.
+//! - [`deny`]: deny rules by pattern.
+//! - [`token`]: how long user-action tokens are good, and the digest
+//!   of what an approval showed.
 
 mod approvals;
+pub mod breaker;
 mod budget;
 pub mod capture;
+pub mod deny;
 pub mod memory;
 pub mod never_store;
 mod never_store_words;
+pub mod token;
+pub mod unattended;
 
 pub use approvals::{Approvals, PendingApproval};
 pub use budget::{Limits, Meter};
@@ -99,6 +106,26 @@ pub enum Autonomy {
     /// Outward actions run without asking unless the three-flag rule
     /// applies; code still asks.
     Trusted,
+}
+
+impl Autonomy {
+    /// How strict: strict 2, supervised 1, trusted 0.
+    fn rank(self) -> u8 {
+        match self {
+            Autonomy::Strict => 2,
+            Autonomy::Supervised => 1,
+            Autonomy::Trusted => 0,
+        }
+    }
+
+    /// The stricter of two levels: strict over supervised over trusted.
+    pub fn stricter(self, other: Autonomy) -> Autonomy {
+        if other.rank() > self.rank() {
+            other
+        } else {
+            self
+        }
+    }
 }
 
 /// The session's data flags. Sticky: once set, they stay.
@@ -231,6 +258,15 @@ impl Policy {
     }
 }
 
+/// Tighten an access before it is judged. A write to a store the
+/// assistant reads back later (scope kind `store`) is not treated as
+/// undoable once outside content has entered the session, so it asks.
+pub fn tighten(access: &mut Access, flags: &Flags) {
+    if access.scope.kind == ScopeKind::Store && flags.untrusted {
+        access.reversible = false;
+    }
+}
+
 /// How the person confirms an approval of a resolved kit call: typed when
 /// the call cannot be undone and no grant allows it without asking (the
 /// grant check said "ask first"); a click otherwise. A call with nothing
@@ -248,13 +284,15 @@ pub fn confirm(resolved: Option<Resolved<'_>>) -> Confirm {
 /// one that cannot be undone; otherwise what the access says. An action on
 /// a site is never undone and is still remembered as its access says, for
 /// the session at most: the approval is for that tool on that site, not
-/// for one change.
+/// for one change. An action in another app (scope kind `app`) is kept
+/// once only, whatever its access says.
 pub fn rememberable(rule: &ApprovalRule, access: Option<&Access>) -> Remember {
     let once_rule = matches!(
         rule,
         ApprovalRule::ThreeFlag | ApprovalRule::ExecutesCode | ApprovalRule::Autonomy
     );
     match access {
+        Some(a) if a.scope.kind == ScopeKind::App => Remember::Once,
         Some(a) if !once_rule && a.scope.kind == ScopeKind::Site => {
             a.remember.clone().at_most(&Remember::Session)
         }

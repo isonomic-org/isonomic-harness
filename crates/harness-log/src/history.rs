@@ -27,6 +27,7 @@ use crate::view::live::{has_memory, Globals, Live};
 pub(crate) use crate::view::live::{in_reply, purposes, texts};
 use harness_core::*;
 
+pub mod outside;
 mod prompts;
 mod summary;
 mod title;
@@ -136,6 +137,9 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         }
     };
     hold_memory(&mut req, ss.memory_policy.as_ref());
+    if ss.purpose != Purpose::Title {
+        outside::apply(&mut req, outside::marks(prefix).1);
+    }
     Ok(req)
 }
 
@@ -195,6 +199,7 @@ pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
     let purposes = purposes(events);
     let globals = Globals::of(events, skip, &purposes);
     let mut live = Live::new(None);
+    live.set_frame(outside::marks(events).0);
     for e in events {
         live.push(e, &globals, &purposes);
     }

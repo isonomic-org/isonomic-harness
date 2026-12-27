@@ -345,3 +345,116 @@ fn a_site_is_remembered_for_the_session_at_most() {
         Remember::Once
     );
 }
+
+// T-PRM-01-1
+#[test]
+fn effect_and_rule_value_lists_are_pinned() {
+    let names = |v: Vec<String>| v.join(",");
+    let effects = ALL.iter().map(|e| serde_json::to_string(e).unwrap());
+    assert_eq!(
+        names(effects.collect()),
+        r#""reads_private_data","ingests_untrusted_content","acts_outward","executes_code","modifies_data""#
+    );
+    let rules = [
+        ApprovalRule::ActsOutward,
+        ApprovalRule::ExecutesCode,
+        ApprovalRule::ThreeFlag,
+        ApprovalRule::Autonomy,
+        ApprovalRule::Grant,
+    ];
+    let rules = rules.iter().map(|r| serde_json::to_string(r).unwrap());
+    assert_eq!(
+        names(rules.collect()),
+        r#""acts_outward","executes_code","three_flag","autonomy","grant""#
+    );
+}
+
+// T-PRM-01-2
+#[test]
+fn outward_with_both_flags_never_allows() {
+    let mut rng = harness_testkit::gen::Lcg(0x5eed_0102);
+    let grants = [GrantAnswer::Allow, GrantAnswer::Ask];
+    for _ in 0..2_000 {
+        let effects = subset(rng.below(32) | 1 << 2);
+        let tool = spec("t", effects.clone(), Some(ScopeKind::Folder));
+        let mut a = access(rng.chance(50), rng.chance(50));
+        // Confined or not, but never with acts_outward dropped.
+        a.effects = rng.chance(50).then(|| effects.clone());
+        let grant = grants[rng.below(2) as usize].clone();
+        let level = LEVELS[rng.below(3) as usize];
+        let res = Some(Resolved {
+            access: &a,
+            grant: &grant,
+        });
+        let got = policy(level).judge(&tool, &BOTH, res.filter(|_| rng.chance(80)));
+        assert_eq!(
+            got,
+            Verdict::Ask(ApprovalRule::ThreeFlag),
+            "{effects:?} {level:?}"
+        );
+    }
+}
+
+// T-PRM-01-3
+#[test]
+fn confined_code_without_network_runs() {
+    use Effect::*;
+    let tool = spec("run_command", ALL.to_vec(), Some(ScopeKind::Folder));
+    let mut a = access(true, true);
+    a.effects = Some(vec![
+        ReadsPrivateData,
+        IngestsUntrustedContent,
+        ExecutesCode,
+        ModifiesData,
+    ]);
+    let res = Some(Resolved {
+        access: &a,
+        grant: &GrantAnswer::Allow,
+    });
+    let got = policy(Autonomy::Supervised).judge(&tool, &BOTH, res);
+    assert_eq!(got, Verdict::Allow);
+}
+
+// T-PRM-03-2
+#[test]
+fn trusted_still_asks_for_unconfined_code() {
+    let tool = spec("code", vec![Effect::ExecutesCode], None);
+    let got = policy(Autonomy::Trusted).judge(&tool, &Flags::default(), None);
+    assert_eq!(got, Verdict::Ask(ApprovalRule::ExecutesCode));
+}
+
+// T-PRM-17-3
+#[test]
+fn partial_backend_asks_for_code() {
+    let tool = spec("run_command", ALL.to_vec(), Some(ScopeKind::Folder));
+    let a = access(true, false);
+    let res = Some(Resolved {
+        access: &a,
+        grant: &GrantAnswer::Allow,
+    });
+    let got = policy(Autonomy::Supervised).judge(&tool, &Flags::default(), res);
+    assert_eq!(got, Verdict::Ask(ApprovalRule::ExecutesCode));
+}
+
+#[test]
+fn stricter_and_tighten() {
+    use Autonomy::*;
+    for (a, b, want) in [
+        (Trusted, Supervised, Supervised),
+        (Strict, Trusted, Strict),
+        (Supervised, Supervised, Supervised),
+        (Trusted, Trusted, Trusted),
+    ] {
+        assert_eq!((a.stricter(b), b.stricter(a)), (want, want));
+    }
+    let mut a = access(true, false);
+    a.scope.kind = ScopeKind::Store;
+    let clean = Flags::default();
+    tighten(&mut a, &clean);
+    assert!(a.reversible);
+    tighten(&mut a, &BOTH);
+    assert!(!a.reversible);
+    let mut folder = access(true, false);
+    tighten(&mut folder, &BOTH);
+    assert!(folder.reversible, "only a store is tightened");
+}

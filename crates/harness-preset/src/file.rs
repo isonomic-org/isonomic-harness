@@ -185,6 +185,7 @@ pub struct PolicyFile {
     pub max_delegation_depth: i64,
     pub max_calls_per_step: i64,
     pub undeclared_client_effects: bool,
+    pub deny: Vec<harness_core::access::DenyRule>,
 }
 
 impl Default for PolicyFile {
@@ -198,6 +199,7 @@ impl Default for PolicyFile {
             max_delegation_depth: 1,
             max_calls_per_step: 8,
             undeclared_client_effects: false,
+            deny: Vec::new(),
         }
     }
 }

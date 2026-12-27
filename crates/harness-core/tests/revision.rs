@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 3; only the header rule keeps old
+    // The writer's own revision is 4; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 3);
+    assert_eq!(SCHEMA_REVISION, 4);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,8 +47,17 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 3);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 4);
+    // The scope kinds of the senses and the memory store are revision 4.
+    for kind in [ScopeKind::Screen, ScopeKind::App, ScopeKind::Store] {
+        assert_eq!(kind.revision(), 4);
+    }
     assert_eq!(LogHeader::for_events(&mixed[..1]).revision, 1);
+    // A session that frames outside content says so from revision 4.
+    let framed = line(
+        r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"outside_frame":true}"#,
+    );
+    assert_eq!(framed.revision(), 4);
     // One carried turn in a summary needs revision 2; a summary without
     // one does not.
     let summary = |carry: &str| {

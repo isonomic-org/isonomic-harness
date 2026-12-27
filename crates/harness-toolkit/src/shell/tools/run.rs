@@ -5,7 +5,7 @@
 //! for the model that fits the cap, and meta for the person's view.
 
 use super::super::text::fit;
-use super::super::{Command, Output, Ran};
+use super::super::{refused, Command, Enforcement, Output, Ran};
 use super::{fail, text, Guard, Plan, ShellTool};
 use harness_core::{Block, Value};
 use harness_tools::{ToolCtx, ToolDone};
@@ -92,6 +92,10 @@ impl ShellTool {
                 };
                 guard.running = false;
                 let mut more = vec![("path", Value::from(place.logical()))];
+                let ran_code = match &ran {
+                    Ok(Ran::Exited { code, .. }) => Some(*code),
+                    _ => None,
+                };
                 let mut done = match ran {
                     Err(e) => fail(e),
                     Ok(Ran::Exited { code, output }) => {
@@ -131,6 +135,11 @@ impl ShellTool {
                     }
                     Ok(Ran::Stopped { .. }) => ToolDone::cancelled(),
                 };
+                let exit = match &ran_code {
+                    Some(c) => *c,
+                    None => None,
+                };
+                self.report(cx, &mut done, &mut more, exit);
                 done.meta = Some(kit.meta(cx, &place.folder, more));
                 done
             }
@@ -169,9 +178,53 @@ impl ShellTool {
                         }
                     }
                 };
+                let mut more = more;
+                self.report(cx, &mut done, &mut more, None);
                 done.meta = Some(kit.meta(cx, &scope, more));
                 done
             }
         }
+    }
+
+    /// The enforcement, and what the backend refused: lines after the
+    /// result's first line, and meta. `exit` is the exit code of a command
+    /// that ended, for a refusal read from its output.
+    fn report(
+        &self,
+        cx: &ToolCtx,
+        done: &mut ToolDone,
+        more: &mut Vec<(&'static str, Value)>,
+        exit: Option<i32>,
+    ) {
+        let backend = &self.kit.backend;
+        let level = backend.enforcement();
+        // A backend that does not confine says nothing more: the result
+        // reads as before.
+        if level == Enforcement::None {
+            return;
+        }
+        more.push(("enforcement", Value::from(level.as_str())));
+        let (mut kept, mut total) = refused::keep(backend.refused(&cx.session, &cx.call));
+        if kept.is_empty() {
+            let said = done.content.iter().find_map(|b| match b {
+                Block::Text { text } => Some(text.as_str()),
+                _ => None,
+            });
+            if let Some(r) = said.and_then(|t| refused::infer(exit, t)) {
+                (kept, total) = (vec![r], 1);
+            }
+        }
+        if kept.is_empty() {
+            return;
+        }
+        let lines = refused::lines(&kept, total);
+        for b in &mut done.content {
+            if let Block::Text { text } = b {
+                *text = refused::insert(text, &lines);
+                break;
+            }
+        }
+        more.push(("refused", refused::meta(&kept)));
+        more.push(("refused_count", Value::from(total as u64)));
     }
 }

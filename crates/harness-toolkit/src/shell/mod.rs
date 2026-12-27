@@ -8,7 +8,10 @@
 
 pub mod contract;
 pub mod danger;
+pub mod env;
+pub mod floor;
 pub mod hidden;
+pub mod refused;
 mod scripted;
 mod text;
 mod tools;
@@ -19,6 +22,32 @@ pub use tools::{shell_kit, ShellTool, DEFAULT_CAP, MIN_CAP};
 
 use harness_core::future::BoxFuture;
 use harness_core::{AppId, CallId, SessionId};
+
+/// What a backend gives, with `shell.unconfined`, when its confinement
+/// program fails: nothing ran, and it is no exit code.
+pub const RUNNER_FAILED: &str = "The confined place could not be started, so nothing was run.";
+
+/// How exactly a backend applies a [`Confinement`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Enforcement {
+    /// Exactly: a command touches only what was mounted for it.
+    Full,
+    /// In part: some limits hold, not all.
+    Partial,
+    /// Not at all: the command runs as the person.
+    None,
+}
+
+impl Enforcement {
+    /// Its word, for a result's meta.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Enforcement::Full => "full",
+            Enforcement::Partial => "partial",
+            Enforcement::None => "none",
+        }
+    }
+}
 
 /// What a command may reach, worked out from the app's grants and handed
 /// to the backend with every command. A backend that cannot apply it runs
@@ -32,6 +61,24 @@ pub struct Confinement {
     pub never: Vec<String>,
     /// Whether the network is allowed.
     pub network: bool,
+}
+
+/// The confinement of a command that may write `writable` (folder ids):
+/// the backend's own places, each writable folder's protected places
+/// ([`crate::files::protect::never_for`]), and for a backend that confines
+/// exactly the home folder's secrets.
+pub fn confine(backend: &dyn ExecBackend, writable: Vec<String>, network: bool) -> Confinement {
+    use crate::files::protect;
+    let mut never = backend.never();
+    never.extend(writable.iter().flat_map(|f| protect::never_for(f)));
+    if backend.enforcement() == Enforcement::Full {
+        never.extend(protect::home_secrets());
+    }
+    Confinement {
+        writable,
+        never,
+        network,
+    }
 }
 
 /// One command to run.
@@ -176,6 +223,21 @@ pub trait ExecBackend: Send + Sync {
     /// can touch only what the person mounted for it. True only where the
     /// command runs apart from the person's machine.
     fn confined(&self) -> bool;
+    /// How exactly it applies a confinement. [`confined`](Self::confined)
+    /// must equal `enforcement() == Full`; the contract checks it.
+    fn enforcement(&self) -> Enforcement {
+        if self.confined() {
+            Enforcement::Full
+        } else {
+            Enforcement::None
+        }
+    }
+    /// What it kept the command of `call` from doing, as it saw it; asked
+    /// once after the command's run or read.
+    fn refused(&self, session: &SessionId, call: &CallId) -> Vec<refused::Refused> {
+        let _ = (session, call);
+        Vec::new()
+    }
 
     /// The places no command may read or write, whatever is granted. The
     /// tools put them in every [`Confinement`].

@@ -27,11 +27,7 @@ pub struct Place {
     pub path: String,
 }
 
-/// Version-control metadata folders, compared without case.
-const VCS: &[&str] = &[".git", ".hg", ".svn", ".jj"];
-/// The project instruction file and its override, at any depth, compared
-/// without case.
-const INSTRUCTIONS: &[&str] = &["agents.md", "agents.override.md"];
+use super::protect::{is_protected, VCS};
 
 /// A name in lower case, all of Unicode: this check sees spellings only.
 /// The engine's service compares what it opened, which also covers other
@@ -66,10 +62,9 @@ impl Place {
             .any(|s| VCS.contains(&folded(s).as_str()))
     }
 
-    /// Something the kit never changes: version-control metadata or the
-    /// project instruction file.
+    /// Something the kit never changes ([`super::protect`]).
     pub fn protected(&self) -> bool {
-        self.in_vcs() || INSTRUCTIONS.contains(&folded(self.name()).as_str())
+        is_protected(&self.logical())
     }
 
     /// The name of the last segment, or the label for the folder itself.

@@ -7,12 +7,12 @@
 //! command that cannot be shown whole to the person is refused before any
 //! approval. Every result fits the session's cap.
 
-use super::danger::warning;
+use super::danger::{read_whole, simple_commands, warning, UNREAD};
 use super::hidden::{first_hidden, refusal};
-use super::{Confinement, ExecBackend, ExecError};
+use super::{Confinement, Enforcement, ExecBackend, ExecError};
 use crate::files::{resolve, Linked, Place};
 use crate::Grants;
-use harness_core::access::{Access, PreviewItem, Scope};
+use harness_core::access::{Access, PreviewItem, Scope, Subjects};
 use harness_core::kits::KitSpec;
 use harness_core::offer::KitMember;
 use harness_core::shell::{errors as code, COMMAND_MAX, SHELL_SPECS, WAIT_DEFAULT, WAIT_MAX};
@@ -198,16 +198,14 @@ impl Kit {
 
     fn confinement(&self, cx: &ToolCtx) -> Confinement {
         let held = self.grants.held(&cx.app, &cx.session);
-        Confinement {
-            writable: self
-                .folders(cx)
-                .into_iter()
-                .filter(|l| !l.read_only)
-                .map(|l| l.id)
-                .collect(),
-            never: self.backend.never(),
-            network: held.iter().any(|h| h.scope.kind == ScopeKind::Web),
-        }
+        let writable: Vec<String> = self
+            .folders(cx)
+            .into_iter()
+            .filter(|l| !l.read_only)
+            .map(|l| l.id)
+            .collect();
+        let network = held.iter().any(|h| h.scope.kind == ScopeKind::Web);
+        super::confine(&*self.backend, writable, network)
     }
 
     /// The session's processes, for a result's meta.
@@ -295,6 +293,9 @@ impl ShellTool {
         if let Some((at, c)) = first_hidden(command) {
             return Err(ExecError::new("tool.input", refusal("command", at, c)));
         }
+        if let Some(floor) = super::floor::check(command) {
+            return Err(ExecError::new(code::FORBIDDEN, floor.refusal()));
+        }
         let wait = wait_seconds(input)?;
         let path = text(input, "path");
         let place = resolve(&cx.app, &kit.folders(cx), path)
@@ -309,7 +310,10 @@ impl ShellTool {
         if let Some(w) = warning(command) {
             preview.push(item("Warning", w));
         }
-        let confined = kit.backend.confined();
+        if !read_whole(command) {
+            preview.push(PreviewItem::warning(UNREAD));
+        }
+        let confined = kit.backend.enforcement() == Enforcement::Full;
         // A confined command can only do what was mounted for it: with no
         // network it cannot act outward.
         let effects = (confined && !confinement.network).then(|| {
@@ -392,6 +396,19 @@ impl Tool for ShellTool {
 
     fn kit(&self) -> Option<KitMember> {
         Some(self.spec.member())
+    }
+
+    /// For `run_command`, each simple command it would run
+    /// ([`simple_commands`]); a command that could not be read whole is
+    /// unreadable. The process tools touch nothing a rule names.
+    fn subjects(&self, input: &Value, _cx: &ToolCtx) -> Subjects {
+        if self.name() != "run_command" {
+            return Subjects::Listed(Vec::new());
+        }
+        match simple_commands(text(input, "command")) {
+            Some(commands) => Subjects::Listed(commands),
+            None => Subjects::Unreadable,
+        }
     }
 
     fn access<'a>(

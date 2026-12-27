@@ -33,6 +33,7 @@ impl Revised for Event {
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
             Event::ApprovalRequest(p) => p.revision(),
+            Event::SessionStart(p) if p.outside_frame || p.policy.is_some() => 4,
             Event::CaptureStart(_)
             | Event::Transcript(_)
             | Event::CaptureEnd(_)
@@ -83,6 +84,7 @@ impl Revised for ScopeKind {
     fn revision(&self) -> u32 {
         match self {
             ScopeKind::Audio | ScopeKind::Typing => 3,
+            ScopeKind::Screen | ScopeKind::App | ScopeKind::Store => 4,
             _ => 1,
         }
     }

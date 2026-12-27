@@ -46,7 +46,7 @@ pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, Re
 pub use repair::{hint, parse_input, repair_name, InputText};
 pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 
-use harness_core::access::Access;
+use harness_core::access::{Access, Subjects};
 use harness_core::future::BoxFuture;
 use harness_core::offer::KitMember;
 use harness_core::*;
@@ -119,5 +119,12 @@ pub trait Tool: Send + Sync {
         _cx: &'a ToolCtx,
     ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
         None
+    }
+
+    /// What this call is about, for the person's deny rules: each path,
+    /// address or separate command it touches. The default is nothing,
+    /// which only a rule with pattern `*` matches.
+    fn subjects(&self, _input: &Value, _cx: &ToolCtx) -> Subjects {
+        Subjects::Listed(Vec::new())
     }
 }

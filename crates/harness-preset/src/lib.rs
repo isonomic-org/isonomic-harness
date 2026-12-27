@@ -191,6 +191,9 @@ pub struct PolicySettings {
     pub max_delegation_depth: u32,
     /// The most tool calls of one step that run; the rest are refused.
     pub max_calls_per_step: u32,
+    /// The app's deny rules (`[policy] deny`), read after the host's and
+    /// before the person's.
+    pub deny: Vec<harness_core::access::DenyRule>,
 }
 
 /// When the context link adds a location.

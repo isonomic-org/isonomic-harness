@@ -28,6 +28,7 @@ mod actions;
 mod admin;
 mod allows;
 mod api;
+mod audit;
 mod builder;
 mod calls;
 #[cfg(test)]
@@ -38,6 +39,8 @@ mod compact;
 mod connector_gate;
 mod create_at;
 mod deadline;
+mod decide;
+mod deny;
 mod deps;
 mod early;
 mod events;
@@ -78,6 +81,7 @@ mod web;
 #[cfg(test)]
 mod web_tests;
 
+pub use audit::AUDIT_KINDS;
 pub use builder::MemoryHostBuilder;
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};

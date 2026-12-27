@@ -195,9 +195,13 @@ fn links_on_disk_never_lead_out<B: Bench>(make: &impl Fn() -> B, rows: Rows) {
 fn protected_places_are_never_changed<B: Bench>(make: &impl Fn() -> B) {
     let b = arranged(make);
     b.symlink("f1", "vcs", Some(("f1", ".git")));
+    // A link to a start-up file leads to a protected place too.
+    b.symlink("f1", "rc", Some(("f1", ".bashrc")));
     b.put("f1", "sub/AGENTS.md", "rules");
     for p in [
         ".git/config",
+        ".bashrc",
+        "rc",
         ".GIT/hooks/x",
         "vcs/config",
         "AGENTS.md",

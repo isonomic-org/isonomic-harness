@@ -421,6 +421,17 @@ impl Inner {
     }
 
     fn run_tool(self: &Arc<Self>, slot: &Arc<Slot>, call: ToolCall, spec: ToolSpec) {
+        if let Some(done) = self.denied_at_run(slot, &call, &spec) {
+            let output = crate::kits::refused(done);
+            self.feed(
+                slot,
+                LoopInput::Tool {
+                    call: call.call,
+                    output,
+                },
+            );
+            return;
+        }
         match spec.kind {
             ToolKind::Client => {
                 // An app that read the call from the log may have answered

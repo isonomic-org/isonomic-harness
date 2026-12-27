@@ -11,6 +11,7 @@ pub mod ladder;
 pub mod lines;
 mod memory;
 mod path;
+pub mod protect;
 mod text;
 mod tools;
 
