@@ -12,24 +12,42 @@ use harness_core::AppId;
 
 pub(super) fn rows<B: BenchV2>() -> Vec<Row<B>> {
     vec![
-        ("nul_past_the_sample_reads_but_does_not_change", nul::<B>),
-        ("utf16_with_a_mark_reads_and_refuses_changes", utf16::<B>),
+        (
+            "nul_past_the_sample_reads_but_does_not_change",
+            nul_past_the_sample_reads_but_does_not_change::<B>,
+        ),
+        (
+            "utf16_with_a_mark_reads_and_refuses_changes",
+            utf16_with_a_mark_reads_and_refuses_changes::<B>,
+        ),
         ("a_utf8_mark_stays_in_the_text", mark::<B>),
-        ("a_failed_write_leaves_the_old_file", failed::<B>),
-        ("write_if_with_an_old_version_is_stale", stale::<B>),
+        (
+            "a_failed_write_leaves_the_old_file",
+            a_failed_write_leaves_the_old_file::<B>,
+        ),
+        (
+            "write_if_with_an_old_version_is_stale",
+            write_if_with_an_old_version_is_stale::<B>,
+        ),
         ("write_if_create_never_replaces", create::<B>),
         ("two_contents_never_share_a_version", versions::<B>),
         ("a_write_over_the_size_limit_is_too_large", too_large::<B>),
         (
             "case_only_rename_is_allowed_on_a_case_blind_store",
-            case_only::<B>,
+            case_only_rename_is_allowed_on_a_case_blind_store::<B>,
         ),
-        ("a_destination_that_appears_is_never_replaced", appears::<B>),
+        (
+            "a_destination_that_appears_is_never_replaced",
+            a_destination_that_appears_is_never_replaced::<B>,
+        ),
         (
             "undo_restores_the_exact_bytes_of_a_crlf_file",
-            crlf_undo::<B>,
+            undo_restores_the_exact_bytes_of_a_crlf_file::<B>,
         ),
-        ("undos_out_of_order_are_refused", out_of_order::<B>),
+        (
+            "undos_out_of_order_are_refused",
+            undos_out_of_order_are_refused::<B>,
+        ),
     ]
 }
 
@@ -47,7 +65,8 @@ fn kept() -> WriteOpts {
     }
 }
 
-fn nul<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-04-1
+fn nul_past_the_sample_reads_but_does_not_change<B: BenchV2>(b: &B) -> Option<&'static str> {
     let mut bytes = vec![b'a'; 9000];
     bytes.extend_from_slice(b"\0tail\n");
     b.put_bytes("f1", "late.txt", &bytes);
@@ -61,7 +80,8 @@ fn nul<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn utf16<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-04-2
+fn utf16_with_a_mark_reads_and_refuses_changes<B: BenchV2>(b: &B) -> Option<&'static str> {
     let mut bytes = vec![0xFF, 0xFE];
     for u in "hi\n".encode_utf16() {
         bytes.extend_from_slice(&u.to_le_bytes());
@@ -87,7 +107,8 @@ fn mark<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn failed<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-13-4
+fn a_failed_write_leaves_the_old_file<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "a.md", "old\n");
     if !b.meddle(Moment::Staged, Meddle::Fail) {
         return Some("meddle");
@@ -97,7 +118,8 @@ fn failed<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn stale<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-14-2
+fn write_if_with_an_old_version_is_stale<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "a.md", "one\n");
     let v1 = version(b, "a.md").expect("a version");
     b.put("f1", "a.md", "two\n");
@@ -150,7 +172,8 @@ fn too_large<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn case_only<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-19-1
+fn case_only_rename_is_allowed_on_a_case_blind_store<B: BenchV2>(b: &B) -> Option<&'static str> {
     if !b.case_blind("f1") {
         return Some("case_blind");
     }
@@ -170,7 +193,8 @@ fn case_only<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn appears<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-19-2
+fn a_destination_that_appears_is_never_replaced<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "a.md", "mine\n");
     let theirs = Meddle::Put {
         folder: "f1",
@@ -187,7 +211,8 @@ fn appears<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn crlf_undo<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-20-1
+fn undo_restores_the_exact_bytes_of_a_crlf_file<B: BenchV2>(b: &B) -> Option<&'static str> {
     let old = b"one\r\ntwo\r\n".to_vec();
     b.put_bytes("f1", "w.txt", &old);
     put_if(b, "w.txt", "other\n", kept(), 1).expect("written");
@@ -196,7 +221,8 @@ fn crlf_undo<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn out_of_order<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-20-2
+fn undos_out_of_order_are_refused<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "a.md", "zero\n");
     put_if(b, "a.md", "one\n", kept(), 1).expect("first");
     put_if(b, "a.md", "two\n", kept(), 2).expect("second");

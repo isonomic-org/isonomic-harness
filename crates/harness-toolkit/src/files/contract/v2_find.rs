@@ -12,29 +12,41 @@ use harness_core::kits::files_errors as code;
 pub(super) fn rows<B: BenchV2>() -> Vec<Row<B>> {
     vec![
         ("canary_bench_and_service_share_one_store", canary::<B>),
-        ("link_out_of_the_folder_is_refused", link_out::<B>),
+        (
+            "link_out_of_the_folder_is_refused",
+            link_out_of_the_folder_is_refused::<B>,
+        ),
         (
             "window_read_returns_the_asked_lines_of_a_5_mib_file",
-            window::<B>,
+            window_read_returns_the_asked_lines_of_a_5_mib_file::<B>,
         ),
         ("window_read_of_the_tail_and_past_the_end", tail::<B>),
         ("a_special_file_is_not_text", special::<B>),
         ("a_link_is_listed_as_a_file_row", link_row::<B>),
         (
             "exact_name_comes_first_and_a_slip_still_finds_it",
-            names::<B>,
+            exact_name_comes_first_and_a_slip_still_finds_it::<B>,
         ),
         ("wildcard_hits_are_newest_first", wildcard::<B>),
-        ("text_search_ignores_case_and_skips_binary", text::<B>),
+        (
+            "text_search_ignores_case_and_skips_binary",
+            text_search_ignores_case_and_skips_binary::<B>,
+        ),
         ("the_pattern_subset_is_accepted", subset::<B>),
         ("an_unclosed_group_is_a_bad_pattern", unclosed::<B>),
         ("find_goes_on_strictly_after_a_hit", after_hit::<B>),
-        ("ignored_folder_is_skipped_unless_named", ignored::<B>),
-        ("a_link_to_a_folder_is_not_followed", no_follow::<B>),
+        (
+            "ignored_folder_is_skipped_unless_named",
+            ignored_folder_is_skipped_unless_named::<B>,
+        ),
+        (
+            "a_link_to_a_folder_is_not_followed",
+            a_link_to_a_folder_is_not_followed::<B>,
+        ),
         ("the_walk_stops_at_its_entry_limit", entry_limit::<B>),
         (
             "content_search_does_not_open_secret_like_files",
-            secret::<B>,
+            content_search_does_not_open_secret_like_files::<B>,
         ),
     ]
 }
@@ -71,7 +83,8 @@ fn canary<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn link_out<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-01-3
+fn link_out_of_the_folder_is_refused<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.symlink("f1", "out", None);
     b.symlink("f1", "key", Some(("f3", "key.txt")));
     for path in ["out/x.md", "key"] {
@@ -101,7 +114,8 @@ fn big<B: BenchV2>(b: &B) -> usize {
     n
 }
 
-fn window<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-05-1
+fn window_read_returns_the_asked_lines_of_a_5_mib_file<B: BenchV2>(b: &B) -> Option<&'static str> {
     let n = big(b);
     let w = wait(b.read_window(&design("big.log"), 1000, 3, 8192)).expect("a window");
     assert_eq!((w.first, w.count, w.total), (1000, 3, n));
@@ -151,7 +165,8 @@ fn link_row<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn names<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-08-3
+fn exact_name_comes_first_and_a_slip_still_finds_it<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "notes.md", "a");
     b.put("f1", "old/notes-2024.md", "a");
     b.put("f1", "readme.md", "a");
@@ -178,7 +193,8 @@ fn wildcard<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn text<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-09-4
+fn text_search_ignores_case_and_skips_binary<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "a.md", "Alpha\nbeta ALPHA\n");
     b.put_bytes("f1", "data.bin2", b"alpha\0alpha");
     let f = found(b, "", &q(Mode::Text, "alpha"));
@@ -265,7 +281,8 @@ fn after_hit<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn ignored<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-12-1
+fn ignored_folder_is_skipped_unless_named<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", ".gitignore", "build/\n");
     b.put("f1", "build/out.txt", "needle\n");
     b.put("f1", "src/a.txt", "needle\n");
@@ -276,7 +293,8 @@ fn ignored<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn no_follow<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-12-3
+fn a_link_to_a_folder_is_not_followed<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", "real/a.txt", "needle\n");
     b.symlink("f1", "loop", Some(("f1", "")));
     b.symlink("f1", "alias", Some(("f1", "real")));
@@ -302,7 +320,8 @@ fn entry_limit<B: BenchV2>(b: &B) -> Option<&'static str> {
     None
 }
 
-fn secret<B: BenchV2>(b: &B) -> Option<&'static str> {
+// T-FIL-23-3
+fn content_search_does_not_open_secret_like_files<B: BenchV2>(b: &B) -> Option<&'static str> {
     b.put("f1", ".env", "TOKEN=needle\n");
     b.put("f1", "a.md", "needle\n");
     b.opened();

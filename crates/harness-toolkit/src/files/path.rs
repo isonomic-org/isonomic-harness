@@ -239,4 +239,48 @@ mod tests {
         assert!(at("Design/ÄGENTS.md").name() == "ÄGENTS.md");
         assert!(!at("Design/gitignore").protected());
     }
+    // T-FIL-01-1
+    #[test]
+    fn bzr_and_sl_metadata_is_protected() {
+        let at = |p: &str| resolve(&AppId::from("chat"), &linked(), p).unwrap();
+        assert!(at("Design/.bzr/x").in_vcs());
+        assert!(at("Design/sub/.SL/y").in_vcs());
+        let fs = std::sync::Arc::new(crate::files::MemoryFs::new());
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", ".bzr/x", "x");
+        let tools = crate::files::FilesKit::new(fs).tools();
+        let read = tools.iter().find(|t| t.spec().name == "read_file").unwrap();
+        let input = harness_core::Value::object([("path", "Design/.bzr/x".into())]);
+        let cx = harness_tools::ToolCtx {
+            session: harness_core::SessionId::from("s1"),
+            app: AppId::from("chat"),
+            call: harness_core::CallId::from("cal_0001"),
+            now: 0,
+            child: None,
+            result_cap: None,
+            turn: None,
+            asker: None,
+        };
+        let mut f = read.access(&input, &cx).expect("a files tool resolves");
+        let mut poll = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready(Err(done)) = f.as_mut().poll(&mut poll) else {
+            panic!("the access is refused at once");
+        };
+        let e = done.error.expect("an error");
+        assert_eq!(e.code, code::PROTECTED);
+        assert_eq!(
+            e.message,
+            "Version-control metadata is not read by these tools."
+        );
+    }
+
+    // T-FIL-01-2
+    #[test]
+    fn hostile_spellings_get_their_codes() {
+        for p in ["", "/etc/passwd", "~/x", "C:\\x", "Other/x"] {
+            assert_eq!(err(p), code::NOT_LINKED, "{p}");
+        }
+        assert_eq!(err("Design/../Notes/x"), code::OUTSIDE_FOLDER);
+        assert_eq!(err("Design/a\u{0}b"), code::NOT_FOUND);
+    }
 }

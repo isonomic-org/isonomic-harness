@@ -460,3 +460,41 @@ fn stricter_and_tighten() {
     tighten(&mut folder, &BOTH);
     assert!(folder.reversible, "only a store is tightened");
 }
+
+/// A file that usually holds secrets asks every time, once, whatever the
+/// grant, the flags or a lenient autonomy level would allow.
+// T-FIL-23-2
+#[test]
+fn a_sensitive_read_asks_despite_a_standing_grant() {
+    let read = spec(
+        "read_file",
+        vec![Effect::ReadsPrivateData, Effect::IngestsUntrustedContent],
+        Some(ScopeKind::Folder),
+    );
+    let mut a = access(true, false);
+    for state in 0..8u32 {
+        let flags = Flags {
+            private: state & 1 != 0,
+            untrusted: state & 2 != 0,
+        };
+        let p = policy(match state & 4 {
+            0 => Autonomy::Supervised,
+            _ => Autonomy::Trusted,
+        });
+        a.sensitive = true;
+        let res = Some(Resolved {
+            access: &a,
+            grant: &GrantAnswer::Allow,
+        });
+        let verdict = p.judge(&read, &flags, res);
+        assert_eq!(verdict, Verdict::Ask(ApprovalRule::Sensitive), "{state}");
+        let rule = ApprovalRule::Sensitive;
+        assert_eq!(rememberable(&rule, Some(&a)), Remember::Once);
+        a.sensitive = false;
+        let res = Some(Resolved {
+            access: &a,
+            grant: &GrantAnswer::Allow,
+        });
+        assert_eq!(p.judge(&read, &flags, res), Verdict::Allow, "{state}");
+    }
+}

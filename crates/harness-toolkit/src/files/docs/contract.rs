@@ -143,8 +143,9 @@ fn canary(r: &dyn DocumentReader, s: &(Place, Version)) {
     assert_eq!(d.text, "== Page 1 ==\nHello\n== Page 2 ==\nWorld\n");
 }
 
-/// T-FIL-24-1: the text `read_file` gives for it, by the kit's own page.
-fn paged(r: &dyn DocumentReader, s: &(Place, Version)) {
+/// The text `read_file` gives for it, by the kit's own page.
+// T-FIL-24-1
+fn pdf_text_is_paged_with_page_marks(r: &dyn DocumentReader, s: &(Place, Version)) {
     let d = extract(r, s).expect("the two-page PDF reads");
     let text = super::super::tools::document_page(&s.0.logical(), &d, 1, 8192);
     let want = format!("{} (PDF, 2 pages, as text), lines 1 to 4 of 4.\n== Page 1 ==\nHello\n== Page 2 ==\nWorld\n", s.0.logical());
@@ -209,7 +210,11 @@ fn heading(r: &dyn DocumentReader, s: &(Place, Version)) {
 pub fn run_reader(reader: &dyn DocumentReader, bench: &dyn ReaderBench) -> Report {
     let rows: [(&'static str, Sample, Check); 9] = [
         (READER_ROWS[0], Sample::TwoPagePdf, canary),
-        (READER_ROWS[1], Sample::TwoPagePdf, paged),
+        (
+            READER_ROWS[1],
+            Sample::TwoPagePdf,
+            pdf_text_is_paged_with_page_marks,
+        ),
         (READER_ROWS[2], Sample::TwoPagePdf, kinds),
         (READER_ROWS[3], Sample::EncryptedPdf, encrypted),
         (READER_ROWS[4], Sample::BrokenPdf, broken),
