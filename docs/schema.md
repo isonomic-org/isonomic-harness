@@ -332,3 +332,9 @@ Rules that add no item:
 Captures: the events `capture.start`, `transcript`, `capture.end` and
 `capture.delivered`, and the scope kinds `audio` and `typing`. The rules
 are in `docs/captures.md`.
+
+## Revision 4
+
+Permissions: scope kinds `screen`, `app`, `store`; privacy tags
+`contains_screen`, `contains_transcript`; `outside_frame` and `policy` on
+`session.start`. The rules are in `docs/permissions.md`.

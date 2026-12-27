@@ -257,3 +257,14 @@ from its first publication; every such change is also in `status.md`.
   which registers `harness_toolkit::ConnectorsKit` over it. Every
   session of a host with that kit has the connector gate as a loop link
   (`harness_loop::Link::Ask` from `pre_tool`).
+- **Permissions** (`docs/permissions.md`): `decide_approval_with` takes
+  a denial's reason (one line, at most 16,384 bytes, else
+  `InvalidInput("reason")`); `decide_approval` is it with none. A
+  user-action token is bound to the card shown (`Target::Shown`, with
+  `harness_policy::token::approval_digest`) and expires
+  (`MemoryScopes::new(clock)`); `MemoryHost::action_token` mints one for
+  any act. `HostConfig.deny` holds the host's deny rules and
+  `HostConfig.start_fields` makes new sessions record `outside_frame`
+  and `policy` on `session.start`. On load a session's autonomy is the
+  stricter of the logged level and the ceiling. `Host::activity` also
+  lists the records of `AUDIT_KINDS`.
