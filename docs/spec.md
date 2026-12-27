@@ -1,7 +1,7 @@
 # Isonomic Harness: specification
 
-The binding source is the Milestone 0 brief. This file records the design as
-built and every interpretation the brief left open. The event schema has its
+This file is the specification of Milestone 0: the design as built, and every
+interpretation its requirements left open. The event schema has its
 own reference in `schema.md`; the host calls are in `host-api.md`; the
 preset format is in `presets.md`.
 
@@ -25,7 +25,7 @@ not tied to one async runtime.
 
 ## Decisions taken as given
 
-The sixteen design points of the brief, in short: the log is the truth; the
+The sixteen design points, in short: the log is the truth; the
 event schema is the main contract; turns and steps; three session classes on
 one code path (interactive only in Milestone 0); interception points with a
 built-in context link; tools with kinds and effects; standard tools one wave
