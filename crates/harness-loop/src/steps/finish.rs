@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The end of a model step: a refusal, calls written as text, an empty or
-//! cut reply, the reply as written, and what follows by purpose (a title, a summary, calls, or
-//! the turn's end).
+//! cut reply, the reply as written, and what follows by purpose (a title,
+//! a summary, calls, or the turn's end).
 
 use super::cut::is_empty;
 use super::{step_shell, text_of, Force};

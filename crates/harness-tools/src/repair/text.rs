@@ -10,20 +10,25 @@
 //! is not closed runs to the end of the text. Code, fenced or inline, is
 //! never read for calls.
 
+mod live;
+mod scan;
+
+pub use live::LiveText;
+
 use super::{parse_input, repair_name, InputText, QUOTED};
 use crate::results::head;
 use harness_core::*;
+use scan::{Found, Scan, FUNCTION, FUNCTION_END};
 use std::ops::Range;
 
-const OPEN: &str = "<tool_call>";
-const CLOSE: &str = "</tool_call>";
-const FUNCTION: &str = "<function=";
-const FUNCTION_END: &str = "</function>";
 const PARAMETER: &str = "<parameter=";
 const PARAMETER_END: &str = "</parameter>";
 
 /// The tool name a call is logged under when its name could not be read.
 pub const UNNAMED: &str = "tool_call";
+
+/// `meta.repaired` of the result of a call written as reply text.
+pub const REPAIRED: &str = "text";
 
 /// A call found in reply text.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,43 +50,32 @@ pub fn text_calls(text: &str, names: &[String]) -> Vec<TextCall> {
     if let Some(call) = whole_object(text, names) {
         return vec![call];
     }
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(start) = next_marker(text, at) {
-        let (end, read) = block(text, start);
-        out.push(found(text, start..end, read));
-        at = end;
-    }
-    out
+    let mut scan = Scan::default();
+    scan.read(text, true);
+    let read = |f: &Found| found(text, f, body_of(&text[f.body.clone()]));
+    scan.calls.iter().map(read).collect()
 }
 
-/// How much of `text`, still streaming, may be shown: none while it could
-/// be one call object, else up to the first call or a trailing part of a
-/// tag that could start one.
-pub fn live_end(text: &str) -> usize {
-    if could_be_object(text) {
-        return 0;
+/// `text` with the spans of `calls`, found in it, taken out.
+pub fn without_calls(text: &str, calls: &[TextCall]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for c in calls {
+        out.push_str(&text[at..c.span.start]);
+        at = c.span.end;
     }
-    let marker = next_marker(text, 0).unwrap_or(text.len());
-    let tail = text.rfind('<').filter(|&i| {
-        let r = &text[i..];
-        OPEN.starts_with(r) || FUNCTION.starts_with(r)
-    });
-    marker.min(tail.unwrap_or(text.len()))
+    out.push_str(&text[at..]);
+    out
 }
 
 /// A name and input read, or the name when only that could be read.
 type Read = Result<(String, Value), Option<String>>;
 
-/// A call taking `span` of `text`, widened over the white space it leaves.
-fn found(text: &str, span: Range<usize>, read: Read) -> TextCall {
-    let written = &text[span.clone()];
-    let after = text[span.end..].len() - text[span.end..].trim_start().len();
-    let mut span = span.start..span.end + after;
-    if span.end == text.len() {
-        span.start = text[..span.start].trim_end().len();
-    }
+/// The call the scan found, read as `read`.
+fn found(text: &str, f: &Found, read: Read) -> TextCall {
+    let written = &text[f.block.clone()];
     let quote = head(written.trim(), QUOTED).to_string();
+    let span = f.span.clone();
     match read {
         Ok((tool, input)) => TextCall {
             span,
@@ -114,87 +108,13 @@ fn whole_object(text: &str, names: &[String]) -> Option<TextCall> {
     }
     let name = input.get("name").and_then(Value::as_str)?;
     repair_name(name, names)?;
-    Some(found(text, 0..text.len(), object(&input)))
-}
-
-/// Where the next call starts at or after `from`, skipping code.
-fn next_marker(text: &str, from: usize) -> Option<usize> {
-    let b = text.as_bytes();
-    let mut i = from;
-    while i < b.len() {
-        if i == 0 || b[i - 1] == b'\n' {
-            let indent = text[i..].len() - text[i..].trim_start_matches(' ').len();
-            if indent <= 3 && text[i + indent..].starts_with("```") {
-                i = fence_end(text, i + indent);
-                continue;
-            }
-        }
-        match b[i] {
-            b'`' => {
-                let run = text[i..].len() - text[i..].trim_start_matches('`').len();
-                i = match find_run(text, i + run, run) {
-                    Some(close) => close + run,
-                    None => i + run,
-                };
-            }
-            b'<' if text[i..].starts_with(OPEN) || text[i..].starts_with(FUNCTION) => {
-                return Some(i)
-            }
-            _ => i += 1,
-        }
-    }
-    None
-}
-
-/// Past the line that closes the fence opening at `at`, or the end.
-fn fence_end(text: &str, at: usize) -> usize {
-    let mut line = match text[at..].find('\n') {
-        Some(n) => at + n + 1,
-        None => return text.len(),
+    let all = 0..text.len();
+    let f = Found {
+        block: all.clone(),
+        body: all.clone(),
+        span: all,
     };
-    while line < text.len() {
-        let next = text[line..].find('\n').map_or(text.len(), |n| line + n + 1);
-        let l = text[line..next].trim();
-        if l.starts_with("```") && l.trim_start_matches('`').is_empty() {
-            return next;
-        }
-        line = next;
-    }
-    text.len()
-}
-
-/// Where a run of exactly `n` backticks starts at or after `from`.
-fn find_run(text: &str, from: usize, n: usize) -> Option<usize> {
-    let mut i = from;
-    while let Some(k) = text[i..].find('`').map(|k| i + k) {
-        let run = text[k..].len() - text[k..].trim_start_matches('`').len();
-        if run == n {
-            return Some(k);
-        }
-        i = k + run;
-    }
-    None
-}
-
-/// The end of the call starting at `start`, and what it says.
-fn block(text: &str, start: usize) -> (usize, Read) {
-    let rest = &text[start..];
-    if let Some(body) = rest.strip_prefix(OPEN) {
-        return match body.find(CLOSE) {
-            Some(c) => (start + OPEN.len() + c + CLOSE.len(), body_of(&body[..c])),
-            None => (text.len(), body_of(body)),
-        };
-    }
-    let end = rest
-        .find(FUNCTION_END)
-        .map_or(text.len(), |e| start + e + FUNCTION_END.len());
-    let read = body_of(&text[start..end]);
-    // A closing tag of a wrapper that was never opened goes with it.
-    let after = text[end..].trim_start();
-    match after.strip_prefix(CLOSE) {
-        Some(left) => (text.len() - left.len(), read),
-        None => (end, read),
-    }
+    Some(found(text, &f, object(&input)))
 }
 
 /// What a call's body says, in either form.
@@ -227,7 +147,8 @@ fn object(v: &Value) -> Read {
 
 /// `<function=name><parameter=key>value</parameter>...</function>`. A
 /// value that is a JSON object or array is read as one; any other is its
-/// text, for coercion to the field's type.
+/// text, for coercion to the field's type. Each value ends at the first
+/// closing or next opening tag, found in one pass.
 fn tagged(t: &str) -> Read {
     let rest = &t[FUNCTION.len()..];
     let close = rest.find('>').ok_or(None)?;
@@ -245,10 +166,10 @@ fn tagged(t: &str) -> Read {
         let k = after.find('>').ok_or_else(|| Some(name.to_string()))?;
         let key = after[..k].trim().trim_matches(['"', '\'']).to_string();
         let value = &after[k + 1..];
-        let end = [value.find(PARAMETER_END), value.find(PARAMETER)]
-            .into_iter()
-            .flatten()
-            .min()
+        let end = value
+            .match_indices('<')
+            .map(|(i, _)| i)
+            .find(|&i| value[i..].starts_with(PARAMETER_END) || value[i..].starts_with(PARAMETER))
             .unwrap_or(value.len());
         fields.push((key, field_value(&value[..end])));
         body = value[end..]
@@ -271,25 +192,4 @@ fn field_value(raw: &str) -> Value {
         Some(v @ (Value::Object(_) | Value::Array(_))) => v,
         _ => Value::String(text.to_string()),
     }
-}
-
-/// Whether `text` so far could still be a reply that is one call object.
-fn could_be_object(text: &str) -> bool {
-    let mut t = text.trim_start();
-    if let Some(rest) = t.strip_prefix("```") {
-        let alnum = |s: &str| s.trim().chars().all(|c| c.is_ascii_alphanumeric());
-        match rest.split_once('\n') {
-            None => return alnum(rest),
-            Some((lang, body)) if alnum(lang) => t = body.trim_start(),
-            Some(_) => return false,
-        }
-    } else if "```".starts_with(t) {
-        return true;
-    }
-    let Some(rest) = t.strip_prefix('{') else {
-        return t.is_empty();
-    };
-    let rest = rest.trim_start();
-    let key = "\"name\"";
-    key.starts_with(rest) || rest.starts_with(key)
 }

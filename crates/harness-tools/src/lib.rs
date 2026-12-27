@@ -43,7 +43,9 @@ pub use guard::{
 pub use kit::Kit;
 pub use output::{kept_text, limit_kept, limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
-pub use repair::{hint, live_end, parse_input, repair_name, text_calls, InputText, TextCall};
+pub use repair::{
+    hint, parse_input, repair_name, text_calls, without_calls, InputText, LiveText, TextCall,
+};
 pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 
 use harness_core::access::{Access, Subjects};

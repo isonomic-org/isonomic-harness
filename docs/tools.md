@@ -69,15 +69,34 @@ after the step's own calls, so the person never sees call syntax:
 - A reply that is nothing but one such object, fenced or not, with no
   other key, is a call when its name is an offered tool's.
 - Code, fenced or inline, is never read: a reply that shows the tags
-  in code is shown as written. A lone backtick is not code.
+  in code is shown as written. A fence opens with three or more
+  backticks or tildes and closes with a line of at least as many of the
+  same; an inline span closes with a run of as many backticks. A lone
+  backtick is not code.
 
 Each goes through the steps above; its result's `meta.repaired` is
 `text`. One whose name or input cannot be read is logged under its
 name, or `tool_call`, with `input_raw`, and answered `tool.input`; any
 refusal of one says to make calls as calls. The recorded reply keeps
 the rest of the text and its stream; a block left blank is dropped.
-While the reply streams, text is shown only up to where a call could
-start, and not at all while it could still be one call object.
+Calls at the end of a block take the white space before them; any other
+takes the white space after it.
+
+While the reply streams, only text that every reading of the finished
+reply keeps is shown (`harness_tools::LiveText`): nothing while the reply
+could still be one call object (it starts with `{`, or a fence and `{`,
+until its first key is not `name`, `arguments` or `parameters`), text
+up to a call or a tag that could open one and on again after a call that
+ended, and white space at the end only once text follows it. So what was
+shown is always the start of the recorded text, and the rest is sent
+when the reply ends. The reading goes on from where it stopped, so a
+long reply in small pieces costs time in its length.
+
+A re-run from the log (`harness_host::rerun::derive`) gives a call whose
+result has `meta.repaired` `text` back to the loop as reply text (as
+written when it could not be read, else in tags with its name and
+input), placed where reading it out again leaves the recorded text, so
+the re-run reads and answers it as the session did.
 
 `find_tool {query}` answers one line per hit, `name: description;
 fields: f type required, g type`, then `Run one with use and input.`
@@ -168,12 +187,12 @@ question is declined and the call fails as `connection.declined`.
 
 ## Tests
 
-`harness-tools/tests` (`repair.rs`, `text_calls.rs`, `coerce.rs`,
+`harness-tools/tests` (`repair.rs`, `text_calls.rs`, `text_live.rs`, `coerce.rs`,
 `guard_fields.rs`, `find.rs`, `cut.rs`, `client.rs`, `batches.rs`,
 `results.rs`); `harness-loop/tests` (`bad_calls.rs`, `text_calls.rs`,
 `forward.rs`, `repeat_refusal.rs`, `width.rs`); `harness-host/tests`
 (`offer_bytes.rs`, `deadlines.rs`, `cancel_races.rs`,
-`kept_results.rs`, `connectors.rs`); `harness-toolkit/tests/connectors.rs`
+`kept_results.rs`, `connectors.rs`, `rerun_text.rs`); `harness-toolkit/tests/connectors.rs`
 with the connections suite (`connectors::contract`, 9 cases) over
 `ScriptedConnections`; the
 fixtures `tools-contract`, `tools-coerce` and `tools-find`.

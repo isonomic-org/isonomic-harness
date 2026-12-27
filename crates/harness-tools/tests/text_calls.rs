@@ -128,20 +128,48 @@ fn code_is_never_read_for_calls() {
 }
 
 #[test]
-fn live_text_stops_where_a_call_could_start() {
-    let cases = [
-        ("Hello <tool", 6),
-        ("Hello <tool_call><function=re", 6),
-        ("Hi <function", 3),
-        ("Use `<tool_call>` tags", 22),
-        ("a < b", 5),
-        ("{\"na", 0),
-        ("```json\n{\"name\"", 0),
-        ("```", 0),
-        ("{\"city\": \"Oslo\"}", 16),
-        ("```rust\nfn x() {}", 17),
-    ];
-    for (text, want) in cases {
-        assert_eq!(live_end(text), want, "{text}");
+fn tilde_fences_and_closing_fences_as_long_as_the_opening() {
+    for text in [
+        "~~~\n<tool_call><function=react></function></tool_call>\n~~~",
+        "````\n```\n<tool_call><function=react></function></tool_call>\n````",
+        "~~~~\n~~~\n<tool_call>\n",
+    ] {
+        assert!(text_calls(text, &names()).is_empty(), "{text}");
     }
+    // A longer closing fence closes; reading goes on after it.
+    let c = one("```\nx\n`````\n<tool_call><function=react></function></tool_call>");
+    assert_eq!(c.tool, "react");
+    // A tilde line does not close a backtick fence.
+    let text = "```\n~~~\n<tool_call><function=react></function></tool_call>";
+    assert!(text_calls(text, &names()).is_empty());
+}
+
+#[test]
+fn calls_side_by_side_take_no_byte_twice() {
+    for text in [
+        "A <tool_call></tool_call>\n<tool_call></tool_call>",
+        "A <function=react></function> <function=react></function>  ",
+    ] {
+        let found = text_calls(text, &names());
+        assert_eq!(found.len(), 2, "{text}");
+        assert!(found[0].span.end <= found[1].span.start, "{found:?}");
+        assert_eq!(without_calls(text, &found), "A");
+    }
+}
+
+#[test]
+fn many_parameters_are_read_in_one_pass() {
+    // Values that never close: each ends at the next parameter.
+    let mut text = String::from("<function=read_file>");
+    for i in 0..20_000 {
+        text.push_str(&format!("<parameter=k{i}>v"));
+    }
+    let started = std::time::Instant::now();
+    let c = one(&text);
+    assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
+    let Value::Object(fields) = input(&c) else {
+        panic!("an object")
+    };
+    assert_eq!(fields.len(), 20_000);
+    assert_eq!(fields["k19999"], Value::from("v"));
 }

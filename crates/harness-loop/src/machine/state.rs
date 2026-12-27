@@ -115,8 +115,8 @@ pub(crate) struct Step {
     /// One per call taken from the text, the last of `calls`: a quote of
     /// one that could not be read (`calls/text.rs`).
     pub(crate) texted: Vec<Option<String>>,
-    /// The bytes of each block shown live so far.
-    pub(crate) live: Vec<usize>,
+    /// What of each block was shown live so far.
+    pub(crate) live: Vec<harness_tools::LiveText>,
 }
 
 impl Session {

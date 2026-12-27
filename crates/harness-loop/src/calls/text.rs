@@ -6,17 +6,18 @@
 //! them, and added to the step's calls. One that names an offered tool
 //! with a valid input is made; any other is answered with what went
 //! wrong. Each result's `meta.repaired` is `text`. While the reply
-//! streams, its text is shown only up to where a call could start.
+//! streams, only text every reading of the finished reply keeps is shown,
+//! so the live text is the start of the recorded text; the rest of it is
+//! sent when the reply ends.
 
 use super::{record, Notes, Prepared};
 use crate::machine::{Session, Step};
 use crate::*;
 use harness_core::kits::runtime::tool_errors;
-use harness_tools::{live_end, text_calls, InputText, ToolDone};
+use harness_tools::repair::REPAIRED as TEXT;
+use harness_tools::{text_calls, without_calls, InputText, LiveText, ToolDone};
 use std::ops::Range;
 
-/// `meta.repaired` of a call written as text.
-const TEXT: &str = "text";
 /// Added to the answer to a call written as text that did not run.
 const AS_CALL: &str = "Make tool calls as calls, never as reply text.";
 
@@ -24,7 +25,7 @@ impl Session {
     /// Take the calls a reply step that was not refused wrote as text out
     /// of its text blocks, and the stream with them, and add them to its
     /// calls. A block left with only white space is dropped. What the
-    /// live channel held back of a block with no call is sent now.
+    /// live channel held back of what is kept is sent now.
     pub(crate) fn take_text_calls(&mut self, step: &mut Step) {
         let names: Vec<String> = (self.offered_tools().into_iter()).map(|t| t.name).collect();
         let mut gone = Vec::new();
@@ -36,20 +37,22 @@ impl Session {
                 None => text_calls(text, &names),
                 Some(_) => Vec::new(),
             };
-            if found.is_empty() {
-                let shown = step.live.get(b).copied().unwrap_or(0);
-                if shown < text.len() {
-                    let rest = text[shown..].to_string();
-                    self.live_delta(&step.id, b, rest);
-                }
-                continue;
-            }
             let spans: Vec<Range<usize>> = found.iter().map(|c| c.span.clone()).collect();
-            shrink(&mut step.stream, b, &spans);
-            for span in spans.into_iter().rev() {
-                text.replace_range(span, "");
+            if !found.is_empty() {
+                shrink(&mut step.stream, b, &spans);
+                *text = without_calls(text, &found);
             }
-            if text.trim().is_empty() {
+            let live = step.live.get(b).cloned().unwrap_or_default();
+            // A refused reply keeps its text as written, past calls shown around.
+            let rest = match step.refusal.is_some() && live.passed() > 0 {
+                true => "",
+                false => live.rest(text),
+            };
+            if !rest.is_empty() {
+                let rest = rest.to_string();
+                self.live_delta(&step.id, b, rest);
+            }
+            if !found.is_empty() && text.trim().is_empty() {
                 gone.push(b);
             }
             for c in found {
@@ -124,12 +127,10 @@ pub(crate) fn live(step: &mut Step, block: usize) -> Option<String> {
         return None;
     };
     if step.live.len() <= block {
-        step.live.resize(block + 1, 0);
+        step.live.resize_with(block + 1, LiveText::default);
     }
-    let from = step.live[block];
-    let end = live_end(text).max(from);
-    step.live[block] = end;
-    (end > from).then(|| text[from..end].to_string())
+    let shown = step.live[block].next(text);
+    (!shown.is_empty()).then_some(shown)
 }
 
 /// Each chunk of `block` made shorter by the bytes of `spans` it held;

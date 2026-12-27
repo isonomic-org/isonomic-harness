@@ -90,8 +90,13 @@ out of the reply before it is recorded and made as a call
 The call goes through every step a call goes through; its result says
 `meta.repaired: "text"`. One to a tool not offered, or that cannot be
 read, is answered `tool.unknown` or `tool.input`, so the model is told.
-While a reply streams, its text is shown only up to where a call could
-start. Code, fenced or inline, is never read for calls (`docs/tools.md`).
+While a reply streams, only text every reading of the finished reply
+keeps is shown, so the live text is the start of the recorded text;
+text after a call shows too, and the reading goes on from where it
+stopped, so a long reply streams in time with its length. Code, fenced
+(backticks or tildes) or inline, is never read for calls
+(`docs/tools.md`). A re-run from the log gives such calls back as reply
+text, so the session re-runs to the same log.
 No schema revision, no new code or wire call: the recorded reply holds
 the text without the call, as a reply cut for repeating itself does,
 and existing logs replay byte for byte.

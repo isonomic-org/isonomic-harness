@@ -117,11 +117,44 @@ fn prose_before_a_call_written_as_text_is_the_reply() {
         &[&text[..9], &text[9..30], &text[30..]],
         ModelStop::End,
     );
-    assert_eq!(live(&outs), "You're welcome!\n\n");
     let a = assistant(&d);
     assert_eq!(reply_text(&a), "You're welcome!");
+    assert_eq!(
+        live(&outs),
+        reply_text(&a),
+        "what was shown is what is kept"
+    );
     stream_matches(&a);
     assert_eq!(d.runs.len(), 1);
+    let id = d.runs[0].0.call.clone();
+    d.tool_ok(&id, "Reacted.");
+    d.check();
+}
+
+#[test]
+fn text_after_a_call_streams_and_the_live_text_is_the_record() {
+    let mut d = driver();
+    d.user("Thanks!");
+    let text = format!("Glad it helped. {QA}  Anything else? ");
+    let mut parts: Vec<String> = vec![String::new()];
+    for c in text.chars() {
+        if parts.last().is_some_and(|p| p.len() >= 4) {
+            parts.push(String::new());
+        }
+        parts.last_mut().unwrap().push(c);
+    }
+    let mut outs = Vec::new();
+    for p in &parts[..parts.len() - 1] {
+        outs.extend(d.model(ModelEvent::Text(p.clone())));
+    }
+    let before = live(&outs);
+    assert!(before.starts_with("Glad it helped. Anything"), "{before}");
+    outs.extend(d.model(ModelEvent::Text(parts[parts.len() - 1].clone())));
+    outs.extend(d.done(ModelStop::End));
+    let a = assistant(&d);
+    assert_eq!(reply_text(&a), "Glad it helped. Anything else? ");
+    assert_eq!(live(&outs), reply_text(&a));
+    stream_matches(&a);
     let id = d.runs[0].0.call.clone();
     d.tool_ok(&id, "Reacted.");
     d.check();
