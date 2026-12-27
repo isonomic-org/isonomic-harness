@@ -56,6 +56,54 @@ impl Calls {
         self.batches.iter().flatten().cloned().collect()
     }
 
+    /// A step a restart left waiting on one question: its calls as
+    /// recorded, in one batch already dispatched, every one done but the
+    /// asked one, which waits for its answer.
+    pub(crate) fn waiting_on(
+        (step, started): (StepId, Millis),
+        records: Vec<ToolCall>,
+        (asked, question, spec): (CallId, QuestionId, QuestionSpec),
+        now: Millis,
+    ) -> Self {
+        let batch: Vec<CallId> = records.iter().map(|r| r.call.clone()).collect();
+        let calls = records.into_iter().map(|record| {
+            let state = match record.call == asked {
+                true => State::Question(question.clone(), spec.clone()),
+                false => State::Done,
+            };
+            let call = Call {
+                record,
+                spec: None,
+                state,
+                began: now,
+                access: None,
+                over: false,
+                typed: false,
+                allowed: None,
+            };
+            (call.record.call.clone(), call)
+        });
+        Calls {
+            step,
+            started,
+            usage: Usage::default(),
+            batches: vec![batch],
+            next: 1,
+            driving: false,
+            calls: calls.collect(),
+            denied: BTreeMap::new(),
+        }
+    }
+
+    /// The questions the step's calls wait on.
+    pub(crate) fn questions(&self) -> Vec<QuestionId> {
+        let asked = self.calls.values().filter_map(|c| match &c.state {
+            State::Question(q, _) => Some(q.clone()),
+            _ => None,
+        });
+        asked.collect()
+    }
+
     /// The calls of the batch being dispatched.
     pub(crate) fn current(&self) -> Vec<CallId> {
         let at = self.next.checked_sub(1);

@@ -49,6 +49,13 @@ impl Inner {
         Ok(held)
     }
 
+    /// Questions a restart left waiting still wait: answers find them.
+    pub(crate) fn still_asked(&self, id: &SessionId, asked: Vec<QuestionId>) {
+        let mut st = lock(&self.state);
+        st.questions
+            .extend(asked.into_iter().map(|q| (id.clone(), q)));
+    }
+
     /// Keep the registry, approvals, questions, audit and meters in step
     /// with the log. Returns a budget hit, if one ran out.
     pub(crate) fn observe(&self, slot: &Arc<Slot>, e: &SessionEvent) -> Option<BudgetHit> {

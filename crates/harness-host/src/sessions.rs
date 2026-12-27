@@ -152,9 +152,10 @@ impl Inner {
                 let meta = SessionMeta { model, ..meta };
                 let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
-                let failed = lp.failed();
+                let (failed, asked) = (lp.failed(), lp.open_questions());
                 let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset, None);
                 slot.failed.store(failed, SeqCst);
+                self.still_asked(id, asked);
                 lock(&slot.outbox).extend(outs);
                 let slot = self.admit_loaded(slot, &used, (since, read_at))?;
                 // The row is written only once the session is held, where

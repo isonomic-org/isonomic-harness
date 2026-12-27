@@ -134,7 +134,8 @@ impl Session {
         (s, out)
     }
 
-    /// Resume from a resolved history. An interrupted turn is sealed.
+    /// Resume from a resolved history. An interrupted turn is sealed,
+    /// unless it waits only on a question: that one still waits.
     pub fn resume(
         cfg: Config,
         id: SessionId,
@@ -146,7 +147,9 @@ impl Session {
         s.now = now;
         s.last_input = now;
         s.seal_captures();
-        s.seal_interrupted(None);
+        if !s.keep_waiting_question() {
+            s.seal_interrupted(None);
+        }
         // Its client calls were sealed with the turn: no longer awaited.
         s.settle_awaiting();
         let out = std::mem::take(&mut s.out);

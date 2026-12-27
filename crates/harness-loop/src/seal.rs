@@ -11,6 +11,8 @@ use crate::tools::host;
 use crate::*;
 use std::collections::BTreeMap;
 
+mod question;
+
 /// What the log asked the person about its calls.
 #[derive(Default)]
 struct Asked {
