@@ -14,6 +14,7 @@ use harness_testkit::{Ctx, Recorder};
 fn interactive_start() -> SessionStart {
     SessionStart {
         outside_frame: false,
+        policy: None,
         class: SessionClass::Interactive,
         app: AppId::from("chat"),
         principal: Principal {

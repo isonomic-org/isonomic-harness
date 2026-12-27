@@ -168,7 +168,7 @@ pub struct MemoryHost {
 /// The configuration MemoryHost uses unless told otherwise.
 pub fn memory_config() -> HostConfig {
     HostConfig {
-        frame_outside: true,
+        start_fields: true,
         ceiling: Ceiling {
             limits: Limits {
                 tokens: Some(1_000_000),

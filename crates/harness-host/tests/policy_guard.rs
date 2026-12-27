@@ -102,3 +102,18 @@ fn text_that_reads_like_instructions_is_named_on_later_outward_approvals() {
     assert_eq!(shown, outward, "{:?}", asked.rule);
     assert!(outward, "{:?}", asked.rule);
 }
+
+// T-PRM-28-1
+#[test]
+fn a_new_session_records_its_policy_and_frames_outside_content() {
+    let (m, _exec, _a, s) = shell(ScriptedExec::host());
+    let start = m.log(&s).into_iter().find_map(|e| match e.event {
+        Event::SessionStart(s) => Some(s),
+        _ => None,
+    });
+    let start = start.unwrap();
+    assert!(start.outside_frame);
+    let policy = start.policy.unwrap();
+    assert_eq!(policy.autonomy, "supervised");
+    assert!(policy.deny.is_empty());
+}

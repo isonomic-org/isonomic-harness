@@ -61,6 +61,7 @@ impl Driver {
         cfg.offer_display();
         let start = SessionStart {
             outside_frame: false,
+            policy: None,
             class: SessionClass::Interactive,
             app: AppId::from("chat"),
             principal: Principal {

@@ -37,6 +37,7 @@ fn session(pad: usize) -> (Recorder, Ctx) {
     let mut r = Recorder::new();
     let s = SessionStart {
         outside_frame: false,
+        policy: None,
         class: SessionClass::Interactive,
         app: AppId::from("chat"),
         principal: Principal {

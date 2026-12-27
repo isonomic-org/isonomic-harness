@@ -35,7 +35,7 @@ pub enum Step {
         /// The session's id in the log.
         session: SessionId,
         /// Its `session.start`.
-        start: SessionStart,
+        start: Box<SessionStart>,
     },
     /// The person sends a message.
     Send {
@@ -193,7 +193,7 @@ impl Deriving {
                 self.apps.insert(s.clone(), start.app.clone());
                 self.script.steps.push(Step::Create {
                     session: s.clone(),
-                    start: start.clone(),
+                    start: Box::new(start.clone()),
                 });
             }
             Event::Forked(_) | Event::Unknown(_) => {
