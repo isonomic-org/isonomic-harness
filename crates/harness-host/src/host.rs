@@ -189,6 +189,8 @@ pub(crate) struct Inner {
     pub(crate) senses: Option<Arc<crate::captures::Senses>>,
     /// The engine stops: no capture starts any more.
     pub(crate) stopping: AtomicBool,
+    /// Live output of commands, for the person's view.
+    pub(crate) live: Arc<crate::process_feed::Live>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -263,8 +265,10 @@ impl Host {
             recall: crate::recall::Recall::find(&kits),
             senses: crate::captures::Senses::find(&kits),
             stopping: AtomicBool::new(false),
+            live: Arc::default(),
             kits,
         });
+        crate::process_feed::Live::start(&inner);
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);
         let spawner = inner.deps.spawner.clone();
@@ -343,6 +347,7 @@ impl Inner {
     /// Feed, then persist and dispatch.
     pub(crate) async fn apply(self: &Arc<Self>, slot: &Arc<Slot>, input: LoopInput) -> Vec<Output> {
         let outs = self.feed(slot, input);
+        self.notices_now();
         self.flush(slot).await;
         outs
     }

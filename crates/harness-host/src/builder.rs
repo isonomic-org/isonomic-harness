@@ -132,8 +132,7 @@ impl MemoryHost {
             b = b.kit(Arc::new(BrowserKit::new(surface)));
         }
         if let Some(exec) = exec {
-            let grants = b.grants();
-            b = b.kit(ShellKit::new(exec, grants));
+            b = b.exec(exec);
         }
         if let Some(store) = skills {
             b = b.kit(harness_skills::SkillsKit::new(store));
@@ -165,6 +164,21 @@ impl MemoryHostBuilder {
     pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
         self.results = Some(results);
         self
+    }
+
+    /// The shell kit over `backend`, with the host's grants and the store
+    /// of cut results (made now when none was set). A backend on Windows
+    /// is left out: commands there cannot be read for danger yet.
+    pub fn exec(mut self, backend: Arc<dyn ExecBackend>) -> Self {
+        if backend.platform() == "Windows" {
+            return self;
+        }
+        let results = self
+            .results
+            .get_or_insert_with(|| Arc::new(harness_tools::MemoryResults::new()))
+            .clone();
+        let kit = ShellKit::builder(backend, self.grants()).results(results);
+        self.kit(kit.build())
     }
 
     /// Engine tools of the configuration, after the ones it has.

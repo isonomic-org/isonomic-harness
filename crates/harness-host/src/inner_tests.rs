@@ -279,7 +279,12 @@ fn only_an_interactive_session_is_offered_the_shell_kit() {
     };
     assert_eq!(
         offered("interactive"),
-        ["run_command", "process_read", "process_stop"]
+        [
+            "run_command",
+            "process_read",
+            "process_stop",
+            "process_write"
+        ]
     );
     assert!(offered("autonomous").is_empty());
     assert!(offered("delegated").is_empty());

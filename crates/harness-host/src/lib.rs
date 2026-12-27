@@ -57,6 +57,8 @@ mod memory_tools;
 pub mod model_contract;
 mod offer;
 mod presets;
+mod process_feed;
+mod processes;
 mod progress;
 mod purge;
 mod recall;
@@ -95,6 +97,7 @@ pub use memory::{
 pub use memory_api::{MemoryPut, MemoryQuery};
 pub use memory_tools::memory_spec;
 pub use presets::{MemoryPresets, PresetRecord, PresetStore};
+pub use processes::{ProcessRow, TYPED_MAX};
 pub use recall::resolve_refs;
 pub use traits::*;
 pub use types::*;

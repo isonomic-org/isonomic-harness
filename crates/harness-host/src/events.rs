@@ -136,6 +136,16 @@ impl Hub {
         self.live(after, &Update::Context(r));
     }
 
+    /// Whether anyone is subscribed: with nobody, no live output is built.
+    pub(crate) fn watched(&self) -> bool {
+        lock(&self.feeds).iter().any(|f| f.strong_count() > 0)
+    }
+
+    /// Publish live output of a command, after the last event published.
+    pub(crate) fn output(&self, o: LiveOutput) {
+        self.live(self.last.load(SeqCst), &Update::Output(o));
+    }
+
     fn live(&self, after: Seq, update: &Update) {
         push(&lock(&self.feeds), after, update);
     }
@@ -193,6 +203,9 @@ pub enum Update {
     Context(ContextReport),
     /// Live news of a capture (lossy, on the deltas' queue; never stored).
     Capture(CaptureDelta),
+    /// Live output of a running command (lossy, on the deltas' queue;
+    /// never stored).
+    Output(LiveOutput),
 }
 
 /// What the live queues hold for a waiting subscriber.
