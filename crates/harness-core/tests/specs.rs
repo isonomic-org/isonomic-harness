@@ -301,7 +301,7 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(files_errors::ALL[0], files_errors::NOT_LINKED);
     assert_eq!(*files_errors::ALL.last().unwrap(), files_errors::CHANGED);
     assert_eq!(web_errors::ALL.len(), 6);
-    assert_eq!(shell::errors::ALL.len(), 5);
+    assert_eq!(shell::errors::ALL.len(), 9);
     assert_eq!(policy_codes::ALL.len(), 8);
     assert_eq!(runtime::errors::ALL.len(), 17);
     assert_eq!(senses::errors::ALL.len(), 20);

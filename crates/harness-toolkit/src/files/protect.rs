@@ -64,20 +64,30 @@ pub fn is_protected(path: &str) -> bool {
     any(VCS) || any(SETTINGS) || FILES.contains(&last)
 }
 
-/// The places inside a writable folder that no command may change: its
-/// hooks and settings, and its start-up files.
+/// The places inside a writable folder that no command may read or
+/// write: its keys and secret files.
 pub fn never_for(folder: &str) -> Vec<String> {
-    let fixed = [
-        ".git/hooks",
-        ".git/config",
-        ".hg/hgrc",
-        ".vscode",
-        ".idea",
-        ".isonomic",
-        ".ssh",
-    ];
-    let names = fixed.iter().chain(STARTUP);
+    let secrets = SECRETS.iter().filter(|s| !s.starts_with(".ssh/"));
+    let names = std::iter::once(&".ssh").chain(secrets);
     names.map(|n| format!("{folder}/{n}")).collect()
+}
+
+/// The places inside a writable folder that a command may read and not
+/// change or create: they make code run later without an approval. The
+/// repository's hooks and settings first
+/// ([`harness_core::shell::PROTECTED`]), then the other settings folders
+/// and the start-up files. Each once.
+pub fn read_only_for(folder: &str) -> Vec<String> {
+    let more = [".hg/hgrc", ".vscode", ".idea", ".isonomic"];
+    let names = harness_core::shell::PROTECTED.iter().chain(&more).chain(STARTUP);
+    let mut out: Vec<String> = Vec::new();
+    for n in names {
+        let place = format!("{folder}/{n}");
+        if !out.contains(&place) {
+            out.push(place);
+        }
+    }
+    out
 }
 
 /// The secret places under the home folder, as a confining backend reads
@@ -91,14 +101,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_never_list_names_each_place_once() {
-        let all = never_for("f1");
-        assert_eq!(all.len(), 17);
-        assert!(all.iter().all(|p| is_protected(p)), "{all:?}");
-        let mut unique = all.clone();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), all.len());
+    fn the_never_and_read_only_lists_name_each_place_once() {
+        let never = never_for("f1");
+        assert_eq!(never[0], "f1/.ssh");
+        let read_only = read_only_for("f1");
+        assert_eq!(read_only[..2], ["f1/.git/hooks", "f1/.git/config"]);
+        assert_eq!(read_only.len(), 7 + 4 + STARTUP.len() - 1);
+        for list in [&never, &read_only] {
+            let mut unique = list.to_vec();
+            unique.sort();
+            unique.dedup();
+            assert_eq!(unique.len(), list.len());
+        }
+        assert!(never.iter().all(|n| !read_only.contains(n)));
+        assert!(read_only.contains(&"f1/.zshrc".to_owned()));
         assert_eq!(home_secrets()[0], "~/.ssh/id");
     }
 }
