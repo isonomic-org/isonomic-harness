@@ -173,6 +173,32 @@ fn line_of(starts: &[usize], at: usize) -> usize {
     starts.partition_point(|&s| s <= at).max(1)
 }
 
+/// Put `replace` at every place (not overlapping, from the start) that
+/// holds `find` exactly, each fitted to the file's line endings as
+/// [`replace_one`] fits its one place. The new content, how many places,
+/// and the byte offset of the first in the new content.
+pub fn replace_all(content: &str, find: &str, replace: &str) -> (String, usize, usize) {
+    if find.is_empty() {
+        return (content.to_owned(), 0, 0);
+    }
+    let source = Source::parse(content);
+    let mut text = String::with_capacity(content.len());
+    let (mut count, mut first, mut last) = (0, 0, 0);
+    for (at, _) in content.match_indices(find) {
+        work::tick();
+        text.push_str(&content[last..at]);
+        if count == 0 {
+            first = text.len();
+        }
+        let around = (&content[..at], &content[at + find.len()..]);
+        text.push_str(&with_endings(&source, replace, around));
+        last = at + find.len();
+        count += 1;
+    }
+    text.push_str(&content[last..]);
+    (text, count, first)
+}
+
 /// Find the one place `find` names in `content` and put `replace` there.
 /// An empty `find` matches nowhere. Line numbers are the file's own lines,
 /// from 1.

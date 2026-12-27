@@ -151,6 +151,42 @@ fn undo_needs_a_user_action_token() {
     );
 }
 
+/// The person's undo of `call`, with a fresh token.
+fn person_undo(b: &Bench, s: &SessionId, call: &CallId) -> Result<UndoReport, HostError> {
+    let token =
+        b.m.action_token(&b.shell, s, Target::Undo { call: call.clone() });
+    b.m.block_on(b.m.host.undo_change(&b.shell, s, call, &token, false))
+}
+
+fn not_kept(got: Result<UndoReport, HostError>) -> bool {
+    matches!(got, Err(HostError::Tool { code, .. }) if code == "files.not_kept")
+}
+
+#[test]
+fn a_second_undo_by_the_person_is_refused() {
+    let b = bench(&[("a.md", "one\n")]);
+    let (s, call) = edited(&b);
+    person_undo(&b, &s, &call).unwrap();
+    assert_eq!(b.fs.get("f1", "a.md").as_deref(), Some("one\n"));
+    // Edited again by hand: the second undo must not report success.
+    b.fs.put("f1", "a.md", "mine\n");
+    assert!(not_kept(person_undo(&b, &s, &call)));
+    assert_eq!(b.fs.get("f1", "a.md").as_deref(), Some("mine\n"));
+}
+
+#[test]
+fn the_person_cannot_undo_what_the_model_undid() {
+    let b = bench(&[("a.md", "one\n")]);
+    let (s, call) = edited(&b);
+    let undo = r#"{"path":"Design/a.md"}"#;
+    b.turn(&s, "Undo that.", &[("undo_change", undo)]);
+    b.decide(&s, true);
+    let done = b.results(&s).pop().unwrap();
+    assert_eq!(done.outcome, ToolOutcome::Ok, "{}", text(&done));
+    assert_eq!(b.fs.get("f1", "a.md").as_deref(), Some("one\n"));
+    assert!(not_kept(person_undo(&b, &s, &call)));
+}
+
 // T-FIL-21-3
 #[test]
 fn session_changes_lists_files_from_the_log() {

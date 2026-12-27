@@ -116,7 +116,7 @@ All in `harness_core::kits::files_errors`.
 | `files.no_reader`, `files.encrypted` | No document reader for this kind; the document needs a password. |
 | `files.unsupported` | A notebook given to a change tool. |
 | `files.changed_since`, `files.undo_conflict`, `files.nothing_to_undo`, `files.not_undoable` | The undo refusals (below). |
-| `files.not_kept` | Host error of `undo_change`: nothing was kept. |
+| `files.not_kept` | Host error of `undo_change`: nothing was kept, or the change is already undone (by the person or by the model). |
 
 ## Wildcards
 
@@ -149,7 +149,8 @@ character 1.`
 `.env` and `.env.*` (but not `.example`, `.sample`, `.template`), names
 ending `.pem`, `.key`, `.p12`, `.pfx`, `.kdbx`, the usual private key
 names, `.netrc`, `.npmrc`, `.pypirc`, `.htpasswd`, and `credentials` in a
-`.aws` folder; never a `.pub`. Reading, writing or editing one asks with
+`.aws` folder; never a `.pub`. Reading, writing or editing one, moving
+one away or onto such a name, or moving one to the Trash, asks with
 rule `sensitive` and `remember` `once` at every autonomy level, even under
 a standing grant; it adds an ask and loosens nothing. Content searches skip
 them and count them.
@@ -179,6 +180,8 @@ naming `Attachments/NAME`; the logged block is unchanged. The session's
 `Attachments` folder holds every attachment with text, and the read tools
 serve it with the same paging and messages. It is read only. Its grant is
 the session's own (scope `attachments:<session>`); another chat is denied.
+Once the session has an attachment, `Attachments/` names this folder even
+when a linked folder has that label.
 The kit hears new attachments from the host's `send` and rebuilds them
 from the log on load.
 

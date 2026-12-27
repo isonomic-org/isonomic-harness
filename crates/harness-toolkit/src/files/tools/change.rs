@@ -9,7 +9,7 @@ use super::super::diff::delta;
 use super::super::hint::miss_hint;
 use super::super::json_check::json_error;
 use super::super::kinds::{kind_of, Kind};
-use super::super::ladder::{replace_one, Found, Step};
+use super::super::ladder::{replace_all, replace_one, Found, Step};
 use super::super::lines::{display_lines, display_starts, Source};
 use super::super::placeholder::placeholder_line;
 use super::super::text::{clip, crlf_style, strip_mark, thousands, to_crlf, Out, MARK};
@@ -369,12 +369,10 @@ fn edited(
         )
     };
     if all {
-        let count = content.matches(find).count();
+        let (new, count, first) = replace_all(content, find, replace);
         if count == 0 {
             return Err(missed(" all needs the exact text."));
         }
-        let first = content.find(find).unwrap_or(0);
-        let new = content.replace(find, replace);
         let line = line_at(&new, first);
         let word = if count == 1 { "place" } else { "places" };
         let text = format!("Edited {path}: {count} {word} replaced, the first on line {line}.");

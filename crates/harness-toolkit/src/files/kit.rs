@@ -126,8 +126,8 @@ impl FilesKit {
     }
 
     /// The document reader.
-    pub fn reader(&self) -> Option<&Arc<dyn DocumentReader>> {
-        self.shared.reader.as_ref()
+    pub fn reader(&self) -> Option<Arc<dyn DocumentReader>> {
+        self.shared.reader.clone()
     }
 
     /// The eight tools, in the specs' order, for any session.

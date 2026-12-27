@@ -223,13 +223,13 @@ fn undo_restores_the_exact_bytes_of_a_crlf_file<B: BenchV2>(b: &B) -> Option<&'s
 
 // T-FIL-20-2
 fn undos_out_of_order_are_refused<B: BenchV2>(b: &B) -> Option<&'static str> {
-    b.put("f1", "a.md", "zero\n");
+    // The first change makes the file: undone last, it leaves no file.
     put_if(b, "a.md", "one\n", kept(), 1).expect("first");
     put_if(b, "a.md", "two\n", kept(), 2).expect("second");
     let app = AppId::from("chat");
     assert_eq!(err(wait(b.undo(&app, &call(1)))), code::CHANGED_SINCE);
     wait(b.undo(&app, &call(2))).expect("the later one first");
     wait(b.undo(&app, &call(1))).expect("then the earlier");
-    assert_eq!(b.bytes("f1", "a.md").as_deref(), Some(&b"zero\n"[..]));
+    assert_eq!(b.bytes("f1", "a.md"), None);
     None
 }

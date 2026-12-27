@@ -80,6 +80,19 @@ fn all_replaces_every_exact_match() {
     assert_eq!(b.fs.get("f1", "a.txt").as_deref(), Some("x=2\ny=1\nx=2\n"));
 }
 
+#[test]
+fn all_keeps_the_files_line_endings() {
+    let b = bench();
+    b.fs.put("f1", "a.txt", "x=1\r\ny=1\r\nx=1\r\n");
+    let got = b.run(
+        "edit_file",
+        r#"{"path":"Design/a.txt","find":"x=1","replace":"x=2\nz=3","all":true}"#,
+    );
+    got.ok();
+    let now = b.fs.get("f1", "a.txt");
+    assert_eq!(now.as_deref(), Some("x=2\r\nz=3\r\ny=1\r\nx=2\r\nz=3\r\n"));
+}
+
 // T-FIL-15-2
 #[test]
 fn all_never_uses_a_tolerant_step() {

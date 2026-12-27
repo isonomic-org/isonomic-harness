@@ -42,3 +42,17 @@ fn the_attachments_folder_is_read_only() {
     assert_eq!(got.text, "Attachments is linked for reading only.");
     assert!(got.access.is_none());
 }
+
+#[test]
+fn the_attachments_folder_wins_over_a_folder_linked_by_that_name() {
+    let b = bench();
+    b.fs.link("chat", "f3", "Attachments", false);
+    b.fs.put("f3", "report.txt", "Linked.\n");
+    let s = SessionId::from(b.session.as_str());
+    b.kit.attached(&s, &[report("Cost: 12.\n")]);
+    let read = b.run("read_file", r#"{"path":"Attachments/report.txt"}"#);
+    assert_eq!(
+        read.ok(),
+        "Attachments/report.txt, lines 1 to 1 of 1.\nCost: 12.\n"
+    );
+}

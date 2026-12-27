@@ -209,25 +209,30 @@ impl FilesTool {
     }
 
     /// This tool over the session's `Attachments` folder, when the call
-    /// names it and no linked folder has that label.
+    /// names it and the session has attachments: it wins over a linked
+    /// folder with that label (rule 1.3 of the files doc).
     fn routed(&self, input: &Value, cx: &ToolCtx) -> Option<FilesTool> {
         let key = if self.name() == "move_path" {
             "from"
         } else {
             "path"
         };
-        let taken = |l: &super::Linked| l.label.eq_ignore_ascii_case(attach::LABEL);
-        if !attach::names_it(text(input, key)) || self.fs().linked(&cx.app).iter().any(taken) {
+        if !attach::names_it(text(input, key)) {
             return None;
         }
         let kit = self.kit.attached_for(&cx.session, &cx.app)?;
         Some(FilesTool::new(self.spec, kit))
     }
 
-    /// Whether the call's target usually holds secrets.
+    /// Whether the call's target usually holds secrets. A move or trash
+    /// of such a file counts too, at either end: a moved `.env` would
+    /// otherwise be read under a name that does not ask.
     fn secret(&self, places: &[Place]) -> bool {
-        matches!(self.name(), "read_file" | "write_file" | "edit_file")
-            && sensitive(&places[0].path)
+        match self.name() {
+            "read_file" | "write_file" | "edit_file" => sensitive(&places[0].path),
+            "move_path" | "trash_path" => places.iter().any(|p| sensitive(&p.path)),
+            _ => false,
+        }
     }
 
     fn preview(&self, input: &Value, places: &[Place]) -> Vec<PreviewItem> {

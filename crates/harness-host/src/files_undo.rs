@@ -43,6 +43,20 @@ fn refused(e: harness_toolkit::files::FsError) -> HostError {
     }
 }
 
+/// Whether a successful `undo_change` call of the model undid `call`.
+fn undone_by_model(log: &[SessionEvent], call: &CallId) -> bool {
+    log.iter().any(|e| match &e.event {
+        Event::ToolResult(r) if r.outcome == ToolOutcome::Ok => {
+            r.meta
+                .as_ref()
+                .and_then(|m| m.get("undid"))
+                .and_then(Value::as_str)
+                == Some(call.as_str())
+        }
+        _ => false,
+    })
+}
+
 /// The meta of the successful result of `call`, if the log has one.
 fn result_meta(log: &[SessionEvent], call: &CallId) -> Option<Value> {
     log.iter().find_map(|e| match &e.event {
@@ -80,7 +94,18 @@ impl Host {
                 code: code::NOT_KEPT.into(),
                 message: "Nothing was kept for this change.".into(),
             };
-            let meta = result_meta(lock(&slot.lp).events(), call).ok_or_else(not_kept)?;
+            let undone = lock(&me.state)
+                .undone
+                .contains(&(session.clone(), call.clone()));
+            let meta = {
+                let lp = lock(&slot.lp);
+                // Already undone, by the person or by the model: nothing
+                // is left to put back, so it is refused, not reported done.
+                if undone || undone_by_model(lp.events(), call) {
+                    return Err(not_kept());
+                }
+                result_meta(lp.events(), call).ok_or_else(not_kept)?
+            };
             if meta.get("pre_image").is_none() {
                 return Err(not_kept());
             }
