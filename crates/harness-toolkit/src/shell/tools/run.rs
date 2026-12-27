@@ -225,5 +225,6 @@ impl ShellTool {
             }
         }
         more.push(("refused", refused::meta(&kept)));
+        more.push(("refused_count", Value::from(total as u64)));
     }
 }

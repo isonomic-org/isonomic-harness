@@ -86,21 +86,20 @@ impl Inner {
                     request: r.clone(),
                     requested_at: e.at,
                 });
-                // A memory change's summary holds the memory: its audit
-                // record names the tool only.
-                let tool = r.summary.split(' ').next().unwrap_or_default();
-                let detail = match crate::recall::is_memory_tool(tool) {
-                    true => tool.to_owned(),
-                    false => r.summary.clone(),
-                };
+                // Names and the rule only: a summary may hold a command,
+                // a path or a memory.
+                let tool = r.call.as_ref().and_then(|c| called(&st.audit, &slot.id, c));
+                let tool = crate::audit::tool_named(tool, &r.summary);
+                let detail = crate::audit::request_detail(&tool, &r.rule);
                 st.audit
                     .push(audit("approval.request", r.call.clone(), detail));
             }
             Event::ApprovalDecision(d) => {
-                st.approvals.take(&slot.id, &d.approval);
+                let taken = st.approvals.take(&slot.id, &d.approval);
                 st.decided.insert((slot.id.clone(), d.approval.clone()));
-                let detail = format!("{:?} ({:?})", d.decision, d.basis).to_lowercase();
-                st.audit.push(audit("approval.decision", None, detail));
+                let call = taken.and_then(|p| p.request.call);
+                let detail = crate::audit::decision_detail(d);
+                st.audit.push(audit("approval.decision", call, detail));
             }
             Event::Question(q) => {
                 st.questions.insert((slot.id.clone(), q.question.clone()));
@@ -133,6 +132,10 @@ impl Inner {
                 let detail = format!("{:?}", r.outcome).to_lowercase();
                 st.audit
                     .push(audit("tool.result", Some(r.call.clone()), detail));
+                let tool = called(&st.audit, &slot.id, &r.call).unwrap_or_default();
+                for (kind, detail) in crate::audit::for_result(&tool, r) {
+                    st.audit.push(audit(kind, Some(r.call.clone()), detail));
+                }
             }
             Event::StepEnd(s) => {
                 let usage = s.usage?;
@@ -249,4 +252,13 @@ impl Inner {
                 .spawn(Box::pin(async move { me.flush(&s).await }));
         }
     }
+}
+
+/// The tool a call was made to, from its `tool.call` audit record.
+fn called(audit: &[AuditRecord], session: &SessionId, call: &CallId) -> Option<String> {
+    audit
+        .iter()
+        .rev()
+        .find(|a| a.kind == "tool.call" && &a.session == session && a.call.as_ref() == Some(call))
+        .map(|a| a.detail.clone())
 }

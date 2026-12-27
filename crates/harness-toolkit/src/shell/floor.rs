@@ -25,6 +25,31 @@ pub enum Floor {
 }
 
 impl Floor {
+    /// Every floor, in order.
+    pub const ALL: [Floor; 5] = [
+        Floor::RootDelete,
+        Floor::MakesFileSystem,
+        Floor::WritesDisk,
+        Floor::ForkBomb,
+        Floor::PowersOff,
+    ];
+
+    /// Its name, for the audit trail.
+    pub fn name(self) -> &'static str {
+        match self {
+            Floor::RootDelete => "root_delete",
+            Floor::MakesFileSystem => "makes_file_system",
+            Floor::WritesDisk => "writes_disk",
+            Floor::ForkBomb => "fork_bomb",
+            Floor::PowersOff => "powers_off",
+        }
+    }
+
+    /// The floor a refusal text was given for.
+    pub fn of_refusal(text: &str) -> Option<Floor> {
+        Floor::ALL.into_iter().find(|f| f.refusal() == text)
+    }
+
     /// The sentence the refusal gives.
     pub fn sentence(self) -> &'static str {
         match self {
