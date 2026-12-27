@@ -7,12 +7,12 @@
 //! command that cannot be shown whole to the person is refused before any
 //! approval. Every result fits the session's cap.
 
-use super::danger::{read_whole, warning, UNREAD};
+use super::danger::{read_whole, simple_commands, warning, UNREAD};
 use super::hidden::{first_hidden, refusal};
 use super::{Confinement, Enforcement, ExecBackend, ExecError};
 use crate::files::{resolve, Linked, Place};
 use crate::Grants;
-use harness_core::access::{Access, PreviewItem, Scope};
+use harness_core::access::{Access, PreviewItem, Scope, Subjects};
 use harness_core::kits::KitSpec;
 use harness_core::offer::KitMember;
 use harness_core::shell::{errors as code, COMMAND_MAX, SHELL_SPECS, WAIT_DEFAULT, WAIT_MAX};
@@ -396,6 +396,19 @@ impl Tool for ShellTool {
 
     fn kit(&self) -> Option<KitMember> {
         Some(self.spec.member())
+    }
+
+    /// For `run_command`, each simple command it would run
+    /// ([`simple_commands`]); a command that could not be read whole is
+    /// unreadable. The process tools touch nothing a rule names.
+    fn subjects(&self, input: &Value, _cx: &ToolCtx) -> Subjects {
+        if self.name() != "run_command" {
+            return Subjects::Listed(Vec::new());
+        }
+        match simple_commands(text(input, "command")) {
+            Some(commands) => Subjects::Listed(commands),
+            None => Subjects::Unreadable,
+        }
     }
 
     fn access<'a>(

@@ -111,13 +111,15 @@ fn recursive(w: &str) -> bool {
     }
 }
 
+/// Whether an operand names a root or its contents: trailing `/`, `/*`
+/// and `/.*` come off, as many as there are, and nothing left is `/`
+/// itself (`/*`, `//`, `/.*`).
 fn is_root(operand: &str) -> bool {
-    let w = operand.strip_suffix("/*").unwrap_or(operand);
-    let w = match w.strip_suffix('/') {
-        Some(s) if !s.is_empty() => s,
-        _ => w,
-    };
-    ROOTS.contains(&w)
+    let mut w = operand;
+    while let Some(less) = ["/*", "/.*", "/"].iter().find_map(|s| w.strip_suffix(s)) {
+        w = less;
+    }
+    (w.is_empty() && !operand.is_empty()) || ROOTS.contains(&w)
 }
 
 fn hit(program: &[String], words: &[String]) -> Option<Floor> {
