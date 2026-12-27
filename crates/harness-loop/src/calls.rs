@@ -81,22 +81,13 @@ impl Notes {
     }
 }
 
-/// The text of `tool.cut` for a call to `tool`.
-pub(crate) fn cut_text(tool: &str) -> String {
-    let mut t = format!(
-        "The call to {tool} was cut off before its input ended. Make the call again with a \
-         shorter input."
-    );
-    if tool == "write_file" {
-        t.push_str(" Write the file in parts with append.");
-    }
-    t
-}
-
 /// The answer to input text that could not be read, if it could not.
 fn unread(tool: &str, read: &InputText) -> Option<ToolDone> {
     match read {
-        InputText::Cut => Some(ToolDone::error(tool_errors::CUT, &cut_text(tool))),
+        InputText::Cut => Some(ToolDone::error(
+            tool_errors::CUT,
+            &harness_tools::repair::cut_text(tool),
+        )),
         InputText::Bad(q) => Some(ToolDone::error(
             tool_errors::INPUT,
             &format!("The input to {tool} was not valid JSON: {q}"),

@@ -3,6 +3,8 @@
 
 //! The Milestone 0 toolkit and the service fakes.
 
+#![allow(deprecated)]
+
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_toolkit::services::*;
@@ -235,11 +237,7 @@ fn service_fakes_keep_owners_apart() {
     let mut conns = FakeConnections::default();
     conns.by_owner.insert(
         chat.clone(),
-        vec![Connection {
-            handle: "cal".into(),
-            label: "Calendar".into(),
-            operations: vec!["list".into()],
-        }],
+        vec![Connection::new("cal", "Calendar", &["list"])],
     );
     assert!(poll(conns.call(&chat, "cal", "list", Value::Null)).is_ok());
     assert!(poll(conns.call(&chat, "cal", "delete", Value::Null)).is_err());
@@ -283,11 +281,7 @@ fn described() -> Arc<dyn Connections> {
     let mut conns = FakeConnections::default();
     conns.by_owner.insert(
         AppId::from("chat"),
-        vec![Connection {
-            handle: "cal".into(),
-            label: "Calendar".into(),
-            operations: vec!["list".into(), "create".into()],
-        }],
+        vec![Connection::new("cal", "Calendar", &["list", "create"])],
     );
     Arc::new(Described(conns))
 }
@@ -311,7 +305,8 @@ fn done(out: ToolOutput) -> harness_tools::ToolDone {
 fn connected_tools_carry_the_effects_policy_reads() {
     let tools = connected(described());
     let effects = |n: &str| by_name(&tools, n).spec().effects;
-    assert_eq!(effects("connections"), vec![Effect::ReadsPrivateData]);
+    let read_in = vec![Effect::ReadsPrivateData, Effect::IngestsUntrustedContent];
+    assert_eq!(effects("connections"), read_in);
     assert!(!effects("connection_read").contains(&Effect::ActsOutward));
     assert!(effects("connection_read").contains(&Effect::IngestsUntrustedContent));
     assert!(effects("connection_act").contains(&Effect::ActsOutward));
@@ -324,8 +319,11 @@ fn connections_lists_operations_with_their_marks() {
         by_name(&tools, "connections").call(&Value::Null, &cx("s1")),
     ));
     let text = format!("{out:?}");
-    assert!(text.contains("cal") && text.contains("Calendar"), "{text}");
-    assert!(text.contains("reads_only"), "{text}");
+    assert!(text.contains("cal: Calendar [ready]"), "{text}");
+    assert!(
+        text.contains("cal.list (read)") && text.contains("cal.create (act)"),
+        "{text}"
+    );
 }
 
 #[test]

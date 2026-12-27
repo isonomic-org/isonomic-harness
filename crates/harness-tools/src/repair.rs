@@ -95,7 +95,7 @@ pub fn hint<'a>(written: &str, names: &'a [String]) -> Vec<&'a str> {
 }
 
 /// Edit distance, by characters.
-fn distance(a: &str, b: &str) -> usize {
+pub fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, ca) in a.chars().enumerate() {
@@ -189,4 +189,16 @@ fn uncomma(t: &str) -> Option<String> {
     let body = t.strip_suffix('}')?.trim_end();
     let body = body.strip_suffix(',')?;
     Some(format!("{body}}}"))
+}
+
+/// The text of `tool.cut` for a call to `tool`.
+pub fn cut_text(tool: &str) -> String {
+    let mut t = format!(
+        "The call to {tool} was cut off before its input ended. Make the call again with a \
+         shorter input."
+    );
+    if tool == "write_file" {
+        t.push_str(" Write the file in parts with append.");
+    }
+    t
 }

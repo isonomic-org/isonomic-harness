@@ -1,0 +1,154 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The connectors kit (`docs/tools.md`): `connections` lists the person's
+//! connected apps and their operations, `connection_read` runs an
+//! operation a reviewed connector marks as only reading, and
+//! `connection_act` runs every other one, which policy asks about.
+//!
+//! The kit fetches the owner's connections and operations at most once a
+//! turn and answers the listing and every call of that turn from it.
+//! Everything a connector says is outside content: it reaches the model
+//! only in results.
+
+mod call;
+pub mod contract;
+mod fake;
+mod list;
+
+pub use call::ConnTool;
+pub use fake::ScriptedConnections;
+pub use list::{fields_text, is_read, list_text, name_ok, Listed};
+
+use crate::services::{Connections, Operation};
+use harness_core::future::BoxFuture;
+use harness_core::*;
+use harness_tools::{Kit, Tool};
+use std::any::Any;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+/// A turn's view of the owner's connections.
+type Snapshot = Arc<Vec<Listed>>;
+
+/// What the three tools share: the service and each session's snapshot,
+/// by the turn it was taken in.
+pub(crate) struct Shared {
+    pub(crate) service: Arc<dyn Connections>,
+    snapshots: Mutex<BTreeMap<SessionId, (TurnId, Snapshot)>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Shared {
+    /// The owner's connections for this call: the turn's snapshot, taken
+    /// now when the turn has none. A call outside a turn fetches afresh.
+    pub(crate) async fn snapshot(
+        &self,
+        app: &AppId,
+        session: &SessionId,
+        turn: Option<&TurnId>,
+    ) -> Snapshot {
+        if let Some(t) = turn {
+            if let Some((at, snap)) = lock(&self.snapshots).get(session) {
+                if at == t {
+                    return snap.clone();
+                }
+            }
+        }
+        let mut all = Vec::new();
+        for connection in self.service.list(app).await {
+            let mut operations = self.service.operations(app, &connection.handle).await;
+            if operations.is_empty() {
+                operations = connection.operations.iter().map(|n| named(n)).collect();
+            }
+            all.push(Listed {
+                connection,
+                operations,
+            });
+        }
+        let snap = Arc::new(all);
+        if let Some(t) = turn {
+            let mut held = lock(&self.snapshots);
+            held.insert(session.clone(), (t.clone(), snap.clone()));
+        }
+        snap
+    }
+}
+
+/// An operation known only by its name: it acts, and takes any input.
+fn named(name: &str) -> Operation {
+    Operation {
+        name: name.into(),
+        description: String::new(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        reads_only: false,
+    }
+}
+
+/// The connectors kit: name `connectors`, the three tools.
+pub struct ConnectorsKit {
+    shared: Arc<Shared>,
+    tools: Vec<Arc<dyn Tool>>,
+}
+
+impl ConnectorsKit {
+    /// The kit over `service`. Kept results go to the host's store; the
+    /// kit marks its call results as kept.
+    pub fn new(service: Arc<dyn Connections>) -> Arc<Self> {
+        let shared = Arc::new(Shared {
+            service,
+            snapshots: Mutex::new(BTreeMap::new()),
+        });
+        let tools = call::tools(&shared);
+        Arc::new(Self { shared, tools })
+    }
+}
+
+impl Kit for ConnectorsKit {
+    fn name(&self) -> &'static str {
+        harness_core::kits::connectors::KIT
+    }
+
+    fn tools(&self, _: &AppId, _: &SessionId, _: &SessionClass) -> Vec<Arc<dyn Tool>> {
+        self.tools.clone()
+    }
+
+    /// The service is told to give the call up.
+    fn stop(&self, session: &SessionId, call: &CallId) {
+        self.shared.service.cancel(session, call);
+    }
+
+    /// A cancelled call ends when the service gives it up.
+    fn stops_calls(&self) -> bool {
+        true
+    }
+
+    /// The kit stores nothing.
+    fn forget<'a>(&'a self, _: &'a [SessionId]) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn drop_sessions(&self, sessions: &[SessionId]) {
+        let mut held = lock(&self.shared.snapshots);
+        for s in sessions {
+            held.remove(s);
+        }
+    }
+
+    fn revision(&self) -> u64 {
+        self.shared.service.revision()
+    }
+
+    fn as_any(&self) -> Option<&dyn Any> {
+        Some(self)
+    }
+}
+
+/// The three tools over a service, outside any kit.
+#[deprecated(note = "register ConnectorsKit")]
+pub fn connected(service: Arc<dyn Connections>) -> Vec<Arc<dyn Tool>> {
+    ConnectorsKit::new(service).tools.clone()
+}

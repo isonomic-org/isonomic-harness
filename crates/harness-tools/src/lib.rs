@@ -37,7 +37,9 @@ pub use batch::plan_batches;
 pub use caught::{call_caught, panicked};
 pub use client::ClientCalls;
 pub use coerce::coerce;
-pub use guard::{field_names, guard, with_fields, GuardFailure, DEPTH_MAX, NODES_MAX};
+pub use guard::{
+    field_names, guard, schema_field_names, with_fields, GuardFailure, DEPTH_MAX, NODES_MAX,
+};
 pub use kit::Kit;
 pub use output::{kept_text, limit_kept, limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};

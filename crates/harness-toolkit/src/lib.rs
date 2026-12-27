@@ -9,20 +9,22 @@
 //! connections; memory is its own crate, harness-memory. The web kit
 //! ([`web`]) reads pages through [`web::Egress`] and searches through a
 //! [`web::SearchProvider`]; the browser kit ([`browser`]) works a page
-//! through [`browser::Surface`]. The connected-app tools
-//! ship over [`services::Connections`]: [`connected`] gives `connections`,
-//! `connection_read` and `connection_act`.
+//! through [`browser::Surface`]. The connectors kit ([`connectors`],
+//! [`ConnectorsKit`]) ships `connections`, `connection_read` and
+//! `connection_act` over [`services::Connections`].
 //!
 //! Two kits ship over their own service traits: [`files`] over
 //! [`files::FileSystem`] and [`shell`] over [`shell::ExecBackend`].
 //!
 //! Each kit registers with the host as a [`harness_tools::Kit`]:
-//! [`FilesKit`], [`ShellKit`], [`WebKit`] and [`BrowserKit`].
+//! [`FilesKit`], [`ShellKit`], [`WebKit`], [`BrowserKit`] and
+//! [`ConnectorsKit`].
 //!
 //! Tools never panic: bad input is a readable error result.
 
 pub mod browser;
 mod connected;
+pub mod connectors;
 pub mod faults;
 pub mod files;
 pub mod grants;
@@ -35,7 +37,9 @@ mod suite;
 pub mod web;
 
 pub use browser::BrowserKit;
-pub use connected::{connected, CallConnection, ListConnections, RESULT_CAP};
+#[allow(deprecated)]
+pub use connected::connected;
+pub use connectors::{ConnTool, ConnectorsKit};
 pub use grants::{Grants, MemoryGrants, Standing};
 pub use kits::{FilesKit, ShellKit};
 pub use now::{FixedZone, LocalZone, Now};

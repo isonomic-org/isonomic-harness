@@ -103,7 +103,12 @@ pub fn guard(spec: &ToolSpec, input: &Value, input_raw: Option<&str>) -> Result<
 /// The top-level field names of a spec: the required ones in their order,
 /// then the rest by name (the schema keeps no other order).
 pub fn field_names(spec: &ToolSpec) -> Vec<String> {
-    let mut known: Vec<String> = match spec.input_schema.get("required") {
+    schema_field_names(&spec.input_schema)
+}
+
+/// The top-level field names of an input schema, as [`field_names`].
+pub fn schema_field_names(schema: &Value) -> Vec<String> {
+    let mut known: Vec<String> = match schema.get("required") {
         Some(Value::Array(r)) => r
             .iter()
             .filter_map(Value::as_str)
@@ -111,7 +116,7 @@ pub fn field_names(spec: &ToolSpec) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     };
-    if let Some(Value::Object(props)) = spec.input_schema.get("properties") {
+    if let Some(Value::Object(props)) = schema.get("properties") {
         for k in props.keys() {
             if !known.contains(k) {
                 known.push(k.clone());
