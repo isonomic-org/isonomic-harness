@@ -10,7 +10,7 @@ another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 5.
+single file did. Version 1, revision 6.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -20,13 +20,12 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (5) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (6) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
-  it (`LogHeader::for_events`), not the writer's: a file with no item of
-  a later revision says 1, so every log written before keeps its bytes,
-  header included. An event of a type this build does not know
+  it (`LogHeader::for_events`), not the writer's, so every log written
+  before keeps its bytes, header included. An event of a type this build does not know
   counts as this build's revision.
 - **Every consumer must render what it does not know generically:** an
   unknown event as a generic, collapsible block; an unknown block likewise;
@@ -233,9 +232,8 @@ revision 1 so that every existing log stays byte for byte, header included:
   session offers a folder tool.
 
 Every field is optional and omitted when empty, so a log with no kit calls
-is unchanged byte for byte; an older reader ignores them, and the fields,
-not the revision, say a log carries them. Scope kinds and remember values
-are open: a reader keeps a value it does not know.
+is unchanged byte for byte; the fields, not the revision, say a log
+carries them. Scope kinds and remember values are open.
 
 Tools (`docs/tools.md`) add no field: `tool.result.meta` may hold
 `coerced`, `named`, `repaired`, `forwarded`, and for a connection
@@ -340,3 +338,8 @@ Processes: `process.ended` (`process`, `code`, `reason`), `process.stopped`
 text). None holds output. The first two give the model one line in the
 next request. Shell result meta adds `terminal`, `waiting`, `ended`,
 `kept`, `lost` and `limits`. The rules are in `docs/kits-shell.md`.
+
+## Revision 6
+
+The approval rule `sensitive`: a file that usually holds secrets. New
+`files.*` codes and meta fields raise no revision (`docs/kits-files.md`).

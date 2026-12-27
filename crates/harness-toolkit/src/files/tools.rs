@@ -187,7 +187,7 @@ impl FilesTool {
                         format!("{} is linked for reading only.", p.label),
                     ));
                 }
-                if p.protected() || p.path.is_empty() {
+                if self.kit.kept(&cx.session, p) {
                     return Err(FsError::new(
                         code::PROTECTED,
                         format!("{} is not changed by these tools.", p.logical()),

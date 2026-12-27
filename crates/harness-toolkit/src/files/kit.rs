@@ -7,6 +7,7 @@
 
 use super::attach::Attached;
 use super::docs::{DocCache, DocumentReader};
+use super::path::Place;
 use super::seen::Seen;
 use super::tools::{FilesTool, Held};
 use super::FileSystem;
@@ -35,6 +36,8 @@ pub(crate) struct Shared {
     pub docs: Mutex<DocCache>,
     /// Each session's attachments.
     pub attached: Mutex<HashMap<SessionId, Attached>>,
+    /// Extra base names each session's change tools refuse.
+    pub protect: Mutex<HashMap<SessionId, Vec<String>>>,
 }
 
 impl Shared {
@@ -49,6 +52,7 @@ impl Shared {
             seen: Mutex::new(HashMap::new()),
             docs: Mutex::new(DocCache::default()),
             attached: Mutex::new(HashMap::new()),
+            protect: Mutex::new(HashMap::new()),
         })
     }
 
@@ -68,6 +72,17 @@ impl Shared {
     /// Whether some attachment of the session has text.
     pub(crate) fn has_attached(&self, session: &SessionId) -> bool {
         self.attachments().get(session).is_some_and(|a| a.any)
+    }
+
+    /// Whether a change tool of the session leaves `p` alone: the root,
+    /// a protected name, or a name the session was told to protect.
+    pub(crate) fn kept(&self, session: &SessionId, p: &Place) -> bool {
+        if p.protected() || p.path.is_empty() {
+            return true;
+        }
+        let all = self.protect.lock().unwrap_or_else(|e| e.into_inner());
+        all.get(session)
+            .is_some_and(|names| names.iter().any(|n| n.eq_ignore_ascii_case(p.name())))
     }
 
     pub(crate) fn held(&self) -> MutexGuard<'_, VecDeque<Held>> {
@@ -187,7 +202,29 @@ impl FilesKit {
             attached.remove(s);
         }
         drop(attached);
+        let mut protect = self
+            .shared
+            .protect
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        for s in sessions {
+            protect.remove(s);
+        }
+        drop(protect);
         self.shared.docs().clear();
+    }
+
+    /// Extra file names the change tools refuse with `files.protected`
+    /// in `session`, compared without ASCII case against the base name.
+    pub fn protect(&self, session: &SessionId, names: &[String]) {
+        let mut all = self
+            .shared
+            .protect
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        all.entry(session.clone())
+            .or_default()
+            .extend(names.iter().cloned());
     }
 
     /// The person undid a change: what the session saw of the places its

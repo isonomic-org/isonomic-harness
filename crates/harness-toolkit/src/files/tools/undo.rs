@@ -145,7 +145,7 @@ impl FilesTool {
                 format!("{} is linked for reading only.", folder.label),
             ));
         }
-        if let Some(p) = places.iter().find(|p| p.protected() || p.path.is_empty()) {
+        if let Some(p) = places.iter().find(|p| self.kit.kept(&cx.session, p)) {
             return Err(FsError::new(
                 code::PROTECTED,
                 format!("{} is not changed by these tools.", p.logical()),

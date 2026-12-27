@@ -156,3 +156,21 @@ fn an_append_is_not_checked() {
         "Appended 3 bytes to Design/c.json (now 13 bytes)."
     );
 }
+
+// Asked by package 08: extra names a session's change tools leave alone.
+#[test]
+fn a_name_the_session_protects_is_not_changed() {
+    let b = bench();
+    b.fs.put("f1", "SKILL.md", "one\n");
+    read(&b, "Design/SKILL.md");
+    let session = SessionId::from(b.session.as_str());
+    b.kit.protect(&session, &["skill.md".to_string()]);
+    let got = b.run("write_file", r#"{"path":"Design/SKILL.md","text":"two\n"}"#);
+    assert_eq!(got.code(), "files.protected");
+    assert_eq!(got.text, "Design/SKILL.md is not changed by these tools.");
+    assert_eq!(b.fs.get("f1", "SKILL.md").as_deref(), Some("one\n"));
+    b.kit.forget_sessions(&[session]);
+    read(&b, "Design/SKILL.md");
+    let got = b.run("write_file", r#"{"path":"Design/SKILL.md","text":"two\n"}"#);
+    assert_eq!(got.ok(), "Replaced Design/SKILL.md (4 bytes, was 4).");
+}
