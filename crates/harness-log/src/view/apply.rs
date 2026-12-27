@@ -22,6 +22,8 @@ fn read_by_history(e: &Event) -> bool {
             | Event::TurnStart(_)
             | Event::TurnEnd(_)
             | Event::Compacted(_)
+            | Event::ProcessEnded(_)
+            | Event::ProcessStopped(_)
     )
 }
 

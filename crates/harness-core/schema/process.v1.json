@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/process.v1.json",
+  "title": "Isonomic session event, schema v1: process events",
+  "description": "The payloads of the process events (revision 5): what happened to a session's process while no tool call was waiting on it. They hold nothing a process wrote and nothing the person typed, carry no turn and no step, and are model history only as one fixed line each (process.typed gives none).",
+  "$defs": {
+    "process_id": { "type": "string", "description": "A process id, like p1." },
+    "end_reason": { "enum": ["exit", "signal", "life", "silence", "person"], "description": "Why it ended. Open in readers: later revisions add values." },
+    "process.ended": {
+      "type": "object",
+      "required": ["type", "process", "reason"],
+      "properties": {
+        "type": { "const": "process.ended" },
+        "process": { "$ref": "#/$defs/process_id" },
+        "code": { "type": "integer", "description": "The exit code, when it exited." },
+        "reason": { "$ref": "#/$defs/end_reason" }
+      }
+    },
+    "process.stopped": {
+      "type": "object",
+      "required": ["type", "process", "by"],
+      "properties": {
+        "type": { "const": "process.stopped" },
+        "process": { "$ref": "#/$defs/process_id" },
+        "by": { "enum": ["person"], "description": "Who stopped it. Open in readers." }
+      }
+    },
+    "process.typed": {
+      "type": "object",
+      "required": ["type", "process", "chars"],
+      "properties": {
+        "type": { "const": "process.typed" },
+        "process": { "$ref": "#/$defs/process_id" },
+        "chars": { "$ref": "session-event.v1.json#/$defs/uint" }
+      }
+    }
+  }
+}

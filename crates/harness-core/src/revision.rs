@@ -38,6 +38,7 @@ impl Revised for Event {
             | Event::Transcript(_)
             | Event::CaptureEnd(_)
             | Event::CaptureDelivered(_) => 3,
+            Event::ProcessEnded(_) | Event::ProcessStopped(_) | Event::ProcessTyped(_) => 5,
             // A type this build does not know was written by a newer
             // revision; the file must say at least this build's.
             Event::Unknown(_) => SCHEMA_REVISION,
