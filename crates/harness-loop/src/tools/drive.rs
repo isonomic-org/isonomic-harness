@@ -27,8 +27,11 @@ impl Session {
                 b.iter()
                     .any(|id| c.calls.get(id).is_some_and(|x| x.state != State::Done))
             });
-            if c.driving || open {
+            if c.driving {
                 return;
+            }
+            if open {
+                return self.fill_batch();
             }
             if c.next >= c.batches.len() {
                 let (step, usage) = (c.step.clone(), c.usage);
@@ -39,15 +42,55 @@ impl Session {
                 }
                 return self.reply_step();
             }
-            let batch = c.batches[c.next].clone();
             c.next += 1;
             c.driving = true;
-            for id in batch {
-                self.dispatch(id);
-            }
+            self.start_calls();
             if let Some(c) = self.calls_mut() {
                 c.driving = false;
             }
+        }
+    }
+
+    /// The current batch is open: start its waiting calls while slots are
+    /// free. A batch ends only once every call has its result.
+    fn fill_batch(&mut self) {
+        let Some(c) = self.calls_mut() else { return };
+        c.driving = true;
+        self.start_calls();
+        if let Some(c) = self.calls_mut() {
+            c.driving = false;
+        }
+        // A call that ended as it started may have closed the batch.
+        let done = self.calls_mut().is_some_and(|c| {
+            c.current()
+                .iter()
+                .all(|id| c.calls.get(id).is_none_or(|x| x.state == State::Done))
+        });
+        if done {
+            self.drive();
+        }
+    }
+
+    /// Dispatch the current batch's waiting calls, in model order, while
+    /// fewer than the width run at once. Policy is judged as each starts.
+    fn start_calls(&mut self) {
+        let width = self.cfg.width.max(1);
+        let batch = self.calls_mut().map(|c| c.current()).unwrap_or_default();
+        for id in batch {
+            let Some(c) = self.calls_mut() else { return };
+            let running = c
+                .calls
+                .values()
+                .filter(|x| x.state == State::Running)
+                .count();
+            let waiting = c.calls.get(&id).is_some_and(|x| x.state == State::Waiting);
+            if !waiting {
+                continue;
+            }
+            if running >= width {
+                return;
+            }
+            self.dispatch(id);
         }
     }
 

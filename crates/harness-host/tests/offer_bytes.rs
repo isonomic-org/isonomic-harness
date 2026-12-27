@@ -49,9 +49,13 @@ const READS: [&str; 6] = ["read_a", "read_b", "read_c", "read_d", "read_e", "rea
 const WRITES: [&str; 2] = ["write_a", "write_b"];
 
 fn host(runs: &Arc<AtomicUsize>) -> MemoryHost {
+    host_of(runs, &READS)
+}
+
+fn host_of(runs: &Arc<AtomicUsize>, reads: &[&'static str]) -> MemoryHost {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
     for (names, effect) in [
-        (&READS[..], Effect::ReadsPrivateData),
+        (reads, Effect::ReadsPrivateData),
         (&WRITES[..], Effect::ModifiesData),
     ] {
         for name in names {
@@ -120,4 +124,148 @@ fn tool_without_grant_is_not_offered_or_found() {
     });
     let result = result.expect("the call has a result");
     assert_ne!(result.outcome, ToolOutcome::Ok);
+}
+
+fn grant_writes(m: &MemoryHost) {
+    m.grants.issue(Standing {
+        app: AppId::from("chat"),
+        effect: Effect::ModifiesData,
+        scope: Scope {
+            kind: ScopeKind::Folder,
+            id: "design".into(),
+            label: "design".into(),
+        },
+        ask_first: false,
+    });
+}
+
+fn first_tools(m: &MemoryHost, s: &SessionId) -> Vec<String> {
+    let start = m.log(s).into_iter().find_map(|e| match e.event {
+        Event::StepStart(st) => st.tools,
+        _ => None,
+    });
+    start
+        .expect("a tool list")
+        .iter()
+        .map(|t| t.name.clone())
+        .collect()
+}
+
+fn system_text(m: &MemoryHost, s: &SessionId) -> String {
+    let mut texts = m.log(s).into_iter().filter_map(|e| match e.event {
+        Event::System(x) if x.origin == SystemOrigin::Preset => Some(x.text),
+        _ => None,
+    });
+    texts.next_back().expect("a system text")
+}
+
+// T-TLS-17-4
+#[test]
+fn find_tool_is_offered_only_when_something_was_left_out() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let m = host_of(&runs, &READS[..3]);
+    let (a, s) = session(&m);
+    m.model.text("Fine.");
+    m.block_on(m.host.send(&a, &s, say("Hi."))).unwrap();
+    let tools = first_tools(&m, &s);
+    assert!(!tools.contains(&"find_tool".to_string()), "{tools:?}");
+    assert!(!system_text(&m, &s).contains("find_tool"));
+
+    let m = host_of(&runs, &READS[..3]);
+    grant_writes(&m);
+    let (a, s) = session(&m);
+    m.model.text("Fine.");
+    m.block_on(m.host.send(&a, &s, say("Hi."))).unwrap();
+    let tools = first_tools(&m, &s);
+    assert!(tools.contains(&"find_tool".to_string()), "{tools:?}");
+    assert!(system_text(&m, &s).contains("More tools through find_tool: "));
+}
+
+// T-TLS-17-3
+#[test]
+fn found_tools_are_inside_kits_capability_and_grants() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let m = host(&runs);
+    let (a, s) = session(&m);
+    let names: Vec<&str> = READS.iter().chain(WRITES.iter()).copied().collect();
+    let calls: Vec<(String, String)> = names
+        .iter()
+        .map(|n| ("find_tool".to_string(), format!("{{\"query\":\"{n}\"}}")))
+        .collect();
+    let calls: Vec<(&str, &str)> = calls
+        .iter()
+        .map(|(t, i)| (t.as_str(), i.as_str()))
+        .collect();
+    m.model.calls(&calls);
+    m.block_on(m.host.send(&a, &s, say("Find."))).unwrap();
+    for e in m.log(&s) {
+        if let Event::ToolResult(r) = e.event {
+            let text = format!("{:?}", r.content);
+            assert!(
+                !text.contains("write_"),
+                "a tool with no grant is never found: {text}"
+            );
+        }
+    }
+    assert_eq!(runs.load(SeqCst), 0);
+}
+
+fn client(name: &str, description: &str) -> ToolSpec {
+    ToolSpec {
+        name: name.into(),
+        description: description.into(),
+        input_schema: Value::object([("type", Value::from("object"))]),
+        kind: ToolKind::Client,
+        effects: vec![Effect::ReadsPrivateData],
+        concurrency: Concurrency::Serial,
+        scope: None,
+    }
+}
+
+fn clients() -> Vec<ToolSpec> {
+    let long = "Look up a record in the app, by its name, its tag or its date. ".repeat(10);
+    (0..6)
+        .map(|i| client(&format!("app_lookup_{i}"), &long))
+        .collect()
+}
+
+// T-TLS-16-3
+#[test]
+fn client_tools_over_budget_are_found_not_offered() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let m = host_of(&runs, &READS[..3]);
+    let (a, s) = session(&m);
+    m.block_on(m.host.register_client_tools(&a, &s, clients()))
+        .unwrap();
+    m.model.text("Fine.");
+    m.block_on(m.host.send(&a, &s, say("Hi."))).unwrap();
+    let tools = first_tools(&m, &s);
+    let shown = tools
+        .iter()
+        .filter(|t| t.starts_with("app_lookup_"))
+        .count();
+    assert!(shown < 6, "{tools:?}");
+    assert!(tools.contains(&"find_tool".to_string()), "{tools:?}");
+    let reqs = m.model.requests.lock().unwrap();
+    let bytes: usize = reqs[0]
+        .tools
+        .iter()
+        .map(harness_core::offer::bytes::spec_bytes)
+        .sum();
+    assert!(bytes <= 2_048, "{bytes}");
+}
+
+// T-TLS-19-3
+#[test]
+fn client_description_never_enters_system_text() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let m = host_of(&runs, &READS[..3]);
+    let (a, s) = session(&m);
+    m.block_on(m.host.register_client_tools(&a, &s, clients()))
+        .unwrap();
+    m.model.text("Fine.");
+    m.block_on(m.host.send(&a, &s, say("Hi."))).unwrap();
+    let text = system_text(&m, &s);
+    assert!(text.contains("app_lookup_"), "{text}");
+    assert!(!text.contains("Look up a record"), "{text}");
 }

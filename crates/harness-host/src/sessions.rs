@@ -98,10 +98,7 @@ impl Inner {
         (profile, model): (Option<Profile>, Option<&str>),
         limits: Option<harness_policy::Limits>,
     ) -> harness_loop::Config {
-        let kits = self.kit_tools(preset, app, session, profile.as_ref(), model);
-        let specs = self.registry_for(preset, (app, session), &kits.offered);
-        let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs.specs());
-        cfg.findable = self.findable(preset, (app, session), &kits.left_out);
+        let mut cfg = self.offered_config(preset, (app, session), (profile, model));
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
         }

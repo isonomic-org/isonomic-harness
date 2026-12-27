@@ -129,6 +129,12 @@ pub struct Config {
     /// Tools that passed every offer filter but did not fit, in admission
     /// order: not shown to the model, reachable through `find_tool`.
     pub findable: Vec<ToolSpec>,
+    /// Calls of one parallel batch that run at once; with no capability
+    /// row, as many as the step may make.
+    pub width: usize,
+    /// The line naming the findable tools, at the end of the preset's
+    /// tools section.
+    pub left_out_line: Option<String>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -158,6 +164,8 @@ impl Config {
             components: None,
             tokens_per_kchar: None,
             findable: Vec::new(),
+            width: tools::MAX_STEP_CALLS,
+            left_out_line: None,
         };
         cfg.offer_asks();
         cfg.offer_display();

@@ -215,6 +215,11 @@ impl Registry {
         offered.map(|e| e.spec.clone()).collect()
     }
 
+    /// Specs of every tool, offered or findable, by name.
+    pub fn all_specs(&self) -> Vec<ToolSpec> {
+        self.entries.values().map(|e| e.spec.clone()).collect()
+    }
+
     /// Marks the named tools findable and every other one offered.
     pub fn place(&mut self, findable: &[String]) {
         for (name, e) in &mut self.entries {

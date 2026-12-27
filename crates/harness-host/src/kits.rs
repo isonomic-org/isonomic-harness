@@ -10,11 +10,11 @@ use crate::allows::SessionAllow;
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
 use harness_core::access::{grant_effect, Access, GrantAnswer, Scope};
-use harness_core::offer::{admit_split, offer, Admitted, KitCandidate};
+use harness_core::offer::offer;
 use harness_core::skills::is_skill_tool;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
-use harness_tools::{Handler, Registry, ToolCtx, ToolDone, ToolOutput};
+use harness_tools::{Handler, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
 fn no_grant(scope: &Scope) -> GrantAnswer {
@@ -22,85 +22,6 @@ fn no_grant(scope: &Scope) -> GrantAnswer {
 }
 
 impl Inner {
-    /// The kit tools a new session of `app` is offered, by name, and the
-    /// ones that passed every filter but the count (findable): the
-    /// preset's kits, kept to what the app's grants could cover and the
-    /// capability table's budget. Interactive sessions only: host backends
-    /// are not confined.
-    pub(crate) fn kit_tools(
-        &self,
-        preset: &harness_preset::Preset,
-        app: &AppId,
-        session: &SessionId,
-        profile: Option<&Profile>,
-        model: Option<&str>,
-    ) -> Admitted {
-        let Some(grants) = &self.deps.grants else {
-            return Admitted::default();
-        };
-        if preset.kits.is_empty() || preset.class != SessionClass::Interactive {
-            return Admitted::default();
-        }
-        let model = model.unwrap_or(&preset.model.id);
-        let budget = offer(profile, model, self.deps.model.caps(model).tools).kit_tools;
-        if budget == 0 {
-            return Admitted::default();
-        }
-        let engine = self.engine_tools(app, session, &preset.class);
-        let tools: Vec<_> = engine
-            .iter()
-            .filter(|t| t.offered(app))
-            .filter_map(|t| t.kit().map(|k| (t.spec(), k)))
-            .collect();
-        let candidates: Vec<KitCandidate<'_>> = tools
-            .iter()
-            .map(|(spec, k)| KitCandidate {
-                spec,
-                kit: k.kit,
-                core: k.core,
-            })
-            .collect();
-        let mut got = admit_split(
-            &preset.kits,
-            &candidates,
-            &grants.held(app, session),
-            budget,
-        );
-        // Reading and stopping a process is of no use to a session that
-        // cannot start one: without `run_command` offered, no other shell
-        // tool is offered or findable.
-        let shell = |n: &String| harness_core::kits::kit_spec(n).is_some_and(|k| k.kit == "shell");
-        if !got.offered.iter().any(|n| n == "run_command") {
-            got.offered.retain(|n| !shell(n));
-            got.left_out.retain(|n| n == "run_command" || !shell(n));
-        }
-        got
-    }
-
-    /// The engine tools a session of `app` may call: the preset's
-    /// allow-list, and the kit and skill tools admitted for it (`named`).
-    pub(crate) fn registry_for(
-        &self,
-        preset: &harness_preset::Preset,
-        (app, session): (&AppId, &SessionId),
-        named: &[String],
-    ) -> Registry {
-        let mut r = Registry::new();
-        for t in &self.engine_tools(app, session, &preset.class) {
-            let name = t.spec().name;
-            // A kit tool comes in only through the offer filters and a
-            // skill tool only with a catalog, never by being named in
-            // `tools.allow`.
-            let free =
-                t.kit().is_none() && !is_skill_tool(&name) && !crate::recall::is_memory_tool(&name);
-            let allowed = free && preset.tools.allow.contains(&name);
-            if (allowed || named.contains(&name)) && t.offered(app) {
-                r.add_engine(t.clone());
-            }
-        }
-        r
-    }
-
     /// The result cap for a session offering `tools`: the capability
     /// table's, when any kit or skill tool is offered.
     pub(crate) fn result_cap(&self, cfg: &harness_loop::Config) -> Option<usize> {

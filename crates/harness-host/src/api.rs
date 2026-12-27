@@ -305,17 +305,10 @@ impl Host {
                     "The tool list takes {bytes} bytes as JSON, more than the {MESSAGE_MAX} allowed."
                 )));
             }
-            let specs = {
-                let mut r = lock(&slot.registry);
-                r.register_client(&slot.app, specs)
-                    .map_err(|e| HostError::InvalidTools(format!("{e:?}")))?;
-                let mut s = r.specs();
-                if !slot.cfg.preset.tools.client {
-                    s.retain(|t| t.kind != ToolKind::Client);
-                }
-                s
-            };
-            me.apply(&slot, LoopInput::Tools(specs)).await;
+            lock(&slot.registry)
+                .register_client(&slot.app, specs)
+                .map_err(|e| HostError::InvalidTools(format!("{e:?}")))?;
+            me.reoffer(&slot).await;
             Ok(())
         })
     }

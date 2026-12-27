@@ -250,9 +250,18 @@ impl Inner {
         };
         let mut named: Vec<String> = cfg.tools.iter().map(|t| t.name.clone()).collect();
         named.extend(access.tools.iter().cloned());
-        cfg.tools = self
+        let read = cfg
+            .tools
+            .iter()
+            .any(|t| t.name == harness_core::kits::runtime::RESULT_READ);
+        let find = cfg
+            .tools
+            .iter()
+            .any(|t| t.name == harness_core::kits::runtime::FIND_TOOL);
+        let specs = self
             .registry_for(&cfg.preset, (app, session), &named)
             .specs();
+        cfg.tools = crate::offer::listed(specs, read, find);
         cfg.offer_display();
         cfg.memory = Some(access);
         cfg
