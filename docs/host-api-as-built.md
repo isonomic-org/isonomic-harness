@@ -128,6 +128,11 @@ from its first publication; every such change is also in `status.md`.
   the load answers `HostError::PresetMissing(PresetRef)` (new), and
   `InvalidPreset` when it no longer passes; it never runs on another
   preset. `recover()` records either as `session.recover_failed`.
+- **A question survives a restart.** Loading a session whose open turn
+  waits only on an `ask_user` question (the step's other calls all have
+  their results, no approval is open) keeps the turn open:
+  `open_session` lists the question and `answer_question` goes on with
+  the turn. Any other open turn is sealed as `interrupted`, as before.
 - **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
   so they hold after a restart and for forks. Limits that set nothing
   record nothing.

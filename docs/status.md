@@ -69,6 +69,18 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-27 — A waiting question survives a restart (#182)
+
+A session whose open turn waits only on an `ask_user` question is no
+longer sealed when it loads after a restart: the question still waits,
+`open_session` lists it, and its answer goes on with the turn
+(`harness_loop::seal::question`, `Session::open_questions`). The turn
+must have every other call of its step answered and no approval open;
+otherwise it is sealed as before. The rebuilt turn takes from the log
+its steps as the step limit counts them, its usage and meter, whether
+it made a summary, and its record of repeated calls. This is the
+restart rule of AGT-15 ahead of the agents package. No schema or API
+change other than the new `Session::open_questions`.
 ## 2026-12-27 — A model that says nothing ends the turn sooner (#181)
 
 A request that timed out (`model.timeout`: the model server's own, or

@@ -152,11 +152,15 @@ impl Inner {
                 let meta = SessionMeta { model, ..meta };
                 let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
-                let failed = lp.failed();
+                let (failed, asked) = (lp.failed(), lp.open_questions());
                 let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset, None);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
+                let made = slot.clone();
                 let slot = self.admit_loaded(slot, &used, (since, read_at))?;
+                if Arc::ptr_eq(&slot, &made) {
+                    self.still_asked(id, asked);
+                }
                 // The row is written only once the session is held, where
                 // a purge finds it: one that comes meanwhile takes the row.
                 if stale && !self.put_row(&slot, &meta).await? {
