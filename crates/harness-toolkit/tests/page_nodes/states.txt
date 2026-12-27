@@ -1,0 +1,5 @@
+- checkbox "Remember me" [checked] [ref=e1]
+- button "Pay" [disabled] [ref=e2]
+- button "Menu" [expanded] [active] [ref=e3]
+- tab "Details" [selected] [ref=e4]
+- textbox "Code" = "" [disabled] [required] [ref=e5]

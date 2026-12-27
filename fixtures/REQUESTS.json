@@ -15,7 +15,7 @@
     "skills-basic": "34de34909d058e95",
     "kits-shell": "3ebf0693af28ad8d",
     "kits-web": "948cfd0bafe24576",
-    "kits-browser": "b7c92985941ec139",
+    "kits-browser": "a1fbffb88e733e7c",
     "memory": "7ab3dcc9ec933e0b",
     "faults-model": "91160f3882ab8dfc",
     "summary-prefix": "c95291f6a1671ac7",
@@ -29,6 +29,9 @@
     "kits-shell-input": "267e824a61880be6",
     "files-guard": "1d266caf8c7523bb",
     "files-attachment": "605cd10119e7ade8",
-    "reply-cut": "1d32474c46abad8d"
+    "reply-cut": "1d32474c46abad8d",
+    "web-chosen": "765d04186be6a3db",
+    "browser-control": "257c6a47d47f644f",
+    "browser-views": "fc4b877d5dca0f2f"
   }
 }

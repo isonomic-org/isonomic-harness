@@ -119,7 +119,10 @@ impl Hub {
     /// A queued delta wakes the subscriber, as a durable event does.
     pub(crate) fn delta(&self, d: &LiveDelta) {
         let feeds = lock(&self.feeds);
-        lock(&self.open).note(d);
+        // An activity line stands alone: it is never replayed.
+        if d.kind != harness_core::DeltaKind::Activity {
+            lock(&self.open).note(d);
+        }
         push(&feeds, d.after_seq, &Update::Delta(d.clone()));
     }
 

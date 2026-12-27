@@ -1,0 +1,26 @@
+[
+ {
+  "depth": 0,
+  "role": "link",
+  "name": "A very long link name very long link name very long link name very long link name very long link name very long link name very long link name very long link name very long link name very long link name ",
+  "id": 1
+ },
+ {
+  "depth": 0,
+  "role": "textbox",
+  "name": "Notes",
+  "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "id": 2
+ },
+ {
+  "depth": 0,
+  "role": "text",
+  "name": "Line one\nline two\twith a tab and \"quotes\""
+ },
+ {
+  "depth": 0,
+  "role": "button",
+  "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+  "id": 3
+ }
+]

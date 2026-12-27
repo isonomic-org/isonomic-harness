@@ -267,7 +267,10 @@ fn a_page_shown_in_parts_by_an_action_is_read_on_without_a_gap() {
     for i in 0..200 {
         doc = doc.text(&format!("Paragraph {i} with some words to fill the line."));
     }
-    surface.serve("https://long.example.org/", doc);
+    surface.serve("https://long.example.org/page", doc);
+    // An action that leads to the long page shows its first part.
+    let start = Doc::new("Long").button(&"B".repeat(150), Some("https://long.example.org/page"));
+    surface.serve("https://long.example.org/", start);
     let tools = BrowserKit::new(surface.clone()).tools();
     let opened = run(
         &tools,
@@ -276,9 +279,6 @@ fn a_page_shown_in_parts_by_an_action_is_read_on_without_a_gap() {
         &cx("s1", "o", None),
     );
     assert_eq!(code_of(&opened), None);
-    let whole = wait(surface.read(&SessionId::from("s1"), "p1"))
-        .unwrap()
-        .text;
     let button = ref_in(text(&opened), "BBBB");
     let scrolled = run(
         &tools,
@@ -286,6 +286,9 @@ fn a_page_shown_in_parts_by_an_action_is_read_on_without_a_gap() {
         &act("p1", &button, "click"),
         &cx("s1", "a", None),
     );
+    let whole = wait(surface.read(&SessionId::from("s1"), "p1"))
+        .unwrap()
+        .text;
     let first = text(&scrolled);
     assert!(first.contains("Go on with page_read, part = 2."), "{first}");
     let mut got = page_body(first, true);

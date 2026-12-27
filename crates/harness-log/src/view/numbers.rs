@@ -13,10 +13,11 @@
 //! the weighed compaction, as `request_for` would.
 
 use super::anchor::withholds;
-use super::live::{part_cost, texts_of, Cost, Globals, Live};
+use super::live::{part_cost, texts_of, Cost, Globals, Live, Shown};
 use super::HistoryView;
 use crate::history::{carried_text, summary_ask, summary_text, trim_text, NOT_SHOWN};
 use crate::model::Part;
+use crate::pages::{older_page_views, worth_trimming, PAGE_HEAD_BYTES};
 use crate::tokens::{message_twelfths, part_twelfths, text_twelfths, to_tokens};
 use harness_core::offer::TrimRule;
 use harness_core::*;
@@ -34,6 +35,10 @@ pub struct TrimCandidate {
     pub saving_withheld: u64,
     /// The turn whose message holds the result.
     pub turn: Option<TurnId>,
+    /// Bytes the cut keeps from the result's start.
+    pub head_bytes: u64,
+    /// Bytes it keeps from the end.
+    pub tail_bytes: u64,
 }
 
 impl TrimCandidate {
@@ -90,20 +95,46 @@ impl HistoryView {
             if s.text_len <= rule.over_bytes || self.globals.trims.contains_key(&s.call) {
                 continue;
             }
-            let (saving, saving_withheld) = self.saving(&s.call, rule);
-            let c = TrimCandidate {
-                call: s.call.clone(),
-                original_bytes: s.text_len,
-                saving,
-                saving_withheld,
-                turn: s.owner.clone(),
-            };
+            let c = self.candidate(s, rule);
             match last.is_some() && s.step.as_ref() == last {
                 true => late.push(c),
                 false => early.push(c),
             }
         }
         (early, late)
+    }
+
+    /// The older page views ([`older_page_views`]) a plan trims first,
+    /// oldest first: shown, not yet trimmed and longer than
+    /// [`PAGE_HEAD_BYTES`] by more than the trim's note, each cut to that
+    /// head and no tail.
+    pub fn page_views(&self) -> Vec<TrimCandidate> {
+        let rule = TrimRule {
+            over_bytes: PAGE_HEAD_BYTES,
+            head_bytes: PAGE_HEAD_BYTES,
+            tail_bytes: 0,
+        };
+        let older = older_page_views(&self.log);
+        let shown = |call: &CallId| self.live.shown.iter().find(|s| &s.call == call);
+        older
+            .iter()
+            .filter_map(shown)
+            .filter(|s| worth_trimming(s.text_len) && !self.globals.trims.contains_key(&s.call))
+            .map(|s| self.candidate(s, rule))
+            .collect()
+    }
+
+    fn candidate(&self, s: &Shown, rule: TrimRule) -> TrimCandidate {
+        let (saving, saving_withheld) = self.saving(&s.call, rule);
+        TrimCandidate {
+            call: s.call.clone(),
+            original_bytes: s.text_len,
+            saving,
+            saving_withheld,
+            turn: s.owner.clone(),
+            head_bytes: rule.head_bytes,
+            tail_bytes: rule.tail_bytes,
+        }
     }
 
     /// Results longer than `rule.over_bytes`, not yet trimmed, oldest
@@ -218,8 +249,8 @@ impl HistoryView {
         let trimmed = w.trims.iter().map(|t| Trim {
             call: t.call.clone(),
             original_bytes: t.original_bytes,
-            head_bytes: w.rule.head_bytes,
-            tail_bytes: w.rule.tail_bytes,
+            head_bytes: t.head_bytes,
+            tail_bytes: t.tail_bytes,
         });
         g.compacted(&Compacted {
             through_seq: 0,

@@ -83,6 +83,7 @@ fn probe(kind: &str) -> Option<Probe> {
         "process.ended" => culprit::<ProcessEnded>,
         "process.stopped" => culprit::<ProcessStopped>,
         "process.typed" => culprit::<ProcessTyped>,
+        "browser.person_control" => culprit::<harness_core::BrowserControl>,
         _ => return None,
     })
 }

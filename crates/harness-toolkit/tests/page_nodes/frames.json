@@ -1,0 +1,38 @@
+[
+ {
+  "depth": 0,
+  "role": "heading",
+  "name": "Checkout",
+  "level": 1
+ },
+ {
+  "depth": 0,
+  "role": "frame",
+  "name": "Help"
+ },
+ {
+  "depth": 1,
+  "role": "link",
+  "name": "Contact us",
+  "id": 1
+ },
+ {
+  "depth": 0,
+  "role": "frame",
+  "name": "Payment",
+  "site": "pay.example"
+ },
+ {
+  "depth": 1,
+  "role": "textbox",
+  "name": "Card number",
+  "value": "",
+  "id": 2
+ },
+ {
+  "depth": 1,
+  "role": "button",
+  "name": "Pay",
+  "id": 3
+ }
+]

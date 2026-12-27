@@ -1,0 +1,31 @@
+[
+ {
+  "depth": 0,
+  "role": "text",
+  "name": "Article text."
+ },
+ {
+  "depth": 0,
+  "role": "frame",
+  "name": "Ad",
+  "site": "ads.example",
+  "hidden_frame": true
+ },
+ {
+  "depth": 1,
+  "role": "link",
+  "name": "Click here",
+  "id": 1
+ },
+ {
+  "depth": 1,
+  "role": "text",
+  "name": "Never shown"
+ },
+ {
+  "depth": 0,
+  "role": "button",
+  "name": "Next",
+  "id": 2
+ }
+]

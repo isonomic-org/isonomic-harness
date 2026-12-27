@@ -58,6 +58,18 @@ fn scheme(url: &str) -> Option<(String, &str)> {
     Some((format!("{}:", name.to_ascii_lowercase()), after))
 }
 
+/// The scheme an address is written with, in lower case without `:`;
+/// `None` when it has none.
+pub fn scheme_of(url: &str) -> Option<String> {
+    let (s, _) = scheme(url.trim())?;
+    Some(s.trim_end_matches(':').to_owned())
+}
+
+/// Whether an address is a web one: `https`, `http` or no scheme.
+pub fn is_web(url: &str) -> bool {
+    scheme_of(url).is_none_or(|s| s == "https" || s == "http")
+}
+
 /// Read a web address apart, as rules 1.1 to 1.8 of `docs/kits-web.md`
 /// say. `http://` and an address with no scheme are made `https://`, and
 /// say so; any other scheme is refused as insecure. More than

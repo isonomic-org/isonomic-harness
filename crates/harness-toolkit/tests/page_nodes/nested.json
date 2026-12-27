@@ -1,0 +1,40 @@
+[
+ {
+  "depth": 0,
+  "role": "navigation",
+  "name": "Main"
+ },
+ {
+  "depth": 1,
+  "role": "list"
+ },
+ {
+  "depth": 2,
+  "role": "listitem"
+ },
+ {
+  "depth": 3,
+  "role": "link",
+  "name": "Home",
+  "id": 1
+ },
+ {
+  "depth": 2,
+  "role": "listitem"
+ },
+ {
+  "depth": 3,
+  "role": "link",
+  "name": "About",
+  "id": 2
+ },
+ {
+  "depth": 0,
+  "role": "main"
+ },
+ {
+  "depth": 1,
+  "role": "text",
+  "name": "Welcome."
+ }
+]

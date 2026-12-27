@@ -29,6 +29,7 @@ mod admin;
 mod allows;
 mod api;
 mod audit;
+mod browser_control;
 mod builder;
 mod calls;
 #[cfg(test)]
@@ -86,6 +87,7 @@ mod web;
 mod web_tests;
 
 pub use audit::AUDIT_KINDS;
+pub use browser_control::BrowserPage;
 pub use builder::MemoryHostBuilder;
 pub use changes::{ChangeState, ChangedFile};
 pub use events::{Subscription, Update};

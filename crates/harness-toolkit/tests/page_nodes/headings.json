@@ -1,0 +1,30 @@
+[
+ {
+  "depth": 0,
+  "role": "heading",
+  "name": "News",
+  "level": 1
+ },
+ {
+  "depth": 0,
+  "role": "heading",
+  "name": "Today",
+  "level": 2
+ },
+ {
+  "depth": 0,
+  "role": "text",
+  "name": "Rain later."
+ },
+ {
+  "depth": 0,
+  "role": "heading",
+  "name": "Tomorrow",
+  "level": 3
+ },
+ {
+  "depth": 0,
+  "role": "text",
+  "name": "Sun."
+ }
+]

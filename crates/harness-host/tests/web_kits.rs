@@ -308,7 +308,10 @@ fn page_act_asks_at_every_level_until_the_site_is_allowed_for_the_session() {
         });
         assert_eq!(decision, Some(Some(Remember::Session)));
         let typed = r.results(&s).pop().unwrap();
-        assert!(text(&typed).contains("[ref=e2]: green tea"), "{level}");
+        assert!(
+            text(&typed).contains("+ - textbox \"Search\" = \"green tea\" [ref=e2]"),
+            "{level}"
+        );
 
         // The same site, the same session: the next action runs. It
         // leads to another site.

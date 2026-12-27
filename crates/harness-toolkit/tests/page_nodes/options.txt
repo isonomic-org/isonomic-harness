@@ -1,0 +1,3 @@
+- combobox "Size" = "Medium" options: Small | Medium | Large [ref=e1]
+- combobox "Country" options: Austria | Belgium | Canada | Denmark | Egypt | and 3 more [ref=e2]
+- listbox "Colour" options: A shade of blue that has a remarkably… | Red [ref=e3]

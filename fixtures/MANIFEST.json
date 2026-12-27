@@ -136,11 +136,11 @@
       "sessions": 1
     },
     {
-      "bytes": 18807,
+      "bytes": 18821,
       "committed": true,
       "events": 66,
       "file": "kits-browser.jsonl",
-      "fnv1a64": "8bdce9413e81e158",
+      "fnv1a64": "40c2f59f8d92b8e9",
       "name": "kits-browser",
       "sessions": 1
     },
@@ -268,6 +268,33 @@
       "file": "reply-cut.jsonl",
       "fnv1a64": "ec65ae4a287c7049",
       "name": "reply-cut",
+      "sessions": 1
+    },
+    {
+      "bytes": 3888,
+      "committed": true,
+      "events": 14,
+      "file": "web-chosen.jsonl",
+      "fnv1a64": "74fa6a754dbce0ce",
+      "name": "web-chosen",
+      "sessions": 1
+    },
+    {
+      "bytes": 10139,
+      "committed": true,
+      "events": 35,
+      "file": "browser-control.jsonl",
+      "fnv1a64": "e2b9a26ff36cbe03",
+      "name": "browser-control",
+      "sessions": 1
+    },
+    {
+      "bytes": 17056,
+      "committed": true,
+      "events": 39,
+      "file": "browser-views.jsonl",
+      "fnv1a64": "aa80fd36d104c100",
+      "name": "browser-views",
       "sessions": 1
     }
   ],

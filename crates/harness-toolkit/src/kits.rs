@@ -61,8 +61,9 @@ impl Kit for BrowserKit {
         "browser"
     }
 
-    fn tools(&self, _: &AppId, _: &SessionId, _: &SessionClass) -> Vec<Arc<dyn Tool>> {
-        BrowserKit::tools(self)
+    /// A helper session is never offered `page_act`.
+    fn tools(&self, _: &AppId, _: &SessionId, class: &SessionClass) -> Vec<Arc<dyn Tool>> {
+        self.tools_for(*class == SessionClass::Delegated)
     }
 
     /// Their pages are closed and their profiles destroyed.

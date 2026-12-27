@@ -76,6 +76,10 @@ impl Inner {
             kit: tool.kit().is_some(),
             keeps: tool.keeps(),
         };
+        let page_tool = tool.kit().is_some_and(|m| m.kit == "browser");
+        if page_tool {
+            self.activity(slot, &call.call, &call.tool, None);
+        }
         let (me, s) = (self.clone(), slot.clone());
         let task = async move {
             // A purge stops the run where it waits, and so does a cancel:
@@ -108,6 +112,11 @@ impl Inner {
                 (None, Err(_)) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
             };
             let output = me.fit_result(&s, &call.call, limits, output).await;
+            if page_tool {
+                let failed = matches!(&output, ToolOutput::Done(d) if d.error.is_some());
+                let after = if failed { "failed" } else { "done" };
+                me.activity(&s, &call.call, &call.tool, Some(after));
+            }
             let input = LoopInput::Tool {
                 call: call.call.clone(),
                 output,

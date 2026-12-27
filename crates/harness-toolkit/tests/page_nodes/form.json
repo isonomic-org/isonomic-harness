@@ -1,0 +1,45 @@
+[
+ {
+  "depth": 0,
+  "role": "form",
+  "name": "Sign up"
+ },
+ {
+  "depth": 1,
+  "role": "textbox",
+  "name": "Name",
+  "value": "Ada",
+  "id": 1,
+  "states": [
+   "required"
+  ]
+ },
+ {
+  "depth": 1,
+  "role": "textbox",
+  "name": "Email",
+  "value": "ada@example.org",
+  "id": 2
+ },
+ {
+  "depth": 1,
+  "role": "radio",
+  "name": "Monthly",
+  "states": [
+   "checked"
+  ],
+  "id": 3
+ },
+ {
+  "depth": 1,
+  "role": "radio",
+  "name": "Yearly",
+  "id": 4
+ },
+ {
+  "depth": 1,
+  "role": "button",
+  "name": "Create account",
+  "id": 5
+ }
+]

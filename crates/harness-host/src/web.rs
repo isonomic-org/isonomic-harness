@@ -7,13 +7,14 @@
 //! whether `page_open` is offered, the values private results showed),
 //! the person's own refused sites, and the names no app's tool may take.
 
-use crate::host::{Host, Inner};
+use crate::exec::lock;
+use crate::host::{Host, Inner, Slot};
 use crate::types::*;
 use crate::user_actions::Target;
 use harness_core::future::BoxFuture;
 use harness_core::kits::sites::check_sites;
 use harness_core::kits::SCREEN_NAMES;
-use harness_core::{SessionEvent, SessionId, ToolSpec};
+use harness_core::{CallId, DeltaKind, Event, LiveDelta, SessionEvent, SessionId, ToolSpec};
 use harness_loop::Output;
 use harness_policy::UserActionToken;
 use harness_preset::Preset;
@@ -66,12 +67,24 @@ impl Inner {
         (preset, cfg): (&Preset, &harness_loop::Config),
     ) {
         self.opened(session, from, log);
+        // A preset with a bad pattern never loads, so this holds.
+        let sites = SiteRules::new(&preset.web.allow, &preset.web.deny).unwrap_or_default();
+        let offered = |name: &str| {
+            cfg.tools
+                .iter()
+                .chain(&cfg.findable)
+                .any(|t| t.name == name)
+        };
         if let Some(kit) = self.web_kit() {
-            // A preset with a bad pattern never loads, so this holds.
-            let sites = SiteRules::new(&preset.web.allow, &preset.web.deny).unwrap_or_default();
-            let offered = |t: &ToolSpec| t.name == "page_open";
-            let browser = cfg.tools.iter().chain(&cfg.findable).any(offered);
+            let browser = offered("page_open");
+            let sites = sites.clone();
             kit.opened(session, WebOpen { sites, browser });
+        }
+        if let Some(kit) = self.browser_kit() {
+            // A log whose last takeover was not handed back counts as
+            // handed back: the pages are gone after a restart.
+            kit.opened(session, &sites, log);
+            kit.saves(session, offered("save_url"));
         }
     }
 
@@ -84,8 +97,48 @@ impl Inner {
         for o in outs {
             if let Output::Event(e) = o {
                 kit.logged(session, e);
+                if let (Event::BrowserControl(c), Some(b)) = (&e.event, self.browser_kit()) {
+                    b.controlled(session, c);
+                }
             }
         }
+    }
+
+    /// The activity line of a page tool call, as a live delta: before it
+    /// runs, and with `after` (`done` or `failed`) once it has a result.
+    /// Never logged, never in a request.
+    pub(crate) fn activity(&self, slot: &Slot, call: &CallId, tool: &str, after: Option<&str>) {
+        let Some(line) = self.browser_kit().and_then(|k| k.line(&slot.id, call)) else {
+            return;
+        };
+        let text = match after {
+            Some(a) => format!("{line}: {a}"),
+            None => line,
+        };
+        let at = {
+            let lp = lock(&slot.lp);
+            let events = lp.events();
+            let after_seq = events.last().map(|e| e.seq);
+            let made = events.iter().rev().find(|e| match &e.event {
+                Event::ToolCall(c) => c.call == *call,
+                _ => false,
+            });
+            made.and_then(|e| Some((e.turn.clone()?, e.step.clone()?, after_seq?)))
+        };
+        let Some((turn, step, after_seq)) = at else {
+            return;
+        };
+        slot.hub.delta(&LiveDelta {
+            session: slot.id.clone(),
+            turn,
+            step,
+            after_seq,
+            block: 0,
+            kind: DeltaKind::Activity,
+            text,
+            call: Some(call.clone()),
+            tool: Some(tool.to_owned()),
+        });
     }
 }
 

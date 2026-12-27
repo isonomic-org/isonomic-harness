@@ -19,22 +19,38 @@ use harness_core::*;
 const SHOP: &str = "https://shop.example.org/";
 const PAY: &str = "https://pay.example.net/checkout";
 
+/// The meta of a page view: part 1 of 1 of the page.
 fn meta(scope: &str, address: &str) -> Value {
     Value::object([
         ("scope", Value::from(scope)),
         ("backend", Value::from("host")),
         ("page", Value::from("p1")),
         ("address", Value::from(address)),
+        ("show", Value::from("page")),
+        ("part", Value::from(1u64)),
+        ("parts", Value::from(1u64)),
+    ])
+}
+
+/// The meta of an action's result.
+fn acted(scope: &str, address: &str, action: &str, navigated: bool) -> Value {
+    Value::object([
+        ("scope", Value::from(scope)),
+        ("backend", Value::from("host")),
+        ("page", Value::from("p1")),
+        ("address", Value::from(address)),
+        ("action", Value::from(action)),
+        ("navigated", Value::from(navigated)),
     ])
 }
 
 /// The shop's page as text, its first ref being `first`.
-fn shop(first: u32, search: &str) -> String {
+fn shop(first: u32) -> String {
     let e = |n: u32| first + n;
     format!(
-        "Page p1: Shop\n{SHOP}\n- heading \"Shop\" [level=1]\n- paragraph: Tea and teapots.\n\
-         - link \"Checkout\" [ref=e{}]\n- textbox \"Search\" [ref=e{}]{search}\n\
-         - textbox \"Password\" [ref=e{}]\n- combobox \"Sort by\" [ref=e{}]\n\
+        "Page p1: Shop\n{SHOP}\n- heading \"Shop\" [level=1]\n- text: Tea and teapots.\n\
+         - link \"Checkout\" [ref=e{}]\n- textbox \"Search\" = \"\" [ref=e{}]\n\
+         - textbox \"Password\" [secret] [ref=e{}]\n- combobox \"Sort by\" options: Price | Name [ref=e{}]\n\
          - button \"Go\" [ref=e{}]\nOpen pages: p1 Shop (example.org).\n",
         e(0),
         e(1),
@@ -71,7 +87,7 @@ pub fn record() -> Vec<SessionEvent> {
         "cal_0001",
         "page_open",
         object([("url", SHOP)]),
-        &shop(1, ""),
+        &shop(1),
         meta("pages", SHOP),
     );
     again(&mut r, &mut s);
@@ -81,7 +97,7 @@ pub fn record() -> Vec<SessionEvent> {
         "cal_0002",
         "page_read",
         act([("find", "search")]),
-        "Page p1: Shop\nhttps://shop.example.org/\n- textbox \"Search\" [ref=e2]\nOpen pages: p1 Shop (example.org).\n",
+        "Page p1: Shop\nhttps://shop.example.org/\n- textbox \"Search\" = \"\" [ref=e2]\nOpen pages: p1 Shop (example.org).\n",
         meta("pages", SHOP),
     );
     close(&mut r, &mut s, "The shop is open; its search box is e2.");
@@ -110,13 +126,17 @@ pub fn record() -> Vec<SessionEvent> {
         Decision::Allow,
         Some(Remember::Session),
     );
-    let typed = format!("Typed into textbox \"Search\".\n{}", shop(1, ": green tea"));
+    // The result is what changed: the field's new line under the heading.
+    let typed = format!(
+        "The page changed.\nPage p1: Shop\n{SHOP}\n- heading \"Shop\" [level=1]\n\
+         + - textbox \"Search\" = \"green tea\" [ref=e2]\nOpen pages: p1 Shop (example.org).\n"
+    );
     finished(
         &mut r,
         &mut s,
         "cal_0003",
         &typed,
-        meta("example.org", SHOP),
+        acted("example.org", SHOP, "type", false),
     );
     again(&mut r, &mut s);
     ran(
@@ -125,15 +145,15 @@ pub fn record() -> Vec<SessionEvent> {
         "cal_0004",
         "page_act",
         act([("ref", "e2"), ("action", "submit")]),
-        "Submitted from textbox \"Search\". The page is now https://shop.example.org/results.\nPage p1: Results\nhttps://shop.example.org/results\n- heading \"Results\" [level=1]\n- paragraph: Green tea, 4.50\n- link \"Home\" [ref=e6]\nOpen pages: p1 Results (example.org).\n",
-        meta("example.org", "https://shop.example.org/results"),
+        "Went to https://shop.example.org/results.\nPage p1: Results\nhttps://shop.example.org/results\n- heading \"Results\" [level=1]\n- text: Green tea, 4.50\n- link \"Home\" [ref=e6]\nOpen pages: p1 Results (example.org).\n",
+        acted("example.org", "https://shop.example.org/results", "submit", true),
     );
     close(&mut r, &mut s, "Green tea is 4.50.");
 
     // Turn 3: back and a link run on the allowed site; the link leads to
     // another site, where an action asks again.
     open(&mut r, &mut s, "Go back, check out and pay.", None, false);
-    let back = format!("Went back. The page is now {SHOP}.\n{}", shop(7, ""));
+    let back = format!("Went to {SHOP}.\n{}", shop(7));
     ran(
         &mut r,
         &mut s,
@@ -141,7 +161,7 @@ pub fn record() -> Vec<SessionEvent> {
         "page_act",
         act([("action", "back")]),
         &back,
-        meta("example.org", SHOP),
+        acted("example.org", SHOP, "back", true),
     );
     again(&mut r, &mut s);
     ran(
@@ -150,8 +170,8 @@ pub fn record() -> Vec<SessionEvent> {
         "cal_0006",
         "page_act",
         act([("ref", "e7"), ("action", "click")]),
-        "Clicked link \"Checkout\". The page is now https://pay.example.net/checkout.\nPage p1: Checkout\nhttps://pay.example.net/checkout\n- heading \"Pay\" [level=1]\n- button \"Pay now\" [ref=e12]\nOpen pages: p1 Checkout (example.net).\n",
-        meta("example.org", PAY),
+        "Went to https://pay.example.net/checkout.\nPage p1: Checkout\nhttps://pay.example.net/checkout\n- heading \"Pay\" [level=1]\n- button \"Pay now\" [ref=e12]\nOpen pages: p1 Checkout (example.net).\n",
+        acted("example.org", PAY, "click", true),
     );
     again(&mut r, &mut s);
     asked(
