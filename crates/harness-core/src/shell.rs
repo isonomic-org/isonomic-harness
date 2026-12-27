@@ -58,6 +58,10 @@ pub const WAITING_PROBE_MS: u64 = 150;
 pub const WAITING_SILENCE_MS: u64 = 3_000;
 /// The most refusals a backend lists for one result.
 pub const DENIED_MAX: usize = 8;
+/// The tools whose subjects are commands. A deny rule on one of them
+/// names them all, so a command typed into a running shell is refused as
+/// if it were run.
+pub const COMMAND_TOOLS: &[&str] = &["run_command", "process_write"];
 /// The longest path of a refusal, in bytes, after escaping.
 pub const DENIED_PATH_MAX: usize = 200;
 /// How many refusals a result text names before it counts the rest.

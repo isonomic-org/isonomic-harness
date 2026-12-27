@@ -49,6 +49,8 @@ Notes on each step:
   before anything is asked: an earlier "allow for this session" does not
   beat it. A tool a rule forbids outright (`*`) is not offered. A rule
   for a tool whose input cannot be read refuses with `policy.unreadable`.
+  A rule on `run_command` also covers `process_write`, and the other way
+  round, so a command typed into a running shell is refused as if run.
   For `run_command` the subjects are each simple command it would run,
   nested scripts included, as its words joined by one space and again
   as its program after prefixes such as `sudo`, and again with that

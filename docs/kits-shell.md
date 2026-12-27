@@ -91,7 +91,8 @@ kept_s}`).
 - **Typed text is held to the floor**: text for `process_write` is read
   as a command, whole and line by line. A line the command floor forbids
   is refused before any card (`shell.forbidden`, the floor's sentence),
-  and a deny rule on `process_write` matches each simple command in it.
+  and a deny rule on `process_write` or `run_command` matches each simple
+  command in it.
 - **A waiting read** ends at the first output, at the end, at its wait, or
   when the person sends a message (`Host::send` calls `ShellKit::heard`).
 - **Stops**: a cancelled call ends the command it waits on and has one

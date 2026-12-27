@@ -7,6 +7,7 @@
 
 use harness_core::access::{DenyRule, Subjects};
 use harness_core::policy_codes::{POLICY_DENIED, POLICY_UNREADABLE};
+use harness_core::shell::COMMAND_TOOLS;
 
 pub use harness_core::access::deny_limits::{validate, PATTERN_MAX, RULES_MAX};
 
@@ -63,9 +64,11 @@ pub fn glob(pattern: &str, text: &str) -> bool {
     p[i..].iter().all(|c| *c == '*')
 }
 
-/// Whether a rule is about `tool`.
+/// Whether a rule is about `tool`: its own name, `*`, or another tool whose
+/// subjects are commands ([`COMMAND_TOOLS`]).
 fn names(rule: &DenyRule, tool: &str) -> bool {
-    rule.tool == "*" || rule.tool == tool
+    let commands = |t: &str| COMMAND_TOOLS.contains(&t);
+    rule.tool == "*" || rule.tool == tool || (commands(&rule.tool) && commands(tool))
 }
 
 /// The first rule, in list order, that forbids `tool` on `subjects`.

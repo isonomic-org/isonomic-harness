@@ -70,8 +70,14 @@ fn a_floored_command_typed_into_a_shell_is_refused_before_any_card() {
 
 #[test]
 fn a_deny_rule_names_the_commands_typed_into_a_shell() {
+    for tool in ["process_write", "run_command"] {
+        a_rule_on_refuses_typed_commands(tool);
+    }
+}
+
+fn a_rule_on_refuses_typed_commands(tool: &str) {
     let (b, s) = typing_shell();
-    let rule = DenyRule::new("process_write", "git push*");
+    let rule = DenyRule::new(tool, "git push*");
     b.m.grants.deny(&AppId::from("chat"), rule).unwrap();
     let cards = asked(&b, &s);
     for text in ["git push --force", "make && sudo git push origin"] {
