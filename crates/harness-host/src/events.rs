@@ -102,7 +102,6 @@ impl Hub {
             w.wake();
         }
         let mut feeds = lock(&self.feeds);
-        lock(&self.open).settle(e);
         feeds.retain(|f| f.strong_count() > 0);
         for f in feeds.iter().filter_map(Weak::upgrade) {
             let mut l = lock(&f.live);
@@ -139,6 +138,16 @@ impl Hub {
 
     fn live(&self, after: Seq, update: &Update) {
         push(&lock(&self.feeds), after, update);
+    }
+
+    /// Drop what events about to be saved replace. Called before the
+    /// append, so a reader that has the events in the log and then
+    /// subscribes is never handed the text they replaced.
+    pub(crate) fn settle_open(&self, events: &[SessionEvent]) {
+        let mut open = lock(&self.open);
+        for e in events {
+            open.settle(e);
+        }
     }
 
     /// The session failed: no event will replace what its open step had
@@ -458,8 +467,11 @@ mod tests {
             duration_ms: 0,
             usage: None,
         });
-        hub.event(&end);
+        // Settled before it is saved: a subscriber that joins between the
+        // save and the publish reads the reply from the log only.
+        hub.settle_open(std::slice::from_ref(&end));
         let mut late = Subscription::new(store, SessionId::from("ses_0001"), 0, hub.join(64));
+        hub.event(&end);
         assert!(late.deltas().is_empty());
     }
 }

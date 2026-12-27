@@ -138,6 +138,7 @@ impl Inner {
         if let Some(e) = own.iter().find_map(|e| harness_log::check_event(e).err()) {
             return Err(StoreError::Backend(e.to_string()));
         }
+        slot.hub.settle_open(&own);
         let mut tries = 1;
         while let Err(e) = self.deps.store.append(&slot.id, &own).await {
             // Only the storage's own failure may pass; a refused sequence
@@ -296,10 +297,12 @@ impl Inner {
         let s = slot.clone();
         self.deps.spawner.spawn(Box::pin(async move {
             me.flush(&s).await;
+            s.hub.forget_open();
             let err = ErrorInfo::new("loop.panic", format!("The session's loop failed: {msg}"));
             if me.reseal(&s, err).await {
                 me.flush(&s).await;
             }
+            s.hub.forget_open();
         }));
     }
 }
