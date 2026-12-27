@@ -125,6 +125,9 @@ pub struct Config {
     /// the engine measured it with the model's tokenizer. `None`: the
     /// estimate counts 250.
     pub tokens_per_kchar: Option<u32>,
+    /// Tools that passed every offer filter but did not fit, in admission
+    /// order: not shown to the model, reachable through `find_tool`.
+    pub findable: Vec<ToolSpec>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -153,6 +156,7 @@ impl Config {
             memory: None,
             components: None,
             tokens_per_kchar: None,
+            findable: Vec::new(),
         };
         cfg.offer_asks();
         cfg.offer_display();

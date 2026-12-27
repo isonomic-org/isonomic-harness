@@ -167,6 +167,8 @@ pub(crate) struct Slot {
     pub(crate) calls: Mutex<BTreeMap<CallId, crate::calls::Open>>,
     /// The captures that listen, to end them by.
     pub(crate) captures: Mutex<BTreeMap<CaptureId, CancelToken>>,
+    /// The kits' revisions the offer was made at.
+    pub(crate) revisions: Mutex<Vec<u64>>,
 }
 
 pub(crate) struct Inner {

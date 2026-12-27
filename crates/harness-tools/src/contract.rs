@@ -194,6 +194,36 @@ struct Probe {
     running: BTreeMap<(SessionId, CallId), usize>,
     kept: BTreeMap<SessionId, usize>,
     fail_forget: Vec<SessionId>,
+    tools: Vec<(&'static str, &'static str)>,
+}
+
+/// A tool [`ProbeKit`] offers: no scope, no effects, answers `done`.
+struct ProbeTool {
+    name: &'static str,
+    kit: &'static str,
+}
+
+impl Tool for ProbeTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: self.name.into(),
+            description: "A probe.".into(),
+            input_schema: Value::object([("type", Value::from("object"))]),
+            kind: ToolKind::Engine,
+            effects: Vec::new(),
+            concurrency: Concurrency::Parallel,
+            scope: None,
+        }
+    }
+    fn call<'a>(&'a self, _: &'a Value, _: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
+        ready(ToolOutput::Done(crate::ToolDone::ok("done")))
+    }
+    fn kit(&self) -> Option<offer::KitMember> {
+        Some(offer::KitMember {
+            kit: self.kit,
+            core: false,
+        })
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -224,6 +254,12 @@ impl ProbeKit {
     /// `forget` of `session` fails from now on.
     pub fn fail_forget(&self, session: &SessionId) {
         lock(&self.state).fail_forget.push(session.clone());
+    }
+
+    /// From now on offer tools of these names, as members of `kit` (one
+    /// of the preset kit names). The revision is not raised.
+    pub fn offer(&self, kit: &'static str, names: &[&'static str]) {
+        lock(&self.state).tools = names.iter().map(|n| (*n, kit)).collect();
     }
 
     /// Raise the revision.
@@ -264,7 +300,9 @@ impl Kit for ProbeKit {
         self.name
     }
     fn tools(&self, _: &AppId, _: &SessionId, _: &SessionClass) -> Vec<Arc<dyn Tool>> {
-        Vec::new()
+        let tools = lock(&self.state).tools.clone();
+        let tool = |(name, kit)| Arc::new(ProbeTool { name, kit }) as Arc<dyn Tool>;
+        tools.into_iter().map(tool).collect()
     }
     fn open(&self, _: &SessionId, _: Option<&SessionId>, _: &[SessionEvent]) {
         self.note("open");

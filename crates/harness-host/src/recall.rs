@@ -248,12 +248,7 @@ impl Inner {
         let Some(access) = access else {
             return cfg;
         };
-        let mut named: Vec<String> = cfg
-            .tools
-            .iter()
-            .filter(|t| t.scope.is_some() || harness_core::skills::is_skill_tool(&t.name))
-            .map(|t| t.name.clone())
-            .collect();
+        let mut named: Vec<String> = cfg.tools.iter().map(|t| t.name.clone()).collect();
         named.extend(access.tools.iter().cloned());
         cfg.tools = self
             .registry_for(&cfg.preset, (app, session), &named)
@@ -325,14 +320,6 @@ impl Inner {
 /// Whether `tool` is one of the memory tools.
 pub(crate) fn is_memory_tool(tool: &str) -> bool {
     TOOLS.contains(&tool)
-}
-
-/// Whether `tool` is offered by name rather than through `tools.allow`:
-/// a kit's, a skill tool or a memory tool.
-pub(crate) fn offered_by_name(tool: &ToolSpec) -> bool {
-    tool.scope.is_some()
-        || harness_core::skills::is_skill_tool(&tool.name)
-        || is_memory_tool(&tool.name)
 }
 
 /// Whether the caller is a View: it never reads the user's memory.
