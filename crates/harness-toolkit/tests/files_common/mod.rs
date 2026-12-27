@@ -112,6 +112,7 @@ impl Bench {
             result_cap: cap,
             turn: None,
             asker: None,
+            approved: false,
         }
     }
 

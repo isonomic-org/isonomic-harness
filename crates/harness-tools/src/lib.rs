@@ -76,6 +76,9 @@ pub struct ToolCtx {
     /// Lets a tool ask the person during the call. `None` when nobody can
     /// be asked.
     pub asker: Option<std::sync::Arc<dyn Asker>>,
+    /// A person allowed this very call: it ran after an approval decision
+    /// that allowed it. False when it ran unasked.
+    pub approved: bool,
 }
 
 /// An engine tool.

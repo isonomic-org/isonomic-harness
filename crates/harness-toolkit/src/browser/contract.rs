@@ -133,7 +133,7 @@ pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
             // Insecure, private and local addresses never open; a page that is
             // not there fails; none of them leaves a page behind.
             for url in [
-                "http://shop.example.org/",
+                "ftp://shop.example.org/",
                 "https://127.0.0.1/",
                 "https://[::1]/",
                 "https://169.254.169.254/",

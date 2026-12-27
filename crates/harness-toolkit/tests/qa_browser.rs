@@ -23,6 +23,7 @@ fn cx(session: &str, call: &str, cap: Option<usize>) -> ToolCtx {
         result_cap: cap,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 

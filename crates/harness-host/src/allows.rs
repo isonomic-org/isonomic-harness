@@ -84,3 +84,20 @@ pub(crate) fn tool_of(events: &[SessionEvent], call: &CallId) -> Option<String> 
 pub(crate) fn turn_of(events: &[SessionEvent], call: &CallId) -> Option<TurnId> {
     call_record(events, call).and_then(|(e, _)| e.turn.clone())
 }
+
+/// Whether a person allowed `call` itself: an approval for it was
+/// decided allow by a person (not by policy, a timeout or a cancel).
+pub(crate) fn approved(events: &[SessionEvent], call: &CallId) -> bool {
+    let asked = |a: &ApprovalId| {
+        events.iter().any(|e| {
+            matches!(&e.event, Event::ApprovalRequest(r)
+                if &r.approval == a && r.call.as_ref() == Some(call))
+        })
+    };
+    events.iter().any(|e| match &e.event {
+        Event::ApprovalDecision(d) => {
+            d.decision == Decision::Allow && d.basis == Basis::User && asked(&d.approval)
+        }
+        _ => false,
+    })
+}

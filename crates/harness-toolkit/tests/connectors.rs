@@ -71,6 +71,7 @@ fn cx() -> ToolCtx {
         result_cap: None,
         turn: Some(TurnId::new("trn_0001")),
         asker: None,
+        approved: false,
         session: SessionId::from("ses_1"),
         app: AppId::from("chat"),
         call: CallId::from("cal_0001"),

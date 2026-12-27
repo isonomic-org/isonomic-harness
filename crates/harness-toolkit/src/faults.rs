@@ -330,6 +330,25 @@ impl<E: Egress> Egress for FaultyEgress<E> {
         let fault = faulted(&self.plan, "read", web_fault);
         fault.unwrap_or_else(|| self.inner.read(at, chosen))
     }
+    fn read_with<'a>(
+        &'a self,
+        at: &'a Checked,
+        how: web::ReadHow<'a>,
+    ) -> BoxFuture<'a, WebResult<Page>> {
+        let fault = faulted(&self.plan, "read", web_fault);
+        fault.unwrap_or_else(|| self.inner.read_with(at, how))
+    }
+    fn save<'a>(
+        &'a self,
+        at: &'a Checked,
+        sites: &'a web::SiteRules,
+        to: &'a crate::files::Place,
+    ) -> BoxFuture<'a, WebResult<web::Saved>> {
+        self.inner.save(at, sites, to)
+    }
+    fn saves(&self) -> bool {
+        self.inner.saves()
+    }
     fn backend(&self) -> &'static str {
         self.inner.backend()
     }
@@ -357,5 +376,29 @@ impl<E: web::contract::Bench> web::contract::Bench for FaultyEgress<E> {
     }
     fn connections(&self) -> Vec<(String, String)> {
         self.inner.connections()
+    }
+    fn serve_html(&self, url: &str, html: &str) {
+        self.inner.serve_html(url, html);
+    }
+    fn serve_raw(&self, url: &str, content_type: Option<&str>, bytes: u64, declare: bool) {
+        self.inner.serve_raw(url, content_type, bytes, declare);
+    }
+    fn status(&self, url: &str, code: u16) {
+        self.inner.status(url, code);
+    }
+    fn rules(&self, host: &str, code: u16, text: &str) {
+        self.inner.rules(host, code, text);
+    }
+    fn body_sent(&self, url: &str) -> u64 {
+        self.inner.body_sent(url)
+    }
+    fn lookups(&self) -> Vec<String> {
+        self.inner.lookups()
+    }
+    fn save_into(&self) -> Option<std::sync::Arc<dyn crate::files::FileSystem>> {
+        self.inner.save_into()
+    }
+    fn saved(&self, folder: &str, path: &str) -> Option<u64> {
+        self.inner.saved(folder, path)
     }
 }

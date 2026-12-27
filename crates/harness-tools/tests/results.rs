@@ -18,6 +18,7 @@ fn cx(cap: usize) -> ToolCtx {
         result_cap: Some(cap),
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 

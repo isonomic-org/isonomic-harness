@@ -70,6 +70,7 @@ pub fn cx(session: &str, call: u32) -> ToolCtx {
         result_cap: Some(2048),
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 

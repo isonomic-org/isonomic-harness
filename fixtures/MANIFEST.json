@@ -127,20 +127,20 @@
       "sessions": 1
     },
     {
-      "bytes": 19921,
+      "bytes": 20162,
       "committed": true,
       "events": 72,
       "file": "kits-web.jsonl",
-      "fnv1a64": "326a91dc03a6e0eb",
+      "fnv1a64": "fd5cf4963d8fa6f6",
       "name": "kits-web",
       "sessions": 1
     },
     {
-      "bytes": 18704,
+      "bytes": 18807,
       "committed": true,
       "events": 66,
       "file": "kits-browser.jsonl",
-      "fnv1a64": "52b24322ac62dbed",
+      "fnv1a64": "8bdce9413e81e158",
       "name": "kits-browser",
       "sessions": 1
     },

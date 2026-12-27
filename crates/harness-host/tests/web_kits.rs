@@ -382,7 +382,7 @@ fn refusals_are_results_and_never_ask() {
         &[
             ("read_url", "{\"url\":\"https://192.168.1.1/admin\"}"),
             ("read_url", "{\"url\":\"https://example.org/in\"}"),
-            ("read_url", "{\"url\":\"http://example.org/tea\"}"),
+            ("read_url", "{\"url\":\"ftp://example.org/tea\"}"),
             ("page_open", "{\"url\":\"https://127.0.0.1/\"}"),
         ],
     );

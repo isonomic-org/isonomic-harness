@@ -25,6 +25,7 @@ fn cx(session: &str, call: &str, cap: Option<usize>) -> ToolCtx {
         result_cap: cap,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 
@@ -141,10 +142,9 @@ fn addresses_are_normalised_and_odd_ones_refused() {
         assert_eq!(parse(given).map(|p| p.url), Ok(want.to_owned()), "{given}");
     }
     for (given, want) in [
-        ("http://example.org/", code::INSECURE),
         ("https:/example.org/", code::INSECURE),
         ("ftp://example.org/", code::INSECURE),
-        ("//example.org/", code::INSECURE),
+        ("//example.org/", code::FAILED),
         ("https:///example.org/", code::FAILED),
         ("https://user@example.org/", code::FAILED),
         ("https://@example.org/", code::FAILED),
@@ -155,7 +155,6 @@ fn addresses_are_normalised_and_odd_ones_refused() {
         ("https://[fe80::1%25eth0]/", code::FAILED),
         ("https://bücher.example/", code::FAILED),
         ("https://１２７.０.０.１/", code::FAILED),
-        ("https://127。0。0。1/", code::FAILED),
         ("https://exa\u{200b}mple.org/", code::FAILED),
         ("https://example.org:65536/", code::FAILED),
         ("https://example.org:+443/", code::FAILED),
@@ -166,6 +165,9 @@ fn addresses_are_normalised_and_odd_ones_refused() {
     ] {
         assert_eq!(parse(given).map_err(|e| e.code), Err(want), "{given}");
     }
+    // Wide and ideographic dots are dots: the host is then classified.
+    let folded = parse("https://127。0。0。1/").expect("dots folded");
+    assert_eq!(classify(&folded.host), HostKind::Blocked);
 }
 
 #[test]
@@ -195,7 +197,7 @@ fn read_url_refuses_every_spelling_before_anything_is_looked_up() {
         ("https://Metadata.Internal./", code::BLOCKED_ADDRESS),
         ("https://user@example.org/", code::FAILED),
         ("https://bücher.example/", code::FAILED),
-        ("HTTP://example.org/", code::INSECURE),
+        ("FTP://example.org/", code::INSECURE),
     ];
     for (i, (u, want)) in cases.iter().enumerate() {
         let done = run(
@@ -227,7 +229,7 @@ fn read_url_refuses_every_spelling_before_anything_is_looked_up() {
 fn a_name_that_answers_privately_later_fails_that_run_and_redirects_are_checked() {
     let (egress, _, tools) = web();
     egress.serve("https://flip.example/", "Flip", "Public.\n");
-    egress.point("flip.example", &[PUBLIC, "127.0.0.1"]);
+    egress.point("flip.example", &[PUBLIC]);
     let first = run(
         &tools,
         "read_url",
@@ -235,6 +237,7 @@ fn a_name_that_answers_privately_later_fails_that_run_and_redirects_are_checked(
         &cx("s1", "c1", None),
     );
     assert_eq!(code_of(&first), None);
+    egress.point("flip.example", &["127.0.0.1"]);
     let second = run(
         &tools,
         "read_url",
@@ -269,7 +272,7 @@ fn a_name_that_answers_privately_later_fails_that_run_and_redirects_are_checked(
     for (i, (to, want)) in [
         ("https://0x7f000001/", code::BLOCKED_ADDRESS),
         ("https://[::ffff:7f00:1]/", code::BLOCKED_ADDRESS),
-        ("http://example.org/", code::INSECURE),
+        ("ftp://example.org/", code::INSECURE),
         ("https://inner.example/", code::BLOCKED_ADDRESS),
         ("https://user@example.org/", code::FAILED),
     ]
@@ -340,9 +343,9 @@ fn only_the_whole_address_the_person_wrote_is_theirs() {
         assert!(!kit.wrote(&s, u), "{u}");
     }
     assert!(!kit.wrote(&SessionId::from("s2"), "https://example.org/Docs"));
-    // A user name or plain text in what they wrote counts for nothing.
+    // A user name counts for nothing; a plain address is its secure form.
     kit.said(&s, "http://plain.example/ https://me@private.example/");
-    assert!(!kit.wrote(&s, "https://plain.example/"));
+    assert!(kit.wrote(&s, "https://plain.example/"));
     assert!(!kit.wrote(&s, "https://private.example/"));
 
     // The newest 256 are kept: the oldest goes first.
@@ -362,7 +365,7 @@ fn a_long_page_with_long_lines_is_read_in_parts_that_fit_and_cover_it() {
     let mut body = "\u{1F600}é".repeat(20_000);
     body.push('\n');
     body.push_str(&"word ".repeat(10_000));
-    let long_path = format!("https://example.org/{}", "p".repeat(5000));
+    let long_path = format!("https://example.org/{}", "p".repeat(2000));
     egress.serve(&long_path, &"T\u{1F600}".repeat(10_000), &body);
     egress.redirect("https://example.org/start", &long_path);
     let cap = 1024;
@@ -413,8 +416,9 @@ impl SearchProvider for Flood {
     ) -> harness_core::future::BoxFuture<'a, WebResult<Vec<SearchHit>>> {
         let hit = |i: usize| SearchHit {
             title: format!("Title {i} {}", "\u{1F600}".repeat(3000)),
-            address: format!("https://example.org/{}", "a".repeat(9000)),
+            address: format!("https://example.org/{i}/{}", "a".repeat(2000)),
             snippet: "snip ".repeat(4000),
+            published: None,
         };
         Box::pin(async move { Ok((0..50).map(hit).collect()) })
     }
@@ -425,7 +429,7 @@ fn a_search_shows_at_most_five_results_whatever_the_provider_gives() {
     let kit = WebKit::new(Arc::new(FakeEgress::new()), Some(Arc::new(Flood)));
     let tools = kit.tools();
     for cap in [None, Some(0), Some(1024), Some(1500), Some(4096)] {
-        let q = Value::object([("query", Value::from("q ".repeat(5000)))]);
+        let q = Value::object([("query", Value::from("q ".repeat(250)))]);
         let done = run(&tools, "web_search", &q, &cx("s1", "c1", cap));
         assert_eq!(code_of(&done), None);
         let out = text(&done);

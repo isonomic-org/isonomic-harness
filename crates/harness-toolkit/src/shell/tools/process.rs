@@ -89,6 +89,7 @@ impl ShellTool {
             confined: self.kit.backend.confined(),
             effects: None,
             also: Vec::new(),
+            adds: Vec::new(),
         };
         let plan = Plan::Process {
             id: p.id.clone(),

@@ -273,6 +273,7 @@ fn typed_confirmation_only_for_what_cannot_be_undone_and_no_grant_allows() {
         confined: false,
         effects: None,
         also: Vec::new(),
+        adds: Vec::new(),
     };
     let cases = [
         (false, GrantAnswer::Ask, Confirm::Typed),

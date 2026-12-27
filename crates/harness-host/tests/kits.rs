@@ -80,6 +80,7 @@ impl Tool for FolderTool {
                 confined: false,
                 effects: None,
                 also: Vec::new(),
+                adds: Vec::new(),
             })
         }))
     }

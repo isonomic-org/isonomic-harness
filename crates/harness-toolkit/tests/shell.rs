@@ -510,6 +510,7 @@ fn long_output_fits_the_cap_with_its_head_and_tail() {
             result_cap: cap,
             turn: None,
             asker: None,
+            approved: false,
             ..cx("s9", n)
         };
         let done = k.go("run_command", &run_in("seq"), &c(1));

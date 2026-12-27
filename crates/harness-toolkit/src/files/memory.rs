@@ -249,6 +249,15 @@ impl MemoryFs {
         }
     }
 
+    /// A file's size, hollow or not; `None` when no file is there.
+    pub fn size(&self, folder: &str, path: &str) -> Option<u64> {
+        match self.state().nodes.get(&(folder.into(), path.into())) {
+            Some(Node::File(b)) => Some(b.len() as u64),
+            Some(Node::Hollow(n)) => Some(*n),
+            _ => None,
+        }
+    }
+
     /// The next change's `at` moment does `what`, once.
     pub fn meddle(&self, at: Moment, what: Meddle) {
         self.state().meddles.push((at, what));

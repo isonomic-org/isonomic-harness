@@ -220,7 +220,12 @@ impl Inner {
     /// What an engine tool knows about the call it serves, with the turn
     /// its `tool.call` was recorded in.
     pub(crate) fn tool_ctx(&self, slot: &Slot, call: &ToolCall) -> ToolCtx {
-        let turn = crate::allows::turn_of(lock(&slot.lp).events(), &call.call);
+        let (turn, approved) = {
+            let lp = lock(&slot.lp);
+            let events = lp.events();
+            let turn = crate::allows::turn_of(events, &call.call);
+            (turn, crate::allows::approved(events, &call.call))
+        };
         ToolCtx {
             session: slot.id.clone(),
             app: slot.app.clone(),
@@ -230,6 +235,7 @@ impl Inner {
             result_cap: slot.result_cap,
             turn,
             asker: None,
+            approved,
         }
     }
 

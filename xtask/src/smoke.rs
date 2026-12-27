@@ -255,6 +255,7 @@ pub fn run() -> Result<(), String> {
                         call: call.call.clone(),
                         now: now_ms(),
                         child: None,
+                        approved: false,
                     };
                     let mut fut = now_tool.call(&call.input, &cx);
                     let waker = std::task::Waker::noop();

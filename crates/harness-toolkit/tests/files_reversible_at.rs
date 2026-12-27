@@ -93,6 +93,7 @@ fn cx(call: &str) -> ToolCtx {
         result_cap: None,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 

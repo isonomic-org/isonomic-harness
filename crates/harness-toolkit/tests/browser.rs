@@ -49,6 +49,7 @@ fn cx_in(session: &str, call: &str, cap: Option<usize>) -> ToolCtx {
         result_cap: cap,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 
@@ -293,12 +294,12 @@ fn every_browser_error_and_bad_field_is_a_result() {
         ("page_open", args([("url", " ")]), "tool.input"),
         (
             "page_open",
-            args([("url", "http://shop.example.org/")]),
+            args([("url", "ftp://shop.example.org/")]),
             code::BLOCKED_ADDRESS,
         ),
         (
             "page_open",
-            args([("url", "shop.example.org")]),
+            args([("url", "javascript:alert(1)")]),
             code::BLOCKED_ADDRESS,
         ),
         (

@@ -16,61 +16,106 @@ use harness_core::kits::web_errors as code;
 /// A secure address, read apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parsed {
-    /// The address as it is fetched: scheme and host in lower case, no
-    /// fragment, the port only when it is not 443.
+    /// The normal form, as it is fetched, shown and compared:
+    /// `https://host[:port]/path[?query]`, scheme and host in lower case,
+    /// no fragment, the port only when it is not 443.
     pub url: String,
     /// The host: a name, or an address literal (IPv6 in brackets).
     pub host: String,
-    /// The port.
-    pub port: u16,
+    /// The port when it is not 443.
+    pub port: Option<u16>,
+    /// The input had no scheme or `http://` and was made `https://`.
+    pub upgraded: bool,
 }
 
-fn bad(what: &str) -> WebError {
-    WebError::new(
-        code::FAILED,
-        format!("{what} Give a full address like https://example.org/page."),
-    )
+const NOT_AN_ADDRESS: &str =
+    "That is not a web address. Give a full address starting with https://.";
+
+fn bad() -> WebError {
+    WebError::new(code::FAILED, NOT_AN_ADDRESS)
 }
 
-/// Read a secure address apart. Anything but `https://` is refused as
-/// insecure; a user name, a space or control character, an empty host or
-/// a port that is not a number is refused as not an address.
+/// The scheme of `url` in lower case and what follows it, or `None` for
+/// text with no scheme: no `://`, and nothing like `name:` before the
+/// first `/` but a host and a port (`example.org:8080`).
+fn scheme(url: &str) -> Option<(String, &str)> {
+    if let Some((s, rest)) = url.split_once("://") {
+        if !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
+        {
+            return Some((s.to_ascii_lowercase(), rest));
+        }
+    }
+    let letters = url.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let (name, after) = url.split_at(letters);
+    let after = after.strip_prefix(':')?;
+    let port = after.split('/').next().unwrap_or("");
+    if letters == 0 || (!port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    // A scheme without `//` is never a web address, whatever its name.
+    Some((format!("{}:", name.to_ascii_lowercase()), after))
+}
+
+/// Read a web address apart, as rules 1.1 to 1.8 of `docs/kits-web.md`
+/// say. `http://` and an address with no scheme are made `https://`, and
+/// say so; any other scheme is refused as insecure. More than
+/// [`MAX_ADDRESS`](super::MAX_ADDRESS) bytes is `tool.input`; a user name,
+/// a space, a control character, an empty label or host, and a bad port
+/// are refused as not an address.
 pub fn parse(url: &str) -> Result<Parsed, WebError> {
-    let url = url.trim();
-    let lower = url.to_ascii_lowercase();
-    let Some(rest) = lower
-        .starts_with("https://")
-        .then(|| &url["https://".len()..])
-    else {
+    let url = url.trim_matches(|c: char| c.is_ascii_whitespace());
+    if url.is_empty() {
         return Err(WebError::new(
-            code::INSECURE,
-            "Only secure addresses are read: the address must start with https://.",
+            "tool.input",
+            "The address is empty. Give a full address starting with https://.",
         ));
+    }
+    if url.len() > super::MAX_ADDRESS {
+        return Err(WebError::new(
+            "tool.input",
+            "The address is over 2,048 bytes. Give a shorter one.",
+        ));
+    }
+    let (rest, upgraded) = match scheme(url) {
+        Some((s, rest)) if s == "https" => (rest, false),
+        Some((s, rest)) if s == "http" => (rest, true),
+        Some((s, _)) => {
+            let shown: String = s.chars().take(16).collect();
+            return Err(WebError::new(
+                code::INSECURE,
+                format!("Only https addresses are read. {shown} is not."),
+            ));
+        }
+        None => (url, true),
     };
-    if url
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    if url.is_empty()
+        || url
+            .chars()
+            .any(|c| (c as u32) < 0x20 || c as u32 == 0x7f || c == ' ' || c == '\\')
     {
-        return Err(bad("The address has a space or a control character."));
+        return Err(bad());
+    }
+    if url.chars().any(char::is_whitespace) {
+        return Err(bad());
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(end);
     if authority.contains('@') {
-        return Err(bad("An address with a user name is not read."));
+        return Err(WebError::new(
+            code::FAILED,
+            "An address with a user name is not read. Remove the part before @.",
+        ));
     }
     let (host, port) = match authority.strip_prefix('[') {
         Some(v6) => {
-            let (inside, after) = v6
-                .split_once(']')
-                .ok_or_else(|| bad("The address's host is not closed."))?;
+            let (inside, after) = v6.split_once(']').ok_or_else(bad)?;
             // After the closing bracket comes a port or nothing: text
             // there is never dropped, the address is refused.
             let port = match after {
                 "" => None,
-                a => Some(
-                    a.strip_prefix(':')
-                        .ok_or_else(|| bad("The address has text after its host."))?,
-                ),
+                a => Some(a.strip_prefix(':').ok_or_else(bad)?),
             };
             (format!("[{inside}]"), port)
         }
@@ -85,7 +130,7 @@ pub fn parse(url: &str) -> Result<Parsed, WebError> {
         None => host.as_str(),
     };
     if inner.contains(['[', ']']) || (inner.len() == host.len() && host.contains(':')) {
-        return Err(bad("The address has no usable host."));
+        return Err(bad());
     }
     let port = match port {
         None | Some("") => 443,
@@ -93,17 +138,25 @@ pub fn parse(url: &str) -> Result<Parsed, WebError> {
             .filter(|p| p.bytes().all(|b| b.is_ascii_digit()))
             .and_then(|p| p.parse::<u16>().ok())
             .filter(|p| *p != 0)
-            .ok_or_else(|| bad("The address's port is not a number."))?,
+            .ok_or_else(bad)?,
     };
-    let host = host.to_ascii_lowercase();
+    // Full-width and ideographic dots are dots.
+    let host: String = host
+        .chars()
+        .map(|c| match c {
+            '\u{ff0e}' | '\u{3002}' | '\u{ff61}' => '.',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect();
     let host = host.strip_suffix('.').unwrap_or(&host).to_owned();
     let plain = host
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || "-._[]:".contains(c));
     // One trailing dot is the root; any other empty label is no host.
     let empty_label = host.contains("..") || host.starts_with('.') || host.ends_with('.');
-    if host.is_empty() || host == "[]" || !plain || empty_label {
-        return Err(bad("The address has no usable host."));
+    let long = host.len() > 253 || host.split('.').any(|l| l.len() > 63);
+    if host.is_empty() || host == "[]" || !plain || empty_label || long {
+        return Err(bad());
     }
     let tail = tail.split('#').next().unwrap_or("");
     let path = match tail {
@@ -111,15 +164,15 @@ pub fn parse(url: &str) -> Result<Parsed, WebError> {
         t if t.starts_with('?') => format!("/{t}"),
         t => t.to_owned(),
     };
-    let shown_port = if port == 443 {
-        String::new()
-    } else {
-        format!(":{port}")
+    let (shown_port, port) = match port {
+        443 => (String::new(), None),
+        p => (format!(":{p}"), Some(p)),
     };
     Ok(Parsed {
         url: format!("https://{host}{shown_port}{path}"),
         host,
         port,
+        upgraded,
     })
 }
 
@@ -336,13 +389,21 @@ pub fn last_two_labels(host: &str) -> String {
     labels[labels.len().saturating_sub(2)..].join(".")
 }
 
-/// Every secure address in a piece of text, as [`parse`] gives them, with
-/// the punctuation a sentence puts after one left off.
+/// Every web address in a piece of text, written with `https://` or
+/// `http://`, in the normal form [`parse`] gives, with the punctuation a
+/// sentence puts after one left off.
 pub fn addresses_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let lower = text.to_ascii_lowercase();
     let mut from = 0;
-    while let Some(i) = lower[from..].find("https://") {
+    let next = |from: usize| {
+        let at = |p: &str| lower[from..].find(p);
+        match (at("https://"), at("http://")) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    };
+    while let Some(i) = next(from) {
         let start = from + i;
         let rest = &text[start..];
         let end = rest

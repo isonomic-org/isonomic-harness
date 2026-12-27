@@ -2,8 +2,11 @@
   "approval.too_large",
   "ask.limit",
   "browser.blocked_address",
+  "browser.dialog_open",
   "browser.failed",
+  "browser.person_control",
   "browser.secret_field",
+  "browser.site_blocked",
   "browser.stale_ref",
   "browser.too_many",
   "browser.unknown_page",
@@ -110,5 +113,9 @@
   "web.failed",
   "web.insecure",
   "web.not_text",
+  "web.rate_limited",
+  "web.redirected",
+  "web.secret_in_address",
+  "web.site_blocked",
   "web.too_large"
 ]

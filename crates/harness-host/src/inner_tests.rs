@@ -326,6 +326,7 @@ fn covered_picks_the_first_scope_a_grant_allows_then_one_that_asks() {
             confined: false,
             effects: None,
             also: also.iter().map(|id| folder(id)).collect(),
+            adds: Vec::new(),
         };
         let answer = m.host.0.covered(&slot, &spec, &mut access);
         (answer, access.scope.id)

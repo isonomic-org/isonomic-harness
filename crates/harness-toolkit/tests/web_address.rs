@@ -139,7 +139,10 @@ fn the_classifier_over_a_table() {
 #[test]
 fn addresses_are_read_apart() {
     let ok = |url: &str| parse(url).map(|p| (p.url, p.host, p.port));
-    let got = |url: &str, host: &str, port: u16| Ok((url.to_owned(), host.to_owned(), port));
+    let got = |url: &str, host: &str, port: u16| {
+        let port = Some(port).filter(|p| *p != 443);
+        Ok((url.to_owned(), host.to_owned(), port))
+    };
     assert_eq!(
         ok("https://Example.ORG"),
         got("https://example.org/", "example.org", 443)
@@ -177,15 +180,24 @@ fn addresses_are_read_apart() {
         ok("https://example.org:443/"),
         got("https://example.org/", "example.org", 443)
     );
+    // Plain and bare addresses are read over https.
+    for url in ["http://example.org/", "HTTP://example.org", "example.org"] {
+        let p = parse(url).expect("upgraded");
+        assert_eq!(
+            (p.url.as_str(), p.upgraded),
+            ("https://example.org/", true),
+            "{url}"
+        );
+    }
+    assert!(!parse("https://example.org/").expect("secure").upgraded);
     for url in [
-        "http://example.org/",
         "ftp://example.org",
-        "example.org",
-        "//example.org",
-        "",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
     ] {
         assert_eq!(parse(url).map_err(|e| e.code), Err(code::INSECURE), "{url}");
     }
+    assert_eq!(parse("").map_err(|e| e.code), Err("tool.input"));
     for url in [
         "https://",
         "https:///path",
@@ -259,7 +271,8 @@ fn addresses_in_a_message() {
         [
             "https://example.org/a",
             "https://example.org/b",
-            "https://example.org/c?x=1"
+            "https://example.org/c?x=1",
+            "https://example.org/d"
         ]
     );
     assert_eq!(
@@ -271,7 +284,9 @@ fn addresses_in_a_message() {
 
 #[test]
 fn the_fake_egress_passes_the_contract() {
-    contract::egress(FakeEgress::new);
+    let ran = contract::egress(FakeEgress::new);
+    ran.assert_complete(contract::EGRESS_ROWS, &[]);
+    assert_eq!(ran.rows, contract::EGRESS_ROWS);
 }
 
 /// A fetcher that looks the name up again as it reads, where the
@@ -319,6 +334,30 @@ impl Bench for LooksUpAgain {
     }
     fn connections(&self) -> Vec<(String, String)> {
         self.0.connections()
+    }
+    fn serve_html(&self, url: &str, html: &str) {
+        self.0.serve_html(url, html);
+    }
+    fn serve_raw(&self, url: &str, kind: Option<&str>, bytes: u64, declare: bool) {
+        self.0.serve_raw(url, kind, bytes, declare);
+    }
+    fn status(&self, url: &str, code: u16) {
+        self.0.status(url, code);
+    }
+    fn rules(&self, host: &str, code: u16, text: &str) {
+        self.0.rules(host, code, text);
+    }
+    fn body_sent(&self, url: &str) -> u64 {
+        self.0.body_sent(url)
+    }
+    fn lookups(&self) -> Vec<String> {
+        self.0.lookups()
+    }
+    fn save_into(&self) -> Option<std::sync::Arc<dyn harness_toolkit::files::FileSystem>> {
+        None
+    }
+    fn saved(&self, _: &str, _: &str) -> Option<u64> {
+        None
     }
 }
 

@@ -170,6 +170,7 @@ impl PageTool {
                     confined: false,
                     effects: None,
                     also: Vec::new(),
+                    adds: Vec::new(),
                 };
                 self.kept.put(&cx.session, &cx.call, target);
                 Ok(access)

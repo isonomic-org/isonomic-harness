@@ -58,6 +58,7 @@ impl Bench {
             result_cap: cap,
             turn: None,
             asker: None,
+            approved: false,
         };
         match wait(t.call(&input, &cx)) {
             ToolOutput::Done(d) => d,
@@ -107,6 +108,7 @@ fn the_tools_that_read_have_no_effect_no_scope_and_no_kit() {
             result_cap: None,
             turn: None,
             asker: None,
+            approved: false,
         };
         assert!(t.access(&Value::Null, &cx).is_none());
     }

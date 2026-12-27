@@ -26,6 +26,7 @@ fn cx(session: &str) -> ToolCtx {
         result_cap: None,
         turn: None,
         asker: None,
+        approved: false,
         session: SessionId::from(session),
         app: AppId::from("chat"),
         call: CallId::from("cal_0001"),

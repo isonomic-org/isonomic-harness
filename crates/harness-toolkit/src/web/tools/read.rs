@@ -1,0 +1,183 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! `read_url`: an address judged as text at the access step; at the run,
+//! a page from the session's cache or a counted, checked and pinned read,
+//! shown in parts that fit the cap, or as the lines that hold `find`.
+
+use super::*;
+use crate::web::parts::{parts, pick};
+use crate::web::text::{find_lines, NEEDS_SCRIPTS, NEEDS_SCRIPTS_OPEN, NO_TEXT, WAS_CUT};
+use crate::web::{Follow, Page, ReadHow};
+
+/// The words of a call's `find`, or `None` when it is empty or absent.
+fn find_of(input: &Value) -> Option<&str> {
+    Some(text(input, "find")).filter(|f| !f.is_empty())
+}
+
+/// What a page's body is before it is cut: its text, the cut line, and
+/// the script hint, which goes first when the page is in more than one
+/// part so it is seen at once.
+fn body_of(page: &Page, browser: bool, budget: usize) -> String {
+    let mut body = match page.text.is_empty() {
+        true => NO_TEXT.to_owned(),
+        false => page.text.clone(),
+    };
+    if (page.cut || page.needs_scripts) && !body.ends_with('\n') {
+        body.push('\n');
+    }
+    if page.cut {
+        body.push_str(WAS_CUT);
+    }
+    if !page.needs_scripts {
+        return body;
+    }
+    let hint = match browser {
+        true => NEEDS_SCRIPTS_OPEN,
+        false => NEEDS_SCRIPTS,
+    };
+    let at_end = format!("{body}{hint}");
+    match parts(&at_end, budget).len() {
+        1 => at_end,
+        _ => format!("{hint}{body}"),
+    }
+}
+
+impl WebTool {
+    pub(super) fn resolve_read(
+        &self,
+        input: &Value,
+        cx: &ToolCtx,
+    ) -> Result<(Access, Resolved), WebError> {
+        let url = text(input, "url");
+        if url.is_empty() {
+            return Err(bad_input(
+                "read_url needs `url`: a full address starting with https://.",
+            ));
+        }
+        from_one(input, "part")?;
+        // Only the address's text is judged here. The name is looked up
+        // when the call runs, after it is allowed: a lookup made before
+        // that would carry a name the model chose out of the machine even
+        // for a call the person then denies.
+        let parsed = self.kit.with(&cx.session, |s| {
+            screen(url, &s.open.sites, &s.private).map_err(refused_on_web)
+        })?;
+        let chosen = match self.kit.wrote(&cx.session, &parsed.url) {
+            true => Chosen::Person,
+            false => Chosen::Model,
+        };
+        let preview = vec![item("Address", parsed.url.as_str())];
+        let resolved = Resolved::Read {
+            app: cx.app.clone(),
+            url: parsed.url,
+            chosen,
+            upgraded: parsed.upgraded,
+        };
+        Ok((web_access("pages", preview), resolved))
+    }
+
+    /// The page at `url`: from the cache when the call asks for a later
+    /// part or a search in the page and a young copy is kept, else read
+    /// and kept.
+    async fn page(
+        &self,
+        input: &Value,
+        cx: &ToolCtx,
+        url: &str,
+        chosen: Chosen,
+    ) -> Result<(Page, bool), WebError> {
+        let later = from_one(input, "part")?.unwrap_or(1) > 1 || find_of(input).is_some();
+        let (cached, sites) = self.kit.with(&cx.session, |s| {
+            let cached = later.then(|| s.cache.get(url, cx.now).cloned()).flatten();
+            (cached, s.open.sites.clone())
+        });
+        if let Some(page) = cached {
+            return Ok((page, true));
+        }
+        let host = parse(url).map(|p| p.host).unwrap_or_default();
+        let admitted = self
+            .kit
+            .with(&cx.session, |s| s.window.admit(&host, cx.now));
+        if let Err(wait) = admitted {
+            return Err(WebError::new(
+                web_errors::RATE_LIMITED,
+                format!("10 requests to {host} in the last minute. Wait {wait} s."),
+            ));
+        }
+        let at = self.kit.egress.check(&cx.app, url).await?;
+        let follow = match cx.approved {
+            true => Follow::SameSite,
+            false => Follow::Any,
+        };
+        let how = ReadHow {
+            chosen,
+            follow,
+            sites: &sites,
+        };
+        let page = self.kit.egress.read_with(&at, how).await?;
+        self.kit
+            .with(&cx.session, |s| s.cache.put(url, cx.now, page.clone()));
+        Ok((page, false))
+    }
+
+    pub(super) async fn read(
+        &self,
+        input: &Value,
+        cx: &ToolCtx,
+        url: &str,
+        chosen: Chosen,
+        upgraded: bool,
+    ) -> ToolDone {
+        let cap = cap(cx);
+        let (page, cached) = match self.page(input, cx, url, chosen).await {
+            Ok(p) => p,
+            Err(e) => return fail(e, cap),
+        };
+        let mut head = String::new();
+        if !page.title.trim().is_empty() {
+            head.push_str(&clip(page.title.trim(), 120));
+            head.push('\n');
+        }
+        let address = crate::web::secret::hide_credentials(&page.url);
+        head.push_str(&clip(&address, 300));
+        if upgraded {
+            head.push_str(" (read over https)");
+        }
+        head.push('\n');
+        let budget = room(cap, head.len());
+        let browser = self.kit.with(&cx.session, |s| s.open.browser);
+        let whole = body_of(&page, browser, budget);
+        let body = match find_of(input) {
+            None => whole,
+            Some(find) => match find_lines(&whole, find, budget) {
+                found if found.is_empty() => {
+                    format!("Nothing on the page contains \"{}\".\n", clip(find, 80))
+                }
+                found => found,
+            },
+        };
+        let wanted = from_one(input, "part").unwrap_or(None);
+        let part = match pick(&body, budget, wanted) {
+            Ok(p) => p,
+            Err(n) => return no_such_part(n),
+        };
+        let mut done = ToolDone::ok(clip(&format!("{head}{}{}", part.line, part.text), cap));
+        let chosen_by = match chosen {
+            Chosen::Person => "person",
+            Chosen::Model => "model",
+        };
+        done.meta = Some(Value::object([
+            ("scope", Value::from("pages")),
+            ("backend", Value::from(self.kit.egress.backend())),
+            ("address", Value::from(page.url.as_str())),
+            ("part", Value::from(part.number as u64)),
+            ("parts", Value::from(part.of as u64)),
+            ("chosen_by", Value::from(chosen_by)),
+            ("redirects", Value::from(u64::from(page.redirects))),
+            ("cached", Value::from(cached)),
+            ("cut", Value::from(page.cut)),
+        ]));
+        done
+    }
+}
