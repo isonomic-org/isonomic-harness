@@ -7,7 +7,10 @@
 //! keeps what it was asked, so a test can read the commands, the stop
 //! requests and the confinement each command came with.
 
-use super::{Command, Confinement, Ended, ExecBackend, ExecError, ExecResult};
+mod knobs;
+
+use super::refused::Refused;
+use super::{Command, Confinement, Ended, Enforcement, ExecBackend, ExecError, ExecResult};
 use super::{Output, Process, Progress, Ran};
 use harness_core::future::{ready, BoxFuture};
 use harness_core::shell::{errors as code, PROCESS_MAX};
@@ -100,6 +103,7 @@ struct State {
     stops: Vec<(SessionId, String)>,
     unconfined: bool,
     limit: Option<usize>,
+    knobs: knobs::Knobs,
 }
 
 /// The scripted backend.
@@ -284,6 +288,19 @@ impl ExecBackend for ScriptedExec {
         self.never.clone()
     }
 
+    fn enforcement(&self) -> Enforcement {
+        let set = lock(&self.state).knobs.enforcement;
+        set.unwrap_or(if self.confined {
+            Enforcement::Full
+        } else {
+            Enforcement::None
+        })
+    }
+
+    fn refused(&self, session: &SessionId, call: &CallId) -> Vec<Refused> {
+        lock(&self.state).knobs.take(session, call)
+    }
+
     fn run<'a>(&'a self, command: &'a Command) -> BoxFuture<'a, ExecResult<Ran>> {
         let mut st = lock(&self.state);
         if st.unconfined {
@@ -291,6 +308,9 @@ impl ExecBackend for ScriptedExec {
                 code::UNCONFINED,
                 "The command did not run: it could not be confined on this computer.",
             )));
+        }
+        if st.knobs.runner_fails {
+            return ready(Err(ExecError::new(code::UNCONFINED, super::RUNNER_FAILED)));
         }
         let running = st.procs.get(&command.session).map_or(0, Vec::len);
         if running >= st.limit.unwrap_or(PROCESS_MAX) {
@@ -302,7 +322,12 @@ impl ExecBackend for ScriptedExec {
             )));
         }
         st.ran.push(command.clone());
-        let step = st.script.get(&command.command).cloned();
+        st.knobs.ran(&command.session, &command.call);
+        let mut step = st.script.get(&command.command).cloned();
+        if step.is_none() && command.command == "env" {
+            let output = st.knobs.env();
+            step = Some(Step::Exit { code: 0, output });
+        }
         let step = step.unwrap_or_else(|| {
             let name = command.command.split_whitespace().next().unwrap_or("");
             Step::Exit {

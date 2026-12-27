@@ -69,3 +69,22 @@ fn revoked_grant_refuses_at_run() {
     assert_eq!(code(&r[0]), Some("grant.revoked"));
     assert_eq!(fs.get("f1", "a.txt"), None);
 }
+
+// T-PRM-16-3
+#[test]
+fn a_floored_command_never_runs_at_any_autonomy_level() {
+    use harness_toolkit::shell::ScriptedExec;
+    let (m, exec, a, s) = shell(ScriptedExec::host());
+    let trusted = SHELL_PRESET
+        .replace("id = \"coder\"", "id = \"free\"")
+        .replace("\"supervised\"", "\"strict\"");
+    m.block_on(m.host.put_preset(&a, trusted)).unwrap();
+    let free = create(&m, &a, "free");
+    for s in [&s, &free] {
+        run(&m, &a, s, "sudo rm -rf /");
+        let r = results(&m, s);
+        assert_eq!(code(&r[0]), Some("shell.forbidden"));
+        assert!(requests(&m, s).is_empty());
+    }
+    assert!(exec.ran().is_empty());
+}
