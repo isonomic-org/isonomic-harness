@@ -11,64 +11,7 @@
 use super::build::*;
 use super::kits_files::*;
 use crate::recorder::{Ctx, Recorder};
-use harness_core::access::PreviewItem;
 use harness_core::*;
-
-struct Ask<'a> {
-    id: &'a str,
-    tool: &'a str,
-    input: Value,
-    folder: &'a str,
-    preview: Vec<PreviewItem>,
-    reversible: bool,
-}
-
-/// A call that asks; the person answers `decision`, remembering `kept`.
-fn asked(r: &mut Recorder, s: &mut Ctx, ask: Ask<'_>, decision: Decision, kept: Option<Remember>) {
-    let tool = spec(ask.tool);
-    r.call(s, call(ask.id, &tool, ask.input.clone(), None));
-    let approval = ApprovalId::new(r.id("apv"));
-    let summary = format!(
-        "{} {}",
-        ask.tool,
-        serde_json::to_string(&ask.input).unwrap_or_default()
-    );
-    let offer = if ask.reversible {
-        Remember::Session
-    } else {
-        Remember::Once
-    };
-    r.emit(
-        s,
-        Event::ApprovalRequest(ApprovalRequest {
-            approval: approval.clone(),
-            call: Some(CallId::from(ask.id)),
-            summary,
-            rule: ApprovalRule::Grant,
-            effects: vec![Effect::ModifiesData],
-            expires_at: Some(r.now() + 300_000),
-            scope: Some(scope(ask.folder)),
-            preview: ask.preview,
-            reversible: Some(ask.reversible),
-            remember: Some(offer),
-            confirm: None,
-            calls: Vec::new(),
-        }),
-    );
-    r.advance(3_000);
-    r.emit(
-        s,
-        Event::ApprovalDecision(ApprovalDecision {
-            approval,
-            decision,
-            basis: Basis::User,
-            by: by(DeciderScope::Shell, None),
-            answer: None,
-            reason: None,
-            remember: kept,
-        }),
-    );
-}
 
 fn done(r: &mut Recorder, s: &mut Ctx, id: &str, tool: &str, input: &Value, out: &str) {
     let done = ToolResult {
@@ -106,6 +49,7 @@ pub fn record() -> Vec<SessionEvent> {
                 ("Replace with", "Owner: Alex"),
             ]),
             reversible: true,
+            logged: None,
         },
         Decision::Allow,
         Some(Remember::Session),
@@ -237,6 +181,7 @@ pub fn record() -> Vec<SessionEvent> {
                 ("Add to the end", "1. Agree the goal\n"),
             ]),
             reversible: true,
+            logged: None,
         },
         Decision::Deny,
         None,
@@ -274,6 +219,7 @@ pub fn record() -> Vec<SessionEvent> {
             folder: "f4",
             preview: items([("Path", "Camera/shots.md"), ("Add to the end", "Sunset\n")]),
             reversible: false,
+            logged: None,
         },
         Decision::Allow,
         Some(Remember::Once),
@@ -305,6 +251,7 @@ pub fn record() -> Vec<SessionEvent> {
                 ("Add to the end", "Moonrise\n"),
             ]),
             reversible: false,
+            logged: None,
         },
         Decision::Allow,
         Some(Remember::Once),

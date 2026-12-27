@@ -57,7 +57,7 @@ impl Session {
     /// no policy check, no approval and no run. Then the turn ends.
     pub(crate) fn wrap_up_calls(&mut self, step: Step) {
         let refused = ToolDone::error(runtime::errors::TOOL_NOT_NOW, runtime::NO_CALL_NOW);
-        self.refuse_calls(&step, &refused);
+        self.refuse_calls(&step, &refused, false);
         self.end_step(step.id, StepOutcome::Complete, Some(step.usage));
         self.end_turn(TurnStop::Done, None, None, None);
     }

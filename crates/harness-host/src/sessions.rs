@@ -59,14 +59,9 @@ impl Inner {
         from: Option<&SessionId>,
     ) -> Arc<Slot> {
         let now = self.now();
-        let kits: Vec<String> = cfg
-            .tools
-            .iter()
-            .filter(|t| crate::recall::offered_by_name(t))
-            .map(|t| t.name.clone())
-            .collect();
         let result_cap = self.result_cap(&cfg);
-        let registry = self.registry_for(preset, (&meta.app, &meta.id), &kits);
+        let registry = self.slot_registry(preset, (&meta.app, &meta.id), &cfg);
+        let lp = self.gated(lp, &meta.id);
         self.opened(&meta.id, from, lp.events());
         Arc::new(Slot {
             id: meta.id.clone(),
@@ -93,6 +88,8 @@ impl Inner {
             tools: Default::default(),
             calls: Mutex::default(),
             captures: Mutex::default(),
+            revisions: Mutex::new(self.revisions()),
+            step_bytes: Default::default(),
         })
     }
 
@@ -103,9 +100,7 @@ impl Inner {
         (profile, model): (Option<Profile>, Option<&str>),
         limits: Option<harness_policy::Limits>,
     ) -> harness_loop::Config {
-        let kits = self.kit_tools(preset, app, session, profile.as_ref(), model);
-        let specs = self.registry_for(preset, (app, session), &kits).specs();
-        let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs);
+        let mut cfg = self.offered_config(preset, (app, session), (profile, model));
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
         }
@@ -471,9 +466,9 @@ impl Host {
                 title: parent_meta.title.clone(),
                 ..parent_meta
             };
-            let preset = slot.cfg.preset.clone();
+            me.forked(&id, seq, &child, prefix).await;
             let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
-            let new = me.new_slot(meta, lp, cfg, opt_in, &preset, Some(&id));
+            let new = me.new_slot(meta, lp, cfg, opt_in, &slot.cfg.preset, Some(&id));
             lock(&new.outbox).extend(outs);
             let new = me.admit(&child, new, Read::Log(read_at))?;
             me.flush(&new).await;

@@ -146,6 +146,9 @@ pub struct Policy {
     pub autonomy: Autonomy,
     /// Tools pre-approved for outward action (never for the three-flag rule).
     pub allow_outward: Vec<String>,
+    /// Judge a client tool that declares no effect as acting outward and
+    /// taking in outside content. Off by default: a rule change.
+    pub undeclared_client_effects: bool,
 }
 
 /// What resolving and the grant check said about a kit call (a tool with
@@ -159,6 +162,19 @@ pub struct Resolved<'a> {
 }
 
 impl Policy {
+    /// Whether `spec` is a client tool with no declared effect that the
+    /// switch `undeclared_client_effects` judges as acting outward. The
+    /// ask tools are exempt.
+    fn undeclared(&self, spec: &ToolSpec) -> bool {
+        let ask = harness_core::ask::ASK_SPECS
+            .iter()
+            .any(|a| a.name == spec.name);
+        self.undeclared_client_effects
+            && spec.kind == ToolKind::Client
+            && spec.effects.is_empty()
+            && !ask
+    }
+
     /// Judge a call to `spec` given the session's flags: a tool without a
     /// scope, as [`judge`](Self::judge) with nothing resolved.
     pub fn evaluate(&self, spec: &ToolSpec, flags: &Flags) -> Verdict {
@@ -176,7 +192,11 @@ impl Policy {
             return Verdict::Deny(reason.clone());
         }
         let access = resolved.map(|r| r.access);
-        let effects = Access::narrow(access, &spec.effects);
+        let undeclared = [Effect::ActsOutward, Effect::IngestsUntrustedContent];
+        let effects = match self.undeclared(spec) {
+            true => undeclared.to_vec(),
+            false => Access::narrow(access, &spec.effects),
+        };
         let has = |e: Effect| effects.contains(&e);
         let confined = access.is_some_and(|a| a.confined);
         if has(Effect::ActsOutward) && flags.three_flag() {

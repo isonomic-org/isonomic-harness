@@ -244,3 +244,16 @@ from its first publication; every such change is also in `status.md`.
 - **Tool lists change between turns**: tools registered while a turn
   runs are offered from the next turn on, so a turn's steps all send the
   same tools and system text.
+- **Tools** (`docs/tools.md`): the offer is made by bytes
+  per profile; `harness_loop::Config` gains `findable` (the tools reached
+  through `find_tool`), `width` (calls of a step running at once) and
+  `left_out_line`; a re-offer at a turn boundary goes to the loop as
+  `Input::Offer`. `Deps.results` is where cut results are kept for
+  `result_read` (a `MemoryResults` unless set). A step's results share
+  `step_result_bytes`; a result of a tool that `keeps()` is kept before
+  it is cut. A call's own deadline is armed when it runs and paused by
+  nothing else (`harness_host::deadline`). `MemoryHost::builder()`
+  takes `.results(store)`, `.tools(tools)` and `.connections(service)`,
+  which registers `harness_toolkit::ConnectorsKit` over it. Every
+  session of a host with that kit has the connector gate as a loop link
+  (`harness_loop::Link::Ask` from `pre_tool`).

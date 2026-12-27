@@ -5,6 +5,8 @@
 //! and checks the invariants every scenario must keep.
 #![allow(dead_code)]
 
+pub mod specs;
+
 use harness_core::*;
 use harness_log::history::{history, request_for};
 use harness_log::{Message, ModelEvent, ModelRequest, ModelStop, Part};

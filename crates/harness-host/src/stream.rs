@@ -6,6 +6,7 @@
 //! stream that never yields again. Task handles the host keeps.
 
 use crate::cancel::unless_cancelled;
+use crate::connector_gate::calls_act;
 use crate::exec::lock;
 use crate::host::{Inner, Slot};
 use crate::traits::*;
@@ -23,6 +24,9 @@ impl Inner {
         step: StepId,
         request: harness_log::ModelRequest,
     ) {
+        // A new step: its results share the step's bytes afresh.
+        slot.step_bytes
+            .store(0, std::sync::atomic::Ordering::SeqCst);
         let token = CancelToken::new();
         let gen = {
             // Under the lock `stop_work` takes the tokens with: a session
@@ -61,9 +65,16 @@ impl Inner {
                     return;
                 }
             };
+            // The turn's view of the connections, taken at the reply's
+            // first connector call, before the loop reads it.
+            let mut viewed = false;
             let mut stream = model.stream(request, token.clone());
             while let Some(item) = unless_cancelled(&token, next(&mut stream)).await {
                 let Some(item) = item else { break };
+                if !viewed && item.as_ref().is_ok_and(calls_act) {
+                    viewed = true;
+                    unless_cancelled(&token, me.take_connections(&s, &step)).await;
+                }
                 if token.is_cancelled() || s.gen.load(SeqCst) != gen {
                     return;
                 }

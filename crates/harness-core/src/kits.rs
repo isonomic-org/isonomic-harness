@@ -7,8 +7,12 @@
 //! it acts on, whether it is a core tool, and the revision that added it.
 //! The tools themselves live in harness-toolkit.
 
+pub mod connectors;
+pub mod runtime;
 pub mod web;
 
+pub use connectors::{connection_errors, CONNECTION_SPECS};
+pub use runtime::{runtime_spec_bytes, tool_errors, PlainSpec, RESERVED, RUNTIME_SPECS};
 pub use web::{browser_errors, screen_specs, web_errors, BROWSER_SPECS, SCREEN_NAMES, WEB_SPECS};
 
 use crate::kinds::{Concurrency, Effect, ScopeKind, ToolKind};
@@ -21,7 +25,7 @@ use crate::value::Value;
 pub struct KitField {
     /// Its name.
     pub name: &'static str,
-    /// `string`, `integer` or `boolean`.
+    /// `string`, `integer`, `number` or `boolean`.
     pub kind: &'static str,
     /// What the model puts there, short.
     pub description: &'static str,
@@ -55,27 +59,10 @@ pub struct KitSpec {
 impl KitSpec {
     /// The spec as offered to the model.
     pub fn tool_spec(&self) -> ToolSpec {
-        let props = self.fields.iter().map(|f| {
-            let field = Value::object([
-                ("type", Value::from(f.kind)),
-                ("description", Value::from(f.description)),
-            ]);
-            (f.name, field)
-        });
-        let required: Vec<&str> = self
-            .fields
-            .iter()
-            .filter(|f| f.required)
-            .map(|f| f.name)
-            .collect();
         ToolSpec {
             name: self.name.into(),
             description: self.description.into(),
-            input_schema: Value::object([
-                ("type", Value::from("object")),
-                ("properties", Value::object(props)),
-                ("required", Value::from(required)),
-            ]),
+            input_schema: flat_schema(self.fields),
             kind: ToolKind::Engine,
             effects: self.effects.to_vec(),
             concurrency: self.concurrency.clone(),
@@ -92,7 +79,29 @@ impl KitSpec {
     }
 }
 
-const fn field(
+/// The input schema of flat fields: an object with each field's type and
+/// description, and the required ones listed.
+pub(crate) fn flat_schema(fields: &[KitField]) -> Value {
+    let props = fields.iter().map(|f| {
+        let field = Value::object([
+            ("type", Value::from(f.kind)),
+            ("description", Value::from(f.description)),
+        ]);
+        (f.name, field)
+    });
+    let required: Vec<&str> = fields
+        .iter()
+        .filter(|f| f.required)
+        .map(|f| f.name)
+        .collect();
+    Value::object([
+        ("type", Value::from("object")),
+        ("properties", Value::object(props)),
+        ("required", Value::from(required)),
+    ])
+}
+
+pub(crate) const fn field(
     name: &'static str,
     kind: &'static str,
     description: &'static str,
@@ -106,12 +115,7 @@ const fn field(
     }
 }
 
-const PATH: KitField = field(
-    "path",
-    "string",
-    "A linked folder's name, then the path inside it, like Design/notes.md",
-    true,
-);
+const PATH: KitField = field("path", "string", "Like Design/notes.md", true);
 const READ: &[Effect] = &[Effect::ReadsPrivateData];
 const READ_IN: &[Effect] = &[Effect::ReadsPrivateData, Effect::IngestsUntrustedContent];
 const CHANGE: &[Effect] = &[Effect::ModifiesData];
@@ -145,18 +149,18 @@ const fn files(
 pub const FILES_SPECS: &[KitSpec] = &[
     files(
         "list_dir",
-        "List a folder: one line per entry with its size and date. An empty path lists the linked folders.",
+        "List a folder, one line per entry with size and date. An empty path lists the linked folders.",
         &[
             field(
                 "path",
                 "string",
-                "A folder, like Design/icons; empty for the linked folders",
+                "Folder like Design/icons, or empty",
                 true,
             ),
             field(
                 "after",
                 "string",
-                "Continue after this name, from the last listing",
+                "Continue after this name",
                 false,
             ),
         ],
@@ -165,23 +169,23 @@ pub const FILES_SPECS: &[KitSpec] = &[
     ),
     files(
         "read_file",
-        "Read a text file, as much as fits. The header says which lines are shown and where to go on.",
+        "Read a text file, as much as fits. The header says where to go on.",
         &[
             PATH,
             field("from_line", "integer", "First line to show, from 1", false),
-            field("lines", "integer", "How many lines to show at most", false),
+            field("lines", "integer", "Most lines to show", false),
         ],
         READ_IN,
         true,
     ),
     files(
         "search_files",
-        "Find files by name, or lines that contain some plain text, under a folder.",
+        "Find files by name, or lines by plain text, under a folder.",
         &[
-            field("path", "string", "The folder to search, like Design", true),
-            field("query", "string", "The name or the text to find", true),
-            field("in", "string", "names or text; names when left out", false),
-            field("after", "integer", "Results already shown", false),
+            field("path", "string", "Folder to search, like Design", true),
+            field("query", "string", "What to find", true),
+            field("in", "string", "names or text", false),
+            field("after", "integer", "From the last result", false),
         ],
         READ_IN,
         true,
@@ -191,19 +195,19 @@ pub const FILES_SPECS: &[KitSpec] = &[
         "Create or replace a text file with the whole text, or add text to its end.",
         &[
             PATH,
-            field("text", "string", "The whole new text, or the text to add", true),
-            field("append", "boolean", "Add to the end instead of replacing", false),
+            field("text", "string", "Whole new text, or text to add", true),
+            field("append", "boolean", "Add to the end", false),
         ],
         CHANGE,
         false,
     ),
     files(
         "edit_file",
-        "Replace one place in a text file. find must match exactly one place; give more lines if it matches more.",
+        "Replace one place in a text file. find must match one place; if not, give more lines.",
         &[
             PATH,
-            field("find", "string", "The text to find, copied from the file", true),
-            field("replace", "string", "What to put in its place", true),
+            field("find", "string", "Text from the file", true),
+            field("replace", "string", "The new text", true),
         ],
         CHANGE,
         false,
@@ -231,7 +235,7 @@ pub const FILES_SPECS: &[KitSpec] = &[
         &[field(
             "path",
             "string",
-            "The changed file or folder, like Design/notes.md; empty for the latest change",
+            "Like Design/notes.md; empty: the latest",
             true,
         )],
         CHANGE,
@@ -318,7 +322,7 @@ mod tests {
             assert!(s.description.chars().count() <= 140, "{}", s.name);
             for f in s.fields {
                 assert!(["string", "integer", "boolean"].contains(&f.kind));
-                assert!(f.description.chars().count() <= 80, "{}.{}", s.name, f.name);
+                assert!(f.description.chars().count() <= 40, "{}.{}", s.name, f.name);
             }
             let t = s.tool_spec();
             assert_eq!(t.scope, Some(ScopeKind::Folder));

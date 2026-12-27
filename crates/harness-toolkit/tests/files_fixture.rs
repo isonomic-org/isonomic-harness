@@ -41,6 +41,8 @@ fn replay(fixture: Fixture) -> (usize, Arc<MemoryFs>) {
                     now: 0,
                     child: None,
                     result_cap: Some(seed::CAP),
+                    turn: None,
+                    asker: None,
                 };
                 let access = wait(t.access(&c.input, &cx).unwrap());
                 open.insert(c.call.clone(), (c, cx, access));

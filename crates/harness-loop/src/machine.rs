@@ -51,7 +51,7 @@ pub struct Session {
     pub(crate) client_gone: bool,
     pub(crate) out: Vec<Output>,
     /// A tool list taken while a turn was open, for the next turn.
-    pub(crate) pending_tools: Option<Vec<ToolSpec>>,
+    pub(crate) pending_tools: Option<(Vec<ToolSpec>, Option<pending::Found>)>,
     /// The person asked for a compaction: the next reply step's plan makes
     /// it and clears the mark.
     pub(crate) compact_mark: bool,
@@ -88,7 +88,10 @@ impl Session {
     /// then the skill catalog when the session has one.
     pub(crate) fn preset_prompt(&self) -> String {
         let cfg = &self.cfg;
-        let mut text = cfg.preset.system_prompt_for(!cfg.tools.is_empty());
+        let tools = !cfg.tools.is_empty();
+        let mut text = cfg
+            .preset
+            .system_prompt_with(tools, cfg.left_out_line.as_deref());
         for section in [cfg.catalog(), cfg.skills.as_deref()].into_iter().flatten() {
             text.push_str(if text.is_empty() { "" } else { "\n\n" });
             text.push_str(section);
@@ -249,7 +252,12 @@ impl Session {
             Input::Answer(a) => self.answer(a),
             Input::ClientGone => self.client_gone(),
             Input::ClientBack => self.client_back(),
-            Input::Tools(specs) => self.take_tools(specs),
+            Input::Tools(specs) => self.take_tools(specs, None),
+            Input::Offer {
+                tools,
+                findable,
+                left_out_line,
+            } => self.take_tools(tools, Some((findable, left_out_line))),
             Input::Rename(title) => {
                 self.titled = true;
                 self.emit(

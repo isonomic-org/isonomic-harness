@@ -75,7 +75,10 @@ fn item(label: &str, value: &str) -> PreviewItem {
 
 /// The meta a shell result carries: the scope, the backend, the facts of
 /// this call, and the processes the session has running after it.
-fn meta<const N: usize>(facts: [(&str, Value); N], running: &[(&str, &str)]) -> Option<Value> {
+pub(super) fn meta<const N: usize>(
+    facts: [(&str, Value); N],
+    running: &[(&str, &str)],
+) -> Option<Value> {
     let listed = running.iter().map(|(id, command)| {
         Value::object([
             ("process", Value::from(*id)),
@@ -91,7 +94,7 @@ fn meta<const N: usize>(facts: [(&str, Value); N], running: &[(&str, &str)]) -> 
     Some(Value::object(all))
 }
 
-fn open(r: &mut Recorder, s: &mut Ctx, says: &str, first: bool) {
+pub(super) fn open(r: &mut Recorder, s: &mut Ctx, says: &str, first: bool) {
     r.turn(s, Cause::User, None);
     r.user(s, says);
     r.context_with(s, None, vec![FOLDER.1.to_owned()]);
@@ -106,7 +109,7 @@ fn next(r: &mut Recorder, s: &mut Ctx, says: &str) {
     r.reply(s, text(says), StopReason::ToolUse, None);
 }
 
-fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
+pub(super) fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
     r.end_step(s, StepOutcome::ToolCalls);
     r.step(s, Purpose::Reply, None);
     r.reply(s, text(answer), StopReason::End, None);
@@ -117,7 +120,7 @@ fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
 
 /// A command: its call, the request with the whole command, and the
 /// person's answer. Nothing is remembered, whatever the answer.
-fn asked(
+pub(super) fn asked(
     r: &mut Recorder,
     s: &mut Ctx,
     id: &str,
@@ -172,7 +175,14 @@ fn asked(
     );
 }
 
-fn done(r: &mut Recorder, s: &mut Ctx, id: &str, out: &str, meta: Option<Value>, ms: u64) {
+pub(super) fn done(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    id: &str,
+    out: &str,
+    meta: Option<Value>,
+    ms: u64,
+) {
     let done = ToolResult {
         meta,
         ..result(id, ToolOutcome::Ok, text(out))

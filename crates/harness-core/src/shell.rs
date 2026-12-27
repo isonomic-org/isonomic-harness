@@ -58,24 +58,24 @@ const fn shell(
 pub const SHELL_SPECS: &[KitSpec] = &[
     shell(
         "run_command",
-        "Run a shell command in a linked folder. Gives the exit code and output, or a process id if it is still running.",
+        "Run a shell command in a linked folder. A long one becomes a process.",
         &[
             KitField {
                 name: "path",
                 kind: "string",
-                description: "The linked folder to start in, like Design or Design/site",
+                description: "Linked folder",
                 required: true,
             },
             KitField {
                 name: "command",
                 kind: "string",
-                description: "The whole command, at most 2,000 characters",
+                description: "Max 2,000 characters",
                 required: true,
             },
             KitField {
                 name: "wait_seconds",
                 kind: "integer",
-                description: "Seconds to wait for it to end, 1 to 120; 10 when left out",
+                description: "Default 10; 1 to 120",
                 required: false,
             },
         ],
@@ -128,7 +128,7 @@ mod tests {
             assert!(s.description.chars().count() <= 140, "{}", s.name);
             for f in s.fields {
                 assert!(["string", "integer", "boolean"].contains(&f.kind));
-                assert!(f.description.chars().count() <= 80, "{}.{}", s.name, f.name);
+                assert!(f.description.chars().count() <= 40, "{}.{}", s.name, f.name);
             }
             let t = s.tool_spec();
             assert_eq!(t.scope, Some(ScopeKind::Folder));

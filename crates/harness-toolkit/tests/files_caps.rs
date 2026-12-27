@@ -75,6 +75,8 @@ fn run(tools: &[Arc<dyn Tool>], n: u32, name: &str, input: Value, cap: usize) ->
         now: 0,
         child: None,
         result_cap: Some(cap),
+        turn: None,
+        asker: None,
     };
     let done = match wait(t.access(&input, &cx).unwrap()) {
         Err(d) => d,

@@ -203,6 +203,8 @@ fn cx(session: &str) -> ToolCtx {
         now: 5,
         child: None,
         result_cap: None,
+        turn: None,
+        asker: None,
     }
 }
 

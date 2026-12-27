@@ -83,6 +83,8 @@ fn cx(call: &str, cap: usize) -> ToolCtx {
         now: 0,
         child: None,
         result_cap: Some(cap),
+        turn: None,
+        asker: None,
     }
 }
 

@@ -177,9 +177,10 @@ pub fn record() -> Vec<SessionEvent> {
     let mut bad = call("cal_0002", &tools::now(), Value::Null, None);
     bad.input_raw = Some("{\"zone\": ".into());
     r.call(&mut s, bad);
-    let why = "The input to now was not valid JSON: {\"zone\": ";
+    let why = "The call to now was cut off before its input ended. Make the call again with a \
+               shorter input.";
     let mut refused = result("cal_0002", ToolOutcome::Error, text(why));
-    refused.error = Some(ErrorInfo::new("tool.input", why));
+    refused.error = Some(ErrorInfo::new("tool.cut", why));
     r.display_result(&mut s, refused);
     end_step(&mut r, &mut s, began, StepOutcome::ToolCalls, second);
 

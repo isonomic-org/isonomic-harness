@@ -232,12 +232,12 @@ fn changing_data_results_do_not_count() {
     assert!(d.s.running(), "the turn continues");
 }
 
-/// The fifth denial of a call ends the turn while another call of the step
-/// waits: under its own approval, or under the batch just denied. Each
-/// approval is decided once, in its own turn.
+/// The fifth identical call after four denials is not run, nor asked about:
+/// the turn ends while another call of the step would wait, under its own
+/// approval or under a batch. Each approval is decided once.
 #[test]
 fn a_repeat_stop_decides_each_approval_once() {
-    for (batch, approvals) in [(false, 6), (true, 5)] {
+    for (batch, approvals) in [(false, 4), (true, 4)] {
         let conc = match batch {
             true => Concurrency::Serial,
             false => Concurrency::Parallel,
@@ -258,7 +258,10 @@ fn a_repeat_stop_decides_each_approval_once() {
             } else {
                 d.call_tools(&[one]);
             }
-            let approval = open_approvals(&d).first().expect("it asks").clone();
+            let Some(approval) = open_approvals(&d).first().cloned() else {
+                assert_eq!(i, 4, "only the fifth is not asked about");
+                continue;
+            };
             d.send(Input::Decision(ApprovalDecision {
                 remember: None,
                 approval,

@@ -69,6 +69,31 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-27 — Tools: more tools in less prompt, input repaired, long results kept, connected apps
+
+The tools package (`docs/tools.md`). The offer fits specs in bytes per
+profile and names what is left out in one line; `find_tool` searches
+and runs those. A call's name, input text and types are repaired where
+that is unambiguous and noted in `tool.result.meta`; a fifth identical
+call is refused; three steps of refused calls end the turn. Calls of a
+step run a few at a time; each has its own deadline. Long results are
+cut in the middle with `[cut: N bytes left out]` (the old marker of
+recorded fixtures is kept), share a step budget, and are kept for
+`result_read`. The connectors kit lists and calls connected apps, and
+the connector gate asks first for a connector nobody reviewed
+(`harness_loop::Link::Ask`). No schema revision. New refusals of client
+registrations (names, 800-byte specs). The switch
+`policy.undeclared_client_effects` is a rule change, off. The `Deps`
+fields `files`, `skills`, `web`, `exec` stay deprecated for one release.
+
+Deviations: a re-offer reaches the loop as a new `Input::Offer`;
+`Config::new` runs every call of a step at once unless the host sets a
+width; `ConnectorsKit::new` takes the service only (the host keeps cut
+results); the host's asker and `Input::Ask` are not built, so every
+connector question is declined; two equal calls in one step count once
+for the repeat rule. Open: T-TLS-02-4 (the two-host run of kits-offer),
+T-TLS-25-3, and the not-logged answer test, with the asker.
+
 ## 2026-12-27 — A waiting question survives a restart (#182)
 
 A session whose open turn waits only on an `ask_user` question is no

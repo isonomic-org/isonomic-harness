@@ -9,6 +9,7 @@
 //! dispatched in the same flush or after the calls before it. Each result
 //! must be taken once, the turn must end, and no call is sent to the app.
 
+#![allow(deprecated)]
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
@@ -109,6 +110,7 @@ fn answered_as_logged(n: usize) {
         presets: Arc::new(harness_host::MemoryPresets::default()),
         grants: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         files: None,
         skills: None,
         web: Default::default(),

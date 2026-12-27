@@ -7,10 +7,14 @@
 
 use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::display::{Tier, DISPLAY_SPECS};
-use harness_core::kits::{screen_specs, BROWSER_SPECS, FILES_SPECS, WEB_SPECS};
+use harness_core::kits::{
+    screen_specs, KitField, KitSpec, BROWSER_SPECS, CONNECTION_SPECS, FILES_SPECS, RUNTIME_SPECS,
+    WEB_SPECS,
+};
+use harness_core::offer::bytes::{check_spec, spec_bytes, SPEC_MAX};
 use harness_core::shell::SHELL_SPECS;
 use harness_core::skills::SKILL_SPECS;
-use harness_core::ToolSpec;
+use harness_core::{ToolSpec, Value};
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/specs.json");
 const SKILLS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/skills.json");
@@ -30,15 +34,10 @@ const SHELL_PATH: &str = concat!(
     "/tests/snapshots/specs-shell.json"
 );
 
-/// What the kit and skill specs of the full set should take, in bytes.
-const TARGET: usize = 4608;
-/// What they are held at while they are over `TARGET`. Lower it as specs
-/// are shortened; drop it once the total is within `TARGET`. It was 6003
-/// before `undo_change` (294 bytes) and `search_files`'s `after` (65).
-const HELD: usize = 6362;
-const _: () = assert!(
-    HELD > TARGET,
-    "within the target: check against TARGET alone"
+/// The runtime and connection specs.
+const RUNTIME_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-runtime.json"
 );
 
 /// `specs` against the snapshot at `path`, rewriting it when asked.
@@ -89,30 +88,77 @@ fn every_spec_matches_its_snapshot() {
     web.extend(BROWSER_SPECS.iter().map(|k| k.tool_spec()));
     web.extend(screen_specs());
     check(WEB_PATH, &web);
-    // The model-facing size of the kit and skill specs together. The
-    // full set is meant to fit `TARGET`; these 20 are over it, so
-    // until they are shortened (`docs/status.md`) the check holds them
-    // at `HELD`, the size they have today: no spec may grow.
-    let sized: Vec<ToolSpec> = FILES_SPECS
+}
+
+/// Every kit spec, as offered.
+fn kit_specs() -> Vec<(&'static KitSpec, ToolSpec)> {
+    FILES_SPECS
         .iter()
         .chain(WEB_SPECS)
         .chain(BROWSER_SPECS)
-        .map(|k| k.tool_spec())
-        .chain(SKILL_SPECS.iter().map(|k| k.tool_spec()))
-        .chain(SHELL_SPECS.iter().map(|k| k.tool_spec()))
-        .collect();
-    let bytes: usize = sized
-        .iter()
-        .map(|s| {
-            s.name.len()
-                + s.description.len()
-                + serde_json::to_string(&s.input_schema).unwrap().len()
-        })
-        .sum();
+        .chain(SHELL_SPECS)
+        .map(|k| (k, k.tool_spec()))
+        .collect()
+}
+
+/// Rule 5.2 for one spec's flat fields.
+fn fits_field_limits(name: &str, description: &str, fields: &[KitField]) {
+    assert!(name.len() <= 24, "{name}");
     assert!(
-        bytes <= HELD,
-        "kit and skill specs are {bytes} bytes, held at {HELD} (target {TARGET})"
+        name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+        "{name}"
     );
+    assert!(description.chars().count() <= 140, "{name}");
+    assert!(!description.contains('\n'), "{name}");
+    assert!(fields.len() <= 4, "{name}");
+    for f in fields {
+        assert!(f.description.chars().count() <= 40, "{name}.{}", f.name);
+        let kinds = ["string", "integer", "number", "boolean"];
+        assert!(kinds.contains(&f.kind), "{name}.{}", f.name);
+    }
+}
+
+// T-TLS-01-1
+#[test]
+fn every_kit_spec_fits_the_field_limits() {
+    for (k, spec) in kit_specs() {
+        fits_field_limits(k.name, k.description, k.fields);
+        let props = spec.input_schema.get("properties").unwrap();
+        let Value::Object(props) = props else {
+            panic!()
+        };
+        assert!(props.len() <= 4);
+    }
+    for p in RUNTIME_SPECS.iter().chain(CONNECTION_SPECS) {
+        fits_field_limits(p.name, p.description, p.fields);
+    }
+}
+
+#[test]
+fn every_engine_spec_is_at_most_400_bytes() {
+    let mut all: Vec<ToolSpec> = kit_specs().into_iter().map(|(_, s)| s).collect();
+    all.extend(SKILL_SPECS.iter().map(|k| k.tool_spec()));
+    all.extend(
+        RUNTIME_SPECS
+            .iter()
+            .chain(CONNECTION_SPECS)
+            .map(|p| p.tool_spec()),
+    );
+    for s in &all {
+        assert_eq!(check_spec(s, SPEC_MAX), Ok(()), "{}", s.name);
+    }
+}
+
+#[test]
+fn runtime_specs_match_their_snapshot() {
+    let specs: Vec<ToolSpec> = RUNTIME_SPECS
+        .iter()
+        .chain(CONNECTION_SPECS)
+        .map(|p| p.tool_spec())
+        .collect();
+    let sizes: Vec<usize> = specs.iter().map(spec_bytes).collect();
+    assert_eq!(sizes, [320, 310, 295, 373, 399]);
+    check(RUNTIME_PATH, &specs);
 }
 
 /// The sizes snapshot: spec byte counts by kit.
@@ -123,7 +169,10 @@ const CODES_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots/c
 /// The length of a spec's canonical rendering: its name, its description
 /// and its input schema as compact JSON, the count the size check uses.
 fn rendered(s: &ToolSpec) -> usize {
-    s.name.len() + s.description.len() + serde_json::to_string(&s.input_schema).unwrap().len()
+    let n =
+        s.name.len() + s.description.len() + serde_json::to_string(&s.input_schema).unwrap().len();
+    assert_eq!(n, spec_bytes(s), "{}", s.name);
+    n
 }
 
 /// Every spec harness-core defines, grouped: each kit by its name, then
@@ -151,6 +200,10 @@ fn groups() -> Vec<(&'static str, Vec<ToolSpec>)> {
         let asks = ASK_SPECS.iter().filter(|a| core(a.tier) == keep);
         asks.map(ask_tool_spec).collect()
     };
+    let plain =
+        |list: &[harness_core::kits::PlainSpec]| list.iter().map(|p| p.tool_spec()).collect();
+    kits.push(("runtime", plain(RUNTIME_SPECS)));
+    kits.push(("connectors", plain(CONNECTION_SPECS)));
     kits.push(("display", display(true)));
     kits.push(("ask", asks(true)));
     let mut widgets = display(false);
@@ -228,9 +281,9 @@ fn every_error_code_has_a_snapshot_line() {
 
 #[test]
 fn every_errors_module_lists_each_of_its_codes_once() {
-    use harness_core::kits::{files_errors, web_errors};
+    use harness_core::kits::{connection_errors, files_errors, tool_errors, web_errors};
     use harness_core::{components, runtime, senses, shell};
-    let lists: [&[&str]; 7] = [
+    let lists: [&[&str]; 9] = [
         files_errors::ALL,
         web_errors::ALL,
         harness_core::kits::browser_errors::ALL,
@@ -238,6 +291,8 @@ fn every_errors_module_lists_each_of_its_codes_once() {
         components::CODES,
         runtime::errors::ALL,
         senses::errors::ALL,
+        tool_errors::ALL,
+        connection_errors::ALL,
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");
@@ -248,4 +303,6 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(shell::errors::ALL.len(), 4);
     assert_eq!(runtime::errors::ALL.len(), 17);
     assert_eq!(senses::errors::ALL.len(), 20);
+    assert_eq!(tool_errors::ALL.len(), 13);
+    assert_eq!(connection_errors::ALL.len(), 6);
 }

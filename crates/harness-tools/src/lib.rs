@@ -16,19 +16,35 @@
 //!
 //! Failures are structured results the model can read ([`ToolDone`]).
 
+pub mod ask;
 mod batch;
+mod caught;
 mod client;
+mod coerce;
+pub mod contract;
+pub mod deadline;
+pub mod find;
 mod guard;
 mod kit;
 mod output;
+pub mod parts;
 mod registry;
+pub mod repair;
+pub mod results;
 
+pub use ask::{admit_form, check_answer, AskField, AskForm, AskKind, AskReply, Asker};
 pub use batch::plan_batches;
+pub use caught::{call_caught, panicked};
 pub use client::ClientCalls;
-pub use guard::{guard, GuardFailure, DEPTH_MAX, NODES_MAX};
+pub use coerce::coerce;
+pub use guard::{
+    field_names, guard, schema_field_names, with_fields, GuardFailure, DEPTH_MAX, NODES_MAX,
+};
 pub use kit::Kit;
-pub use output::{limit_output, QuestionSpec, ToolDone, ToolOutput};
-pub use registry::{Entry, Handler, Registry, RegistryError};
+pub use output::{kept_text, limit_kept, limit_output, QuestionSpec, ToolDone, ToolOutput};
+pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
+pub use repair::{hint, parse_input, repair_name, InputText};
+pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 
 use harness_core::access::Access;
 use harness_core::future::BoxFuture;
@@ -52,6 +68,11 @@ pub struct ToolCtx {
     /// capability table; `None` when the session has no kit tools. The
     /// output limit's cut stays the backstop.
     pub result_cap: Option<usize>,
+    /// The turn the call belongs to.
+    pub turn: Option<TurnId>,
+    /// Lets a tool ask the person during the call. `None` when nobody can
+    /// be asked.
+    pub asker: Option<std::sync::Arc<dyn Asker>>,
 }
 
 /// An engine tool.
@@ -61,6 +82,17 @@ pub trait Tool: Send + Sync {
 
     /// Run the tool. Failures are results, never panics.
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput>;
+
+    /// The call's own deadline in milliseconds. `None` or `Some(0)`: the
+    /// default of its kind applies.
+    fn timeout_ms(&self, _input: &Value, _cx: &ToolCtx) -> Option<u64> {
+        None
+    }
+
+    /// Whether a cut result of this tool is kept for `result_read`.
+    fn keeps(&self) -> bool {
+        false
+    }
 
     /// Whether a new session of `app` is offered this tool at all. A tool
     /// with nothing to work on for that app (no connected apps, say) says

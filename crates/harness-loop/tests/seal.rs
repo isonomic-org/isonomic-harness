@@ -47,7 +47,7 @@ fn result_cut_keeps_head_and_tail() {
         .map(|i| (b'a' + (i % 26) as u8) as char)
         .collect();
     let got = recorded(&text);
-    let marker = "\n[… 34464 bytes omitted …]\n";
+    let marker = "\n[cut: 34464 bytes left out]\n";
     let want = format!("{}{marker}{}", &text[..49_152], &text[100_000 - 16_384..]);
     assert_eq!(got.len(), want.len());
     assert!(got == want, "the head, the marker line and the tail");

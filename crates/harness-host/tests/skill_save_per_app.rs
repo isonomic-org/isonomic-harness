@@ -5,6 +5,7 @@
 //! (`ScopeResolver::may_save_skills`), whatever its preset says; a
 //! resolver that does not answer lets every app, as before.
 
+#![allow(deprecated)]
 use harness_core::*;
 use harness_host::*;
 use harness_skills::{MemorySkills, Root, SkillStore};
@@ -100,6 +101,7 @@ impl Rig {
             web: Default::default(),
             exec: None,
             kits: Vec::new(),
+            results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         };
         let mut cfg = memory_config();
         cfg.profile = Some(Profile::Standard);

@@ -40,6 +40,8 @@ pub(crate) struct Turn {
     pub(crate) wrap_up: Option<BudgetHit>,
     /// The turn's finished calls.
     pub(crate) repeats: crate::repeat::Record,
+    /// Steps in a row whose calls were all refused before they could run.
+    pub(crate) strikes: u32,
 }
 
 impl Turn {
@@ -63,6 +65,7 @@ impl Turn {
             cut_calls: 0,
             wrap_up: None,
             repeats: Default::default(),
+            strikes: 0,
         }
     }
 }

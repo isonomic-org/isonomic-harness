@@ -5,8 +5,10 @@
 //! limit while it held calls, whose calls are answered without running,
 //! and an empty reply, asked for again once.
 
+use crate::calls::Prepared;
 use crate::machine::{Phase, Session, Step};
 use crate::*;
+use harness_core::kits::runtime::tool_errors;
 use harness_tools::ToolDone;
 
 /// Message of `model.empty`.
@@ -67,9 +69,12 @@ impl Session {
     /// the second such reply in a row.
     pub(super) fn cut_calls(&mut self, step: Step) {
         let refused = ToolDone::error(runtime::errors::TOOL_CUT_OFF, runtime::CUT_CALL);
-        self.refuse_calls(&step, &refused);
+        self.refuse_calls(&step, &refused, true);
         let id = step.id.clone();
         self.end_step(id, StepOutcome::Complete, Some(step.usage));
+        if self.strike(false) {
+            return;
+        }
         let Some(t) = self.turn.as_mut() else { return };
         t.cut_calls += 1;
         if t.cut_calls >= 2 {
@@ -80,12 +85,22 @@ impl Session {
     }
 
     /// Records each call of `step` and answers it with `refused` at once.
-    pub(crate) fn refuse_calls(&mut self, step: &Step, refused: &ToolDone) {
-        let (_, list) = self.call_records(step);
-        for rec in list {
+    /// In a reply cut at the output limit, a call whose input text did not
+    /// parse is answered as cut off before its input ended.
+    pub(crate) fn refuse_calls(&mut self, step: &Step, refused: &ToolDone, reply_cut: bool) {
+        for (p, _) in self.prepared(step, reply_cut) {
+            let cut = match &p {
+                Prepared::Answered { done, .. } if reply_cut => done
+                    .error
+                    .as_ref()
+                    .is_some_and(|e| e.code == tool_errors::CUT)
+                    .then(|| done.clone()),
+                _ => None,
+            };
+            let rec = p.logged().clone();
             let call = rec.call.clone();
             self.emit(Some(step.id.clone()), Event::ToolCall(rec));
-            let done = refused.clone();
+            let done = cut.unwrap_or_else(|| refused.clone());
             let result = ToolResult {
                 call,
                 outcome: done.outcome,

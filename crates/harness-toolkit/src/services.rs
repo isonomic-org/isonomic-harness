@@ -12,8 +12,9 @@
 
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
+use harness_tools::Asker;
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// A service failure, readable by the model.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,7 +26,8 @@ pub struct ServiceError {
 }
 
 impl ServiceError {
-    fn new(code: &str, message: impl Into<String>) -> Self {
+    /// An error with this code and sentence.
+    pub fn new(code: &str, message: impl Into<String>) -> Self {
         Self {
             code: code.into(),
             message: message.into(),
@@ -119,6 +121,18 @@ impl ArtifactStore for FakeArtifacts {
     }
 }
 
+/// Whether a connection can be used now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnState {
+    /// It can be called.
+    #[default]
+    Ready,
+    /// The person must sign in again; no call is sent.
+    NeedsSignIn,
+    /// It cannot be reached; no call is sent.
+    Offline,
+}
+
 /// A connected app the person authorized, by handle (never a secret).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connection {
@@ -128,6 +142,60 @@ pub struct Connection {
     pub label: String,
     /// Operations it allows.
     pub operations: Vec<String>,
+    /// Whether it can be used now.
+    pub state: ConnState,
+    /// The engine vouches for who operates the connector. Set by the
+    /// engine only.
+    pub verified: bool,
+}
+
+impl Connection {
+    /// A ready, verified connection.
+    pub fn new(handle: &str, label: &str, operations: &[&str]) -> Self {
+        Self {
+            handle: handle.into(),
+            label: label.into(),
+            operations: operations.iter().map(|o| (*o).to_owned()).collect(),
+            state: ConnState::Ready,
+            verified: true,
+        }
+    }
+}
+
+/// One call to a service.
+#[derive(Clone)]
+pub struct ConnCall {
+    /// The app whose connection it is.
+    pub owner: AppId,
+    /// The session the call is of.
+    pub session: SessionId,
+    /// The call's id, which a cancel names.
+    pub call: CallId,
+    /// The connection's handle.
+    pub handle: String,
+    /// The operation's name.
+    pub operation: String,
+    /// The operation's input.
+    pub input: Value,
+    /// The deadline the host armed, when the engine set none of its own.
+    pub deadline_ms: u64,
+    /// Asks the person during the call, when someone can be asked.
+    pub asker: Option<Arc<dyn Asker>>,
+}
+
+impl std::fmt::Debug for ConnCall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnCall")
+            .field("owner", &self.owner)
+            .field("session", &self.session)
+            .field("call", &self.call)
+            .field("handle", &self.handle)
+            .field("operation", &self.operation)
+            .field("input", &self.input)
+            .field("deadline_ms", &self.deadline_ms)
+            .field("asker", &self.asker.is_some())
+            .finish()
+    }
 }
 
 /// One operation a connection offers, as the model is shown it.
@@ -168,6 +236,30 @@ pub trait Connections: Send + Sync {
         operation: &str,
         input: Value,
     ) -> BoxFuture<'_, Result<Value, ServiceError>>;
+    /// Run an operation with what the call carries. Default: `call`.
+    fn call_with(&self, c: ConnCall) -> BoxFuture<'_, Result<Value, ServiceError>> {
+        Box::pin(async move {
+            let ConnCall {
+                owner,
+                handle,
+                operation,
+                input,
+                ..
+            } = c;
+            self.call(&owner, &handle, &operation, input).await
+        })
+    }
+    /// Tell the service to give up a call. Sends one notice; does not
+    /// wait.
+    fn cancel(&self, _session: &SessionId, _call: &CallId) {}
+    /// An engine-set deadline for a connection, in ms.
+    fn deadline_ms(&self, _owner: &AppId, _handle: &str) -> Option<u64> {
+        None
+    }
+    /// Raised when any owner's connections or operations changed.
+    fn revision(&self) -> u64 {
+        0
+    }
 }
 
 /// Fixed connections that echo their input.

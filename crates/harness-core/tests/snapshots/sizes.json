@@ -35,7 +35,7 @@
         "name": "page_read"
       },
       {
-        "bytes": 386,
+        "bytes": 379,
         "name": "page_act"
       },
       {
@@ -43,7 +43,7 @@
         "name": "page_close"
       }
     ],
-    "total": 1058
+    "total": 1051
   },
   "computer": {
     "specs": [
@@ -57,6 +57,23 @@
       }
     ],
     "total": 629
+  },
+  "connectors": {
+    "specs": [
+      {
+        "bytes": 295,
+        "name": "connections"
+      },
+      {
+        "bytes": 373,
+        "name": "connection_read"
+      },
+      {
+        "bytes": 399,
+        "name": "connection_act"
+      }
+    ],
+    "total": 1067
   },
   "display": {
     "specs": [
@@ -82,23 +99,23 @@
   "files": {
     "specs": [
       {
-        "bytes": 346,
+        "bytes": 296,
         "name": "list_dir"
       },
       {
-        "bytes": 412,
+        "bytes": 325,
         "name": "read_file"
       },
       {
-        "bytes": 431,
+        "bytes": 374,
         "name": "search_files"
       },
       {
-        "bytes": 414,
+        "bytes": 336,
         "name": "write_file"
       },
       {
-        "bytes": 442,
+        "bytes": 342,
         "name": "edit_file"
       },
       {
@@ -106,20 +123,33 @@
         "name": "move_path"
       },
       {
-        "bytes": 242,
+        "bytes": 193,
         "name": "trash_path"
       },
       {
-        "bytes": 294,
+        "bytes": 256,
         "name": "undo_change"
       }
     ],
-    "total": 2881
+    "total": 2422
+  },
+  "runtime": {
+    "specs": [
+      {
+        "bytes": 320,
+        "name": "find_tool"
+      },
+      {
+        "bytes": 310,
+        "name": "result_read"
+      }
+    ],
+    "total": 630
   },
   "shell": {
     "specs": [
       {
-        "bytes": 479,
+        "bytes": 333,
         "name": "run_command"
       },
       {
@@ -131,7 +161,7 @@
         "name": "process_stop"
       }
     ],
-    "total": 924
+    "total": 778
   },
   "skills": {
     "specs": [
@@ -144,11 +174,11 @@
         "name": "skill_search"
       },
       {
-        "bytes": 475,
+        "bytes": 390,
         "name": "skill_save"
       }
     ],
-    "total": 1063
+    "total": 978
   },
   "web": {
     "specs": [

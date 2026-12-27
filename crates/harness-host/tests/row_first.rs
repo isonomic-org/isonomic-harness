@@ -8,6 +8,7 @@
 //! The store here reads a subscription each time a row is written, and
 //! keeps one trace of what the subscriber had seen and what each row held.
 
+#![allow(deprecated)]
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_host::*;
@@ -113,6 +114,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
         presets: Arc::new(harness_host::MemoryPresets::default()),
         grants: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         files: None,
         skills: None,
         web: Default::default(),

@@ -57,8 +57,13 @@ fn fixture_calls() -> Vec<Vec<ToolCall>> {
         for e in f.events {
             match e.event {
                 // The skill tools' own calls are not part of the set:
-                // they exist only where skills are offered.
-                Event::ToolCall(c) if !harness_core::skills::is_skill_tool(&c.tool) => {
+                // they exist only where skills are offered. Nor are
+                // `find_tool` calls, which carry the effects of the tool
+                // each one runs.
+                Event::ToolCall(c)
+                    if !harness_core::skills::is_skill_tool(&c.tool)
+                        && c.tool != harness_core::kits::runtime::FIND_TOOL =>
+                {
                     by.entry(e.session).or_default().push(c);
                 }
                 _ => {}

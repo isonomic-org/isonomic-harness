@@ -28,6 +28,9 @@
 //! | wrap-up | A turn that spends its step limit on calls: the notice, a closing answer whose call is refused, and the notice in the next turn's history |
 //! | compact-request | Twelve turns under the budget, then a compaction the person asked for before the next reply |
 //! | dictation | Dictations typed, refused, thrown away, empty and interrupted, a spoken message inside a chat's turn, and a meeting (revision 3) |
+//! | tools-contract | A shell result whose meta holds an exit code, which no model request carries |
+//! | tools-coerce | A call whose input is coerced to its schema and logged as the model wrote it, and a tool name repaired |
+//! | tools-find | Tools left out by bytes named in the system text, found and run through find_tool, with one tool list |
 
 mod approval;
 mod asks;
@@ -54,6 +57,9 @@ mod script;
 pub mod skills_basic;
 mod summary_prefix;
 mod tool_heavy;
+mod tools_coerce;
+mod tools_contract;
+pub mod tools_find;
 mod wrap_up;
 
 use harness_core::*;
@@ -110,7 +116,37 @@ pub fn all() -> Vec<Fixture> {
         wrap_up(),
         compact_request(),
         dictation(),
+        tools_contract(),
+        tools_coerce(),
+        tools_find(),
     ]
+}
+
+/// tools-contract.
+pub fn tools_contract() -> Fixture {
+    Fixture {
+        name: "tools-contract",
+        committed: true,
+        events: tools_contract::record(),
+    }
+}
+
+/// tools-coerce.
+pub fn tools_coerce() -> Fixture {
+    Fixture {
+        name: "tools-coerce",
+        committed: true,
+        events: tools_coerce::record(),
+    }
+}
+
+/// tools-find.
+pub fn tools_find() -> Fixture {
+    Fixture {
+        name: "tools-find",
+        committed: true,
+        events: tools_find::record(),
+    }
 }
 
 /// dictation.

@@ -17,6 +17,7 @@ use std::sync::Arc;
 /// The kits of a host built with `deps`: those the deprecated fields
 /// stand for (files, web, browser, shell, skills, in the order the host
 /// always registered their tools), then `deps.kits`.
+#[allow(deprecated)]
 pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
     use harness_toolkit::{BrowserKit, FilesKit, ShellKit, WebKit};
     let mut kits: Vec<Arc<dyn Kit>> = Vec::new();
@@ -41,6 +42,16 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
     }
     kits.extend(deps.kits.iter().cloned());
     kits
+}
+
+/// `Err("kit name taken: <name>")` for the first name two kits share.
+pub(crate) fn names_free(kits: &[Arc<dyn Kit>]) -> Result<(), String> {
+    for (i, k) in kits.iter().enumerate() {
+        if kits[..i].iter().any(|o| o.name() == k.name()) {
+            return Err(format!("kit name taken: {}", k.name()));
+        }
+    }
+    Ok(())
 }
 
 /// A command backend with no shell tools: only its `end`.
@@ -102,6 +113,29 @@ impl Inner {
         self.kits.iter().filter(of).any(|k| k.stops_calls())
     }
 
+    /// A child was forked from `parent` at `seq` with the history
+    /// `prefix`: before its `open`, every kit hears of it and the child may
+    /// read the results kept for the calls that history holds.
+    pub(crate) async fn forked(
+        &self,
+        parent: &SessionId,
+        seq: Seq,
+        child: &SessionId,
+        prefix: &[SessionEvent],
+    ) {
+        for k in &self.kits {
+            k.fork(parent, seq, child);
+        }
+        let calls: Vec<CallId> = prefix
+            .iter()
+            .filter_map(|e| match &e.event {
+                Event::ToolCall(c) => Some(c.call.clone()),
+                _ => None,
+            })
+            .collect();
+        self.deps.results.link(parent, child, &calls).await;
+    }
+
     /// A session was created or loaded, or forked from `from`.
     pub(crate) fn opened(
         &self,
@@ -138,12 +172,21 @@ impl Inner {
                     recall.heard(e);
                 }
             }
+            if let Output::Event(SessionEvent {
+                event: Event::Compacted(_),
+                ..
+            }) = o
+            {
+                for k in &self.kits {
+                    k.compacted(session);
+                }
+            }
         }
     }
 
     /// A call of the session was cancelled.
     pub(crate) fn stop_in_kits(&self, session: &SessionId, call: &CallId) {
-        for k in &self.kits {
+        for k in self.kits.iter().rev() {
             k.stop(session, call);
         }
     }
@@ -153,17 +196,18 @@ impl Inner {
     /// archived, and every session when the engine stops, leaves nothing
     /// running.
     pub(crate) async fn end_processes(&self, ids: &[SessionId]) {
-        for k in &self.kits {
+        for k in self.kits.iter().rev() {
             k.end(ids).await;
         }
     }
 
-    /// Delete what the kits keep for the sessions; the first failure ends
-    /// it.
+    /// Delete what the kits keep for the sessions, the last kit first, then
+    /// their kept results; the first failure ends it.
     pub(crate) async fn forget_in_kits(&self, ids: &[SessionId]) -> Result<(), String> {
-        for k in &self.kits {
+        for k in self.kits.iter().rev() {
             k.forget(ids).await?;
         }
+        self.deps.results.forget(ids).await;
         Ok(())
     }
 

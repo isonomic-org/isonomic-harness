@@ -190,6 +190,7 @@ impl Inner {
             if s.failed.load(SeqCst) || !lock(&s.lp).running() {
                 continue;
             }
+            self.tick_deadlines(s, now);
             if waiting.contains(&s.id) {
                 let last = s.last_progress.load(SeqCst);
                 self.feed(s, LoopInput::Tick);

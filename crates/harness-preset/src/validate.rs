@@ -263,6 +263,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         policy: Policy {
             autonomy,
             allow_outward: f.policy.allow_outward.clone(),
+            undeclared_client_effects: f.policy.undeclared_client_effects,
         },
         approval_timeout_ms: c.positive("policy.approval_timeout_ms", f.policy.approval_timeout_ms),
         client_timeout_ms: c.positive("policy.client_timeout_ms", f.policy.client_timeout_ms),

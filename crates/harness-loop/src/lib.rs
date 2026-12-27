@@ -23,6 +23,7 @@
 //!   never reach history.
 
 mod ask;
+mod calls;
 mod capture;
 mod client_status;
 mod compact;
@@ -125,6 +126,15 @@ pub struct Config {
     /// the engine measured it with the model's tokenizer. `None`: the
     /// estimate counts 250.
     pub tokens_per_kchar: Option<u32>,
+    /// Tools that passed every offer filter but did not fit, in admission
+    /// order: not shown to the model, reachable through `find_tool`.
+    pub findable: Vec<ToolSpec>,
+    /// Calls of one parallel batch that run at once; with no capability
+    /// row, as many as the step may make.
+    pub width: usize,
+    /// The line naming the findable tools, at the end of the preset's
+    /// tools section.
+    pub left_out_line: Option<String>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -153,6 +163,9 @@ impl Config {
             memory: None,
             components: None,
             tokens_per_kchar: None,
+            findable: Vec::new(),
+            width: tools::MAX_STEP_CALLS,
+            left_out_line: None,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -350,6 +363,10 @@ pub enum Link {
     Pass,
     /// Stop here, with a reason the model or person can read.
     Deny(String),
+    /// From `pre_tool`: ask the person first, for this reason. A call
+    /// policy allows is asked under the autonomy rule; a call the person
+    /// already approved goes on. Elsewhere it is a pass.
+    Ask(String),
 }
 
 /// A link's verdict on a finished call.

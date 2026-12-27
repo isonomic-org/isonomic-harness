@@ -55,6 +55,7 @@ fn policy(autonomy: Autonomy) -> Policy {
     Policy {
         autonomy,
         allow_outward: vec!["pre".into()],
+        undeclared_client_effects: false,
     }
 }
 
