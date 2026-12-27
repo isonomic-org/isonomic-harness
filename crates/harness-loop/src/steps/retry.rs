@@ -16,6 +16,21 @@ use runtime::{RETRY_WAIT_FIRST_MS, RETRY_WAIT_MAX_MS};
 /// once with the window unknown.
 pub(crate) const OVERFLOW_STOP: &str = "The conversation is too long for the model, and making room did not help. Start a new conversation or ask for a shorter answer.";
 
+/// The most retries of a request that timed out: the model server or the
+/// hang watch already waited for it, so it is sent again only as the
+/// step's first retry, and a model that says nothing ends the turn after
+/// two waits instead of three.
+const TIMEOUT_RETRIES: u32 = 1;
+
+/// The most retries `err` may have, of the session's `max`.
+fn retries_for(err: &ErrorInfo, max: u32) -> u32 {
+    if err.code == runtime::errors::MODEL_TIMEOUT {
+        max.min(TIMEOUT_RETRIES)
+    } else {
+        max
+    }
+}
+
 /// The wait before retry number `n` (from 1): doubling from the first
 /// wait, capped; the server's own wait when it named one. `None` when the
 /// server asked for more than the cap, which ends retrying.
@@ -33,7 +48,7 @@ impl Session {
     /// `of`'s request failed; dropped when `of` is not the running step,
     /// or when the step waits for a retry and nothing is in flight.
     pub(crate) fn model_error(&mut self, of: &StepId, err: ErrorInfo) {
-        let max = self.cfg.max_retries;
+        let max = retries_for(&err, self.cfg.max_retries);
         let Some(t) = self.turn.as_mut() else { return };
         let Phase::Model(step) = &mut t.phase else {
             return;
