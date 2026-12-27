@@ -52,6 +52,33 @@ The logged `tool.call` holds what the model wrote; the run call holds
 the found tool and the coerced input. Three steps in a row whose calls
 are all refused end the turn (`loop.bad_calls`).
 
+### Calls written as text
+
+A small model sometimes writes a call in its reply text instead of
+making it. Before a reply step's reply is recorded, such calls are
+taken out of its text (`harness_tools::repair::text_calls`) and added
+after the step's own calls, so the person never sees call syntax:
+
+- Outside Markdown code, a `<tool_call>` block, or a `<function=`
+  block with no wrapper, is a call. Its body is read in the tagged form
+  (`<function=name><parameter=key>value</parameter></function>`: a
+  value that is a JSON object or array is one, any other is text for
+  coercion) or as `{"name": .., "arguments": ..}` (`parameters` too;
+  arguments as an object or its JSON text; fences and commas repaired
+  as above). A block that is not closed runs to the end of the reply.
+- A reply that is nothing but one such object, fenced or not, with no
+  other key, is a call when its name is an offered tool's.
+- Code, fenced or inline, is never read: a reply that shows the tags
+  in code is shown as written. A lone backtick is not code.
+
+Each goes through the steps above; its result's `meta.repaired` is
+`text`. One whose name or input cannot be read is logged under its
+name, or `tool_call`, with `input_raw`, and answered `tool.input`; any
+refusal of one says to make calls as calls. The recorded reply keeps
+the rest of the text and its stream; a block left blank is dropped.
+While the reply streams, text is shown only up to where a call could
+start, and not at all while it could still be one call object.
+
 `find_tool {query}` answers one line per hit, `name: description;
 fields: f type required, g type`, then `Run one with use and input.`
 A forwarded call is judged under the found tool's effects, as if it
@@ -141,11 +168,12 @@ question is declined and the call fails as `connection.declined`.
 
 ## Tests
 
-`harness-tools/tests` (`repair.rs`, `coerce.rs`, `guard_fields.rs`,
-`find.rs`, `cut.rs`, `client.rs`, `batches.rs`, `results.rs`);
-`harness-loop/tests` (`bad_calls.rs`, `forward.rs`, `repeat_refusal.rs`,
-`width.rs`); `harness-host/tests` (`offer_bytes.rs`, `deadlines.rs`,
-`cancel_races.rs`, `kept_results.rs`, `connectors.rs`);
-`harness-toolkit/tests/connectors.rs` with the connections suite
-(`connectors::contract`, 9 cases) over `ScriptedConnections`; the
+`harness-tools/tests` (`repair.rs`, `text_calls.rs`, `coerce.rs`,
+`guard_fields.rs`, `find.rs`, `cut.rs`, `client.rs`, `batches.rs`,
+`results.rs`); `harness-loop/tests` (`bad_calls.rs`, `text_calls.rs`,
+`forward.rs`, `repeat_refusal.rs`, `width.rs`); `harness-host/tests`
+(`offer_bytes.rs`, `deadlines.rs`, `cancel_races.rs`,
+`kept_results.rs`, `connectors.rs`); `harness-toolkit/tests/connectors.rs`
+with the connections suite (`connectors::contract`, 9 cases) over
+`ScriptedConnections`; the
 fixtures `tools-contract`, `tools-coerce` and `tools-find`.

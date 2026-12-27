@@ -1,8 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The end of a model step: a refusal, an empty or cut reply, the reply
-//! as written, and what follows by purpose (a title, a summary, calls, or
+//! The end of a model step: a refusal, calls written as text, an empty or
+//! cut reply, the reply as written, and what follows by purpose (a title, a summary, calls, or
 //! the turn's end).
 
 use super::cut::is_empty;
@@ -18,9 +18,12 @@ use harness_log::ModelStop;
 impl Session {
     pub(super) fn finish_model_step(&mut self, stop: ModelStop, usage: Usage) {
         let Some(t) = self.turn.as_mut() else { return };
-        let Phase::Model(step) = std::mem::replace(&mut t.phase, Phase::Between) else {
+        let Phase::Model(mut step) = std::mem::replace(&mut t.phase, Phase::Between) else {
             return;
         };
+        if step.purpose == Purpose::Reply {
+            self.take_text_calls(&mut step);
+        }
         let empty = step.purpose == Purpose::Reply && is_empty(&step);
         if empty && step.empties == 0 {
             return self.empty_again(step, usage);

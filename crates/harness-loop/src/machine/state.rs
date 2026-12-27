@@ -112,6 +112,11 @@ pub(crate) struct Step {
     pub(crate) estimate: u64,
     /// The watch on the answer text of a reply step.
     pub(crate) text_watch: crate::repeat_text::Watch,
+    /// One per call taken from the text, the last of `calls`: a quote of
+    /// one that could not be read (`calls/text.rs`).
+    pub(crate) texted: Vec<Option<String>>,
+    /// The bytes of each block shown live so far.
+    pub(crate) live: Vec<usize>,
 }
 
 impl Session {

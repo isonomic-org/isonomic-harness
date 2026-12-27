@@ -4,10 +4,14 @@
 //! What a call wrote, read with care (`docs/tools.md`): a tool name spelled
 //! another way is matched to the tool it spells, a near name is offered as
 //! a hint, and the input text is read with two small repairs, told apart
-//! from text that was cut off.
+//! from text that was cut off. A call written as reply text is found in
+//! `repair/text.rs`.
 
 use crate::results::head;
 use harness_core::*;
+
+mod text;
+pub use text::{live_end, text_calls, TextCall, UNNAMED};
 
 /// The most of a bad input text quoted back.
 const QUOTED: usize = 80;
