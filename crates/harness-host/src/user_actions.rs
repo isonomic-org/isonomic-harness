@@ -48,7 +48,9 @@ pub enum Target {
     /// Deciding a pending approval as its card showed it: the digest is
     /// `harness_policy::token::approval_digest` of the request, its tool
     /// and its input. The host verifies a decision with this target; a
-    /// token minted for [`Target::Approval`] (no digest) still decides it.
+    /// token minted for [`Target::Approval`] (no digest) does not pass it.
+    /// A resolver that knows no digest answers it through
+    /// `verify_user_action` by its own rule.
     Shown {
         /// The approval.
         approval: ApprovalId,
@@ -79,12 +81,12 @@ impl Target {
     }
 
     /// Whether a token minted for `self` acts on `asked`: the same
-    /// target, with a capture's sources compared as a set; or a token for
-    /// an approval with no digest asked for that approval as shown.
+    /// target, with a capture's sources compared as a set. A token minted
+    /// without a digest never decides an approval as shown; it is good
+    /// only through `verify_user_action`.
     pub fn covers(&self, asked: &Target) -> bool {
         let set = |s: &[CaptureSource]| s.iter().cloned().collect::<BTreeSet<_>>();
         match (self, asked) {
-            (Target::Approval(a), Target::Shown { approval, .. }) => a == approval,
             (
                 Target::Capture { kind, sources },
                 Target::Capture {

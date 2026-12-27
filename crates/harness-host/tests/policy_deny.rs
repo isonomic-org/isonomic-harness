@@ -88,3 +88,38 @@ fn a_floored_command_never_runs_at_any_autonomy_level() {
     }
     assert!(exec.ran().is_empty());
 }
+
+#[test]
+fn a_deny_rule_on_commands_refuses_each_simple_command_it_names() {
+    use harness_toolkit::shell::ScriptedExec;
+    let (m, exec, a, s) = shell(ScriptedExec::host());
+    let rule = DenyRule::new("run_command", "git push*");
+    m.grants.deny(&AppId::from("chat"), rule).unwrap();
+    for (n, command) in ["git push origin main", "make && sudo git push"]
+        .iter()
+        .enumerate()
+    {
+        run(&m, &a, &s, command);
+        let r = results(&m, &s);
+        assert_eq!(code(&r[n]), Some("policy.denied"), "{command}");
+        assert_eq!(text(&r[n]), "A rule forbids this: git push*");
+    }
+    assert!(requests(&m, &s).is_empty(), "nothing asked");
+    run(&m, &a, &s, "git status");
+    assert_eq!(results(&m, &s).len(), 2, "git status is not refused");
+    assert_eq!(requests(&m, &s).len(), 1, "it asks as any command does");
+    assert!(exec.ran().is_empty());
+}
+
+#[test]
+fn a_command_that_cannot_be_read_whole_is_refused_under_a_rule() {
+    use harness_toolkit::shell::ScriptedExec;
+    let (m, exec, a, s) = shell(ScriptedExec::host());
+    let rule = DenyRule::new("run_command", "git push*");
+    m.grants.deny(&AppId::from("chat"), rule).unwrap();
+    run(&m, &a, &s, "echo 'never closed");
+    let r = results(&m, &s);
+    assert_eq!(code(&r[0]), Some("policy.unreadable"));
+    assert!(requests(&m, &s).is_empty());
+    assert!(exec.ran().is_empty());
+}
