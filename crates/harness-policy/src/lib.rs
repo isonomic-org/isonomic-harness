@@ -16,6 +16,8 @@
 //! - [`memory`]: the memory rules, in the order the host checks them.
 //! - [`never_store`]: what memory never keeps, and the sensitive categories.
 //! - [`deny`]: deny rules by pattern.
+//! - [`token`]: how long user-action tokens are good, and the digest
+//!   of what an approval showed.
 
 mod approvals;
 mod budget;
@@ -24,6 +26,7 @@ pub mod deny;
 pub mod memory;
 pub mod never_store;
 mod never_store_words;
+pub mod token;
 
 pub use approvals::{Approvals, PendingApproval};
 pub use budget::{Limits, Meter};

@@ -31,6 +31,7 @@ mod context;
 mod decide;
 mod display;
 mod gates;
+mod guard;
 mod io;
 mod machine;
 mod memory;

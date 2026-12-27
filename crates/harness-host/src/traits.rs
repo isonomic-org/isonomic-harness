@@ -166,6 +166,11 @@ pub trait ScopeResolver: Send + Sync {
         use crate::user_actions::Target;
         match target {
             Target::Approval(a) => self.verify_user_action(caller, token, session, a),
+            // A resolver that knows no digest decides the approval by its
+            // own rule.
+            Target::Shown { approval, .. } => {
+                self.verify_user_action(caller, token, session, approval)
+            }
             Target::Question(q) => self.verify_answer_action(caller, token, session, q),
             _ => false,
         }

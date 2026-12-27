@@ -213,6 +213,10 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
                     owner: slot.app.clone(),
                     requested_at: 0,
                 }),
+            // Looked up as the approval it shows.
+            Target::Shown { .. } => None,
+            // No rewind is offered here yet.
+            Target::Rewind { .. } => None,
             // Not tied to anything pending: it expires instead.
             Target::Capture { .. } => {
                 let slot = st.sessions.get(s)?;
@@ -273,16 +277,36 @@ impl MemoryHost {
     }
 
     /// Mint a user-action token, as the window does when a person acts.
-    /// It is good for one decision of `approval` of `session` by `caller`,
-    /// only while the approval is pending and only if `caller` may decide
-    /// it; otherwise the token decides nothing.
+    /// It is good for one decision of `approval` of `session` by `caller`
+    /// as its card shows it now (the digest of the pending request), only
+    /// while the approval is pending and only if `caller` may decide it;
+    /// otherwise the token decides nothing.
     pub fn user_action(
         &self,
         caller: &Caller,
         session: &SessionId,
         approval: &ApprovalId,
     ) -> UserActionToken {
-        self.scopes.mint(caller, session, approval)
+        let pending = lock(&self.host.0.state)
+            .approvals
+            .get(session, approval)
+            .cloned();
+        let slot = self.host.0.slot(session);
+        let target = match (pending, slot) {
+            (Some(p), Some(slot)) => crate::decide::shown(&slot, &p.request),
+            _ => Target::Approval(approval.clone()),
+        };
+        self.action_token(caller, session, target)
+    }
+
+    /// Mint a token as a person's press would, for any target.
+    pub fn action_token(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        target: Target,
+    ) -> UserActionToken {
+        self.scopes.mint_for(caller, session, target)
     }
 
     /// Mint a user-action token for answering, as the window does when a

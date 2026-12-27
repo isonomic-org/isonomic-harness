@@ -86,26 +86,30 @@ impl Session {
                 (format!("{n} calls to {}", rec.tool), calls)
             }
         };
-        self.emit(
-            step,
-            Event::ApprovalRequest(ApprovalRequest {
-                approval: approval.clone(),
-                call: Some(id.clone()),
-                summary: said,
-                rule,
-                effects,
-                expires_at: Some(expires),
-                scope: access.as_ref().map(|a| a.scope.clone()),
-                preview: access
-                    .as_ref()
-                    .map(|a| a.preview.clone())
-                    .unwrap_or_default(),
-                reversible: access.as_ref().map(|a| a.reversible),
-                remember,
-                confirm: typed.then_some(Confirm::Typed),
-                calls: calls.clone(),
-            }),
-        );
+        let request = ApprovalRequest {
+            approval: approval.clone(),
+            call: Some(id.clone()),
+            summary: said,
+            rule,
+            effects,
+            expires_at: Some(expires),
+            scope: access.as_ref().map(|a| a.scope.clone()),
+            preview: access
+                .as_ref()
+                .map(|a| a.preview.clone())
+                .unwrap_or_default(),
+            reversible: access.as_ref().map(|a| a.reversible),
+            remember,
+            confirm: typed.then_some(Confirm::Typed),
+            calls: calls.clone(),
+        };
+        // A card too large to read is never shown: the call ends here.
+        if crate::guard::preview_bytes(&request) > crate::guard::PREVIEW_MAX {
+            let code = harness_core::policy_codes::APPROVAL_TOO_LARGE;
+            let said = "This is too large to show for approval. Do it in smaller parts.";
+            return self.finish(&id, ToolDone::error(code, said), false);
+        }
+        self.emit(step, Event::ApprovalRequest(request));
         let state = State::Approval(approval, Some(expires));
         let ids = if calls.is_empty() { vec![id] } else { calls };
         if let Some(c) = self.calls_mut() {
@@ -130,5 +134,5 @@ fn summary(rec: &ToolCall) -> String {
         s.truncate(cut);
         s.push('…');
     }
-    s
+    harness_core::safe::one_line(&s, 200)
 }

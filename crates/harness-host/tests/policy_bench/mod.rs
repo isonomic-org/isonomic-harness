@@ -110,3 +110,47 @@ pub fn decide(m: &MemoryHost, s: &SessionId, d: DecisionInput, how: Option<Remem
     let decide = m.host.decide_approval(&shell, s, &id, d, how, Some(t));
     m.block_on(decide).unwrap();
 }
+
+/// An interactive preset that names the shell kit.
+pub const SHELL_PRESET: &str = "id = \"coder\"\nversion = 1\nclass = \"interactive\"\n[persona]\nname = \"Coder\"\n[model]\nid = \"test:scripted\"\n[tools]\nallow = [\"now\"]\n[kits]\nuse = [\"shell\"]\n[limits]\ntokens = 100000\nsteps = 16\nwall_ms = 600000\n[policy]\nautonomy = \"supervised\"\n[post_turn]\ntitle = \"off\"\n";
+
+/// A host with the shell kit over `exec` on Design (commands ask
+/// first), and a session of the `coder` preset.
+pub fn shell(
+    exec: harness_toolkit::shell::ScriptedExec,
+) -> (
+    MemoryHost,
+    Arc<harness_toolkit::shell::ScriptedExec>,
+    Caller,
+    SessionId,
+) {
+    use harness_toolkit::shell::ExecBackend;
+    let exec = Arc::new(exec);
+    let backend = exec.clone() as Arc<dyn ExecBackend>;
+    let m = MemoryHost::with_backends(memory_config(), None, None, Some(backend));
+    m.model.allow_empty_system();
+    for (effect, ask_first) in [
+        (Effect::ReadsPrivateData, false),
+        (Effect::ModifiesData, true),
+        (Effect::ExecutesCode, true),
+    ] {
+        m.grants.issue(Standing {
+            app: AppId::from("chat"),
+            effect,
+            scope: design(),
+            ask_first,
+        });
+    }
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    m.block_on(m.host.put_preset(&a, SHELL_PRESET.to_owned()))
+        .unwrap();
+    let s = create(&m, &a, "coder");
+    (m, exec, a, s)
+}
+
+/// The model runs `command` in Design in a new turn.
+pub fn run(m: &MemoryHost, a: &Caller, s: &SessionId, command: &str) {
+    let input = format!("{{\"path\":\"Design\",\"command\":\"{command}\"}}");
+    m.model.calls(&[("run_command", input.as_str())]);
+    send(m, a, s, "Go on.");
+}

@@ -38,6 +38,7 @@ mod compact;
 mod connector_gate;
 mod create_at;
 mod deadline;
+mod decide;
 mod deny;
 mod deps;
 mod early;
