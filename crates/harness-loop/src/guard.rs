@@ -5,7 +5,8 @@
 //! denial gives the model, and the size of what an approval may show.
 
 use harness_core::safe::one_line;
-use harness_core::ApprovalRequest;
+use harness_core::{secrets, ApprovalRequest, Block, Effect, Value};
+use harness_tools::ToolDone;
 
 /// The most an approval may show, in bytes: labels, values and summary.
 pub(crate) const PREVIEW_MAX: usize = 65_536;
@@ -21,6 +22,36 @@ pub(crate) fn denied_text(reason: Option<&str>) -> String {
         Some(r) => format!("The person denied this action: {r}"),
         None => "The person denied this action.".to_owned(),
     }
+}
+
+/// Withhold the secrets of a result that took in outside content
+/// (`harness_core::secrets`); the person's own files are left as they
+/// are. Returns how many were withheld; above 0, meta gains
+/// `secrets_withheld`.
+pub(crate) fn withhold(tool: &str, effects: &[Effect], done: &mut ToolDone) -> u32 {
+    if !effects.contains(&Effect::IngestsUntrustedContent) || secrets::KEEP.contains(&tool) {
+        return 0;
+    }
+    let mut count = 0;
+    for b in &mut done.content {
+        if let Block::Text { text } = b {
+            let (clean, n) = secrets::redact(text);
+            if n > 0 {
+                *text = clean;
+                count += n;
+            }
+        }
+    }
+    if count > 0 {
+        let n = Value::from(i64::from(count));
+        match &mut done.meta {
+            Some(Value::Object(map)) => {
+                map.insert("secrets_withheld".to_owned(), n);
+            }
+            meta => *meta = Some(Value::object([("secrets_withheld", n)])),
+        }
+    }
+    count
 }
 
 /// What an approval shows, in bytes.
