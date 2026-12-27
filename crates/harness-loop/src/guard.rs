@@ -35,13 +35,11 @@ pub(crate) fn withhold(tool: &str, effects: &[Effect], done: &mut ToolDone) -> u
     }
     let mut count = 0;
     for b in &mut done.content {
-        if let Block::Text { text } = b {
-            let (clean, n) = secrets::redact(text);
-            if n > 0 {
-                *text = clean;
-                count += n;
-            }
-        }
+        count += match b {
+            Block::Text { text } => redact_text(text),
+            Block::Json { value } => redact_value(value),
+            _ => 0,
+        };
     }
     if count > 0 {
         let n = Value::from(i64::from(count));
@@ -53,6 +51,26 @@ pub(crate) fn withhold(tool: &str, effects: &[Effect], done: &mut ToolDone) -> u
         }
     }
     count
+}
+
+/// Withhold the secrets of one text in place; how many.
+fn redact_text(text: &mut String) -> u32 {
+    let (clean, n) = secrets::redact(text);
+    if n > 0 {
+        *text = clean;
+    }
+    n
+}
+
+/// Withhold the secrets of every string in a JSON value, at any depth;
+/// keys are left as they are.
+fn redact_value(value: &mut Value) -> u32 {
+    match value {
+        Value::String(text) => redact_text(text),
+        Value::Array(items) => items.iter_mut().map(redact_value).sum(),
+        Value::Object(map) => map.values_mut().map(redact_value).sum(),
+        _ => 0,
+    }
 }
 
 /// Note in meta the patterns of a result that took in outside content and
@@ -123,5 +141,27 @@ mod tests {
         assert!(!after.contains('\n'));
         assert_eq!(denied_text(None), "The person denied this action.");
         assert_eq!(denied_text(Some(" \n ")), "The person denied this action.");
+    }
+
+    #[test]
+    fn secrets_in_json_results_are_withheld_at_any_depth() {
+        let key = format!("ghp_{}", "a".repeat(24));
+        let value = Value::object([
+            ("note", Value::from(format!("token {key} here"))),
+            (
+                "items",
+                Value::Array(vec![Value::object([("k", Value::from(key.clone()))])]),
+            ),
+            ("count", Value::from(3_i64)),
+        ]);
+        let mut done = ToolDone::ok(format!("see {key}"));
+        done.content.push(Block::Json { value });
+        let effects = [Effect::IngestsUntrustedContent];
+        assert_eq!(withhold("read_url", &effects, &mut done), 3);
+        let all = serde_json::to_string(&done.content).unwrap();
+        assert!(!all.contains(&key), "{all}");
+        assert_eq!(all.matches(secrets::WITHHELD).count(), 3, "{all}");
+        let meta = done.meta.unwrap();
+        assert_eq!(meta.get("secrets_withheld"), Some(&Value::from(3_i64)));
     }
 }

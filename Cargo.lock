@@ -107,6 +107,7 @@ dependencies = [
  "harness-testkit",
  "harness-toolkit",
  "harness-tools",
+ "serde",
  "serde_json",
 ]
 

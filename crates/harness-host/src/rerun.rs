@@ -26,6 +26,8 @@ use std::collections::BTreeMap;
 
 /// One thing the driver does, in log order.
 #[derive(Clone, Debug, PartialEq)]
+// The start is the largest step; a box would change the public type.
+#[allow(clippy::large_enum_variant)]
 pub enum Step {
     /// Move the clock to this time; the first step sets where it starts.
     Clock(Millis),
@@ -35,7 +37,7 @@ pub enum Step {
         /// The session's id in the log.
         session: SessionId,
         /// Its `session.start`.
-        start: Box<SessionStart>,
+        start: SessionStart,
     },
     /// The person sends a message.
     Send {
@@ -193,7 +195,7 @@ impl Deriving {
                 self.apps.insert(s.clone(), start.app.clone());
                 self.script.steps.push(Step::Create {
                     session: s.clone(),
-                    start: Box::new(start.clone()),
+                    start: start.clone(),
                 });
             }
             Event::Forked(_) | Event::Unknown(_) => {
