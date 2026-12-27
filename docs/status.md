@@ -67,6 +67,16 @@ session event schema or the SDK wire.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
 
+## 2026-12-27 — A model that says nothing ends the turn sooner (#181)
+
+A request that timed out (`model.timeout`: the model server's own, or
+the hang watch's after `policy.hang_ms` of silence) is tried again only
+once in a step, where other transient errors are tried twice. With the
+built-in presets a silent model now ends the turn after about ten
+minutes instead of fifteen, failed with `model.timeout`, which stays
+transient so an app offers Retry. The engine's own gateway may retry
+inside one request; that is the engine's. No schema or API change.
+
 ## 2026-12-23 — Captures: the loop and the host
 
 A person can start, stop and throw away a capture, and a dictation is

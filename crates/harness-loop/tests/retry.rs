@@ -161,3 +161,25 @@ fn waiting_counts_toward_the_wall_limit() {
     assert_eq!(end.budget.unwrap().kind, BudgetKind::WallTime);
     d.check();
 }
+
+#[test]
+fn a_request_that_timed_out_is_tried_again_once() {
+    // #181: a model that accepts the request and says nothing.
+    let timeout = || ErrorInfo::transient("model.timeout", "The model stopped answering.");
+    let (mut d, outs) = failed_at(10_000, timeout());
+    assert!(attempts(&d)[0].will_retry);
+    assert!(outs.contains(&Output::Wake { at: T0 + 10_500 }), "{outs:?}");
+    d.wait_out();
+    let outs = d.model_error(timeout());
+    let a = attempts(&d);
+    assert_eq!(a.len(), 2);
+    assert!(!a[1].will_retry, "{a:?}");
+    let waits = outs.iter().filter(|o| matches!(o, Output::Wake { .. }));
+    assert_eq!(waits.count(), 0, "{outs:?}");
+    let end = turn_end(&d);
+    assert_eq!(end.stop, TurnStop::Failed);
+    let error = end.error.unwrap();
+    assert_eq!(error.code, "model.timeout");
+    assert!(error.transient, "the person may still try again");
+    d.check();
+}

@@ -60,7 +60,9 @@ in `host-api-as-built.md`.
   with the same bytes, after 500 ms and then 1 s, or after the wait the
   server named. The loop asks for `Output::Wake`; it never sleeps. A named
   wait over 10 s ends the retries. Waiting counts toward the turn's wall
-  limit.
+  limit. A request that timed out (`model.timeout`, from the server or
+  from the hang watch after `policy.hang_ms` of silence) is tried again
+  only once, so a model that says nothing ends the turn after two waits.
 - **`context.overflow`** ends the step, shrinks the session's window to
   85 and then 70 percent, compacts and asks again in a new step. When nothing could be made
   smaller, the turn ends: what the server refused is not sent again.
