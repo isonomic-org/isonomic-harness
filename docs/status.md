@@ -6,8 +6,10 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 (27 to 29 November), `status-2026-12-06.md`, `status-2026-12-07.md`,
 `status-2026-12-08.md`, `status-2026-12-09.md` (the earlier entries of
-9 December), `status-2026-12-09-late.md` (the later ones) and
-`status-2026-12-13.md` (the memory and component entries of 13 December).
+9 December), `status-2026-12-09-late.md` (the later ones),
+`status-2026-12-13.md` (the memory and component entries of 13 December)
+and `status-2026-12-14.md` (14 December and the later entries of 13
+December).
 
 ## What is left, in priority order
 
@@ -66,6 +68,16 @@ session event schema or the SDK wire.
     searching past sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+
+## 2026-12-27 — Following a session mid-reply starts with its beginning (#178)
+
+A subscription that starts while a reply is being written first gets
+what the open step has written so far, one delta per block or running
+call, then the live pieces (`harness_host::events::open`). The durable
+event that replaces a text (the step's `assistant` or `attempt`, its
+`step.end`, the call's result, the turn's end) drops it, and so does a
+fault of the session. A running call keeps only the last 16 KiB of its
+output for this. Nothing is stored; no schema or API change.
 
 ## 2026-12-23 — Captures: the loop and the host
 
@@ -164,117 +176,6 @@ Choices where the design left room:
 - `JSON_SCHEMA` is the root of a schema in six files; bundle it with
   `SCHEMA_PARTS`.
 
-## 2026-12-14 — Tests: fixtures re-run from their own logs, model faults by name, request checks on every model request
-
-How tests are written is in `docs/testing.md`. No schema change: the
-schema revision stays 1 and no fixture's bytes changed except the new one.
-
-- **Scripted model.** Lanes (`reply`, `title`, `summary`, and lanes a
-  test adds), a strict mode, a record of every request, and the request
-  check on each (`check_request`, `TAG_RULES`; `unchecked` and
-  `allow_empty_system` to leave it, or its empty-system rule, out).
-- **Faults.** `ModelFault` by name, a seeded `mix`, a 500-step soak under
-  it. `harness_core::fault::FaultPlan` with `FaultyStore`, `FaultyFiles`,
-  `FaultyExec` and `FaultyEgress`; the host's store fault tests and a
-  crash and restart test use them.
-- **Suites.** Every contract suite has `CASES` and `tally`, counts its
-  cases, names the case that fails and waits a bounded time
-  (`harness_core::contract`). New suites: the session store
-  (`harness_log::store::contract`, eight cases, two canaries) and, split
-  out of their modules, the grants and user-action suites.
-- **Fixtures.** A change ledger (`CHANGES.json`), a request digest per
-  fixture (`REQUESTS.json`, `cargo xtask replay --write`), re-runs from a
-  fixture's own log through the real loop and host (`cargo xtask replay
-  --rerun`, `RERUN.json`), and the `faults-model` fixture.
-- **Checks.** Snapshots of the spec sizes, of every error code and of the
-  context after a compaction. `cargo xtask deps` also refuses the network
-  and process modules in library tests and the system clock in library
-  source; test data names no machine path.
-
-Deviations that matter to readers:
-
-- Outside strict mode a request whose lane is empty takes the next reply
-  of the reply lane, so tests written before lanes keep working. Strict
-  mode is the rule for new tests.
-- A re-run needs the preset the session ran on, and the log names it only
-  by id and version. Only sessions on a built-in preset at the version the
-  harness ships re-run; the older fixtures, and the autonomous and
-  app-preset ones, are listed with their reasons in `RERUN.json`.
-- The ledger field is `release`, the harness version a change was made in.
-- `harness_core::all_codes()` lists the codes harness-core defines (kits,
-  shell, components). The `model.*` codes are strings the scripted model
-  and the `faults-model` fixture use; harness-core has no constants for
-  them.
-- The shell suite's `Bench::wait` defaults to a bounded poll of
-  `harness_core::contract::wait`; it is no longer an unbounded loop.
-
-API changes other repositories must follow:
-
-1. **Suites count their cases.** Each suite gained `tally` and `CASES`,
-   and `run` checks the tally. Call `tally` and then
-   `harness_core::contract::check_tally(&t, CASES, &absent)`, with the
-   capabilities the backend lacks as `absent`.
-2. **Bounded wait.** A suite fails a future that does not finish in
-   10 seconds (`WAIT_MAX`); the wait sleeps until the future is woken. A real backend whose futures take wall time overrides
-   `Bench::wait` (shell suite).
-3. **Fault tests.** Use `harness_core::fault::FaultPlan` and the wrappers
-   (`harness_log::faults::FaultyStore`, `harness_toolkit::faults::*`)
-   in place of local ones.
-4. **Session store.** An engine store must pass
-   `harness_log::store::contract` (`tally` and `CASES`).
-5. **Model failures.** Report them through `ModelClient` as
-   `model.unreachable`, `model.stream_closed`, `model.rate_limited`,
-   `model.server_error` and `model.context_overflow`; the first four are
-   transient, the last is not, as `ModelFault` builds them.
-
-## 2026-12-13 — Typed confirmation and batch approvals [nm]; streaming calls; the widget tier; tokens on answers and actions
-
-All in `docs/components.md`. Schema changes [nm], each optional and
-absent unless used, so every existing log and fixture is unchanged
-byte for byte: `confirm` and `calls` on `approval.request`, `batch` on
-`session.start.components` (whose `show` and `ask` now take up to 16
-names). The live delta gains `call`, `tool` and the `tool_output` kind.
-
-- **Gates.** `confirm: typed` when a call cannot be undone and no grant
-  allows it without asking. For an app that sets `batch`, calls right
-  after an asked call to the same tool with no scope, that policy asks
-  about under the same rule, are asked once (`calls`), decided with one
-  token, run one by one and judged again before each runs.
-- **Streaming.** `ModelEvent::ToolInput` fragments: the call's id is
-  minted at the first one; show and ask calls stream as `tool_input`
-  deltas naming the call and tool. `Host::tool_output` and
-  `Input::ToolProgress` stream a running call's output. A resumed
-  session mints ids after the highest recorded.
-- **Widget tier.** `tier` and `actions` on `DisplaySpec` and `AskSpec`;
-  `show_cards`, `show_recommendation` and `ask_review` in the tier;
-  `[display] found`, `[ask] found` and `find_widget`, one widget at a
-  time for the rest of the turn, each within 2048 bytes;
-  `max_per_turn` for both, which may only tighten 3 and 2.
-- **Tokens.** An ask answer with values needs a token on
-  `client_tool_result` (new fifth argument); a component action (a
-  `json` block on `send`, `Input.user_action`) needs one, is checked
-  against the shown call and the spec's actions, and freezes the
-  component. `ScopeResolver::verify_action` (provided; refuses the new
-  kinds by default), `Target::Result` and `Target::Action`, and the
-  contract over four kinds.
-
-Deviations: kit calls and memory changes are never batched (each kit
-call resolves against the files as they are when it runs; each memory
-change is checked against the memory written before it). No built-in preset names a widget of the tier,
-and the chat preset is unchanged. Live output comes through
-`Host::tool_output`; the shell kit does not call it yet. An id named
-only on the live channel, for an attempt that failed, may be given again
-after a restart (recording it would change the schema again).
-
-For other repositories (each [nm] on the wire): isonomic-sdk carries
-`confirm` and `calls` on approvals, `batch` in `components`, `call`,
-`tool` and `tool_output` on deltas, the token on `tools.result` and on
-`sessions.send`, and the new `ModelEvent::ToolInput` where the engine
-streams a model; the engine's resolver implements `verify_action` and
-runs the contract. The conversation kit draws the typed confirm dialog,
-the confirmation card for a batch, partial input from deltas,
-`show_cards`, `show_recommendation` and `ask_review`, and sends the
-tokens.
 ## 2026-12-13 — What other repositories must follow at this revision
 
 The entries below, of 7 and 9 December, are in main together as of this
