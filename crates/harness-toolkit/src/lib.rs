@@ -41,8 +41,9 @@ pub use browser::BrowserKit;
 pub use connected::connected;
 pub use connectors::{ConnTool, ConnectorsKit};
 pub use grants::{Grants, MemoryGrants, Standing};
-pub use kits::{FilesKit, ShellKit};
+pub use kits::FilesKit;
 pub use now::{FixedZone, LocalZone, Now};
+pub use shell::ShellKit;
 pub use state::{PlanTool, Todo};
 pub use web::WebKit;
 

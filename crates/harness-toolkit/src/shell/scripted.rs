@@ -3,74 +3,32 @@
 
 //! A scripted command backend: the fake the harness tests run on. Nothing
 //! is executed. Each command line is given a [`Step`] that says what it
-//! does; a command with none ends like one the shell could not find. It
-//! keeps what it was asked, so a test can read the commands, the stop
-//! requests and the confinement each command came with.
+//! does; a command with none ends like one the shell could not find. Time
+//! is a clock of its own that nothing sleeps on: a test moves it with
+//! [`ScriptedExec::advance`], and a waiting read moves it to the next
+//! thing that happens unless the test holds it. It keeps what it was
+//! asked, so a test can read the commands, the stop requests, the writes
+//! and the confinement each command came with.
 
+mod input;
 mod knobs;
+mod seen;
+mod steps;
+
+pub use steps::Step;
 
 use super::refused::Refused;
-use super::{Command, Confinement, Ended, Enforcement, ExecBackend, ExecError, ExecResult};
-use super::{Output, Process, Progress, Ran};
+use super::{Command, Ended, Enforcement, ExecBackend, ExecError, ExecResult};
+use super::{Limits, LiveSink, Output, Process, Progress, Ran, Stdin, Typed, Typist, Wait};
 use harness_core::future::{ready, BoxFuture};
-use harness_core::shell::{errors as code, PROCESS_MAX};
-use harness_core::{CallId, SessionId};
-use std::collections::{BTreeMap, VecDeque};
+use harness_core::shell::{errors as code, OUTPUT_KEPT, PROCESS_MAX, START_WINDOW_MS};
+use harness_core::{CallId, Millis, SessionId};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
-
-/// What a scripted command does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
-    /// Ends within its wait.
-    Exit {
-        /// The exit code.
-        code: i32,
-        /// What it wrote.
-        output: String,
-    },
-    /// Still running at the deadline. Each later read finds the next of
-    /// `later`; with an `exit`, the read that finds the last also finds
-    /// the end. Without one it runs until it is stopped.
-    Stay {
-        /// What it wrote before the deadline.
-        first: String,
-        /// What each later read finds, in order.
-        later: Vec<String>,
-        /// The exit code, if it ends by itself.
-        exit: Option<i32>,
-    },
-    /// Runs past the backend's hard limit and is ended there.
-    Timeout {
-        /// What it wrote.
-        output: String,
-    },
-    /// Waits in the foreground until it is stopped.
-    Hang {
-        /// What it wrote before the stop.
-        output: String,
-    },
-    /// Waits in the foreground until its deadline passes, which a test
-    /// says with [`ScriptedExec::deadline`]. From then it is a process,
-    /// before its run has given `Running`; a stop request no longer ends
-    /// it. A stop request before the deadline ends it.
-    Late {
-        /// What it wrote before the deadline.
-        first: String,
-    },
-    /// The backend refuses or fails.
-    Fail(ExecError),
-}
-
-struct Proc {
-    id: String,
-    folder: String,
-    command: String,
-    later: VecDeque<String>,
-    exit: Option<i32>,
-}
+use steps::{ring, Kind, Proc};
 
 /// A command waiting in the foreground.
 struct Waiting {
@@ -104,6 +62,16 @@ struct State {
     unconfined: bool,
     limit: Option<usize>,
     knobs: knobs::Knobs,
+    clock: Millis,
+    /// Ends seen with no read waiting, counted for their order.
+    ends: u64,
+    /// What a read that waited on a stopped process gets.
+    gone: BTreeMap<(SessionId, String), (Ended, Output)>,
+    /// Waiting reads to wake when something changes.
+    wakers: Vec<Waker>,
+    /// Raised by `heard`, per session.
+    heard: BTreeMap<SessionId, u64>,
+    sink: Option<Arc<dyn LiveSink>>,
 }
 
 /// The scripted backend.
@@ -158,64 +126,6 @@ impl ScriptedExec {
     pub fn limit(&self, most: usize) {
         lock(&self.state).limit = Some(most);
     }
-
-    /// Every command that was run, in order, as the backend received it.
-    pub fn ran(&self) -> Vec<Command> {
-        lock(&self.state).ran.clone()
-    }
-
-    /// The confinement of the last command that was run.
-    pub fn last_confinement(&self) -> Option<Confinement> {
-        lock(&self.state).ran.last().map(|c| c.confinement.clone())
-    }
-
-    /// Every call a stop was requested for, each once, in order.
-    pub fn cancels(&self) -> Vec<(SessionId, CallId)> {
-        lock(&self.state).cancels.clone()
-    }
-
-    /// Every process stopped by id, in order.
-    pub fn stops(&self) -> Vec<(SessionId, String)> {
-        lock(&self.state).stops.clone()
-    }
-
-    /// How many commands are alive over all sessions: the processes and
-    /// the commands waiting in the foreground.
-    pub fn alive(&self) -> usize {
-        let st = lock(&self.state);
-        let waiting = st.waiting.values().filter(|w| w.process.is_none());
-        st.procs.values().map(Vec::len).sum::<usize>() + waiting.count()
-    }
-
-    /// The deadline of the command `call` is waiting on passes: a
-    /// [`Step::Late`] command becomes a process there and then. False when
-    /// the call has no such command waiting.
-    pub fn deadline(&self, session: &SessionId, call: &CallId) -> bool {
-        let mut st = lock(&self.state);
-        let key = (session.clone(), call.clone());
-        let late = match st.waiting.get(&key) {
-            Some(w) if !w.stopped && w.process.is_none() => w.late.clone(),
-            _ => None,
-        };
-        let Some((folder, command)) = late else {
-            return false;
-        };
-        let id = st.mint(session);
-        st.procs.entry(session.clone()).or_default().push(Proc {
-            id: id.clone(),
-            folder,
-            command,
-            later: VecDeque::new(),
-            exit: None,
-        });
-        if let Some(w) = st.waiting.get_mut(&key) {
-            w.process = Some(id);
-            if let Some(waker) = w.waker.take() {
-                waker.wake();
-            }
-        }
-        true
-    }
 }
 
 impl State {
@@ -224,6 +134,98 @@ impl State {
         let n = self.minted.entry(session.clone()).or_default();
         *n += 1;
         format!("p{n}")
+    }
+
+    fn proc(&mut self, session: &SessionId, id: &str) -> Option<&mut Proc> {
+        let procs = self.procs.get_mut(session)?;
+        procs.iter_mut().find(|p| p.id == id)
+    }
+
+    /// Everything due on every process up to the clock.
+    fn settle(&mut self) {
+        let (now, limits) = (self.clock, self.knobs.limits);
+        let ends = &mut self.ends;
+        for procs in self.procs.values_mut() {
+            procs.retain_mut(|p| !p.settle(now, &limits, ends));
+        }
+    }
+
+    /// What a process wrote as it started.
+    fn first(&mut self, session: &SessionId, id: &str, text: &str) {
+        let now = self.clock;
+        if let Some(p) = self.proc(session, id) {
+            p.wrote(now, text);
+        }
+    }
+
+    fn wake(&mut self) {
+        for w in self.wakers.drain(..) {
+            w.wake();
+        }
+    }
+
+    /// A new process for `command`, started now.
+    fn start(&mut self, command: &Command, kind: Kind) -> String {
+        let id = self.mint(&command.session);
+        let mut p = Proc::new(
+            id.clone(),
+            &command.folder,
+            &command.command,
+            kind,
+            self.clock,
+        );
+        p.takes_input = command.input == Stdin::Terminal;
+        p.terminal = p.takes_input && !self.knobs.no_terminal;
+        self.procs
+            .entry(command.session.clone())
+            .or_default()
+            .push(p);
+        id
+    }
+
+    /// The run's answer for a process just started: what it wrote within
+    /// the window, or its end.
+    fn started(&mut self, session: &SessionId, id: &str, window: Millis) -> Ran {
+        if !self.knobs.hold {
+            let until = self.clock + window;
+            let limits = self.knobs.limits;
+            let next = self.proc(session, id).and_then(|p| p.next(&limits));
+            let to = match next {
+                Some(t) if t < until => t,
+                _ => until,
+            };
+            let waits = self.proc(session, id).is_some_and(|p| p.terminal);
+            if !waits {
+                self.clock = self.clock.max(to);
+            }
+            self.settle();
+        }
+        let (now, exact) = (self.clock, self.knobs.exact_waiting);
+        let Some(p) = self.proc(session, id) else {
+            return Ran::Exited {
+                code: None,
+                output: Output::default(),
+            };
+        };
+        let output = p.take();
+        let waiting = p.waiting(now, exact);
+        let terminal = p.terminal;
+        match p.ended.clone() {
+            Some((_, e)) => {
+                let procs = self.procs.entry(session.clone()).or_default();
+                procs.retain(|p| p.id != id);
+                Ran::Exited {
+                    code: e.code,
+                    output,
+                }
+            }
+            _ => Ran::Running {
+                process: id.to_owned(),
+                output,
+                terminal,
+                waiting,
+            },
+        }
     }
 }
 
@@ -248,6 +250,8 @@ impl Future for Hung {
             return Poll::Ready(Ok(Ran::Running {
                 process,
                 output: Output::of(self.output.clone()),
+                terminal: false,
+                waiting: false,
             }));
         }
         match st.waiting.get_mut(&self.key) {
@@ -268,6 +272,18 @@ impl Future for Hung {
 impl Drop for Hung {
     fn drop(&mut self) {
         lock(&self.state).waiting.remove(&self.key);
+    }
+}
+
+fn exited(code: i32, text: &str, omit: u64) -> Ran {
+    let mut text = text.to_owned();
+    let dropped = ring(&mut text, OUTPUT_KEPT);
+    Ran::Exited {
+        code: Some(code),
+        output: Output {
+            text,
+            omitted: dropped + omit,
+        },
     }
 }
 
@@ -312,7 +328,9 @@ impl ExecBackend for ScriptedExec {
         if st.knobs.runner_fails {
             return ready(Err(ExecError::new(code::UNCONFINED, super::RUNNER_FAILED)));
         }
-        let running = st.procs.get(&command.session).map_or(0, Vec::len);
+        st.settle();
+        let running = st.procs.get(&command.session);
+        let running = running.map_or(0, |p| p.iter().filter(|p| p.running()).count());
         if running >= st.limit.unwrap_or(PROCESS_MAX) {
             return ready(Err(ExecError::new(
                 code::TOO_MANY,
@@ -323,44 +341,78 @@ impl ExecBackend for ScriptedExec {
         }
         st.ran.push(command.clone());
         st.knobs.ran(&command.session, &command.call);
-        let mut step = st.script.get(&command.command).cloned();
-        if step.is_none() && command.command == "env" {
-            let output = st.knobs.env();
-            step = Some(Step::Exit { code: 0, output });
-        }
-        let step = step.unwrap_or_else(|| {
-            let name = command.command.split_whitespace().next().unwrap_or("");
-            Step::Exit {
-                code: 127,
-                output: format!("sh: {name}: command not found\n"),
-            }
-        });
+        let omit = st.knobs.omitted(&command.command);
+        let step = st.knobs.step_for(&st.script, command);
+        let window = if command.wait_ms == 0 {
+            START_WINDOW_MS
+        } else {
+            command.wait_ms
+        };
+        let closed = command.input == Stdin::Closed;
         let late = matches!(step, Step::Late { .. });
-        match step {
-            Step::Exit { code, output } => ready(Ok(Ran::Exited {
-                code: Some(code),
+        let ran = match step {
+            Step::Exit { code, output } => exited(code, &output, omit),
+            Step::Timeout { output } => Ran::TimedOut {
                 output: Output::of(output),
-            })),
-            Step::Timeout { output } => ready(Ok(Ran::TimedOut {
-                output: Output::of(output),
-            })),
-            Step::Fail(e) => ready(Err(e)),
+            },
+            Step::Fail(e) => return ready(Err(e)),
+            Step::Reads { exit } if closed => exited(exit, "", omit),
+            Step::Prompt { first, .. } if closed => exited(1, &first, omit),
             Step::Stay { first, later, exit } => {
-                let id = st.mint(&command.session);
-                st.procs
-                    .entry(command.session.clone())
-                    .or_default()
-                    .push(Proc {
-                        id: id.clone(),
-                        folder: command.folder.clone(),
-                        command: command.command.clone(),
-                        later: later.into(),
-                        exit,
-                    });
-                ready(Ok(Ran::Running {
+                let kind = Kind::Stay {
+                    later: later.into(),
+                    exit,
+                };
+                let id = st.start(command, kind);
+                st.first(&command.session, &id, &first);
+                let output = st.proc(&command.session, &id).map(|p| p.take());
+                Ran::Running {
                     process: id,
-                    output: Output::of(first),
-                }))
+                    output: output.unwrap_or_default(),
+                    terminal: command.input == Stdin::Terminal && !st.knobs.no_terminal,
+                    waiting: false,
+                }
+            }
+            Step::Timed { first, later, exit } => {
+                let kind = Kind::Timed {
+                    later: later.into(),
+                    exit,
+                };
+                let id = st.start(command, kind);
+                st.first(&command.session, &id, &first);
+                st.started(&command.session, &id, window)
+            }
+            Step::Prompt {
+                first,
+                replies,
+                exit,
+            } => {
+                let kind = Kind::Prompt {
+                    replies: replies.into(),
+                    exit,
+                };
+                let id = st.start(command, kind);
+                st.first(&command.session, &id, &first);
+                st.started(&command.session, &id, window)
+            }
+            Step::Reads { exit } => {
+                let id = st.start(command, Kind::Reads { exit });
+                st.started(&command.session, &id, window)
+            }
+            Step::Ended { code, output } => {
+                let id = st.start(command, Kind::Still);
+                let (now, mut n) = (st.clock, st.ends);
+                if let Some(p) = st.proc(&command.session, &id) {
+                    p.wrote(now, &output);
+                    p.end(now, Ended::exit(code), &mut n);
+                }
+                st.ends = n;
+                Ran::Running {
+                    process: id,
+                    output: Output::default(),
+                    terminal: false,
+                    waiting: false,
+                }
             }
             Step::Hang { output } | Step::Late { first: output } => {
                 let key = (command.session.clone(), command.call.clone());
@@ -371,13 +423,14 @@ impl ExecBackend for ScriptedExec {
                     process: None,
                 };
                 st.waiting.insert(key.clone(), waiting);
-                Box::pin(Hung {
+                return Box::pin(Hung {
                     state: self.state.clone(),
                     key,
                     output,
-                })
+                });
             }
-        }
+        };
+        ready(Ok(ran))
     }
 
     fn read<'a>(
@@ -385,23 +438,7 @@ impl ExecBackend for ScriptedExec {
         session: &'a SessionId,
         process: &'a str,
     ) -> BoxFuture<'a, ExecResult<Progress>> {
-        let mut st = lock(&self.state);
-        let procs = st.procs.entry(session.clone()).or_default();
-        let Some(i) = procs.iter().position(|p| p.id == process) else {
-            return ready(Err(unknown(process)));
-        };
-        let text = procs[i].later.pop_front().unwrap_or_default();
-        let ended = match procs[i].exit {
-            Some(code) if procs[i].later.is_empty() => Some(Ended { code: Some(code) }),
-            _ => None,
-        };
-        if ended.is_some() {
-            procs.remove(i);
-        }
-        ready(Ok(Progress {
-            output: Output::of(text),
-            ended,
-        }))
+        ready(input::read_now(&mut lock(&self.state), session, process))
     }
 
     fn stop<'a>(
@@ -409,16 +446,7 @@ impl ExecBackend for ScriptedExec {
         session: &'a SessionId,
         process: &'a str,
     ) -> BoxFuture<'a, ExecResult<Output>> {
-        let mut st = lock(&self.state);
-        let procs = st.procs.entry(session.clone()).or_default();
-        let Some(i) = procs.iter().position(|p| p.id == process) else {
-            return ready(Err(unknown(process)));
-        };
-        let mut gone = procs.remove(i);
-        st.stops.push((session.clone(), process.to_owned()));
-        // What it had written and nobody had read yet.
-        let text = gone.later.pop_front().unwrap_or_default();
-        ready(Ok(Output::of(text)))
+        ready(input::stop(&mut lock(&self.state), session, process))
     }
 
     fn cancel(&self, session: &SessionId, call: &CallId) {
@@ -436,7 +464,9 @@ impl ExecBackend for ScriptedExec {
     }
 
     fn processes(&self, session: &SessionId) -> Vec<Process> {
-        let st = lock(&self.state);
+        let mut st = lock(&self.state);
+        st.settle();
+        let (now, exact) = (st.clock, st.knobs.exact_waiting);
         let procs = st.procs.get(session).map(Vec::as_slice).unwrap_or(&[]);
         procs
             .iter()
@@ -444,7 +474,12 @@ impl ExecBackend for ScriptedExec {
                 id: p.id.clone(),
                 folder: p.folder.clone(),
                 command: p.command.clone(),
-                running: true,
+                running: p.running(),
+                started: p.started,
+                takes_input: p.takes_input && p.running(),
+                terminal: p.terminal,
+                waiting: p.waiting(now, exact),
+                bytes: p.bytes,
             })
             .collect()
     }
@@ -452,12 +487,75 @@ impl ExecBackend for ScriptedExec {
     fn end<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
         let mut st = lock(&self.state);
         st.procs.retain(|s, _| !sessions.contains(s));
+        st.gone.retain(|(s, _), _| !sessions.contains(s));
         for ((s, _), w) in st.waiting.iter_mut() {
             if sessions.contains(s) {
                 w.process = None;
                 w.stop();
             }
         }
+        st.wake();
         ready(())
+    }
+
+    fn shell(&self) -> &'static str {
+        lock(&self.state).knobs.named.0
+    }
+
+    fn platform(&self) -> &'static str {
+        lock(&self.state).knobs.named.1
+    }
+
+    fn limits(&self) -> Limits {
+        lock(&self.state).knobs.limits
+    }
+
+    fn read_within<'a>(
+        &'a self,
+        session: &'a SessionId,
+        process: &'a str,
+        wait: Wait,
+    ) -> BoxFuture<'a, ExecResult<Progress>> {
+        Box::pin(input::Within::new(
+            self.state.clone(),
+            session,
+            process,
+            wait,
+        ))
+    }
+
+    fn write<'a>(
+        &'a self,
+        session: &'a SessionId,
+        process: &'a str,
+        typed: &'a Typed,
+        by: Typist,
+    ) -> BoxFuture<'a, ExecResult<()>> {
+        ready(input::write(
+            &mut lock(&self.state),
+            session,
+            process,
+            typed,
+            by,
+        ))
+    }
+
+    fn peek(&self, session: &SessionId, process: &str, max_bytes: usize) -> String {
+        input::peek(&mut lock(&self.state), session, process, max_bytes)
+    }
+
+    fn take_ended(&self) -> Vec<(SessionId, String, Ended)> {
+        input::take_ended(&mut lock(&self.state))
+    }
+
+    fn watch(&self, sink: Option<Arc<dyn LiveSink>>) {
+        lock(&self.state).sink = sink;
+    }
+
+    fn heard(&self, session: &SessionId) {
+        let mut st = lock(&self.state);
+        *st.heard.entry(session.clone()).or_default() += 1;
+        st.knobs.heards.push(session.clone());
+        st.wake();
     }
 }

@@ -1,27 +1,43 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The shell kit (`docs/kits.md`): the backend the three tools run
+//! The shell kit (`docs/kits.md`): the backend the four tools run
 //! commands through, and what they hand it. A command starts in a linked
-//! folder, runs with its input closed, and either ends within its wait or
-//! stays on as a process the session reads and stops.
+//! folder, runs with its input closed or on a terminal of its own, and
+//! either ends within its wait or stays on as a process the session reads,
+//! writes to and stops.
 
+pub mod clean;
 pub mod contract;
 pub mod danger;
 pub mod env;
 pub mod floor;
 pub mod hidden;
+pub mod keys;
+mod kit;
+pub mod limits;
+pub mod live;
+mod lost;
+pub mod prompt;
 pub mod refused;
 mod scripted;
 mod text;
 mod tools;
+mod types;
 
+pub use kit::{ShellKit, ShellKitBuilder};
+pub use lost::{open_processes, stopped_by_person};
 pub use scripted::{ScriptedExec, Step};
-pub use text::fit;
-pub use tools::{shell_kit, ShellTool, DEFAULT_CAP, MIN_CAP};
+pub use text::{fit, fit_with, fits, shorten_lines, Cut};
+#[allow(deprecated)]
+pub use tools::shell_kit;
+pub use tools::{read_wait, wait_seconds, ShellTool, DEFAULT_CAP, MIN_CAP};
+pub use types::*;
 
 use harness_core::future::BoxFuture;
-use harness_core::{AppId, CallId, SessionId};
+use harness_core::shell::errors;
+use harness_core::{CallId, SessionId};
+use std::sync::Arc;
 
 /// What a backend gives, with `shell.unconfined`, when its confinement
 /// program fails: nothing ran, and it is no exit code.
@@ -49,24 +65,12 @@ impl Enforcement {
     }
 }
 
-/// What a command may reach, worked out from the app's grants and handed
-/// to the backend with every command. A backend that cannot apply it runs
-/// nothing (`shell.unconfined`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Confinement {
-    /// The linked folders the command may write, by id.
-    pub writable: Vec<String>,
-    /// The places the command may neither read nor write, whatever is
-    /// granted: the engine's own, as [`ExecBackend::never`] names them.
-    pub never: Vec<String>,
-    /// Whether the network is allowed.
-    pub network: bool,
-}
-
 /// The confinement of a command that may write `writable` (folder ids):
 /// the backend's own places, each writable folder's protected places
 /// ([`crate::files::protect::never_for`]), and for a backend that confines
-/// exactly the home folder's secrets.
+/// exactly the home folder's secrets; and, read-only, each writable
+/// folder's repository hooks and settings
+/// ([`crate::files::protect::read_only_for`]), in grant order.
 pub fn confine(backend: &dyn ExecBackend, writable: Vec<String>, network: bool) -> Confinement {
     use crate::files::protect;
     let mut never = backend.never();
@@ -74,137 +78,14 @@ pub fn confine(backend: &dyn ExecBackend, writable: Vec<String>, network: bool) 
     if backend.enforcement() == Enforcement::Full {
         never.extend(protect::home_secrets());
     }
+    let read_only = writable.iter().flat_map(|f| protect::read_only_for(f));
     Confinement {
+        read_only: read_only.collect(),
         writable,
         never,
         network,
     }
 }
-
-/// One command to run.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Command {
-    /// The session it runs for.
-    pub session: SessionId,
-    /// The call that runs it.
-    pub call: CallId,
-    /// The session's app.
-    pub app: AppId,
-    /// The linked folder it starts in, by id.
-    pub folder: String,
-    /// The path inside that folder; empty for the folder itself.
-    pub dir: String,
-    /// The command line, whole.
-    pub command: String,
-    /// How long to wait for it to end, in milliseconds. A command still
-    /// running then stays on as a process.
-    pub wait_ms: u64,
-    /// What it may reach.
-    pub confinement: Confinement,
-}
-
-/// Output a backend hands over: standard output and standard error, in
-/// the order they were written.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Output {
-    /// The text kept.
-    pub text: String,
-    /// Bytes the backend dropped because it keeps only so much.
-    pub omitted: u64,
-}
-
-impl Output {
-    /// Output with nothing dropped.
-    pub fn of(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            omitted: 0,
-        }
-    }
-}
-
-/// How a command's foreground wait ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Ran {
-    /// It ended. `code` is `None` when a signal ended it.
-    Exited {
-        /// The exit code.
-        code: Option<i32>,
-        /// Everything it wrote.
-        output: Output,
-    },
-    /// Still running at the deadline: it stays on as a process.
-    Running {
-        /// The process id, unique in its session.
-        process: String,
-        /// What it wrote so far. A later read starts after this.
-        output: Output,
-    },
-    /// The backend ended it at its hard limit.
-    TimedOut {
-        /// What it wrote.
-        output: Output,
-    },
-    /// A stop request ended it ([`ExecBackend::cancel`]).
-    Stopped {
-        /// What it wrote.
-        output: Output,
-    },
-}
-
-/// What a read of a process finds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Progress {
-    /// The output since the last read, or since the command's own result.
-    pub output: Output,
-    /// Whether it has ended. A read that reports the end is the last: the
-    /// backend then forgets the process.
-    pub ended: Option<Ended>,
-}
-
-/// How a process ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ended {
-    /// The exit code; `None` when a signal ended it.
-    pub code: Option<i32>,
-}
-
-/// A process a session has, as [`ExecBackend::processes`] lists it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Process {
-    /// Its id, unique in its session.
-    pub id: String,
-    /// The linked folder it started in, by id.
-    pub folder: String,
-    /// Its command line.
-    pub command: String,
-    /// Whether it is still running. An ended one stays listed until a
-    /// read has reported its end.
-    pub running: bool,
-}
-
-/// A backend failure, with one of [`harness_core::shell::errors`] or a
-/// code of the backend's own.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExecError {
-    /// The error code.
-    pub code: &'static str,
-    /// What the model reads: one sentence that says what to do next.
-    pub message: String,
-}
-
-impl ExecError {
-    /// An error with a code and a message.
-    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
-
-/// The result of a backend call.
-pub type ExecResult<T> = Result<T, ExecError>;
 
 /// Where commands run. The host gives one per engine; [`ScriptedExec`] is
 /// the fake, and [`contract`] is the suite every implementation passes.
@@ -212,9 +93,19 @@ pub type ExecResult<T> = Result<T, ExecError>;
 /// A backend applies the [`Confinement`] of each command or does not run
 /// it. It keeps at most [`harness_core::shell::PROCESS_MAX`] processes
 /// running per session, never lets one session see another's, runs every
-/// command with its input closed, and leaves no child behind: a command
-/// ends with its whole process tree, and every process ends with the
-/// engine.
+/// command with the input it asks for ([`Stdin`]), and leaves no child
+/// behind: a command ends with its whole process tree, and every process
+/// ends with the engine.
+///
+/// Every command runs as one script of [`shell`](Self::shell), not
+/// interactive and without the person's start files. Its environment is
+/// [`env::filter`] of the backend's own plus `Command.env`. A backend
+/// keeps at most `OUTPUT_KEPT` bytes of a command's unread output and
+/// counts older bytes in `Output.omitted`. A wait of 0 watches the command
+/// for `START_WINDOW_MS`. Writes, reads and stops of one process run one
+/// after another. The methods after [`end`](Self::end) have defaults, so
+/// an engine that has not moved to them still compiles: it then offers
+/// no input, no waits, no notices and no live output.
 pub trait ExecBackend: Send + Sync {
     /// What it is, for a result's meta: `host` or `cell`.
     fn name(&self) -> &'static str;
@@ -283,4 +174,62 @@ pub trait ExecBackend: Send + Sync {
     /// These sessions are gone: end everything they have running, waiting
     /// commands included, and forget their processes.
     fn end<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()>;
+
+    /// The shell that runs commands: `sh`, `zsh`, `bash`.
+    fn shell(&self) -> &'static str {
+        "sh"
+    }
+
+    /// The system: `macOS`, `Linux`; empty when unknown.
+    fn platform(&self) -> &'static str {
+        ""
+    }
+
+    /// The limits it applies to every process.
+    fn limits(&self) -> Limits {
+        Limits::DEFAULT
+    }
+
+    /// A read that waits. The default reads once.
+    fn read_within<'a>(
+        &'a self,
+        session: &'a SessionId,
+        process: &'a str,
+        _wait: Wait,
+    ) -> BoxFuture<'a, ExecResult<Progress>> {
+        self.read(session, process)
+    }
+
+    /// Send input to a process. `shell.no_input` when it takes none,
+    /// `shell.ended` when it has ended, `shell.unknown_process` otherwise.
+    fn write<'a>(
+        &'a self,
+        _session: &'a SessionId,
+        process: &'a str,
+        _typed: &'a Typed,
+        _by: Typist,
+    ) -> BoxFuture<'a, ExecResult<()>> {
+        let e = ExecError::new(errors::NO_INPUT, format!("{process} takes no input here."));
+        harness_core::future::ready(Err(e))
+    }
+
+    /// The end of what a process wrote, at most `max_bytes`, raw. Moves no
+    /// cursor. Empty for an unknown id.
+    fn peek(&self, _session: &SessionId, _process: &str, _max_bytes: usize) -> String {
+        String::new()
+    }
+
+    /// Processes that ended while no call was waiting on them, each once,
+    /// in the order they ended. A process whose end a read, a stop or a
+    /// write reported is never listed, nor one the person stopped.
+    fn take_ended(&self) -> Vec<(SessionId, String, Ended)> {
+        Vec::new()
+    }
+
+    /// Where live output goes; `None` stops it.
+    fn watch(&self, _sink: Option<Arc<dyn LiveSink>>) {}
+
+    /// The person sent a message: end every waiting read of the session
+    /// now, with what there is.
+    fn heard(&self, _session: &SessionId) {}
 }

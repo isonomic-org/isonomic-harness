@@ -9,7 +9,7 @@
 use harness_core::access::{Access, Scope};
 use harness_core::*;
 use harness_toolkit::shell::contract::wait;
-use harness_toolkit::shell::{shell_kit, ScriptedExec, ShellTool, Step};
+use harness_toolkit::shell::{ScriptedExec, ShellKit, ShellTool, Step};
 use harness_toolkit::{MemoryGrants, Standing};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
@@ -48,7 +48,7 @@ pub fn kit_over(exec: ScriptedExec) -> Kit {
         grant(Effect::ReadsPrivateData, folder("f2", "Archive")),
     ]));
     let exec = Arc::new(exec);
-    let tools = shell_kit(exec.clone(), grants.clone());
+    let tools = ShellKit::new(exec.clone(), grants.clone()).shell_tools();
     Kit {
         exec,
         grants,

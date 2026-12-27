@@ -14,6 +14,9 @@ pub const APPROVAL_TOKEN_MS: u64 = 120_000;
 pub const CAPTURE_TOKEN_MS: u64 = 10_000;
 /// How long a token for a rewind is good.
 pub const REWIND_TOKEN_MS: u64 = 120_000;
+/// How long a token for typing into a process is good: the person pressed
+/// Enter now.
+pub const PROCESS_INPUT_TOKEN_MS: u64 = 10_000;
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;

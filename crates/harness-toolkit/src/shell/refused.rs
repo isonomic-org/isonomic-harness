@@ -7,13 +7,14 @@
 //! from a failed command's output. The exit code, outcome and output are
 //! never changed.
 
-use harness_core::safe::one_line;
+use harness_core::safe::{is_hidden, one_line};
+use harness_core::shell::DENIED_PATH_MAX;
 use harness_core::Value;
 
 /// The most refusals kept for one call.
-pub const REFUSED_MAX: usize = 8;
+pub use harness_core::shell::DENIED_MAX as REFUSED_MAX;
 /// The most refusal lines the result shows.
-pub const REFUSED_SHOWN: usize = 3;
+pub use harness_core::shell::DENIED_SHOWN as REFUSED_SHOWN;
 /// How much of the output's end is searched for an inferred refusal.
 pub const TAIL: usize = 4_096;
 /// The longest line kept, in characters.
@@ -127,7 +128,7 @@ pub fn lines(kept: &[Refused], total: usize) -> Vec<String> {
         .take(REFUSED_SHOWN)
         .map(|r| match (r.source, r.op, &r.target) {
             (Source::Observed, Some(op), Some(t)) => {
-                format!("The sandbox refused: {} {t}", op.as_str())
+                format!("The sandbox refused: {} {}", op.as_str(), target_line(t))
             }
             (Source::Observed, ..) => format!("The sandbox refused: {}", r.line),
             (Source::Inferred, ..) => {
@@ -140,6 +141,37 @@ pub fn lines(kept: &[Refused], total: usize) -> Vec<String> {
         out.push(format!("and {} more", total - shown));
     }
     out
+}
+
+/// A target as one line: line breaks as `\n` and `\r`, other hidden and
+/// control characters as `\u{XXXX}` (lower-case hex), at most
+/// [`DENIED_PATH_MAX`] bytes, cut at a character.
+pub fn target_line(target: &str) -> String {
+    let mut out = String::with_capacity(target.len().min(DENIED_PATH_MAX));
+    for c in target.chars() {
+        let piece = match c {
+            '\n' => "\\n".to_owned(),
+            '\r' => "\\r".to_owned(),
+            c if c.is_control() || is_hidden(c) => format!("\\u{{{:x}}}", c as u32),
+            c => c.to_string(),
+        };
+        if out.len() + piece.len() > DENIED_PATH_MAX {
+            break;
+        }
+        out.push_str(&piece);
+    }
+    out
+}
+
+/// The sentence after the refusal lines: for network refusals alone, that
+/// the app has no web access; otherwise that the person can link the
+/// folder.
+pub fn closing(refused: &[Refused]) -> &'static str {
+    if !refused.is_empty() && refused.iter().all(|r| r.op == Some(Op::Network)) {
+        "Do not retry another way. The app has no web access."
+    } else {
+        "Do not retry another way. The person can link the folder to allow it."
+    }
 }
 
 /// The result text with the lines after its first line.

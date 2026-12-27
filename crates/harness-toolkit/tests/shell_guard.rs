@@ -70,6 +70,13 @@ fn confinement_lists_the_protected_places() {
     for place in never_for("f1").iter().chain(&home_secrets()) {
         assert!(c.never.contains(place), "a protected place is not in never");
     }
+    assert!(c.never.contains(&"f1/.ssh".to_owned()));
+    // The hooks, the repository's settings and the start-up files can
+    // be read and not written.
+    for place in ["f1/.git/hooks", "f1/.git/config", "f1/.zshrc"] {
+        assert!(c.read_only.contains(&place.to_owned()), "{place}");
+        assert!(!c.never.contains(&place.to_owned()), "{place}");
+    }
     assert!(
         !c.never.iter().any(|n| n.starts_with("f2/")),
         "f2 is read-only"
@@ -93,7 +100,11 @@ fn observed_refusals_follow_the_first_line_and_are_counted() {
     assert_eq!(lines[1], "The sandbox refused: write /outside/0");
     assert_eq!(lines[3], "The sandbox refused: write /outside/2");
     assert_eq!(lines[4], "and 2 more");
-    assert_eq!(lines[5], "Output:");
+    assert_eq!(
+        lines[5],
+        "Do not retry another way. The person can link the folder to allow it."
+    );
+    assert_eq!(lines[6], "Output:");
     assert_eq!(done.outcome, ToolOutcome::Ok, "the outcome is unchanged");
     assert_eq!(meta(&done, "exit_code"), Some(&Value::from(2i64)));
     let refused = list(meta(&done, "refused"));
