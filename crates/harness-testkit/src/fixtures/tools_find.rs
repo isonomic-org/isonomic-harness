@@ -124,7 +124,7 @@ fn forward(r: &mut Recorder, s: &mut Ctx, id: &str, tool: &str, pairs: &[(&str, 
         logged: Some(logged),
     };
     asked(r, s, ask, Decision::Allow, None);
-    let mut facts = match meta(id, tool, &input, true) {
+    let mut facts = match meta(id, tool, &input, true, &[]) {
         Some(Value::Object(m)) => m,
         _ => Default::default(),
     };

@@ -7,17 +7,25 @@
 //! the real locations; the tools never see one.
 
 pub mod contract;
+pub mod diff;
+pub mod docs;
 pub mod glob;
+pub mod hint;
 pub mod ignore;
+pub mod indent;
+pub mod json_check;
 mod kit;
 pub mod ladder;
 pub mod lines;
 mod memory;
 pub mod near;
+pub mod notebook;
 mod path;
 pub mod pattern;
+pub mod placeholder;
 pub mod protect;
 pub mod secret;
+pub mod seen;
 mod text;
 mod tools;
 mod types;
@@ -27,6 +35,7 @@ pub mod kinds {
     pub use harness_core::kits::file_kinds::{extension, kind_of, Kind};
 }
 
+pub use docs::{DocText, DocumentReader, FakeReader};
 pub use kit::FilesKit;
 pub use memory::MemoryFs;
 pub use path::{resolve, Place};

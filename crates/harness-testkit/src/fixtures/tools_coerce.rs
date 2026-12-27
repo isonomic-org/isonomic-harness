@@ -21,7 +21,7 @@ pub const FILE: (&str, &str) = ("Design/a.md", "A\nB\nC\nD\nE\nF\n");
 /// its result with the files meta and `notes` added.
 fn read(r: &mut Recorder, s: &mut Ctx, id: &str, input: Value, out: &str, notes: Value) {
     r.call(s, call(id, &spec("read_file"), input.clone(), None));
-    let mut facts = match meta(id, "read_file", &input, false) {
+    let mut facts = match meta(id, "read_file", &input, false, &[]) {
         Some(Value::Object(m)) => m,
         _ => Default::default(),
     };

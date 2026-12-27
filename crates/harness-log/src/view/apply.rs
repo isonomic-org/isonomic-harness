@@ -43,6 +43,9 @@ impl HistoryView {
             Event::SessionStart(s) => {
                 self.framed = s.outside_frame;
                 self.live.set_frame(s.outside_frame);
+                // A request built from the log alone (a summary or title
+                // step) reads the framing from it.
+                self.log.push(event.clone());
             }
             Event::TurnStart(t) => {
                 self.captured |= crate::history::outside::is_capture(&t.cause);

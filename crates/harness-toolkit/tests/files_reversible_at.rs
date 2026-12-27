@@ -14,7 +14,7 @@ use harness_toolkit::files::{
 use harness_tools::{Tool, ToolCtx, ToolOutput};
 use std::sync::Arc;
 
-/// The memory store, except that it keeps nothing for `big.bin`.
+/// The memory store, except that it keeps nothing for `big.log`.
 struct KeepsSmall(MemoryFs);
 
 impl FileSystem for KeepsSmall {
@@ -67,7 +67,7 @@ impl FileSystem for KeepsSmall {
         self.0.reversible(folder)
     }
     fn reversible_at(&self, at: &Place) -> bool {
-        at.path != "big.bin" && self.0.reversible(&at.folder)
+        at.path != "big.log" && self.0.reversible(&at.folder)
     }
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, FsResult<()>> {
         self.0.forget(sessions)
@@ -108,6 +108,18 @@ fn find<'a>(tools: &'a [Arc<dyn Tool>], name: &str) -> &'a Arc<dyn Tool> {
     tools.iter().find(|t| t.spec().name == name).unwrap()
 }
 
+/// Read a file in full, as a replace needs first.
+fn read(tools: &[Arc<dyn Tool>], path: &str) {
+    let t = find(tools, "read_file");
+    let input = args([("path", path)]);
+    let c = cx(&format!("read {path}"));
+    poll(t.access(&input, &c).unwrap()).unwrap();
+    let ToolOutput::Done(done) = poll(t.call(&input, &c)) else {
+        panic!("done")
+    };
+    assert!(done.error.is_none(), "{:?}", done.error);
+}
+
 fn memory() -> MemoryFs {
     let fs = MemoryFs::new();
     fs.link("chat", "f1", "Design", false);
@@ -119,7 +131,7 @@ fn memory() -> MemoryFs {
 fn a_change_the_service_cannot_undo_asks_as_one_and_keeps_no_pre_image() {
     let t = tools(Arc::new(KeepsSmall(memory())));
     let write = find(&t, "write_file");
-    let big = args([("path", "Design/big.bin"), ("text", "large")]);
+    let big = args([("path", "Design/big.log"), ("text", "large")]);
     let a = poll(write.access(&big, &cx("c1")).unwrap()).unwrap();
     assert!(!a.reversible, "the big file cannot be undone");
     let ToolOutput::Done(done) = poll(write.call(&big, &cx("c1"))) else {
@@ -128,6 +140,7 @@ fn a_change_the_service_cannot_undo_asks_as_one_and_keeps_no_pre_image() {
     let meta = done.meta.expect("meta");
     assert!(meta.get("pre_image").is_none(), "{meta:?}");
     // Elsewhere in the folder, as before.
+    read(&t, "Design/notes.md");
     let small = args([("path", "Design/notes.md"), ("text", "two\n")]);
     let a = poll(write.access(&small, &cx("c2")).unwrap()).unwrap();
     assert!(a.reversible);
@@ -137,7 +150,7 @@ fn a_change_the_service_cannot_undo_asks_as_one_and_keeps_no_pre_image() {
     assert!(done.meta.expect("meta").get("pre_image").is_some());
     // A move counts every place it touches.
     let mv = find(&t, "move_path");
-    let into = args([("from", "Design/notes.md"), ("to", "Design/big.bin")]);
+    let into = args([("from", "Design/notes.md"), ("to", "Design/big.log")]);
     let a = poll(mv.access(&into, &cx("c3")).unwrap()).unwrap();
     assert!(!a.reversible);
 }
@@ -147,7 +160,7 @@ fn a_service_that_does_not_answer_keeps_the_folders_answer() {
     let fs = Arc::new(memory());
     let t = tools(fs.clone());
     let write = find(&t, "write_file");
-    let big = args([("path", "Design/big.bin"), ("text", "large")]);
+    let big = args([("path", "Design/big.log"), ("text", "large")]);
     assert!(
         poll(write.access(&big, &cx("c1")).unwrap())
             .unwrap()
@@ -250,6 +263,8 @@ fn the_result_says_what_the_approval_said_whatever_the_change_did() {
     fs.put("f1", "gone.md", &"g".repeat(20));
     let t = tools(Arc::new(BySize(fs)));
     let write = find(&t, "write_file");
+    read(&t, "Design/large.md");
+    read(&t, "Design/small.md");
     // A large file written small: not undoable, before or after.
     let shrink = args([("path", "Design/large.md"), ("text", "x")]);
     assert_eq!(asked_and_kept(write, &shrink, "c1"), (false, false));
@@ -368,7 +383,12 @@ fn each_change_is_told_its_own_calls_answer() {
     });
     let t = tools(told.clone());
     let write = find(&t, "write_file");
-    let input = args([("path", "Design/shared.md"), ("text", "new")]);
+    // Appends, so no read is needed before them.
+    let input = args([
+        ("path", "Design/shared.md"),
+        ("text", "new"),
+        ("append", "true"),
+    ]);
     // B asks while the file is small: it can be undone.
     let b = poll(write.access(&input, &cx("cB")).unwrap()).unwrap();
     assert!(b.reversible);

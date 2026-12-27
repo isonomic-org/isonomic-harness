@@ -1,29 +1,180 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What each files tool does once its places are resolved. Every result
-//! is built to fit `cap`.
+//! `list_dir` and `read_file` once their places are resolved, and the
+//! close names a miss gives. Every result is built to fit `cap`.
 
-use super::super::ladder::{replace_one, Found, Step};
-use super::super::lines::{display_lines, display_starts, Source};
-use super::super::text::{clip, date, Out};
-use super::super::{ChangeId, FsError, Place};
-use super::{flag, number, skip, text, FilesTool, READ_MAX, SHOWN_PATH};
+use super::super::kinds::{kind_of, Kind};
+use super::super::lines::display_lines;
+use super::super::near::close_names;
+use super::super::text::{clip, date, strip_mark, thousands, Out};
+use super::super::{Entry, FsError, Place};
+use super::input::{text, token, whole};
+use super::page::{page, Ask};
+use super::{FilesTool, Ran, NESTED_MAX, READ_MAX, SHOWN_PATH, WINDOW_MAX};
 use harness_core::kits::files_errors as code;
 use harness_core::Value;
 use harness_tools::ToolCtx;
 
+/// Stats a close-names walk makes at most.
+const STATS_MAX: usize = 8;
+
+/// One row of a listing: its path inside the listed folder, its level
+/// (0 first) and its text.
+struct Row {
+    path: String,
+    text: String,
+}
+
+fn input_error(m: &str) -> FsError {
+    FsError::new("tool.input", m)
+}
+
+fn row(e: &Entry, level: usize) -> String {
+    let pad = "  ".repeat(level);
+    let name = clip(&e.name, SHOWN_PATH);
+    match e.dir {
+        true => format!("{pad}{name}/\n"),
+        false => format!("{pad}{name}  {} bytes  {}\n", e.size, date(e.modified)),
+    }
+}
+
 impl FilesTool {
+    /// `files.not_found` for `at`, with the names close to the missing
+    /// segment (rule 7 of the files doc). Other errors pass.
+    pub(super) async fn with_close_names(&self, at: &Place, e: FsError) -> FsError {
+        if e.code != code::NOT_FOUND || at.path.is_empty() {
+            return e;
+        }
+        let segments: Vec<&str> = at.path.split('/').collect();
+        let mut deep = 0;
+        for (i, _) in segments.iter().enumerate().take(STATS_MAX) {
+            let step = Place {
+                path: segments[..=i].join("/"),
+                ..at.clone()
+            };
+            match self.fs().stat(&step).await {
+                Ok(Some(entry)) if entry.dir => deep = i + 1,
+                _ => break,
+            }
+        }
+        if deep >= segments.len() {
+            return e;
+        }
+        let folder = Place {
+            path: segments[..deep].join("/"),
+            ..at.clone()
+        };
+        let Ok(entries) = self.fs().list(&folder).await else {
+            return e;
+        };
+        let shown: Vec<(String, &Entry)> = entries
+            .iter()
+            .map(|en| {
+                let p = Place {
+                    path: [folder.path.as_str(), &en.name]
+                        .iter()
+                        .filter(|s| !s.is_empty())
+                        .copied()
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                    ..at.clone()
+                };
+                (p.logical(), en)
+            })
+            .filter(|(_, en)| {
+                !Place {
+                    path: en.name.clone(),
+                    ..at.clone()
+                }
+                .in_vcs()
+            })
+            .collect();
+        let names: Vec<&str> = shown.iter().map(|(_, en)| en.name.as_str()).collect();
+        let close = close_names(segments[deep], &names, 3);
+        if close.is_empty() {
+            return e;
+        }
+        let list: Vec<String> = close
+            .iter()
+            .filter_map(|n| shown.iter().find(|(_, en)| en.name == *n))
+            .map(|(p, en)| clip(&format!("{p}{}", if en.dir { "/" } else { "" }), SHOWN_PATH))
+            .collect();
+        let missing = Place {
+            path: segments[..=deep].join("/"),
+            ..at.clone()
+        };
+        let lead = match deep + 1 == segments.len() {
+            true => format!("Nothing is at {}.", clip(&at.logical(), SHOWN_PATH)),
+            false => format!("{} is not there.", clip(&missing.logical(), SHOWN_PATH)),
+        };
+        FsError::new(
+            code::NOT_FOUND,
+            format!("{lead} Close names: {}.", list.join(", ")),
+        )
+    }
+
+    /// The rows of a listing to `depth` levels, in output order.
+    async fn rows(&self, at: &Place, depth: usize) -> Result<Vec<Row>, FsError> {
+        let top = self.fs().list(at).await?;
+        let mut out = Vec::new();
+        // A stack of (entries, next index, level, folder path inside `at`).
+        let mut stack: Vec<(Vec<Entry>, usize, usize, String)> = vec![(top, 0, 0, String::new())];
+        while let Some((entries, i, level, base)) = stack.last_mut() {
+            let (level, base) = (*level, base.clone());
+            if *i >= entries.len() || (level > 0 && *i >= NESTED_MAX) {
+                let left = entries.len().saturating_sub(*i);
+                if level > 0 && left > 0 {
+                    let pad = "  ".repeat(level);
+                    out.push(Row {
+                        path: String::new(),
+                        text: format!("{pad}({left} more)\n"),
+                    });
+                }
+                stack.pop();
+                continue;
+            }
+            let e = entries[*i].clone();
+            *i += 1;
+            let path = if base.is_empty() {
+                e.name.clone()
+            } else {
+                format!("{base}/{}", e.name)
+            };
+            out.push(Row {
+                path: path.clone(),
+                text: row(&e, level),
+            });
+            let inside = Place {
+                path: if at.path.is_empty() {
+                    path.clone()
+                } else {
+                    format!("{}/{path}", at.path)
+                },
+                ..at.clone()
+            };
+            if e.dir && level + 1 < depth && !inside.in_vcs() {
+                let children = self.fs().list(&inside).await?;
+                stack.push((children, 0, level + 1, path));
+            }
+        }
+        Ok(out)
+    }
+
     pub(super) async fn list(
         &self,
         input: &Value,
         cx: &ToolCtx,
         at: &Place,
         cap: usize,
-    ) -> Result<String, FsError> {
-        let after = text(input, "after");
+    ) -> Result<Ran, FsError> {
+        let depth = whole(input, "depth")?.unwrap_or(1);
+        if !(1..=3).contains(&depth) {
+            return Err(input_error("depth is 1, 2 or 3."));
+        }
+        let after = token(input, "after");
         let root = text(input, "path").trim().is_empty();
-        let rows: Vec<(String, String)> = if root {
+        let rows: Vec<Row> = if root {
             // By label, so that `after` continues a long listing.
             let mut linked = self.fs().linked(&cx.app);
             linked.sort_by(|a, b| a.label.cmp(&b.label));
@@ -31,261 +182,183 @@ impl FilesTool {
                 .into_iter()
                 .map(|l| {
                     let ro = if l.read_only { " (read only)" } else { "" };
-                    (
-                        l.label.clone(),
-                        format!("{}/{ro}\n", clip(&l.label, SHOWN_PATH)),
-                    )
+                    Row {
+                        text: format!("{}/{ro}\n", clip(&l.label, SHOWN_PATH)),
+                        path: l.label,
+                    }
                 })
                 .collect()
         } else {
-            self.fs()
-                .list(at)
-                .await?
-                .into_iter()
-                .map(|e| {
-                    let name = clip(&e.name, SHOWN_PATH);
-                    let row = if e.dir {
-                        format!("{name}/\n")
-                    } else {
-                        format!("{name}  {} bytes  {}\n", e.size, date(e.modified))
-                    };
-                    (e.name, row)
-                })
-                .collect()
+            match self.rows(at, depth as usize).await {
+                Ok(rows) => rows,
+                Err(e) => return Err(self.with_close_names(at, e).await),
+            }
         };
-        let title = if root {
-            "Linked folders:\n".to_owned()
-        } else {
-            format!("{}:\n", clip(&at.logical(), SHOWN_PATH))
+        let title = match root {
+            true => "Linked folders:\n".to_owned(),
+            false => format!("{}:\n", clip(&at.logical(), SHOWN_PATH)),
         };
-        let rest: Vec<&(String, String)> = rows
-            .iter()
-            .filter(|(name, _)| after.is_empty() || name.as_str() > after)
-            .collect();
+        let start = match after.as_str() {
+            "" => 0,
+            // At depth 1 any name continues the sorted listing.
+            x if depth == 1 => rows
+                .iter()
+                .position(|r| r.path.as_str() > x)
+                .unwrap_or(rows.len()),
+            x => match rows.iter().position(|r| r.path == x) {
+                Some(i) => i + 1,
+                None => return Err(input_error("after is the value the last result gave.")),
+            },
+        };
+        let rest = &rows[start..];
         let more = |left: usize, last: &str| {
             format!("{left} more. Call again with after = {last} to go on.\n")
         };
         // Each row leaves room for the closing line that would name it in
-        // full: `after` continues from exactly the last name shown.
+        // full: `after` continues from exactly the last entry shown.
         let mut out = Out::new(cap);
         out.add(&title, 0);
-        for (shown, (name, row)) in rest.iter().enumerate() {
+        let counted = |from: usize| rest[from..].iter().filter(|r| !r.path.is_empty()).count();
+        let mut last_path = "";
+        for (shown, r) in rest.iter().enumerate() {
             let last = shown + 1 == rest.len();
+            let name = if r.path.is_empty() {
+                last_path
+            } else {
+                r.path.as_str()
+            };
             let room = if last {
                 0
             } else {
-                more(rest.len(), name).len()
+                more(counted(shown), name).len()
             };
-            if !out.add(row, room) {
+            if !out.add(&r.text, room) {
                 if shown == 0 {
-                    return Err(FsError::new(
-                        code::TOO_LARGE,
-                        format!(
-                            "A name in this folder is too long to list: {}",
-                            clip(name, 80)
-                        ),
-                    ));
+                    let m = format!(
+                        "A name in this folder is too long to list: {}",
+                        clip(&r.path, SHOWN_PATH)
+                    );
+                    return Err(FsError::new(code::TOO_LARGE, m));
                 }
-                out.add(&more(rest.len() - shown, &rest[shown - 1].0), 0);
-                return Ok(out.buf);
+                out.add(&more(counted(shown), last_path), 0);
+                return Ok(out.buf.into());
             }
+            last_path = name;
         }
         if rest.is_empty() {
             out.add("(empty)\n", 0);
         }
-        Ok(out.buf)
+        Ok(out.buf.into())
     }
 
     pub(super) async fn read(
         &self,
         input: &Value,
+        cx: &ToolCtx,
         at: &Place,
         cap: usize,
-    ) -> Result<String, FsError> {
-        let content = self.fs().read(at, READ_MAX).await?;
-        let lines = display_lines(&content);
-        let total = lines.len();
-        let path = clip(&at.logical(), SHOWN_PATH);
-        if total == 0 {
-            return Ok(format!("{path} is empty.\n"));
-        }
-        let from = number(input, "from_line").unwrap_or(1);
-        if from > total {
-            return Ok(format!(
-                "{path} has {total} lines; line {from} is past the end.\n"
-            ));
-        }
-        let header = |last: usize| {
-            let more = if last < total {
-                format!(" Go on with from_line = {}.", last + 1)
-            } else {
-                String::new()
-            };
-            format!("{path}, lines {from} to {last} of {total}.{more}\n")
-        };
-        let room = header(total.saturating_sub(1)).len() + 1;
-        let want = number(input, "lines").unwrap_or(total);
-        let mut out = Out::new(cap);
-        let mut last = from - 1;
-        for line in lines.iter().skip(from - 1).take(want) {
-            if !out.add(line, room) {
-                break;
-            }
-            last += 1;
-        }
-        Ok(format!("{}{}", header(last), out.buf))
-    }
-
-    #[allow(deprecated)]
-    pub(super) async fn search(
-        &self,
-        input: &Value,
-        at: &Place,
-        cap: usize,
-    ) -> Result<String, FsError> {
-        let query = text(input, "query");
-        if query.trim().is_empty() {
-            return Ok("Give a query to find.".into());
-        }
-        let in_text = text(input, "in") == "text";
-        let hits = self.fs().search(at, query, in_text).await?;
-        if hits.is_empty() {
-            return Ok(format!(
-                "Nothing under {} matches.\n",
-                clip(&at.logical(), SHOWN_PATH)
-            ));
-        }
-        // Hits come in one fixed order, so the number already shown names
-        // where the next page starts.
-        let from = skip(input)?;
-        if from >= hits.len() {
-            return Err(FsError::new(
-                "tool.input",
-                format!(
-                    "after = {from}, but the search has {} results. Leave after out to start again.",
-                    hits.len()
-                ),
-            ));
-        }
-        let more = |left: usize, shown: usize| {
-            format!("{left} more. Call again with after = {shown} to go on.\n")
-        };
-        let room = more(hits.len(), hits.len()).len();
-        let mut out = Out::new(cap);
-        for (n, h) in hits.iter().enumerate().skip(from) {
-            let path = clip(&format!("{}/{}", at.label, h.path), SHOWN_PATH);
-            let row = match &h.line {
-                Some((line, body)) => format!("{path}:{line}: {body}\n"),
-                None if h.dir => format!("{path}/\n"),
-                None => format!("{path}\n"),
-            };
-            // A row is at most a clipped path and one 512-byte display
-            // line, so the first row of a page always fits the smallest
-            // cap with the closing line: every page moves on.
-            let last = n + 1 == hits.len();
-            if !out.add(&row, if last { 0 } else { room }) {
-                out.add(&more(hits.len() - n, n), 0);
-                break;
-            }
-        }
-        Ok(out.buf)
-    }
-
-    pub(super) async fn write(
-        &self,
-        input: &Value,
-        at: &Place,
-        by: &ChangeId,
-        keep: bool,
-    ) -> Result<String, FsError> {
-        let append = flag(input, "append");
-        let body = text(input, "text");
-        let before = self.fs().stat(at).await?.map(|e| e.size);
-        self.fs()
-            .write_with(at, body, append, None, by, keep)
-            .await?;
-        let path = clip(&at.logical(), SHOWN_PATH);
-        let len = body.len();
-        Ok(match (before, append) {
-            (None, _) => format!("Created {path} ({len} bytes)."),
-            (Some(old), true) => format!(
-                "Appended {len} bytes to {path} (now {} bytes).",
-                old + len as u64
-            ),
-            (Some(old), false) => format!("Replaced {path} ({len} bytes, was {old})."),
-        })
-    }
-
-    pub(super) async fn edit(
-        &self,
-        input: &Value,
-        at: &Place,
-        by: &ChangeId,
-        cap: usize,
-        keep: bool,
-    ) -> Result<String, FsError> {
-        let (find, replace) = (text(input, "find"), text(input, "replace"));
-        let path = clip(&at.logical(), SHOWN_PATH);
-        if find == replace {
-            return Ok("No change: find and replace are the same.".into());
-        }
-        let content = self.fs().read(at, READ_MAX).await?;
-        match replace_one(&content, find, replace) {
-            Found::One { text, step, line } => {
-                self.fs()
-                    .write_with(at, &text, false, Some(&content), by, keep)
-                    .await?;
-                let how = match step {
-                    Step::Exact => "the exact text",
-                    Step::TrimEnd => "whole lines, ignoring trailing spaces",
-                    Step::Trim => "whole lines, ignoring spaces at line ends",
-                    Step::Normalised => "whole lines, ignoring spaces and typographic punctuation",
-                };
-                let starts = display_starts(&text);
-                let Some(first) = starts.get(line - 1).copied() else {
-                    return Ok(format!(
-                        "Edited {path}, matched by {how}. The matched lines were removed from the end."
-                    ));
-                };
-                let new_lines = display_lines(&text);
-                let count = Source::parse(replace).lines.len().max(1);
-                let end = starts
-                    .get(line - 1 + count)
-                    .map_or(new_lines.len(), |s| s - 1)
-                    .max(first);
-                let head =
-                    format!("Edited {path}, matched by {how}. Lines {first} to {end} now read:\n");
-                let mut out = Out::new(cap);
-                out.add(&head, 0);
-                for l in new_lines.iter().take(end).skip(first - 1) {
-                    if !out.add(l, 4) {
-                        out.add("...\n", 0);
-                        break;
-                    }
-                }
-                Ok(out.buf)
-            }
-            Found::None => Err(FsError::new(
-                code::NO_MATCH,
-                format!("find matched nowhere in {path}. Copy it from the file."),
-            )),
-            Found::Many(lines) => {
-                let starts = display_starts(&content);
-                let mut on: Vec<usize> = lines
-                    .iter()
-                    .map(|l| starts.get(l - 1).copied().unwrap_or(*l))
-                    .collect();
-                on.dedup();
-                let list: Vec<String> = on.iter().take(20).map(usize::to_string).collect();
-                Err(FsError::new(
-                    code::MANY_MATCHES,
-                    format!(
-                        "find matched {} places, on lines {}. Give more lines so it matches one.",
-                        lines.len(),
-                        list.join(", ")
-                    ),
+    ) -> Result<Ran, FsError> {
+        let ask = match (whole(input, "from_line")?, whole(input, "lines")?) {
+            (Some(0), _) => {
+                return Err(input_error(
+                    "from_line is 1 or more, or -N for the last N lines.",
                 ))
             }
+            (_, Some(n)) if n < 1 => return Err(input_error("lines is 1 or more.")),
+            (Some(k), most) if k < 0 => {
+                Ask::Tail((k.unsigned_abs() as usize).min(most.map_or(usize::MAX, |m| m as usize)))
+            }
+            (from, most) => Ask::From(from.unwrap_or(1) as usize, most.map(|m| m as usize)),
+        };
+        let path = clip(&at.logical(), SHOWN_PATH);
+        let entry = match self.fs().stat(at).await {
+            Ok(Some(e)) => e,
+            Ok(None) => {
+                let e = FsError::new(code::NOT_FOUND, format!("Nothing is at {path}."));
+                return Err(self.with_close_names(at, e).await);
+            }
+            Err(e) => return Err(self.with_close_names(at, e).await),
+        };
+        if entry.dir {
+            return Err(FsError::new(
+                code::IS_FOLDER,
+                format!("{path} is a folder. Use list_dir."),
+            ));
         }
+        match kind_of(at.name()) {
+            Kind::Image(w) | Kind::Binary(w) => {
+                let m = format!(
+                    "{path} is {w} ({} bytes); these tools read text.",
+                    thousands(entry.size)
+                );
+                return Err(FsError::new(code::NOT_TEXT, m));
+            }
+            Kind::Document(_) => return self.read_document(at, &entry, ask, cap).await,
+            Kind::Notebook => return self.read_notebook(at, ask, cap).await,
+            Kind::Text | Kind::Json => {}
+        }
+        if entry.size > WINDOW_MAX {
+            let m = format!(
+                "{path} is {} bytes; the limit is {}. Use search_files to find lines in it.",
+                thousands(entry.size),
+                thousands(WINDOW_MAX)
+            );
+            return Err(FsError::new(code::TOO_LARGE, m));
+        }
+        let (body, from, total, version, utf16) = if entry.size as usize <= READ_MAX {
+            let opened = self.fs().open(at, READ_MAX).await?;
+            let shown = strip_mark(&opened.text).to_owned();
+            (shown, 1, 0, opened.version, opened.utf16)
+        } else {
+            let (first, most) = match ask {
+                Ask::From(a, m) => (a, m.unwrap_or(usize::MAX)),
+                Ask::Tail(k) => (0, k),
+            };
+            let w = self.fs().read_window(at, first, most, cap).await?;
+            let shown = if w.first == 1 {
+                strip_mark(&w.text).to_owned()
+            } else {
+                w.text
+            };
+            (shown, w.first.max(1), w.total, w.version, w.utf16)
+        };
+        let lines = display_lines(&body);
+        let total = if from == 1 && total == 0 {
+            lines.len()
+        } else {
+            total.max(lines.len())
+        };
+        let note = if utf16 { " (UTF-16)" } else { "" };
+        let name = format!("{path}{note}");
+        let meta = |first: usize, last: usize| {
+            vec![
+                ("version", Value::from(version.as_str())),
+                ("first", Value::from(first as u64)),
+                ("last", Value::from(last as u64)),
+                ("total", Value::from(total as u64)),
+            ]
+        };
+        if total == 0 {
+            self.kit.seen(&cx.session, |s| {
+                s.read(&at.folder, &at.path, &version, 1, 0, 0)
+            });
+            return Ok(Ran {
+                text: format!("{name} is empty.\n"),
+                meta: meta(0, 0),
+            });
+        }
+        if let Ask::From(a, _) = ask {
+            if a > total {
+                return Ok(format!("{name} has {total} lines; line {a} is past the end.\n").into());
+            }
+        }
+        let p = page(&name, &lines, from, total, ask, cap, &[]);
+        self.kit.seen(&cx.session, |s| {
+            s.read(&at.folder, &at.path, &version, p.first, p.last, total)
+        });
+        Ok(Ran {
+            text: p.text,
+            meta: meta(p.first, p.last),
+        })
     }
 }

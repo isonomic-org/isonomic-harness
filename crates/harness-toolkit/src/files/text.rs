@@ -49,18 +49,15 @@ pub(crate) fn thousands(n: u64) -> String {
 }
 
 /// The UTF-8 byte order mark as a character.
-#[allow(dead_code)] // used by the tools of later steps
 pub(crate) const MARK: char = '\u{FEFF}';
 
 /// `text` without a leading byte order mark.
-#[allow(dead_code)] // used by the tools of later steps
 pub(crate) fn strip_mark(text: &str) -> &str {
     text.strip_prefix(MARK).unwrap_or(text)
 }
 
 /// Whether a file's first bytes say its lines end in CRLF: more `\r\n`
 /// pairs than `\n` alone in its first 4,096 bytes.
-#[allow(dead_code)] // used by the tools of later steps
 pub(crate) fn crlf_style(head: &str) -> bool {
     let mut end = head.len().min(4096);
     while !head.is_char_boundary(end) {
@@ -80,7 +77,6 @@ pub(crate) fn crlf_style(head: &str) -> bool {
 }
 
 /// `text` with every `\n` not after `\r` made `\r\n`.
-#[allow(dead_code)] // used by the tools of later steps
 pub(crate) fn to_crlf(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + text.len() / 16);
     let mut prev = '\0';

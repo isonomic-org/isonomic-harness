@@ -310,13 +310,14 @@ pub fn record() -> Vec<SessionEvent> {
         None,
         true,
     );
-    kits_files::ok(
+    kits_files::ok_with(
         &mut r,
         &mut s,
         "cal_0005",
         "read_file",
         object([("path", "Design/brief.md")]),
         "Design/brief.md, lines 1 to 5 of 5.\nBrief\n\nGoal: a calmer home screen.\nOwner: Sam\nReview: Friday\n",
+        &kits_files::shown("m1", 1, 5, 5),
     );
     close(&mut r, &mut s, "The brief's goal is a calmer home screen.");
 

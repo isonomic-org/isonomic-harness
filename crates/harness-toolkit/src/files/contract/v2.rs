@@ -106,7 +106,11 @@ impl Report {
     /// Panics unless every row of the suite is in `ran` or `skipped`, the
     /// skipped rows are exactly `may_skip`, and the canary ran.
     pub fn assert_complete(&self, may_skip: &[&str]) {
-        self.check(ROWS_V2, may_skip);
+        let reader = super::super::docs::READER_ROWS;
+        match self.ran.first() == Some(&reader[0]) {
+            true => self.check(reader, may_skip),
+            false => self.check(ROWS_V2, may_skip),
+        }
     }
 
     /// [`assert_complete`](Self::assert_complete) against `rows`.

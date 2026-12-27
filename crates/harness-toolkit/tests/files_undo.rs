@@ -69,6 +69,9 @@ fn run(k: &Kit, name: &str, input: Value, c: &ToolCtx) -> Result<(Access, ToolDo
 }
 
 fn write(k: &Kit, session: &str, call: &str, path: &str, text: &str) {
+    // A replace needs the whole file read first.
+    let r = cx(session, "chat", &format!("{call}_read"), None);
+    let _ = run(k, "read_file", args([("path", path)]), &r);
     let c = cx(session, "chat", call, None);
     let (_, done) = run(k, "write_file", args([("path", path), ("text", text)]), &c).unwrap();
     assert!(done.error.is_none(), "{done:?}");
@@ -217,6 +220,8 @@ fn another_sessions_or_apps_change_is_never_found() {
     k.fs.link("other", "f1", "Design", false);
     write(&k, "s2", "c1", "Design/notes.md", "theirs");
     let c = cx("s1", "other", "c1", None);
+    let r = cx("s1", "other", "c0", None);
+    run(&k, "read_file", args([("path", "Design/icons/a.svg")]), &r).unwrap();
     let w = args([("path", "Design/icons/a.svg"), ("text", "app")]);
     assert!(run(&k, "write_file", w, &c).unwrap().1.error.is_none());
     let now = k.fs.snapshot("f1");

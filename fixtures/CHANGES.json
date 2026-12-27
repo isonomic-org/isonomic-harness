@@ -42,6 +42,9 @@
     {"fixture": "kits-files-write", "digest": "cbfd1029e79e96fb", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
     {"fixture": "kits-web", "digest": "8816c38c5f460c0e", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
     {"fixture": "tools-coerce", "digest": "3fd43a78649d80bd", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
-    {"fixture": "tools-find", "digest": "e0b9ca9dd34fc10e", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"}
+    {"fixture": "tools-find", "digest": "e0b9ca9dd34fc10e", "release": "0.1.0", "reason": "the files specs gain depth, regex, pattern paths and all, and edit_file declares that it reads"},
+    {"fixture": "kits-files-read", "digest": "d54a3f604569a1a3", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"},
+    {"fixture": "kits-files-write", "digest": "5a8344d12264d4f1", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"},
+    {"fixture": "kits-web", "digest": "326a91dc03a6e0eb", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"}
   ]
 }

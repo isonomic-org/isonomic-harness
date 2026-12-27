@@ -102,7 +102,7 @@ struct State {
     clock: i64,
     /// One counter per place, kept when the place is removed.
     versions: HashMap<Key, u64>,
-    /// Modification times put by a test; others show `clock`.
+    /// Modification times: when a writer put the file, or put by a test.
     mtimes: HashMap<Key, Millis>,
     /// Folders whose names compare without letter case.
     blind: Vec<String>,
@@ -225,6 +225,8 @@ impl MemoryFs {
     fn set(s: &mut State, key: Key, node: Node) {
         Self::make_parents(&mut s.nodes, &key.0, &key.1);
         Self::touch(s, &key);
+        // Written now: its time stays when the clock moves on.
+        s.mtimes.insert(key.clone(), s.clock.max(0) as u64);
         s.nodes.insert(key, node);
     }
 

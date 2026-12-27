@@ -117,13 +117,15 @@ impl Bench {
     }
 }
 
-const WRITE: &str = "{\"path\":\"Design/notes.md\",\"text\":\"changed\\n\"}";
+// An edit needs no earlier read.
+const WRITE: &str =
+    "{\"path\":\"Design/notes.md\",\"find\":\"one\\ntwo\\n\",\"replace\":\"changed\\n\"}";
 const UNDO: &str = "{\"path\":\"Design/notes.md\"}";
 
 #[test]
 fn an_undo_asks_under_a_standing_allow_and_a_deny_keeps_the_files() {
     let b = bench(Profile::Standard, true);
-    b.calls(&[("write_file", WRITE)]);
+    b.calls(&[("edit_file", WRITE)]);
     assert!(
         b.requests().is_empty(),
         "the write runs on the standing allow"

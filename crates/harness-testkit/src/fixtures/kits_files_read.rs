@@ -4,7 +4,7 @@
 //! kits-files-read: the files kit's three read tools under read grants,
 //! none of which asks. The linked folders and a folder are listed, a file
 //! is read in two pages, names and text are searched, and paths that are
-//! not plainly inside a linked folder, a file that is not text and a
+//! not plainly inside a linked folder, a binary file and a
 //! missing file fail as results.
 
 use super::build::*;
@@ -46,14 +46,15 @@ pub fn record() -> Vec<SessionEvent> {
             ("lines", Value::from(3u64)),
         ])
     };
-    ok(&mut r, &mut s, "cal_0003", "read_file", page(1), "Design/brief.md, lines 1 to 3 of 5. Go on with from_line = 4.\nBrief\n\nGoal: a calmer home screen.\n");
-    ok(
+    ok_with(&mut r, &mut s, "cal_0003", "read_file", page(1), "Design/brief.md, lines 1 to 3 of 5. Go on with from_line = 4.\nBrief\n\nGoal: a calmer home screen.\n", &shown("m1", 1, 3, 5));
+    ok_with(
         &mut r,
         &mut s,
         "cal_0004",
         "read_file",
         page(4),
         "Design/brief.md, lines 4 to 5 of 5.\nOwner: Sam\nReview: Friday\n",
+        &shown("m1", 4, 5, 5),
     );
     close(
         &mut r,
@@ -72,7 +73,7 @@ pub fn record() -> Vec<SessionEvent> {
         "Design/icons/home.svg\nDesign/notes/homework.md\n",
     );
     let texts = args([("path", "Design"), ("query", "home"), ("in", "text")]);
-    ok(&mut r, &mut s, "cal_0006", "search_files", texts, "Design/brief.md:3: Goal: a calmer home screen.\nDesign/notes/homework.md:1: Check the home icon.\n");
+    ok(&mut r, &mut s, "cal_0006", "search_files", texts, "Design/brief.md-1- Brief\nDesign/brief.md-2- \nDesign/brief.md:3: Goal: a calmer home screen.\nDesign/brief.md-4- Owner: Sam\nDesign/brief.md-5- Review: Friday\n--\nDesign/notes/homework.md:1: Check the home icon.\nSkipped: 1 not text.\n");
     close(
         &mut r,
         &mut s,
@@ -110,7 +111,7 @@ pub fn record() -> Vec<SessionEvent> {
         "read_file",
         args([("path", "Design/icons/logo.bin")]),
         "files.not_text",
-        "Design/icons/logo.bin is not a text file.",
+        "Design/icons/logo.bin is a binary file (2 bytes); these tools read text.",
     );
     fails(
         &mut r,

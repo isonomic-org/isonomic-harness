@@ -120,7 +120,8 @@ fn read_pages_fit_the_cap_and_cover_the_file_exactly() {
         } else {
             "d".into()
         };
-        let path = format!("{dir}/{}", g.name());
+        // A text extension: a random one may name a binary kind.
+        let path = format!("{dir}/{}.txt", g.name());
         let content = g.content();
         read_covers(&format!("case {case}"), &path, &content, g.cap());
     }
@@ -143,7 +144,9 @@ fn read_covers(case: &str, path: &str, content: &str, cap: usize) {
             ("from_line", Value::from(from)),
         ]);
         let page = body(&run(&tools, n, "read_file", input, cap));
-        let (header, text) = page.split_once('\n').unwrap();
+        let (header, text) = page
+            .split_once('\n')
+            .unwrap_or_else(|| panic!("{case}: {path}: {page}"));
         seen.push_str(text);
         match header.split("from_line = ").nth(1) {
             Some(next) => {
