@@ -36,28 +36,13 @@ pub const AUDIT_KINDS: &[&str] = &[
 /// The code of a result refused because its grant was revoked at run.
 const GRANT_REVOKED: &str = "grant.revoked";
 
-/// An enum's wire name: its variant in snake case, or the newer
-/// revision's own word.
-pub(crate) fn wire<T: std::fmt::Debug>(v: &T) -> String {
-    let debug = format!("{v:?}");
-    if let Some(word) = debug
-        .strip_prefix("Other(\"")
-        .and_then(|w| w.strip_suffix("\")"))
-    {
-        return word.to_owned();
+/// A string enum's wire name, as the log writes it: its serde name, or
+/// the newer revision's own word. Empty for a value that is not a string.
+pub(crate) fn wire<T: serde::Serialize>(v: &T) -> String {
+    match serde_json::to_value(v) {
+        Ok(serde_json::Value::String(word)) => word,
+        _ => String::new(),
     }
-    let mut out = String::new();
-    for (i, c) in debug.chars().enumerate() {
-        if c.is_ascii_uppercase() {
-            if i > 0 {
-                out.push('_');
-            }
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// `approval.request`: "{tool} asked under {rule}".
