@@ -87,6 +87,21 @@ fn each_floor_refuses_its_rows() {
     }
 }
 
+#[test]
+fn the_contents_of_a_root_are_a_root_delete() {
+    for command in [
+        "rm -rf /*",
+        "rm -rf /.*",
+        "rm -rf //",
+        "sudo rm -rf /*/",
+        "rm -rf ~/*",
+        "rm -r -f /etc/.*",
+        "rm -rf /usr//",
+    ] {
+        assert_eq!(check(command), Some(RootDelete), "{command}");
+    }
+}
+
 // T-PRM-16-2
 #[test]
 fn quoted_text_arguments_and_unread_commands_pass() {
@@ -96,6 +111,9 @@ fn quoted_text_arguments_and_unread_commands_pass() {
         }
     }
     assert_eq!(check("rm -rf / 'never closed"), None, "not read whole");
+    for command in ["rm -rf ''", "rm -rf ./*", "rm -rf /tmp/*", "rm -rf build/"] {
+        assert_eq!(check(command), None, "{command}");
+    }
     assert_eq!(
         RootDelete.refusal(),
         "The assistant never runs this: it deletes a system or home folder. Run it yourself in a terminal if you mean it."

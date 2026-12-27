@@ -411,6 +411,27 @@ pub fn read_whole(command: &str) -> bool {
     read(command).whole
 }
 
+/// Each simple command in `command`, nested scripts included, as its
+/// words joined by one space, and again as its program after any prefixes
+/// when that differs (`sudo git push` is also `git push`). `None` when
+/// the command could not be read whole.
+pub fn simple_commands(command: &str) -> Option<Vec<String>> {
+    let reading = read(command);
+    if !reading.whole {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::new();
+    for c in &reading.commands {
+        for words in [&c.words, &c.program] {
+            let line = words.join(" ");
+            if !line.is_empty() && !out.contains(&line) {
+                out.push(line);
+            }
+        }
+    }
+    Some(out)
+}
+
 /// One simple command as read: the program and its words after any
 /// prefixes, and every word as written, redirects included.
 #[derive(Debug)]
