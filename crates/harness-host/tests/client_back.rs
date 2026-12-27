@@ -7,6 +7,7 @@
 //! A session shown awaiting the app is active again as soon as no call is
 //! open for it: answered, timed out, cancelled, or loaded after a restart.
 
+#![allow(deprecated)]
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
 use harness_host::*;
@@ -68,6 +69,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
         files: None,
         skills: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         web: Default::default(),
         exec: None,
         presets: Arc::new(harness_host::MemoryPresets::default()),
@@ -168,6 +170,7 @@ fn start(store: Arc<MemoryStore>, connected: bool) -> Rig {
         files: None,
         skills: None,
         kits: Vec::new(),
+        results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         web: Default::default(),
         exec: None,
         presets: Arc::new(harness_host::MemoryPresets::default()),

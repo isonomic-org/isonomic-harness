@@ -112,7 +112,7 @@
     "input_schema": {
       "properties": {
         "action": {
-          "description": "click, type, select, submit, back or scroll",
+          "description": "click/type/select/submit/back/scroll",
           "type": "string"
         },
         "page": {

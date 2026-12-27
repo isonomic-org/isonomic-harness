@@ -81,6 +81,16 @@ impl Record {
         self.step.clear();
     }
 
+    /// Whether a call of `signature` should not run: the last four entries
+    /// are that call, each with one same result.
+    pub fn refuses(&self, signature: u64) -> bool {
+        let n = self.calls.len();
+        n >= 4
+            && self.calls[n - 4..]
+                .iter()
+                .all(|c| *c == (signature, self.calls[n - 1].1))
+    }
+
     /// Adds a finished call and judges it: for a cycle of 1, 2 or 3 calls
     /// (of 2 or 3 not all equal), the count is how many complete copies of
     /// it end the record; the largest count decides.
@@ -118,13 +128,23 @@ impl Record {
     /// log order, the note taken off. The results of calls that were not
     /// run because their reply was cut or could call no tool do not count.
     pub fn from_log(events: &[SessionEvent], turn: &TurnId) -> Self {
+        Self::from_log_by(events, turn, call_signature)
+    }
+
+    /// [`from_log`](Self::from_log), with each logged call signed by `sign`:
+    /// the loop signs the call that ran, found and coerced.
+    pub fn from_log_by(
+        events: &[SessionEvent],
+        turn: &TurnId,
+        sign: impl Fn(&ToolCall) -> u64,
+    ) -> Self {
         let mut record = Record::default();
         let mut calls: BTreeMap<&CallId, u64> = BTreeMap::new();
         for e in events.iter().filter(|e| e.turn.as_ref() == Some(turn)) {
             match &e.event {
                 Event::StepStart(_) => record.next_step(),
                 Event::ToolCall(c) => {
-                    calls.insert(&c.call, call_signature(c));
+                    calls.insert(&c.call, sign(c));
                 }
                 Event::ToolResult(r) if counts(r) => {
                     if let Some(sig) = calls.get(&r.call) {

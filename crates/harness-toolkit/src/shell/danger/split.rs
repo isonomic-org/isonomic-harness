@@ -15,9 +15,10 @@ pub(super) struct Simple {
 
 /// Split a command line into simple commands. Single quotes hold
 /// everything; double quotes hold everything but a command substitution;
-/// a backslash takes the next character as it is.
+/// a backslash takes the next character as it is. The flag is false when
+/// a quote or a substitution was left open.
 #[allow(unused_assignments)]
-pub(super) fn split(command: &str) -> Vec<Simple> {
+pub(super) fn split(command: &str) -> (Vec<Simple>, bool) {
     let mut out: Vec<Simple> = Vec::new();
     let mut cur = Simple::default();
     let mut word = String::new();
@@ -179,8 +180,9 @@ pub(super) fn split(command: &str) -> Vec<Simple> {
             }
         }
     }
+    let whole = !single && !double && !ticked && outer.is_empty();
     end_command!(false);
-    out
+    (out, whole)
 }
 
 /// After a `{`: when what follows up to the `}` is a list with commas and

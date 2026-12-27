@@ -107,6 +107,7 @@ dependencies = [
  "harness-testkit",
  "harness-toolkit",
  "harness-tools",
+ "serde",
  "serde_json",
 ]
 
@@ -151,6 +152,8 @@ version = "0.1.0"
 dependencies = [
  "harness-core",
  "harness-memory",
+ "harness-testkit",
+ "serde_json",
 ]
 
 [[package]]

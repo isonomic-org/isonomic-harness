@@ -141,26 +141,16 @@ pub const SKILL_SPECS: &[SkillToolSpec] = &[
     SkillToolSpec {
         name: SKILL_SAVE,
         description:
-            "Propose a new skill from what you learned. The person is asked, and it stays off until they approve it.",
+            "Propose a new skill from what you learned. It stays off until the person approves it.",
         fields: &[
-            field(
-                "name",
-                "string",
-                "A new name: lowercase letters, digits and hyphens, like fix-tests",
-                true,
-            ),
+            field("name", "string", "New name: a-z, 0-9, hyphens", true),
             field(
                 "description",
                 "string",
-                "One or two sentences: what the skill does and when to use it",
+                "What it does and when to use it",
                 true,
             ),
-            field(
-                "text",
-                "string",
-                "The skill's instructions, whole",
-                true,
-            ),
+            field("text", "string", "The skill's instructions, whole", true),
         ],
         effects: &[Effect::ModifiesData],
         scope: Some(ScopeKind::Skills),

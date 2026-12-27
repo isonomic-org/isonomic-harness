@@ -10,11 +10,11 @@ use crate::allows::SessionAllow;
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
 use harness_core::access::{grant_effect, Access, GrantAnswer, Scope};
-use harness_core::offer::{admit, offer, KitCandidate};
+use harness_core::offer::offer;
 use harness_core::skills::is_skill_tool;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
-use harness_tools::{Handler, Registry, ToolCtx, ToolDone, ToolOutput};
+use harness_tools::{Handler, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
 fn no_grant(scope: &Scope) -> GrantAnswer {
@@ -22,83 +22,6 @@ fn no_grant(scope: &Scope) -> GrantAnswer {
 }
 
 impl Inner {
-    /// The kit tools a new session of `app` is offered, by name: the
-    /// preset's kits, kept to what the app's grants could cover and the
-    /// capability table's budget. Interactive sessions only: host backends
-    /// are not confined.
-    pub(crate) fn kit_tools(
-        &self,
-        preset: &harness_preset::Preset,
-        app: &AppId,
-        session: &SessionId,
-        profile: Option<&Profile>,
-        model: Option<&str>,
-    ) -> Vec<String> {
-        let Some(grants) = &self.deps.grants else {
-            return Vec::new();
-        };
-        if preset.kits.is_empty() || preset.class != SessionClass::Interactive {
-            return Vec::new();
-        }
-        let model = model.unwrap_or(&preset.model.id);
-        let budget = offer(profile, model, self.deps.model.caps(model).tools).kit_tools;
-        if budget == 0 {
-            return Vec::new();
-        }
-        let engine = self.engine_tools(app, session, &preset.class);
-        let tools: Vec<_> = engine
-            .iter()
-            .filter(|t| t.offered(app))
-            .filter_map(|t| t.kit().map(|k| (t.spec(), k)))
-            .filter(|(s, _)| s.scope.is_some())
-            .collect();
-        let candidates: Vec<KitCandidate<'_>> = tools
-            .iter()
-            .map(|(spec, k)| KitCandidate {
-                spec,
-                kit: k.kit,
-                core: k.core,
-            })
-            .collect();
-        let mut names = admit(
-            &preset.kits,
-            &candidates,
-            &grants.held(app, session),
-            budget,
-        );
-        // Reading and stopping a process is of no use to a session that
-        // cannot start one.
-        let shell = |n: &String| harness_core::kits::kit_spec(n).is_some_and(|k| k.kit == "shell");
-        if !names.iter().any(|n| n == "run_command") {
-            names.retain(|n| !shell(n));
-        }
-        names
-    }
-
-    /// The engine tools a session of `app` may call: the preset's
-    /// allow-list, and the kit and skill tools admitted for it (`named`).
-    pub(crate) fn registry_for(
-        &self,
-        preset: &harness_preset::Preset,
-        (app, session): (&AppId, &SessionId),
-        named: &[String],
-    ) -> Registry {
-        let mut r = Registry::new();
-        for t in &self.engine_tools(app, session, &preset.class) {
-            let name = t.spec().name;
-            // A kit tool comes in only through the offer filters and a
-            // skill tool only with a catalog, never by being named in
-            // `tools.allow`.
-            let free =
-                t.kit().is_none() && !is_skill_tool(&name) && !crate::recall::is_memory_tool(&name);
-            let allowed = free && preset.tools.allow.contains(&name);
-            if (allowed || named.contains(&name)) && t.offered(app) {
-                r.add_engine(t.clone());
-            }
-        }
-        r
-    }
-
     /// The result cap for a session offering `tools`: the capability
     /// table's, when any kit or skill tool is offered.
     pub(crate) fn result_cap(&self, cfg: &harness_loop::Config) -> Option<usize> {
@@ -124,6 +47,27 @@ impl Inner {
             return GrantAnswer::Ask;
         }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
+        // A session's own attachments are read without a grant; no other
+        // session reads them.
+        if scope.kind == ScopeKind::Folder && scope.id.starts_with("attachments:") {
+            let own = scope.id == harness_toolkit::files::attach::folder_id(&slot.id);
+            return match own && effect == Some(Effect::ReadsPrivateData) {
+                true => GrantAnswer::Allow,
+                false => GrantAnswer::Deny("Attachments belong to another chat.".into()),
+            };
+        }
+        // An action in another app always asks: a standing grant that does
+        // not ask first is read as one that does, and no session answer is
+        // consulted.
+        if scope.kind == ScopeKind::App {
+            return match (&self.deps.grants, effect) {
+                (Some(g), Some(e)) => match g.check(&slot.app, &SessionId::from(""), &e, scope) {
+                    GrantAnswer::Allow => GrantAnswer::Ask,
+                    answer => answer,
+                },
+                _ => no_grant(scope),
+            };
+        }
         match (&self.deps.grants, effect) {
             (Some(g), Some(e)) => {
                 // The standing grants alone: no session has the empty id.
@@ -231,13 +175,20 @@ impl Inner {
                     let msg = format!("{} resolved to the wrong kind of scope.", spec.name);
                     Err(ToolDone::error("kit.scope", &msg))
                 }
+                // A deny rule refuses before the grant check, and is never
+                // asked.
                 Some(Ok(mut access)) => {
-                    let grant = me.covered(&s, &spec, &mut access);
-                    // A denied call never runs, so its scope is not kept.
-                    if !matches!(grant, GrantAnswer::Deny(_)) {
-                        lock(&s.scopes).insert(call.call.clone(), access.scope.clone());
+                    match me.denied(&s, Some(tool.as_ref()), &call, &ctx, Some(&access)) {
+                        Some(done) => Err(done),
+                        None => {
+                            let grant = me.covered(&s, &spec, &mut access);
+                            // A denied call never runs, so its scope is not kept.
+                            if !matches!(grant, GrantAnswer::Deny(_)) {
+                                lock(&s.scopes).insert(call.call.clone(), access.scope.clone());
+                            }
+                            Ok((access, grant))
+                        }
                     }
-                    Ok((access, grant))
                 }
             };
             let input = LoopInput::Resolved {
@@ -266,8 +217,10 @@ impl Inner {
         }
     }
 
-    /// What an engine tool knows about the call it serves.
+    /// What an engine tool knows about the call it serves, with the turn
+    /// its `tool.call` was recorded in.
     pub(crate) fn tool_ctx(&self, slot: &Slot, call: &ToolCall) -> ToolCtx {
+        let turn = crate::allows::turn_of(lock(&slot.lp).events(), &call.call);
         ToolCtx {
             session: slot.id.clone(),
             app: slot.app.clone(),
@@ -275,6 +228,8 @@ impl Inner {
             now: self.now(),
             child: call.child.clone(),
             result_cap: slot.result_cap,
+            turn,
+            asker: None,
         }
     }
 
@@ -301,6 +256,7 @@ impl Inner {
         };
         if *how != Remember::Session {
             g.remember(owner, session, &effect, scope, how);
+            self.audit_remember(session, owner, request, &effect, how);
             return;
         }
         // A session answer stands for a grant that asks first. One given
@@ -311,6 +267,7 @@ impl Inner {
             return;
         }
         g.remember(owner, session, &effect, scope, how);
+        self.audit_remember(session, owner, request, &effect, how);
         let slot = lock(&self.state).sessions.get(session).cloned();
         let tool = slot.and_then(|s| {
             let call = request.call.as_ref()?;

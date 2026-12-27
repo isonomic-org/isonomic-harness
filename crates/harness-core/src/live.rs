@@ -1,9 +1,10 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The live channel: token deltas while a reply streams. Not stored, lossy,
-//! separate from durable events. The durable `assistant` event that follows
-//! is the truth; a consumer drops its deltas when that event arrives.
+//! The live channel: token deltas while a reply streams, and the output
+//! of a running command. Not stored, lossy, separate from durable events.
+//! The durable `assistant` or `tool.result` event that follows is the
+//! truth; a consumer drops its deltas when that event arrives.
 
 use crate::ids::{CallId, Seq, SessionId, StepId, TurnId};
 use serde::{Deserialize, Serialize};
@@ -50,4 +51,23 @@ pub enum DeltaKind {
     /// A kind from a newer revision.
     #[serde(untagged)]
     Other(String),
+}
+
+/// Output of a running command for the person's view. Not stored, lossy.
+/// The durable `tool.result` that follows is the truth; a consumer drops
+/// the live text of a call when that event arrives.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveOutput {
+    /// The session.
+    pub session: SessionId,
+    /// The call that waits on the command.
+    pub call: CallId,
+    /// The process id, once the command is a process.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+    /// Cleaned output since the last message of this call.
+    pub text: String,
+    /// Older text was dropped before `text` because the view was slow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
 }

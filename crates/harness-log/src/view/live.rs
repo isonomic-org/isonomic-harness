@@ -15,6 +15,7 @@
 use crate::history::{summary_text, trim_text, NOT_SHOWN};
 use crate::model::*;
 use crate::tokens::{message_twelfths, part_twelfths, Rate, MESSAGE_TWELFTHS};
+use harness_core::block::attachment_names;
 use harness_core::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -77,6 +78,13 @@ pub(crate) struct Live {
     pub tangled: bool,
     /// Twelfths of results measured before, by call, seq and trim.
     pub cache: BTreeMap<(CallId, Seq, bool), Cost>,
+    /// Whether results of tools that take in outside content are framed.
+    framed: bool,
+    /// The calls of such tools, with the tool's name.
+    outside: BTreeMap<CallId, String>,
+    /// The person's attachments so far, without their text: each one's
+    /// name in the `Attachments` folder counts the ones before it.
+    attached: Vec<Attachment>,
 }
 
 fn loose() -> StepId {
@@ -84,6 +92,11 @@ fn loose() -> StepId {
 }
 
 impl Live {
+    /// Frame outside content from now on, or not.
+    pub fn set_frame(&mut self, framed: bool) {
+        self.framed = framed;
+    }
+
     /// Empty; `rate` keeps the twelfths of every message.
     pub fn new(rate: Option<Rate>) -> Self {
         Live {
@@ -94,6 +107,11 @@ impl Live {
 
     /// Takes one event under `g`.
     pub fn push(&mut self, e: &SessionEvent, g: &Globals, purposes: &BTreeMap<StepId, Purpose>) {
+        // Named over the whole log, as the files kit names them.
+        let names = match &e.event {
+            Event::User(u) => self.note_attachments(&u.content),
+            _ => Vec::new(),
+        };
         if let Some(t) = &e.turn {
             if g.dropped.contains(t) {
                 return;
@@ -116,7 +134,11 @@ impl Live {
             Event::System(s) => s.origin == SystemOrigin::Context || wrap_up_notice(e, s),
             ev => matches!(
                 ev,
-                Event::User(_) | Event::Assistant(_) | Event::ToolCall(_)
+                Event::User(_)
+                    | Event::Assistant(_)
+                    | Event::ToolCall(_)
+                    | Event::ProcessEnded(_)
+                    | Event::ProcessStopped(_)
             ),
         };
         if pushes {
@@ -124,7 +146,21 @@ impl Live {
         }
         match &e.event {
             Event::User(u) => {
-                let i = self.add(Role::User, parts(&u.content), e.turn.clone());
+                let mut content = parts(&u.content);
+                let lines = u.content.iter().filter_map(|b| match b {
+                    Block::Attachment(a) => Some(a),
+                    _ => None,
+                });
+                let mut slots = content.iter_mut().filter_map(|p| match p {
+                    Part::Attachment { text, .. } => Some(text),
+                    _ => None,
+                });
+                for (a, name) in lines.zip(&names) {
+                    if let Some(text) = slots.next() {
+                        *text = harness_core::block::attachment_line(name, a);
+                    }
+                }
+                let i = self.add(Role::User, content, e.turn.clone());
                 if let Some(t) = &e.turn {
                     self.turn_user.insert(t.clone(), i);
                 }
@@ -162,6 +198,9 @@ impl Live {
                     Some(&i) => i,
                     None => self.add(Role::Assistant, vec![], e.turn.clone()),
                 };
+                if c.effects.contains(&Effect::IngestsUntrustedContent) {
+                    self.outside.insert(c.call.clone(), c.tool.clone());
+                }
                 self.msgs[i].content.push(Part::ToolCall {
                     call: c.call.clone(),
                     tool: c.tool.clone(),
@@ -172,6 +211,12 @@ impl Live {
                 self.call_order.insert(c.call.clone(), n);
                 if let Some(s) = &e.step {
                     self.call_step.insert(c.call.clone(), s.clone());
+                }
+            }
+            Event::ProcessEnded(_) | Event::ProcessStopped(_) => {
+                // The one line a process notice gives the model.
+                if let Some(text) = harness_core::process::notice_line(&e.event) {
+                    self.add(Role::User, vec![Part::Text { text }], e.turn.clone());
                 }
             }
             Event::ToolResult(r) => self.result(e, r, g),
@@ -219,6 +264,14 @@ impl Live {
             content = vec![Part::Text {
                 text: trim_text(&texts(&r.content), head, tail),
             }];
+        }
+        // Framed after any trim, so both frame lines always remain.
+        if let Some(tool) = self.outside.get(&r.call).filter(|_| self.framed) {
+            for p in &mut content {
+                if let Part::Text { text } = p {
+                    *text = harness_core::frame::frame(tool, text);
+                }
+            }
         }
         let part = Part::ToolResult {
             call: r.call.clone(),
@@ -351,6 +404,19 @@ impl Live {
     /// Index of the message holding the reply of `step`.
     pub fn step_message(&self, step: &StepId) -> Option<usize> {
         self.step_msg.get(step).copied()
+    }
+
+    /// The folder names of the attachments in `blocks`, noting them.
+    fn note_attachments(&mut self, blocks: &[Block]) -> Vec<String> {
+        let before = self.attached.len();
+        for b in blocks {
+            if let Block::Attachment(a) = b {
+                let text = None;
+                self.attached.push(Attachment { text, ..a.clone() });
+            }
+        }
+        let all: Vec<&Attachment> = self.attached.iter().collect();
+        attachment_names(&all).split_off(before)
     }
 
     fn add(&mut self, role: Role, content: Vec<Part>, owner: Option<TurnId>) -> usize {

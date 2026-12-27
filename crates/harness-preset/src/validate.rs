@@ -259,16 +259,21 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     if !(1..=64).contains(&calls) {
         c.error("policy.max_calls_per_step", "must be between 1 and 64");
     }
+    if let Err(e) = harness_policy::deny::validate(&f.policy.deny) {
+        c.error("policy.deny", e);
+    }
     let policy = PolicySettings {
         policy: Policy {
             autonomy,
             allow_outward: f.policy.allow_outward.clone(),
+            undeclared_client_effects: f.policy.undeclared_client_effects,
         },
         approval_timeout_ms: c.positive("policy.approval_timeout_ms", f.policy.approval_timeout_ms),
         client_timeout_ms: c.positive("policy.client_timeout_ms", f.policy.client_timeout_ms),
         hang_ms: c.positive("policy.hang_ms", f.policy.hang_ms),
         max_delegation_depth: depth.clamp(0, 4) as u32,
         max_calls_per_step: calls.clamp(1, 64) as u32,
+        deny: f.policy.deny.clone(),
     };
 
     let location = c

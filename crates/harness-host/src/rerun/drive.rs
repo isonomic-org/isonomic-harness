@@ -87,6 +87,12 @@ pub fn rerun(script: Script) -> Result<Vec<SessionEvent>, String> {
         lock(&results).entry(tool).or_default().push_back(done);
     }
     let mut cfg = memory_config();
+    // A log written before the revision-4 start fields is written again
+    // without them.
+    cfg.start_fields = script.steps.iter().any(|s| match s {
+        Step::Create { start, .. } => start.outside_frame,
+        _ => false,
+    });
     cfg.tools = script
         .specs
         .into_iter()

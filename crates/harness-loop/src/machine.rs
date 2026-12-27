@@ -15,6 +15,7 @@ use harness_tools::ClientCalls;
 use std::collections::{BTreeMap, VecDeque};
 
 mod pending;
+mod prompt;
 mod state;
 
 pub(crate) use state::{view_options, Phase, Step, Turn, Waiting};
@@ -39,6 +40,8 @@ pub struct Session {
     pub(crate) now: Millis,
     pub(crate) links: Vec<Box<dyn Interceptor>>,
     pub(crate) flags: Flags,
+    /// The tools whose results read like instructions (`guard::scan`).
+    pub(crate) findings: Vec<String>,
     pub(crate) counters: BTreeMap<&'static str, u32>,
     pub(crate) turn: Option<Turn>,
     pub(crate) inbox: VecDeque<(Vec<Block>, Option<RequestContext>, Option<Placed>)>,
@@ -51,12 +54,14 @@ pub struct Session {
     pub(crate) client_gone: bool,
     pub(crate) out: Vec<Output>,
     /// A tool list taken while a turn was open, for the next turn.
-    pub(crate) pending_tools: Option<Vec<ToolSpec>>,
+    pub(crate) pending_tools: Option<(Vec<ToolSpec>, Option<pending::Found>)>,
     /// The person asked for a compaction: the next reply step's plan makes
     /// it and clears the mark.
     pub(crate) compact_mark: bool,
     /// The captures that listen, or whose text is not yet typed.
     pub(crate) captures: Vec<crate::capture::Capture>,
+    /// Engine notices held while a step is open (`notice.rs`).
+    pub(crate) notices: Vec<Event>,
 }
 
 impl Session {
@@ -71,7 +76,8 @@ impl Session {
             model: picked_model(start.model.as_deref()),
             ..start
         };
-        let cfg = cfg.with_model(start.model.as_deref());
+        let mut cfg = cfg.with_model(start.model.as_deref());
+        cfg.outside_frame = start.outside_frame;
         let cfg = cfg.with_components(start.components.clone());
         let mut s = Self::blank(cfg, id, start.app.clone(), Vec::new());
         s.now = now;
@@ -81,32 +87,6 @@ impl Session {
         s.emit_preset_prompt(text);
         let out = std::mem::take(&mut s.out);
         (s, out)
-    }
-
-    /// The preset's system prompt for the tools offered now, then the
-    /// app's component catalog while a display or ask tool is offered,
-    /// then the skill catalog when the session has one.
-    pub(crate) fn preset_prompt(&self) -> String {
-        let cfg = &self.cfg;
-        let mut text = cfg.preset.system_prompt_for(!cfg.tools.is_empty());
-        for section in [cfg.catalog(), cfg.skills.as_deref()].into_iter().flatten() {
-            text.push_str(if text.is_empty() { "" } else { "\n\n" });
-            text.push_str(section);
-        }
-        text
-    }
-
-    pub(crate) fn emit_preset_prompt(&mut self, text: String) {
-        self.emit(
-            None,
-            Event::System(System {
-                origin: SystemOrigin::Preset,
-                memory: Vec::new(),
-                memory_policy: None,
-                text,
-                context: None,
-            }),
-        );
     }
 
     /// A fork: `parent` is the parent's resolved history through the fork
@@ -123,7 +103,8 @@ impl Session {
             model: picked_model(start.model.as_deref()),
             ..start
         };
-        let cfg = cfg.with_model(start.model.as_deref());
+        let mut cfg = cfg.with_model(start.model.as_deref());
+        cfg.outside_frame = start.outside_frame;
         let cfg = cfg.with_components(start.components.clone());
         let mut s = Self::resume_state(cfg, id, start.app.clone(), parent.to_vec());
         s.now = now;
@@ -134,7 +115,8 @@ impl Session {
         (s, out)
     }
 
-    /// Resume from a resolved history. An interrupted turn is sealed.
+    /// Resume from a resolved history. An interrupted turn is sealed,
+    /// unless it waits only on a question: that one still waits.
     pub fn resume(
         cfg: Config,
         id: SessionId,
@@ -146,7 +128,9 @@ impl Session {
         s.now = now;
         s.last_input = now;
         s.seal_captures();
-        s.seal_interrupted(None);
+        if !s.keep_waiting_question() {
+            s.seal_interrupted(None);
+        }
         // Its client calls were sealed with the turn: no longer awaited.
         s.settle_awaiting();
         let out = std::mem::take(&mut s.out);
@@ -246,7 +230,12 @@ impl Session {
             Input::Answer(a) => self.answer(a),
             Input::ClientGone => self.client_gone(),
             Input::ClientBack => self.client_back(),
-            Input::Tools(specs) => self.take_tools(specs),
+            Input::Tools(specs) => self.take_tools(specs, None),
+            Input::Offer {
+                tools,
+                findable,
+                left_out_line,
+            } => self.take_tools(tools, Some((findable, left_out_line))),
             Input::Rename(title) => {
                 self.titled = true;
                 self.emit(
@@ -265,6 +254,7 @@ impl Session {
             }
             Input::ToolProgress { call, text } => self.tool_progress(call, text),
             Input::Capture(c) => self.capture(c),
+            Input::Notice(event) => self.notice(event),
         }
         std::mem::take(&mut self.out)
     }
@@ -297,6 +287,7 @@ impl Session {
             step,
             event,
         };
+        crate::flags::from_event(&mut self.flags, &e.event);
         self.events.push(e.clone());
         self.apply_view(&e);
         self.out.push(Output::Event(e));
@@ -339,12 +330,8 @@ impl Session {
     }
 
     pub(crate) fn link_pre_step(&mut self, info: &StepInfo) -> Link {
-        for l in &mut self.links {
-            if let Link::Deny(r) = l.pre_step(info) {
-                return Link::Deny(r);
-            }
-        }
-        Link::Pass
+        use crate::interceptors::{ask_all, strict};
+        strict(ask_all(&mut self.links, |l| l.pre_step(info)))
     }
 
     // ----- turns -----
@@ -557,7 +544,8 @@ fn start_of<'a>(id: &SessionId, events: &'a [SessionEvent]) -> Option<&'a Sessio
 fn from_log(cfg: Config, id: &SessionId, events: &[SessionEvent]) -> (AppId, Config) {
     let start = start_of(id, events);
     let app = start.map_or_else(|| AppId::from(""), |s| s.app.clone());
-    let cfg = cfg.with_model(start.and_then(|s| s.model.as_deref()));
+    let mut cfg = cfg.with_model(start.and_then(|s| s.model.as_deref()));
+    cfg.outside_frame = start.is_some_and(|s| s.outside_frame);
     (
         app,
         cfg.with_components(start.and_then(|s| s.components.clone())),

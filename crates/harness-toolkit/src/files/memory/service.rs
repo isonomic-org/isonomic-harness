@@ -3,12 +3,71 @@
 
 //! [`MemoryFs`] as the files service: every call is ready at once.
 
-use super::super::{Change, ChangeId, Entry, FileSystem, FsResult, Hit, Linked, Place};
+use super::super::{
+    Change, ChangeId, Entry, FileSystem, Findings, FsResult, Hit, Linked, Opened, Place, Query,
+    Version, Window, WriteOpts,
+};
 use super::MemoryFs;
 use harness_core::future::{ready, BoxFuture};
 use harness_core::{AppId, SessionId};
 
+/// The options of the first write calls.
+fn opts(append: bool, expect: Option<&str>, keep: bool) -> WriteOpts {
+    WriteOpts {
+        append,
+        keep,
+        expect: expect.map(str::to_owned),
+        ..WriteOpts::default()
+    }
+}
+
 impl FileSystem for MemoryFs {
+    fn open<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<Opened>> {
+        ready(self.open_now(at, max))
+    }
+
+    fn read_window<'a>(
+        &'a self,
+        at: &'a Place,
+        first: usize,
+        max_lines: usize,
+        max_bytes: usize,
+    ) -> BoxFuture<'a, FsResult<Window>> {
+        ready(self.read_window_now(at, first, max_lines, max_bytes))
+    }
+
+    fn version<'a>(&'a self, at: &'a Place) -> BoxFuture<'a, FsResult<Option<Version>>> {
+        ready(self.version_now(at))
+    }
+
+    fn find<'a>(&'a self, at: &'a Place, q: &'a Query<'a>) -> BoxFuture<'a, FsResult<Findings>> {
+        Box::pin(self.find_now(at, q))
+    }
+
+    fn write_if<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        opts: &'a WriteOpts,
+        by: &'a ChangeId,
+    ) -> BoxFuture<'a, FsResult<Version>> {
+        ready(self.write_now(at, text, opts, by))
+    }
+
+    fn undo_check<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
+        ready(self.undo_check_now(app, by))
+    }
+
+    fn undo_keep<'a>(
+        &'a self,
+        app: &'a AppId,
+        by: &'a ChangeId,
+        under: &'a ChangeId,
+        overwrite: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        ready(self.undo_keep_now(app, by, under, overwrite))
+    }
+
     fn linked(&self, app: &AppId) -> Vec<Linked> {
         self.state().links.get(app).cloned().unwrap_or_default()
     }
@@ -42,7 +101,10 @@ impl FileSystem for MemoryFs {
         expect: Option<&'a str>,
         by: &'a ChangeId,
     ) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.write_now(at, text, append, expect, by, true))
+        ready(
+            self.write_now(at, text, &opts(append, expect, true), by)
+                .map(drop),
+        )
     }
 
     fn rename<'a>(
@@ -67,7 +129,10 @@ impl FileSystem for MemoryFs {
         by: &'a ChangeId,
         keep: bool,
     ) -> BoxFuture<'a, FsResult<()>> {
-        ready(self.write_now(at, text, append, expect, by, keep))
+        ready(
+            self.write_now(at, text, &opts(append, expect, keep), by)
+                .map(drop),
+        )
     }
 
     fn rename_with<'a>(

@@ -15,6 +15,30 @@ Template:
 - Status: open | accepted | done (<PR>) | declined (<reason>)
 ```
 
+## What the tools package needs from other repositories
+- From: Harness (isonomic-harness), to the engine, desktop, SDK and
+  safety sessions
+- Date: 2026-12-27
+- Need: the engine: a `ResultStore` on disk that passes
+  `results::contract` with both limit cases, deletes with the session
+  and links forks; a `Connections` service that passes
+  `connectors::contract` (`call_with` with ids, deadline and asker,
+  one `cancel` notice, `revision` raised on a list change,
+  `Connection.state` and `verified` from its own record, never the
+  connector's); kits through `Deps.kits`. Desktop: a cut result shown
+  as shortened; a forwarded call under the found tool's name
+  (`meta.forwarded`); one sign-in card per connection from
+  `meta.needs`; the `connection_act` approval with "Not a reviewed
+  connector" when unverified, Allow once and Deny only. SDK: the new
+  client registration refusals and meta keys; client tool names
+  `[a-z][a-z0-9_]{0,63}`, specs at most 800 bytes, declared effects.
+  Safety: review the routing rule (a read-only mark counts only for a
+  reviewed connector), the gate (an unverified connection always
+  asks), a forwarded call judged as the found tool, client words kept
+  out of the system text, and the switch `undeclared_client_effects`.
+- Why: `docs/tools.md`.
+- Status: open
+
 ## What the runtime of schema revision 2 needs from other repositories
 - From: Harness (isonomic-harness), to the engine, inference, desktop and
   SDK sessions

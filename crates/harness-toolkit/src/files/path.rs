@@ -27,11 +27,7 @@ pub struct Place {
     pub path: String,
 }
 
-/// Version-control metadata folders, compared without case.
-const VCS: &[&str] = &[".git", ".hg", ".svn", ".jj"];
-/// The project instruction file and its override, at any depth, compared
-/// without case.
-const INSTRUCTIONS: &[&str] = &["agents.md", "agents.override.md"];
+use super::protect::{is_protected, VCS};
 
 /// A name in lower case, all of Unicode: this check sees spellings only.
 /// The engine's service compares what it opened, which also covers other
@@ -66,10 +62,9 @@ impl Place {
             .any(|s| VCS.contains(&folded(s).as_str()))
     }
 
-    /// Something the kit never changes: version-control metadata or the
-    /// project instruction file.
+    /// Something the kit never changes ([`super::protect`]).
     pub fn protected(&self) -> bool {
-        self.in_vcs() || INSTRUCTIONS.contains(&folded(self.name()).as_str())
+        is_protected(&self.logical())
     }
 
     /// The name of the last segment, or the label for the folder itself.
@@ -243,5 +238,49 @@ mod tests {
         assert!(at("Design/Sub/.GIT/x").protected());
         assert!(at("Design/ÄGENTS.md").name() == "ÄGENTS.md");
         assert!(!at("Design/gitignore").protected());
+    }
+    // T-FIL-01-1
+    #[test]
+    fn bzr_and_sl_metadata_is_protected() {
+        let at = |p: &str| resolve(&AppId::from("chat"), &linked(), p).unwrap();
+        assert!(at("Design/.bzr/x").in_vcs());
+        assert!(at("Design/sub/.SL/y").in_vcs());
+        let fs = std::sync::Arc::new(crate::files::MemoryFs::new());
+        fs.link("chat", "f1", "Design", false);
+        fs.put("f1", ".bzr/x", "x");
+        let tools = crate::files::FilesKit::new(fs).tools();
+        let read = tools.iter().find(|t| t.spec().name == "read_file").unwrap();
+        let input = harness_core::Value::object([("path", "Design/.bzr/x".into())]);
+        let cx = harness_tools::ToolCtx {
+            session: harness_core::SessionId::from("s1"),
+            app: AppId::from("chat"),
+            call: harness_core::CallId::from("cal_0001"),
+            now: 0,
+            child: None,
+            result_cap: None,
+            turn: None,
+            asker: None,
+        };
+        let mut f = read.access(&input, &cx).expect("a files tool resolves");
+        let mut poll = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready(Err(done)) = f.as_mut().poll(&mut poll) else {
+            panic!("the access is refused at once");
+        };
+        let e = done.error.expect("an error");
+        assert_eq!(e.code, code::PROTECTED);
+        assert_eq!(
+            e.message,
+            "Version-control metadata is not read by these tools."
+        );
+    }
+
+    // T-FIL-01-2
+    #[test]
+    fn hostile_spellings_get_their_codes() {
+        for p in ["", "/etc/passwd", "~/x", "C:\\x", "Other/x"] {
+            assert_eq!(err(p), code::NOT_LINKED, "{p}");
+        }
+        assert_eq!(err("Design/../Notes/x"), code::OUTSIDE_FOLDER);
+        assert_eq!(err("Design/a\u{0}b"), code::NOT_FOUND);
     }
 }

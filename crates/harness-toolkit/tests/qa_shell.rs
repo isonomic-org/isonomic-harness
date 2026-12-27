@@ -407,7 +407,9 @@ fn the_confinement_writes_only_folders_granted_for_changes() {
     let conf = k.exec.last_confinement().unwrap();
     assert_eq!(conf.writable, ["f1"]);
     assert!(!conf.network);
-    assert_eq!(conf.never, ["engine"]);
+    assert_eq!(conf.never[0], "engine");
+    let protected = harness_toolkit::files::protect::never_for("f1");
+    assert_eq!(conf.never[1..], protected[..]);
     // Starting in the folder granted for reading only does not make it
     // writable.
     let input = args([("path", "Archive"), ("command", "ls")]);

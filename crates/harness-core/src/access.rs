@@ -31,6 +31,31 @@ pub struct PreviewItem {
     pub value: String,
 }
 
+impl PreviewItem {
+    /// A labelled value.
+    pub fn new(label: &str, value: &str) -> Self {
+        PreviewItem {
+            label: label.to_owned(),
+            value: value.to_owned(),
+        }
+    }
+
+    /// A warning for the person: label `Warning`. Listed after the
+    /// owner's items.
+    pub fn warning(text: &str) -> Self {
+        Self::new("Warning", text)
+    }
+
+    /// A value that came from outside (a title, a name, a site): hidden
+    /// characters are shown as escapes. The second item, when present, is
+    /// the warning that the text held hidden characters.
+    pub fn outside(label: &str, value: &str) -> (Self, Option<Self>) {
+        let (value, changed) = crate::safe::escape_hidden(value);
+        let warning = changed.then(|| Self::warning("This text held hidden characters."));
+        (Self::new(label, &value), warning)
+    }
+}
+
 /// What a kit call will touch, resolved by the tool's service before policy
 /// judges it. The run uses what resolving opened; it never looks a name up
 /// a second time. Not part of the event schema: what the person needs from
@@ -57,6 +82,9 @@ pub struct Access {
     /// grant on any one of these scopes covers everything the call
     /// touches. Usually empty.
     pub also: Vec<Scope>,
+    /// The target usually holds secrets (a key file, an environment file).
+    /// Policy asks every time, whatever grant is held.
+    pub sensitive: bool,
 }
 
 impl Access {
@@ -77,6 +105,74 @@ impl Access {
             _ => declared.to_vec(),
         }
     }
+}
+
+/// A rule that forbids a tool on what matches a pattern. The host's, the
+/// preset's and the person's rules are read in that order; the first hit
+/// refuses the call before any grant or approval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DenyRule {
+    /// The tool's name, or `*` for every tool.
+    pub tool: String,
+    /// `*` matches any run of characters, `?` one; case is ignored.
+    pub pattern: String,
+}
+
+impl DenyRule {
+    /// A rule.
+    pub fn new(tool: &str, pattern: &str) -> Self {
+        DenyRule {
+            tool: tool.to_owned(),
+            pattern: pattern.to_owned(),
+        }
+    }
+}
+
+/// The limits of a rule list. Every place that stores rules (the preset,
+/// the engine's settings) checks them; the toolkit's fake does too.
+pub mod deny_limits {
+    use super::DenyRule;
+    use crate::safe::first_hidden;
+
+    /// The most rules one app may have.
+    pub const RULES_MAX: usize = 64;
+    /// The longest pattern, in characters.
+    pub const PATTERN_MAX: usize = 200;
+    /// The longest tool name a rule may give, in characters.
+    const TOOL_MAX: usize = 64;
+
+    /// Whether a rule list is within the limits; the error is one sentence.
+    pub fn validate(rules: &[DenyRule]) -> Result<(), String> {
+        if rules.len() > RULES_MAX {
+            return Err(format!("too many deny rules (the limit is {RULES_MAX})"));
+        }
+        let tool_char =
+            |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'*';
+        for r in rules {
+            let tool_ok =
+                (1..=TOOL_MAX).contains(&r.tool.chars().count()) && r.tool.bytes().all(tool_char);
+            if !tool_ok {
+                return Err("a deny rule names no tool".into());
+            }
+            let len = r.pattern.chars().count();
+            if !(1..=PATTERN_MAX).contains(&len) || first_hidden(&r.pattern).is_some() {
+                return Err(format!(
+                    "a deny pattern must have 1 to {PATTERN_MAX} characters"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a call is about, for deny rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subjects {
+    /// Each thing the call touches: a path, an address, a site, an app,
+    /// or one separate command.
+    Listed(Vec<String>),
+    /// The input could not be read to the end.
+    Unreadable,
 }
 
 /// A grant check's answer for one effect on one scope: the same three
@@ -105,7 +201,9 @@ pub struct HeldGrant {
 
 /// The act a tool's grant check is made for, as an effect: read or write
 /// for a folder tool (execute for a command), fetch for the web, act for a
-/// site, write for skills, read for sound, write for typing. `None` for a tool with no scope.
+/// site, write for skills, read for sound, write for typing, read for the
+/// screen, act for another app, and write or read for a store (by whether
+/// the tool changes data). `None` for a tool with no scope.
 pub fn grant_effect(scope: Option<&ScopeKind>, effects: &[Effect]) -> Option<Effect> {
     let has = |e: Effect| effects.contains(&e);
     Some(match scope? {
@@ -117,6 +215,10 @@ pub fn grant_effect(scope: Option<&ScopeKind>, effects: &[Effect]) -> Option<Eff
         ScopeKind::Skills => Effect::ModifiesData,
         ScopeKind::Audio => Effect::ReadsPrivateData,
         ScopeKind::Typing => Effect::ModifiesData,
+        ScopeKind::Screen => Effect::ReadsPrivateData,
+        ScopeKind::App => Effect::ActsOutward,
+        ScopeKind::Store if has(Effect::ModifiesData) => Effect::ModifiesData,
+        ScopeKind::Store => Effect::ReadsPrivateData,
         ScopeKind::Other(_) => return None,
     })
 }
@@ -171,6 +273,7 @@ mod tests {
             for reported in 0..32 {
                 for confined in [false, true] {
                     let a = Access {
+                        sensitive: false,
                         scope: scope.clone(),
                         preview: vec![],
                         reversible: true,
@@ -219,6 +322,29 @@ mod tests {
         );
         assert_eq!(grant_effect(None, &[ModifiesData]), None);
         assert_eq!(grant_effect(Some(&ScopeKind::Other("x".into())), &[]), None);
+    }
+
+    // T-PRM-04-1
+    #[test]
+    fn grant_effect_rows_for_the_sense_kinds() {
+        use Effect::*;
+        let rows = [
+            (ScopeKind::Screen, ReadsPrivateData),
+            (ScopeKind::App, ActsOutward),
+            (ScopeKind::Audio, ReadsPrivateData),
+            (ScopeKind::Typing, ModifiesData),
+        ];
+        for mask in 0..32 {
+            for (kind, act) in &rows {
+                assert_eq!(grant_effect(Some(kind), &subset(mask)), Some(act.clone()));
+            }
+        }
+        let store = Some(&ScopeKind::Store);
+        assert_eq!(grant_effect(store, &[ModifiesData]), Some(ModifiesData));
+        assert_eq!(
+            grant_effect(store, &[ReadsPrivateData]),
+            Some(ReadsPrivateData)
+        );
     }
 
     #[test]

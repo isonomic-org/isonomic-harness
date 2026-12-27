@@ -64,10 +64,23 @@ impl Inner {
     }
 }
 
-/// The tool a call of the session was made to, from its `tool.call`.
-pub(crate) fn tool_of(events: &[SessionEvent], call: &CallId) -> Option<String> {
+/// A call's `tool.call` record, the latest first.
+fn call_record<'a>(
+    events: &'a [SessionEvent],
+    call: &CallId,
+) -> Option<(&'a SessionEvent, &'a ToolCall)> {
     events.iter().rev().find_map(|e| match &e.event {
-        Event::ToolCall(c) if &c.call == call => Some(c.tool.clone()),
+        Event::ToolCall(c) if &c.call == call => Some((e, c)),
         _ => None,
     })
+}
+
+/// The tool a call of the session was made to, from its `tool.call`.
+pub(crate) fn tool_of(events: &[SessionEvent], call: &CallId) -> Option<String> {
+    call_record(events, call).map(|(_, c)| c.tool.clone())
+}
+
+/// The turn a call of the session was made in, from its `tool.call`.
+pub(crate) fn turn_of(events: &[SessionEvent], call: &CallId) -> Option<TurnId> {
+    call_record(events, call).and_then(|(e, _)| e.turn.clone())
 }

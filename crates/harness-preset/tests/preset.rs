@@ -204,6 +204,21 @@ spec = "hourly"
     assert!(autonomy.contains("strict, supervised, trusted"));
 }
 
+// T-PRM-03-1
+#[test]
+fn unknown_autonomy_word_is_refused() {
+    let text = "id = \"p\"\nversion = 1\nclass = \"interactive\"\n[[prompt]]\nid = \"a\"\ntext = \"Hi.\"\n[policy]\nautonomy = \"yolo\"\n";
+    let parsed = parse(text);
+    assert!(parsed.preset.is_none());
+    let e = errors(text);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!(e[0].0, "policy.autonomy");
+    let zero = text.replace("autonomy = \"yolo\"", "approval_timeout_ms = 0");
+    let e = errors(&zero);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!(e[0].0, "policy.approval_timeout_ms");
+}
+
 #[test]
 fn warnings_do_not_block() {
     let p = parse("id = \"auto\"\nversion = 1\nclass = \"autonomous\"\n");

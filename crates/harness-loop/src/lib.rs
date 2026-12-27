@@ -23,16 +23,21 @@
 //!   never reach history.
 
 mod ask;
+mod calls;
 mod capture;
 mod client_status;
 mod compact;
 mod context;
 mod decide;
 mod display;
+mod flags;
 mod gates;
+mod guard;
+mod interceptors;
 mod io;
 mod machine;
 mod memory;
+mod notice;
 pub mod repeat;
 pub mod repeat_text;
 mod report;
@@ -112,6 +117,11 @@ pub struct Config {
     /// system prompt while the session offers skills, `None` otherwise.
     /// The host builds it once, when the session starts.
     pub skills: Option<String>,
+    /// The line that names the shell and the platform (`docs/kits.md`),
+    /// while the session is offered `run_command`; `None` otherwise. The
+    /// host builds it once, when the session starts. It is part of the
+    /// preset's `system` event, directly before the skill catalog.
+    pub shell: Option<String>,
     /// What the session may do with memory, when it has memory: the loop
     /// checks a change against it before asking (the host checks again
     /// when the tool runs).
@@ -125,6 +135,19 @@ pub struct Config {
     /// the engine measured it with the model's tokenizer. `None`: the
     /// estimate counts 250.
     pub tokens_per_kchar: Option<u32>,
+    /// Tools that passed every offer filter but did not fit, in admission
+    /// order: not shown to the model, reachable through `find_tool`.
+    pub findable: Vec<ToolSpec>,
+    /// Calls of one parallel batch that run at once; with no capability
+    /// row, as many as the step may make.
+    pub width: usize,
+    /// The line naming the findable tools, at the end of the preset's
+    /// tools section.
+    pub left_out_line: Option<String>,
+    /// Whether outside content is framed (the session's start says so):
+    /// the system text then ends with `harness_core::frame::FRAME_NOTE`
+    /// while a tool that takes in outside content is offered.
+    pub outside_frame: bool,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -150,9 +173,14 @@ impl Config {
             calls_tools: true,
             reasons: true,
             skills: None,
+            shell: None,
             memory: None,
             components: None,
             tokens_per_kchar: None,
+            findable: Vec::new(),
+            width: tools::MAX_STEP_CALLS,
+            left_out_line: None,
+            outside_frame: false,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -350,6 +378,10 @@ pub enum Link {
     Pass,
     /// Stop here, with a reason the model or person can read.
     Deny(String),
+    /// From `pre_tool`: ask the person first, for this reason. A call
+    /// policy allows is asked under the autonomy rule; a call the person
+    /// already approved goes on. Elsewhere it is a pass.
+    Ask(String),
 }
 
 /// A link's verdict on a finished call.

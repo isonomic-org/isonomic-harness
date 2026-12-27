@@ -20,7 +20,21 @@ fn tools() -> Vec<ToolSpec> {
         Concurrency::Serial,
     );
     trash.scope = Some(ScopeKind::Folder);
+    let mut note = spec(
+        "save_note",
+        ToolKind::Engine,
+        &[Effect::ModifiesData],
+        Concurrency::Serial,
+    );
+    note.scope = Some(ScopeKind::Store);
     vec![
+        note,
+        spec(
+            "fetch",
+            ToolKind::Engine,
+            &[Effect::IngestsUntrustedContent],
+            Concurrency::Parallel,
+        ),
         spec("now", ToolKind::Engine, &[], Concurrency::Parallel),
         spec(
             "send_email",
@@ -104,6 +118,7 @@ fn decide(d: &mut Driver, approval: &ApprovalId, decision: Decision) -> Vec<Outp
 
 fn access(reversible: bool) -> Access {
     Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "fld_1".into(),
@@ -123,6 +138,10 @@ fn access(reversible: bool) -> Access {
 
 /// Resolve the step's kit call, as the host does.
 fn resolve(d: &mut Driver, reversible: bool, grant: GrantAnswer) {
+    resolve_as(d, access(reversible), grant);
+}
+
+fn resolve_as(d: &mut Driver, access: Access, grant: GrantAnswer) {
     let call = d
         .outs
         .iter()
@@ -134,7 +153,7 @@ fn resolve(d: &mut Driver, reversible: bool, grant: GrantAnswer) {
         .expect("a call to resolve");
     d.send(Input::Resolved {
         call,
-        result: Ok((access(reversible), grant)),
+        result: Ok((access, grant)),
     });
 }
 
@@ -170,6 +189,31 @@ fn a_click_is_enough_when_the_call_can_be_undone_or_a_grant_allows_it() {
         let line = serde_json::to_string(&Event::ApprovalRequest(r[0].clone())).unwrap();
         assert!(!line.contains("confirm"), "absent means click: {line}");
     }
+}
+
+#[test]
+fn a_write_to_a_store_asks_once_outside_content_is_in() {
+    let store = || {
+        let mut a = access(true);
+        a.scope.kind = ScopeKind::Store;
+        a
+    };
+    let mut d = driver(false);
+    d.user("Save a note.");
+    d.call_tools(&[("save_note", "{}")]);
+    resolve_as(&mut d, store(), GrantAnswer::Allow);
+    assert!(requests(&d).is_empty(), "undoable and granted: it runs");
+    let call = d.runs.last().expect("ran").0.call.clone();
+    d.tool_ok(&call, "Saved.");
+    d.call_tools(&[("fetch", "{}")]);
+    let call = d.runs.last().expect("ran").0.call.clone();
+    assert_eq!(d.runs.last().unwrap().0.tool, "fetch");
+    d.tool_ok(&call, "A page.");
+    d.call_tools(&[("save_note", "{}")]);
+    resolve_as(&mut d, store(), GrantAnswer::Allow);
+    let r = requests(&d);
+    assert_eq!(r.len(), 1, "after outside content it asks");
+    assert_eq!(r[0].reversible, Some(false));
 }
 
 #[test]

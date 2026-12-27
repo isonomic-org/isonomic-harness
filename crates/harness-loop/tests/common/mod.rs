@@ -5,6 +5,8 @@
 //! and checks the invariants every scenario must keep.
 #![allow(dead_code)]
 
+pub mod specs;
+
 use harness_core::*;
 use harness_log::history::{history, request_for};
 use harness_log::{Message, ModelEvent, ModelRequest, ModelStop, Part};
@@ -58,6 +60,9 @@ impl Driver {
         cfg.offer_asks();
         cfg.offer_display();
         let start = SessionStart {
+            // A config that frames says so in its start, as the host does.
+            outside_frame: cfg.outside_frame,
+            policy: None,
             class: SessionClass::Interactive,
             app: AppId::from("chat"),
             principal: Principal {

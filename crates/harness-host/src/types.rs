@@ -129,6 +129,14 @@ pub enum HostError {
         /// The sentence.
         message: String,
     },
+    /// A tool's own refusal, for a call the person made through the host
+    /// (an undo): the tool's stable code and its sentence.
+    Tool {
+        /// The code, like `files.changed_since`.
+        code: String,
+        /// The sentence.
+        message: String,
+    },
     /// A turn is running and the call needs the session idle, or as many
     /// messages wait for it as may.
     Busy,
@@ -404,4 +412,13 @@ pub struct HostConfig {
     pub watchdog_ms: u64,
     /// The hardware profile sessions run under.
     pub profile: Option<Profile>,
+    /// The host's own deny rules, for every app: read before the preset's
+    /// and the person's.
+    pub deny: Vec<harness_core::access::DenyRule>,
+    /// Whether new sessions record the start fields of schema revision 4:
+    /// `outside_frame` (their requests frame outside content) and
+    /// `policy` (the preset's policy at creation). True for every host; a
+    /// re-run of a log written before them turns it off to write that
+    /// log again.
+    pub start_fields: bool,
 }

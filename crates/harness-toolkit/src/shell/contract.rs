@@ -10,7 +10,17 @@
 //! A backend gives the suite a [`Bench`]: a fresh backend per case, and a
 //! way to drive its futures.
 
-use super::{Command, Confinement, ExecBackend, ExecResult, Output, Ran, ScriptedExec, Step};
+mod benches;
+mod confine;
+mod input;
+mod process;
+
+pub use benches::*;
+pub use confine::*;
+pub use input::*;
+pub use process::*;
+
+use super::{Command, Confinement, ExecBackend, ExecResult, Output, Ran, Stdin};
 use harness_core::contract::{check_tally, Tally};
 use harness_core::future::BoxFuture;
 use harness_core::shell::{errors as code, PROCESS_MAX};
@@ -28,14 +38,69 @@ pub const TALKS: &str = "echo one; sleep 3; echo two";
 /// Writes nothing and stays for ten minutes.
 pub const SILENT: &str = "sleep 600";
 /// The suite's commands.
-pub const COMMANDS: &[&str] = &[QUICK, FAILS, STAYS, TALKS, SILENT];
+pub const COMMANDS: &[&str] = &[
+    QUICK, FAILS, STAYS, TALKS, SILENT, SLOW, BIG, ENV, READS, PROMPT, SLEEPS,
+];
 
 /// How long the suite waits for a command that should end, and for one
 /// that should not, in milliseconds.
 const LONG: u64 = 60_000;
 const SHORT: u64 = 1_000;
 /// How often a case reads a process before it gives up on its end.
-const READS: usize = 600;
+const READS_MAX: usize = 600;
+
+/// What a bench can do. A case that needs more is skipped and counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BenchCaps {
+    /// Commands are real: signals, process groups, a file system.
+    pub real: bool,
+    /// The backend confines: files outside the folders are refused.
+    pub confines: bool,
+    /// It can give a pseudo-terminal.
+    pub terminal: bool,
+    /// The bench can move the backend's clock.
+    pub clock: bool,
+}
+
+impl BenchCaps {
+    /// Needs nothing.
+    pub const NONE: BenchCaps = BenchCaps {
+        real: false,
+        confines: false,
+        terminal: false,
+        clock: false,
+    };
+
+    /// Whether a bench with these capabilities can run a case that needs
+    /// `needs`.
+    pub fn covers(self, needs: BenchCaps) -> bool {
+        (self.real || !needs.real)
+            && (self.confines || !needs.confines)
+            && (self.terminal || !needs.terminal)
+            && (self.clock || !needs.clock)
+    }
+
+    /// Whether it has the capability of this name.
+    fn has(self, name: &str) -> bool {
+        match name {
+            "real" => self.real,
+            "confines" => self.confines,
+            "terminal" => self.terminal,
+            _ => self.clock,
+        }
+    }
+
+    /// The first capability of `needs` these lack, by name.
+    fn lacks(self, needs: BenchCaps) -> &'static str {
+        let all = [
+            (needs.real && !self.real, "real"),
+            (needs.confines && !self.confines, "confines"),
+            (needs.terminal && !self.terminal, "terminal"),
+            (needs.clock && !self.clock, "clock"),
+        ];
+        all.iter().find(|(l, _)| *l).map_or("", |(_, n)| n)
+    }
+}
 
 /// What the suite needs beside the backend.
 pub trait Bench {
@@ -46,6 +111,15 @@ pub trait Bench {
     /// confinement the suite gives.
     fn backend(&self) -> Self::Backend;
 
+    /// What the bench can do. By default nothing more than every bench,
+    /// and confinement when [`confines`](Self::confines) says so.
+    fn caps(&self) -> BenchCaps {
+        BenchCaps {
+            confines: self.confines(),
+            ..BenchCaps::NONE
+        }
+    }
+
     /// Run a future of the backend to its end.
     fn wait<T>(&self, f: BoxFuture<'_, T>) -> T {
         wait(f)
@@ -54,6 +128,61 @@ pub trait Bench {
     /// Let a little time pass between two reads of a process.
     fn pause(&self) {
         std::thread::yield_now();
+    }
+
+    /// Whether the backend confines: then the rows of [`CONFINE_CASES`]
+    /// run too.
+    fn confines(&self) -> bool {
+        false
+    }
+
+    /// Move the backend's clock (a bench with `clock`).
+    fn advance(&self, backend: &Self::Backend, ms: u64) {
+        let _ = (backend, ms);
+        panic!("the bench cannot do this");
+    }
+
+    /// The live members of the process trees the backend started for a
+    /// session (a bench with `real`).
+    fn alive(&self, backend: &Self::Backend, session: &SessionId) -> usize {
+        let _ = (backend, session);
+        panic!("the bench cannot do this");
+    }
+
+    /// A folder outside every linked one, as a path a command can name.
+    fn outside(&self) -> String {
+        "/outside".into()
+    }
+
+    /// Put a start file in the home folder that prints [`STARTED`] when
+    /// a shell reads it (a bench with `real`).
+    fn home_with_start_file(&self, backend: &Self::Backend) {
+        let _ = backend;
+        panic!("the bench cannot do this");
+    }
+
+    /// Make the backend's confinement program fail.
+    fn break_runner(&self, backend: &Self::Backend) {
+        let _ = backend;
+        panic!("the bench cannot do this");
+    }
+
+    /// Put a variable in the backend's own environment.
+    fn plant(&self, backend: &Self::Backend, name: &str, value: &str) {
+        let _ = (backend, name, value);
+        panic!("the bench cannot do this");
+    }
+
+    /// Make the next command touch `n` places the confinement forbids.
+    fn refuse_many(&self, backend: &Self::Backend, n: usize) {
+        let _ = (backend, n);
+        panic!("the bench cannot do this");
+    }
+
+    /// Whether a file of a folder is as it was before the suite ran.
+    fn unchanged(&self, backend: &Self::Backend, folder: &str, path: &str) -> bool {
+        let _ = (backend, folder, path);
+        true
     }
 }
 
@@ -65,59 +194,7 @@ pub fn wait<T>(f: BoxFuture<'_, T>) -> T {
     harness_core::contract::wait(f)
 }
 
-/// Tell a scripted backend what the suite's commands do.
-pub fn scripted(fake: ScriptedExec) -> ScriptedExec {
-    fake.on(
-        QUICK,
-        Step::Exit {
-            code: 0,
-            output: "hello\n".into(),
-        },
-    );
-    fake.on(
-        FAILS,
-        Step::Exit {
-            code: 3,
-            output: "oops\n".into(),
-        },
-    );
-    fake.on(
-        STAYS,
-        Step::Stay {
-            first: "one\n".into(),
-            later: Vec::new(),
-            exit: None,
-        },
-    );
-    fake.on(
-        TALKS,
-        Step::Stay {
-            first: "one\n".into(),
-            later: vec!["two\n".into()],
-            exit: Some(0),
-        },
-    );
-    fake.on(
-        SILENT,
-        Step::Hang {
-            output: String::new(),
-        },
-    );
-    fake
-}
-
-/// The scripted backend's bench.
-pub struct Scripted;
-
-impl Bench for Scripted {
-    type Backend = ScriptedExec;
-
-    fn backend(&self) -> ScriptedExec {
-        scripted(ScriptedExec::host())
-    }
-}
-
-fn command(session: &str, call: u32, line: &str, wait_ms: u64) -> Command {
+pub(super) fn command(session: &str, call: u32, line: &str, wait_ms: u64) -> Command {
     Command {
         session: SessionId::from(session),
         call: CallId::from(format!("cal_{call:04}").as_str()),
@@ -128,24 +205,35 @@ fn command(session: &str, call: u32, line: &str, wait_ms: u64) -> Command {
         wait_ms,
         confinement: Confinement {
             writable: vec!["f1".into()],
+            read_only: Vec::new(),
             never: Vec::new(),
             network: false,
         },
+        env: Vec::new(),
+        input: Stdin::Closed,
     }
 }
 
-fn started(ran: ExecResult<Ran>) -> (String, Output) {
+/// The command with a terminal for its input.
+pub(super) fn with_input(mut c: Command) -> Command {
+    c.input = Stdin::Terminal;
+    c
+}
+
+pub(super) fn started(ran: ExecResult<Ran>) -> (String, Output) {
     match ran {
-        Ok(Ran::Running { process, output }) => (process, output),
+        Ok(Ran::Running {
+            process, output, ..
+        }) => (process, output),
         other => panic!("the command must still be running at its deadline: {other:?}"),
     }
 }
 
-fn err<T: std::fmt::Debug>(r: ExecResult<T>) -> &'static str {
+pub(super) fn err<T: std::fmt::Debug>(r: ExecResult<T>) -> &'static str {
     r.expect_err("the backend must refuse this").code
 }
 
-fn session(s: &str) -> SessionId {
+pub(super) fn session(s: &str) -> SessionId {
     SessionId::from(s)
 }
 
@@ -178,10 +266,25 @@ pub fn a_command_that_ends_gives_its_code_and_output<B: Bench>(bench: &B) {
 pub fn a_command_past_its_wait_is_a_process_that_is_read_and_stopped<B: Bench>(bench: &B) {
     let x = bench.backend();
     let s1 = session("s1");
-    let (id, first) = started(bench.wait(x.run(&command("s1", 1, STAYS, SHORT))));
+    let ran = bench.wait(x.run(&command("s1", 1, STAYS, SHORT)));
+    // Without input it has no terminal and waits for nothing.
+    let flags = match &ran {
+        Ok(Ran::Running {
+            terminal, waiting, ..
+        }) => (*terminal, *waiting),
+        _ => (true, true),
+    };
+    assert_eq!(flags, (false, false), "{ran:?}");
+    let (id, first) = started(ran);
     assert_eq!(first, Output::of("one\n"));
     let listed = x.processes(&s1);
     assert_eq!(listed.len(), 1);
+    let p = &listed[0];
+    assert_eq!(
+        (p.takes_input, p.terminal, p.waiting),
+        (false, false, false)
+    );
+    assert!(p.bytes >= 4, "it wrote one line: {}", p.bytes);
     assert_eq!(
         (listed[0].id.as_str(), listed[0].folder.as_str()),
         (id.as_str(), "f1")
@@ -208,7 +311,7 @@ pub fn reads_cover_the_output_once_and_report_the_end<B: Bench>(bench: &B) {
     assert_eq!(first, Output::of("one\n"));
     let mut rest = String::new();
     let mut ended = None;
-    for _ in 0..READS {
+    for _ in 0..READS_MAX {
         let p = bench.wait(x.read(&s1, &id)).unwrap();
         assert_eq!(p.output.omitted, 0);
         rest.push_str(&p.output.text);
@@ -313,71 +416,137 @@ pub fn ending_sessions_ends_their_processes<B: Bench>(bench: &B) {
     bench.wait(x.end(&[s1]));
 }
 
-/// The number of cases [`tally`] runs.
-pub const CASES: usize = 7;
+/// One case: its name and what it needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Counted {
+    /// The case's function name.
+    pub name: &'static str,
+    /// What a bench needs to run it.
+    pub needs: BenchCaps,
+}
 
-/// Every case over `bench`, counted, each named after its function.
+const fn needs(real: bool, confines: bool, terminal: bool, clock: bool) -> BenchCaps {
+    BenchCaps {
+        real,
+        confines,
+        terminal,
+        clock,
+    }
+}
+
+const ANY: BenchCaps = BenchCaps::NONE;
+const R: BenchCaps = needs(true, false, false, false);
+const C: BenchCaps = needs(false, true, false, false);
+const T: BenchCaps = needs(false, false, true, false);
+const K: BenchCaps = needs(false, false, false, true);
+
+const fn case(name: &'static str, needs: BenchCaps) -> Counted {
+    Counted { name, needs }
+}
+
+/// Every case, in the order they run.
+pub const CASES: &[Counted] = &[
+    case("a_command_that_ends_gives_its_code_and_output", ANY),
+    case(
+        "a_command_past_its_wait_is_a_process_that_is_read_and_stopped",
+        ANY,
+    ),
+    case("reads_cover_the_output_once_and_report_the_end", ANY),
+    case("one_more_process_than_the_limit_is_refused", ANY),
+    case("a_process_belongs_to_its_session", ANY),
+    case("a_stop_request_ends_the_waiting_command", ANY),
+    case("ending_sessions_ends_their_processes", ANY),
+    case(PROCESS_CASES[0], ANY),
+    case(PROCESS_CASES[1], ANY),
+    case(PROCESS_CASES[2], ANY),
+    case(PROCESS_CASES[3], ANY),
+    case(PROCESS_CASES[4], ANY),
+    case(PROCESS_CASES[5], R),
+    case(PROCESS_CASES[6], R),
+    case(PROCESS_CASES[7], R),
+    case(PROCESS_CASES[8], R),
+    case(PROCESS_CASES[9], K),
+    case(PROCESS_CASES[10], K),
+    case(INPUT_CASES[0], ANY),
+    case(INPUT_CASES[1], T),
+    case(INPUT_CASES[2], T),
+    case(INPUT_CASES[3], T),
+    case(INPUT_CASES[4], T),
+    case(INPUT_CASES[5], T),
+    case(INPUT_CASES[6], C),
+    case(INPUT_CASES[7], needs(true, true, false, false)),
+    case(CONFINE_CASES[0], C),
+    case(CONFINE_CASES[1], C),
+    case(CONFINE_CASES[2], C),
+    case(CONFINE_CASES[3], C),
+    case(CONFINE_CASES[4], C),
+    case(CONFINE_CASES[5], C),
+];
+
+/// What a run did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    /// The cases that ran and passed, in order.
+    pub ran: Vec<&'static str>,
+    /// The cases the bench could not run, in order.
+    pub skipped: Vec<&'static str>,
+}
+
+/// One case by its place in [`CASES`].
+fn one<B: Bench>(bench: &B, at: usize) {
+    match at {
+        0 => a_command_that_ends_gives_its_code_and_output(bench),
+        1 => a_command_past_its_wait_is_a_process_that_is_read_and_stopped(bench),
+        2 => reads_cover_the_output_once_and_report_the_end(bench),
+        3 => one_more_process_than_the_limit_is_refused(bench),
+        4 => a_process_belongs_to_its_session(bench),
+        5 => a_stop_request_ends_the_waiting_command(bench),
+        6 => ending_sessions_ends_their_processes(bench),
+        7..=17 => process::case(bench, at - 7),
+        18..=25 => input::case(bench, at - 18),
+        _ => confine::row(bench, at - 26),
+    }
+}
+
+/// Every case the bench can run, counted, each named after its function.
 /// Panics on the first failure, with the case's name first.
 pub fn tally<B: Bench>(bench: &B) -> Tally {
+    let caps = bench.caps();
     let mut t = Tally::new();
-    t.case("a_command_that_ends_gives_its_code_and_output", || {
-        a_command_that_ends_gives_its_code_and_output(bench)
-    });
-    t.case(
-        "a_command_past_its_wait_is_a_process_that_is_read_and_stopped",
-        || a_command_past_its_wait_is_a_process_that_is_read_and_stopped(bench),
-    );
-    t.case("reads_cover_the_output_once_and_report_the_end", || {
-        reads_cover_the_output_once_and_report_the_end(bench)
-    });
-    t.case("one_more_process_than_the_limit_is_refused", || {
-        one_more_process_than_the_limit_is_refused(bench)
-    });
-    t.case("a_process_belongs_to_its_session", || {
-        a_process_belongs_to_its_session(bench)
-    });
-    t.case("a_stop_request_ends_the_waiting_command", || {
-        a_stop_request_ends_the_waiting_command(bench)
-    });
-    t.case("ending_sessions_ends_their_processes", || {
-        ending_sessions_ends_their_processes(bench)
-    });
+    for (at, c) in CASES.iter().enumerate() {
+        if caps.covers(c.needs) {
+            t.case(c.name, || one(bench, at));
+        } else {
+            t.skip(c.name, caps.lacks(c.needs));
+        }
+    }
     t
 }
 
-/// Every case, in order; panics on the first failure, with the case's
-/// name first, and when a case did not run.
-pub fn run<B: Bench>(bench: &B) {
+/// Run every case the bench can; a failed case panics with its name.
+/// Every case either ran or was skipped for a capability the bench
+/// lacks.
+pub fn run_all<B: Bench>(bench: &B) -> Report {
     let t = tally(bench);
-    check_tally(&t, CASES, &[]).unwrap_or_else(|e| panic!("shell contract: {e}"));
+    let caps = bench.caps();
+    let absent = ["real", "confines", "terminal", "clock"];
+    let absent: Vec<&str> = absent.into_iter().filter(|n| !caps.has(n)).collect();
+    check_tally(&t, CASES.len(), &absent).unwrap_or_else(|e| panic!("shell contract: {e}"));
+    let skipped: Vec<&str> = t.skipped.iter().map(|(n, _)| *n).collect();
+    let ran = CASES
+        .iter()
+        .map(|c| c.name)
+        .filter(|n| !skipped.contains(n));
+    Report {
+        ran: ran.collect(),
+        skipped,
+    }
+}
+
+/// Every case the bench can run, in order: [`run_all`].
+pub fn run<B: Bench>(bench: &B) {
+    run_all(bench);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_scripted_backend_passes_the_contract() {
-        run(&Scripted);
-    }
-
-    /// The suite bites: a backend that forgets the limit fails it.
-    #[test]
-    #[should_panic(
-        expected = "one_more_process_than_the_limit_is_refused: the backend must refuse this"
-    )]
-    fn a_backend_without_the_limit_fails_the_contract() {
-        struct NoLimit;
-        impl Bench for NoLimit {
-            type Backend = ScriptedExec;
-            fn backend(&self) -> ScriptedExec {
-                // Every command does what the suite expects, but any
-                // number of processes may run.
-                let fake = scripted(ScriptedExec::host());
-                fake.limit(usize::MAX);
-                fake
-            }
-        }
-        tally(&NoLimit);
-    }
-}
+mod canary;

@@ -80,9 +80,16 @@ pub(super) fn items<const N: usize>(pairs: [(&str, &str); N]) -> Vec<PreviewItem
 }
 
 /// The meta a files result carries: the scope, the backend, the path (and
-/// where a move went) and, for a change that was made (`changed`) and can
-/// be undone, the call that holds its pre-image.
-pub(super) fn meta(id: &str, tool: &str, input: &Value, changed: bool) -> Option<Value> {
+/// where a move went), the run's own facts (`extra`: a version, the lines
+/// shown, a change's counts and diff) and, for a change that was made
+/// (`changed`) and can be undone, the call that holds its pre-image.
+pub(super) fn meta(
+    id: &str,
+    tool: &str,
+    input: &Value,
+    changed: bool,
+    extra: &[(&str, Value)],
+) -> Option<Value> {
     let field = |k: &str| input.get(k).and_then(Value::as_str);
     let path = field("path").or(field("from")).unwrap_or("");
     let label = path.split('/').next().filter(|l| !l.is_empty());
@@ -99,6 +106,7 @@ pub(super) fn meta(id: &str, tool: &str, input: &Value, changed: bool) -> Option
     if let Some(to) = field("to") {
         facts.push(("to", Value::from(to)));
     }
+    facts.extend(extra.iter().cloned());
     let changes = FILES_SPECS.iter().any(|s| s.name == tool && !s.core);
     if changed && changes && link.3 {
         facts.push(("pre_image", Value::from(id)));
@@ -108,8 +116,21 @@ pub(super) fn meta(id: &str, tool: &str, input: &Value, changed: bool) -> Option
 
 /// A call and its successful result.
 pub(super) fn ok(r: &mut Recorder, s: &mut Ctx, id: &str, tool: &str, input: Value, out: &str) {
+    ok_with(r, s, id, tool, input, out, &[]);
+}
+
+/// A call and its successful result, whose meta holds `extra` too.
+pub(super) fn ok_with(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    id: &str,
+    tool: &str,
+    input: Value,
+    out: &str,
+    extra: &[(&str, Value)],
+) {
     let done = ToolResult {
-        meta: meta(id, tool, &input, true),
+        meta: meta(id, tool, &input, true, extra),
         ..result(id, ToolOutcome::Ok, text(out))
     };
     r.call(s, call(id, &spec(tool), input, None));
@@ -140,7 +161,7 @@ pub(super) fn fails(
         meta: if unresolved {
             None
         } else {
-            meta(id, tool, &input, false)
+            meta(id, tool, &input, false, &[])
         },
         ..result(id, ToolOutcome::Error, text(message))
     };
@@ -163,4 +184,116 @@ pub(super) fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
     r.end_step(s, StepOutcome::Complete);
     r.end_turn(s, TurnStop::Done, None);
     r.advance(20_000);
+}
+
+/// A call that asks, as the person sees it. `logged`: the call as the
+/// log holds it, when that is not the tool's own (a `find_tool` call
+/// forwarded to it).
+pub(super) struct Ask<'a> {
+    pub id: &'a str,
+    pub tool: &'a str,
+    pub input: Value,
+    pub folder: &'a str,
+    pub preview: Vec<PreviewItem>,
+    pub reversible: bool,
+    pub logged: Option<ToolCall>,
+}
+
+/// A call that asks; the person answers `decision`, remembering `kept`.
+pub(super) fn asked(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    ask: Ask<'_>,
+    decision: Decision,
+    kept: Option<Remember>,
+) {
+    let tool = spec(ask.tool);
+    let logged = ask.logged.clone();
+    r.call(
+        s,
+        logged.unwrap_or_else(|| call(ask.id, &tool, ask.input.clone(), None)),
+    );
+    let approval = ApprovalId::new(r.id("apv"));
+    let summary = format!(
+        "{} {}",
+        ask.tool,
+        serde_json::to_string(&ask.input).unwrap_or_default()
+    );
+    let offer = if ask.reversible {
+        Remember::Session
+    } else {
+        Remember::Once
+    };
+    r.emit(
+        s,
+        Event::ApprovalRequest(ApprovalRequest {
+            approval: approval.clone(),
+            call: Some(CallId::from(ask.id)),
+            summary,
+            rule: ApprovalRule::Grant,
+            effects: vec![Effect::ModifiesData],
+            expires_at: Some(r.now() + 300_000),
+            scope: Some(scope(ask.folder)),
+            preview: ask.preview,
+            reversible: Some(ask.reversible),
+            remember: Some(offer),
+            confirm: None,
+            calls: Vec::new(),
+        }),
+    );
+    r.advance(3_000);
+    r.emit(
+        s,
+        Event::ApprovalDecision(ApprovalDecision {
+            approval,
+            decision,
+            basis: Basis::User,
+            by: by(DeciderScope::Shell, None),
+            answer: None,
+            reason: None,
+            remember: kept,
+        }),
+    );
+}
+
+/// What a read tells: the version read and the lines shown of the total.
+pub(super) fn shown(
+    version: &str,
+    first: u64,
+    last: u64,
+    total: u64,
+) -> Vec<(&'static str, Value)> {
+    vec![
+        ("version", Value::from(version)),
+        ("first", Value::from(first)),
+        ("last", Value::from(last)),
+        ("total", Value::from(total)),
+    ]
+}
+
+/// What a change tells: the new version, the lines added and removed and,
+/// when there is one, the diff as one hunk.
+pub(super) fn changed(
+    version: &str,
+    added: u64,
+    removed: u64,
+    hunk: Option<[u64; 4]>,
+    diff: &str,
+) -> Vec<(&'static str, Value)> {
+    let mut facts = vec![
+        ("version", Value::from(version)),
+        ("added", Value::from(added)),
+        ("removed", Value::from(removed)),
+    ];
+    if let Some([old_start, old_lines, new_start, new_lines]) = hunk {
+        let one = Value::object([
+            ("old_start", Value::from(old_start)),
+            ("old_lines", Value::from(old_lines)),
+            ("new_start", Value::from(new_start)),
+            ("new_lines", Value::from(new_lines)),
+            ("text", Value::from(diff)),
+        ]);
+        facts.push(("diff", Value::Array(vec![one])));
+    }
+    facts
 }

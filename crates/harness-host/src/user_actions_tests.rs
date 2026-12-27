@@ -117,6 +117,26 @@ impl Bench for Scopes {
 }
 
 #[test]
+fn a_token_without_a_digest_does_not_decide_an_approval_as_shown() {
+    let b = Scopes::new();
+    let (shell, s) = (Caller::shell(), SessionId::from("s-1"));
+    let a = ApprovalId::from("a-1");
+    b.open(&s, &Target::Approval(a.clone()), &AppId::from("chat"));
+    let shown = Target::Shown {
+        approval: a.clone(),
+        digest: "d".into(),
+    };
+    let bare = b.0.mint(&shell, &s, &a);
+    assert!(!b.verify_action(&shell, &bare, &s, &shown));
+    assert!(
+        b.verify_user_action(&shell, &bare, &s, &a),
+        "still good the old way"
+    );
+    let t = b.0.mint_for(&shell, &s, shown.clone());
+    assert!(b.verify_action(&shell, &t, &s, &shown));
+}
+
+#[test]
 fn memory_scopes_pass_the_contract() {
     run(Scopes::new);
     let t = super::contract::tally(Scopes::new);

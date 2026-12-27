@@ -52,22 +52,27 @@ pub struct Deps {
     /// session. Each kit's tools are offered after the configuration's, in
     /// the kits' order.
     pub kits: Vec<Arc<dyn harness_tools::Kit>>,
+    /// Where cut results are kept, for `result_read` (`docs/tools.md`).
+    pub results: Arc<dyn harness_tools::ResultStore>,
     /// The person's linked folders, for the files kit; `None` registers no
     /// files tool.
     ///
     /// Deprecated: use `kits` (`harness_toolkit::FilesKit::new(fs)`);
     /// removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
     /// The skill store (`docs/skills.md`); `None` offers no skills.
     ///
     /// Deprecated: use `kits` (`harness_skills::SkillsKit::new(store)`);
     /// removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
     /// The web and browser kits' services (`docs/kits-web.md`); each is
     /// optional.
     ///
     /// Deprecated: use `kits` (`harness_toolkit::WebKit` and
     /// `BrowserKit`); removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub web: crate::WebDeps,
     /// Where apps' presets are kept, so they outlast the host.
     pub presets: Arc<dyn crate::PresetStore>,
@@ -76,6 +81,7 @@ pub struct Deps {
     ///
     /// Deprecated: use `kits` (`harness_toolkit::ShellKit::new(exec,
     /// grants)`); removed in a later release.
+    #[deprecated(note = "register a kit")]
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
 }
 
@@ -126,6 +132,8 @@ pub(crate) struct State {
     /// When each session's loop asked to be ticked again (a retry that
     /// waits), until its timer has ticked it.
     pub(crate) wakes: BTreeMap<SessionId, Millis>,
+    /// File changes the person undid (`Host::undo_change`).
+    pub(crate) undone: BTreeSet<(SessionId, CallId)>,
 }
 
 pub(crate) struct Slot {
@@ -161,6 +169,10 @@ pub(crate) struct Slot {
     pub(crate) calls: Mutex<BTreeMap<CallId, crate::calls::Open>>,
     /// The captures that listen, to end them by.
     pub(crate) captures: Mutex<BTreeMap<CaptureId, CancelToken>>,
+    /// The kits' revisions the offer was made at.
+    pub(crate) revisions: Mutex<Vec<u64>>,
+    /// Content bytes the results of the current step took.
+    pub(crate) step_bytes: std::sync::atomic::AtomicUsize,
 }
 
 pub(crate) struct Inner {
@@ -179,6 +191,8 @@ pub(crate) struct Inner {
     pub(crate) senses: Option<Arc<crate::captures::Senses>>,
     /// The engine stops: no capture starts any more.
     pub(crate) stopping: AtomicBool,
+    /// Live output of commands, for the person's view.
+    pub(crate) live: Arc<crate::process_feed::Live>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -188,8 +202,22 @@ pub struct Host(pub(crate) Arc<Inner>);
 impl Host {
     /// Build the host over the engine's traits, with the built-in presets,
     /// and start the watchdog.
+    ///
+    /// # Panics
+    ///
+    /// When two kits have one name: [`Host::try_new`] answers that.
     pub fn new(deps: Deps, cfg: HostConfig) -> Self {
+        match Self::try_new(deps, cfg) {
+            Ok(host) => host,
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+
+    /// A host, or `InvalidInput("kit name taken: <name>")` when two kits
+    /// have one name.
+    pub fn try_new(deps: Deps, cfg: HostConfig) -> Result<Self, HostError> {
         let kits = crate::kitset::kits(&deps);
+        crate::kitset::names_free(&kits).map_err(HostError::InvalidInput)?;
         let mut presets = BTreeMap::new();
         for (text, parsed) in harness_preset::builtins() {
             if let Some(p) = parsed.preset.clone() {
@@ -233,14 +261,17 @@ impl Host {
                 unpurged: BTreeMap::new(),
                 purge_waiters: Vec::new(),
                 wakes: BTreeMap::new(),
+                undone: BTreeSet::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),
             recall: crate::recall::Recall::find(&kits),
             senses: crate::captures::Senses::find(&kits),
             stopping: AtomicBool::new(false),
+            live: Arc::default(),
             kits,
         });
+        crate::process_feed::Live::start(&inner);
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);
         let spawner = inner.deps.spawner.clone();
@@ -251,7 +282,7 @@ impl Host {
                 me.tick();
             }
         }));
-        Host(inner)
+        Ok(Host(inner))
     }
 
     /// The schema version and revision, for the SDK handshake.
@@ -319,6 +350,7 @@ impl Inner {
     /// Feed, then persist and dispatch.
     pub(crate) async fn apply(self: &Arc<Self>, slot: &Arc<Slot>, input: LoopInput) -> Vec<Output> {
         let outs = self.feed(slot, input);
+        self.notices_now();
         self.flush(slot).await;
         outs
     }
@@ -397,6 +429,17 @@ impl Inner {
     }
 
     fn run_tool(self: &Arc<Self>, slot: &Arc<Slot>, call: ToolCall, spec: ToolSpec) {
+        if let Some(done) = self.denied_at_run(slot, &call, &spec) {
+            let output = crate::kits::refused(done);
+            self.feed(
+                slot,
+                LoopInput::Tool {
+                    call: call.call,
+                    output,
+                },
+            );
+            return;
+        }
         match spec.kind {
             ToolKind::Client => {
                 // An app that read the call from the log may have answered

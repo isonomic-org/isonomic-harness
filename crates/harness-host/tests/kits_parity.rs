@@ -6,6 +6,7 @@
 //! model requests and equal purges, over the files, shell, web, browser
 //! and skills kits.
 
+#![allow(deprecated)]
 use harness_core::access::Scope;
 use harness_core::*;
 use harness_host::*;
@@ -120,6 +121,7 @@ fn rig(legacy: bool) -> Rig {
         presets: Arc::new(harness_host::MemoryPresets::default()),
         grants: Some(grants),
         kits,
+        results: Arc::new(harness_tools::MemoryResults::new()),
         files: legacy.then_some(files),
         skills: legacy.then_some(skills as Arc<dyn harness_skills::SkillStore>),
         web: match legacy {

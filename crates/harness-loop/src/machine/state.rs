@@ -40,6 +40,10 @@ pub(crate) struct Turn {
     pub(crate) wrap_up: Option<BudgetHit>,
     /// The turn's finished calls.
     pub(crate) repeats: crate::repeat::Record,
+    /// Steps in a row whose calls were all refused before they could run.
+    pub(crate) strikes: u32,
+    /// Denials in a row in this turn.
+    pub(crate) breaker: harness_policy::breaker::Breaker,
 }
 
 impl Turn {
@@ -63,6 +67,8 @@ impl Turn {
             cut_calls: 0,
             wrap_up: None,
             repeats: Default::default(),
+            strikes: 0,
+            breaker: Default::default(),
         }
     }
 }
@@ -136,6 +142,8 @@ impl Session {
             pending_tools: None,
             compact_mark: false,
             captures: Vec::new(),
+            notices: Vec::new(),
+            findings: Vec::new(),
         }
     }
 
@@ -152,6 +160,7 @@ impl Session {
             if e.session == s.id {
                 s.seq = s.seq.max(e.seq);
             }
+            crate::flags::from_event(&mut s.flags, &e.event);
             let key = match &e.event {
                 Event::TurnStart(_) => "trn",
                 Event::StepStart(_) => "stp",
@@ -172,6 +181,9 @@ impl Session {
                     if crate::tools::notes_flags(&r.outcome, r.duration_ms.is_some()) =>
                 {
                     if let Some((tool, fx)) = effects.get(&r.call) {
+                        if r.meta.as_ref().and_then(|m| m.get("injection")).is_some() {
+                            crate::guard::found(&mut s.findings, tool);
+                        }
                         s.flags.note(fx);
                         s.flags.untrusted |= skills::personal_text(tool, r.meta.as_ref());
                     }

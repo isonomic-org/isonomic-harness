@@ -49,6 +49,12 @@ still has to pass the three filters. The context record lists the linked
 folders' names when a folder tool is offered, and the model's context text
 says "Linked folders: …", so the model need not spend a call to learn them.
 
+The offer table's count is followed by byte admission per profile: a
+kit tool that does not fit is findable through `find_tool` and named in
+the system text's last line (`docs/tools.md`). The `connectors` kit's
+tools have no scope; see `docs/tools.md` for their listing, routing and
+the connector gate.
+
 ## A call
 
 1. The loop puts the call in the **resolving** state and asks the host.
@@ -92,91 +98,16 @@ forgets the purged sessions' approvals.
 
 ## The files kit
 
-Eight tools over the host's `FileSystem` (`FilesKit` in `Deps.kits`; `MemoryFs` is the
-fake), specified in `harness_core::kits::FILES_SPECS`: `list_dir`,
-`read_file` and `search_files` (core, parallel, reads), then `write_file`,
-`edit_file`, `move_path`, `trash_path` and `undo_change` (serial,
-`modifies_data`). Paths are logical: a linked folder's label, then the
-path inside it. Errors are
-the `files.*` codes in `harness_core::kits::files_errors`.
-
-- **Resolving.** `access` resolves every path once, refuses what is not
-  plainly inside a linked folder, read-only folders for changes, and
-  protected names, and keeps the places for that session's call. The
-  approval preview shows whole values: the path, the text of a write, the
-  find and replace of an edit.
-- **The service checks again.** A `Place` names the app. Whatever a caller
-  puts in one, the service refuses a folder that is not linked for that
-  app now, a change in a folder linked for reading only now, a link that
-  leads out, and a protected place. Changes are tied to their call and can
-  be undone (`FileSystem::undo`), where the service says so for each
-  place the change touches (`reversible_at`, the folder's answer by
-  default), asked once at access and handed to the change itself
-  (`write_with`, `rename_with`, `trash_with`: kept or not, as that
-  call's approval said); an undo waits, with
-  `files.changed_since`, for a later change on the same places to be
-  undone first, and refuses, with `files.undo_conflict`, while a place
-  it would put back holds anything but what the change left there
-  (changed outside the engine since), or a folder above one is no longer
-  a folder. Once the person confirms, `undo_with(.., overwrite: true)`
-  puts the places back over such a change (what is there now goes to the
-  Trash, never away; a removed folder above what comes back is made
-  again) and notes that it overwrote, with what it moved. It checks
-  every place first and changes nothing if one fails; every other
-  refusal stays, a folder above that is now a file included. A purge drops what was kept for the
-  undo of the purged sessions' changes (`FileSystem::forget`): a kept
-  file's content is the person's data. `files::contract` is the suite;
-  the engine's service runs it too.
-- **`undo_change`** lets the person undo a change by asking in the chat.
-  Its one field, `path`, names a changed file or folder; empty means the
-  latest change. `access` picks the change once, from
-  `FileSystem::changes` (this session's changes that are not undone,
-  newest first; the tool asks for 32): the latest at, under or above
-  `path`, or the latest of all. The call undoes exactly that change
-  (`FileSystem::undo`), after checking it is still undoable (another
-  undo may have taken it since; then it says so, and undoes nothing).
-  Only this session's changes are found, never another session's or
-  app's, so a fork does not find its parent's. The approval names the change's folder, shows
-  "Undo" (like "Edit of Design/notes.md", "Move of A to B", "Move of A
-  to the Trash") and "Restores" for each path ("as it was before", or
-  "removed (it did not exist)"), and is not reversible (there is no
-  redo): it asks even under a standing allow, and only once. Refused at
-  access, without asking: `files.nothing_to_undo` (no such change; the
-  message names up to ten paths this chat can undo), `files.changed_since`
-  (a later change, by any session, touched its places),
-  `files.not_undoable` (made with nothing kept), `files.undo_conflict`
-  (its places were changed outside the engine since, or a folder above
-  one is no longer a folder), and the read-only,
-  not-linked and protected checks of the folder as it is linked now. The
-  result reads like "Undid the edit of Design/notes.md; it is as it was
-  before." Offered with the other changes, last: on the smallest tool
-  budget it is the first to go.
-- **Lines.** A line longer than 512 bytes is shown as several display
-  lines, and every line number counts display lines: `read_file`'s header
-  and `from_line`, `search_files` hits and `edit_file` results agree.
-- **Results fit the cap** (at least 1 KiB): listings and searches page
-  with `after`, reads with `from_line`, and pages cover the content
-  with no gap or overlap. A search's `after` is how many results were
-  already shown; its closing line counts the rest and names the value.
-- **`edit_file`** finds its place with the match ladder (`files::ladder`):
-  exact text, then whole lines ignoring trailing spaces, then ignoring
-  spaces at both ends, then with typographic punctuation folded. Each step
-  must find exactly one place. The result says which step matched and
-  shows the changed lines. Line endings and a byte order mark are kept.
-  It writes with the text it read as `FileSystem::write`'s `expect`: when
-  the file no longer holds it, nothing is written and the result is
-  `files.changed`, telling the model to read the file again. `write_file`
-  gives none; it sets the whole text, or adds to the end, by itself.
-  (`files.changed` is about a file and the caller's read of it;
-  `files.changed_since` is about an undo and a later change.)
-- **Result meta** (for the person's view, never the model): `scope` (the
-  folder's id), `backend` (`host`), `path`, `to` for a move, and
-  `pre_image` (the call id) for a change that was made and can be undone;
-  for `undo_change`, `undid` (the undone change's call id) and no
-  `pre_image`.
-  The service keeps changes by session and call.
-
-Differences from the references are in `docs/kits-deviations.md`.
+Eight tools over the host's `FileSystem`: `list_dir`, `read_file` and
+`search_files` (core, parallel, reads), then `write_file`, `edit_file`,
+`move_path`, `trash_path` and `undo_change` (serial, `modifies_data`).
+Paths are logical: a linked folder's label, then the path inside it.
+`access` resolves every path once, refuses what is not plainly inside a
+linked folder, read-only folders for changes and protected names, and
+keeps the places for that session's call; the approval preview shows
+whole values. Specs, result texts, codes, the guard, the wildcard and
+pattern subsets, documents, attachments and the two suites are in
+`kits-files.md`.
 
 ## The web and browser kits
 
@@ -187,71 +118,13 @@ session although the action cannot be undone.
 
 ## The shell kit
 
-Three tools over the host's `ExecBackend` (`ShellKit` in `Deps.kits`; `ScriptedExec` is
-the fake), specified in `harness_core::shell::SHELL_SPECS`. All are serial
-and act on the linked folder a command starts in.
-
-| Tool | Input | Result | Effects |
-| --- | --- | --- | --- |
-| `run_command` (core) | `path`, `command`, `wait_seconds` | The exit code and output; or, still running at the deadline, a process id and the output so far | every effect |
-| `process_read` | `process` | The output since the last read, and whether it has ended | reads private data, ingests untrusted content |
-| `process_stop` | `process` | "Stopped", with the last output | none |
-
-- **Offered** to interactive sessions whose app holds the grant to run
-  commands in a folder. Without it no shell tool is offered, the process
-  tools included. A command's grant check is for execute on its folder;
-  the process tools' is for read.
-- **Refused before any approval**: a command over 2,000 characters
-  (`shell.too_long`: write a script file and run that, so the person can
-  read both), an empty command, a command or `path` holding a character
-  that is not shown or that changes how it is shown (terminal controls
-  other than newline and tab, text-direction marks, invisible format
-  characters; `tool.input`, naming the character and where), and a `path` that is not plainly inside a
-  folder the session's grants name. `wait_seconds` is 10 when left out
-  and is kept between 1 and 120.
-- **Every command asks on the person's machine**, under `executes_code`,
-  or under `three_flag` once both session flags are set, and a command
-  that ran sets both. The request shows the whole command and the folder,
-  is not reversible, and offers "once" only. Reading and stopping a
-  process do not ask.
-- **The danger mark** (`shell::danger`): a command that matches a pattern
-  known to do harm (a recursive delete, a download piped into a shell,
-  administrator rights, a write to a disk, a forced push and others) gets
-  a `Warning` item on the request, one sentence per pattern. It helps the
-  person read; it never approves or blocks, and no mark does not mean
-  safe.
-- **Confinement.** Every command reaches the backend with a
-  `Confinement` worked out from the grants: the folders it may write, the
-  places it may never read or write (the backend's `never`), and whether
-  the network is allowed (the app holds a web grant). A backend that
-  cannot apply it runs nothing (`shell.unconfined`). A backend that
-  enforces it exactly says so (`confined`); its commands skip the code
-  rule, and with no network they do not act outward, so they run without
-  asking even with both flags set.
-- **Processes.** A command that outlives its wait stays on as a process
-  with an id unique in its session (`p1`). At most four run per session;
-  one more command is refused (`shell.too_many`). An id the session does
-  not have is `shell.unknown_process`. A foreground command the backend
-  ends at its hard limit has outcome `timeout`. Commands run with their
-  input closed.
-- **Stops.** When a call is cancelled the host passes a stop to the kit:
-  a command the call waits on is ended through `ExecBackend::cancel`, one
-  that has not started never starts, and the call has one result,
-  cancelled. A command that had become a process at its deadline before
-  the stop came, with its call not yet given the id, is ended by the
-  call: a cancelled result names no process. A run that is dropped stops
-  its command too. `ExecBackend::end` ends a session's processes and
-  waiting commands: for the purged sessions before a purge deletes, for
-  a session when it is archived, and for every session when the engine
-  stops (`shutdown`).
-- **Results** are one text block that fits the cap (at least 1 KiB):
-  a first line, then the output. Output that does not fit keeps its
-  beginning and end around a line that counts what was left out. **Meta**
-  (for the person's view): `scope`, `backend` (`host` or `cell`), `path`,
-  `exit_code`, `process`, and `processes`, the session's running
-  processes with their commands.
-- `shell::contract` is the suite every backend passes, written over plain
-  shell commands so a backend that runs real ones passes it as it is.
+Four tools over the host's `ExecBackend`: `run_command`, `process_read`,
+`process_stop` and `process_write`, which types into a running command.
+Every command and every write asks on the person's machine and offers
+"once" only; a password prompt is left to the person. Processes have
+limits, end with their session, and become a notice in the log when they
+end unread. The person lists, stops, reads and types into them through
+the host, and sees their output live. All of it is in `kits-shell.md`.
 
 ## Tests
 

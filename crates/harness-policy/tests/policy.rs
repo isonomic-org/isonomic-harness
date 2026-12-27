@@ -45,6 +45,7 @@ fn three_flag_rule_overrides_preapproval_and_is_sticky() {
     let p = Policy {
         autonomy: Autonomy::Trusted,
         allow_outward: vec!["send".into()],
+        undeclared_client_effects: false,
     };
     let send = spec("send", &[Effect::ActsOutward]);
     let mut f = Flags::default();
@@ -71,6 +72,7 @@ fn strict_autonomy_asks_for_any_effect() {
     let p = Policy {
         autonomy: Autonomy::Strict,
         allow_outward: vec![],
+        undeclared_client_effects: false,
     };
     let f = Flags::default();
     assert_eq!(p.evaluate(&spec("now", &[]), &f), Verdict::Allow);
@@ -259,6 +261,7 @@ fn approvals_book() {
 fn typed_confirmation_only_for_what_cannot_be_undone_and_no_grant_allows() {
     use harness_core::access::{Access, GrantAnswer, Scope};
     let access = |reversible: bool| Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "fld_1".into(),

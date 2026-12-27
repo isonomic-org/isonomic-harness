@@ -46,7 +46,7 @@ pub const SCRIPT: &[(&str, Does)] = &[
 /// The result cap the session's tools were given.
 pub const CAP: usize = 8 * 1024;
 
-fn spec(name: &str) -> ToolSpec {
+pub(super) fn spec(name: &str) -> ToolSpec {
     SHELL_SPECS
         .iter()
         .find(|s| s.name == name)
@@ -58,7 +58,7 @@ fn offered() -> Vec<ToolSpec> {
     SHELL_SPECS.iter().map(|k| k.tool_spec()).collect()
 }
 
-fn args<const N: usize>(pairs: [(&str, &str); N]) -> Value {
+pub(super) fn args<const N: usize>(pairs: [(&str, &str); N]) -> Value {
     Value::object(pairs.map(|(k, v)| (k, Value::from(v))))
 }
 
@@ -66,7 +66,7 @@ fn run_in(command: &str) -> Value {
     args([("path", FOLDER.1), ("command", command)])
 }
 
-fn item(label: &str, value: &str) -> PreviewItem {
+pub(super) fn item(label: &str, value: &str) -> PreviewItem {
     PreviewItem {
         label: label.into(),
         value: value.into(),
@@ -75,7 +75,10 @@ fn item(label: &str, value: &str) -> PreviewItem {
 
 /// The meta a shell result carries: the scope, the backend, the facts of
 /// this call, and the processes the session has running after it.
-fn meta<const N: usize>(facts: [(&str, Value); N], running: &[(&str, &str)]) -> Option<Value> {
+pub(super) fn meta<const N: usize>(
+    facts: [(&str, Value); N],
+    running: &[(&str, &str)],
+) -> Option<Value> {
     let listed = running.iter().map(|(id, command)| {
         Value::object([
             ("process", Value::from(*id)),
@@ -91,7 +94,19 @@ fn meta<const N: usize>(facts: [(&str, Value); N], running: &[(&str, &str)]) -> 
     Some(Value::object(all))
 }
 
-fn open(r: &mut Recorder, s: &mut Ctx, says: &str, first: bool) {
+/// The limits the first result of a session names.
+pub(super) fn limits() -> (&'static str, Value) {
+    use harness_core::shell::{KEPT_S, LIFE_S, SILENCE_S};
+    let n = |v: u64| Value::from(v);
+    let all = [
+        ("life_s", n(LIFE_S)),
+        ("silence_s", n(SILENCE_S)),
+        ("kept_s", n(KEPT_S)),
+    ];
+    ("limits", Value::object(all))
+}
+
+pub(super) fn open(r: &mut Recorder, s: &mut Ctx, says: &str, first: bool) {
     r.turn(s, Cause::User, None);
     r.user(s, says);
     r.context_with(s, None, vec![FOLDER.1.to_owned()]);
@@ -100,13 +115,13 @@ fn open(r: &mut Recorder, s: &mut Ctx, says: &str, first: bool) {
 }
 
 /// The next step of the same turn, after the results of the last.
-fn next(r: &mut Recorder, s: &mut Ctx, says: &str) {
+pub(super) fn next(r: &mut Recorder, s: &mut Ctx, says: &str) {
     r.end_step(s, StepOutcome::ToolCalls);
     r.step(s, Purpose::Reply, None);
     r.reply(s, text(says), StopReason::ToolUse, None);
 }
 
-fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
+pub(super) fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
     r.end_step(s, StepOutcome::ToolCalls);
     r.step(s, Purpose::Reply, None);
     r.reply(s, text(answer), StopReason::End, None);
@@ -117,7 +132,7 @@ fn close(r: &mut Recorder, s: &mut Ctx, answer: &str) {
 
 /// A command: its call, the request with the whole command, and the
 /// person's answer. Nothing is remembered, whatever the answer.
-fn asked(
+pub(super) fn asked(
     r: &mut Recorder,
     s: &mut Ctx,
     id: &str,
@@ -126,16 +141,36 @@ fn asked(
     warning: Option<&str>,
     decision: Decision,
 ) {
-    let tool = spec("run_command");
-    let input = run_in(command);
+    let mut preview = vec![item("Command", command), item("Folder", FOLDER.1)];
+    preview.extend(warning.map(|w| item("Warning", w)));
+    ask(
+        r,
+        s,
+        (id, "run_command", run_in(command)),
+        preview,
+        rule,
+        decision,
+    );
+}
+
+/// A shell call `(id, tool, input)`, its request with `preview`, and the
+/// person's answer, once.
+pub(super) fn ask(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    (id, tool, input): (&str, &str, Value),
+    preview: Vec<PreviewItem>,
+    rule: ApprovalRule,
+    decision: Decision,
+) {
+    let tool = spec(tool);
     r.call(s, call(id, &tool, input.clone(), None));
     let approval = ApprovalId::new(r.id("apv"));
     let summary = format!(
-        "run_command {}",
+        "{} {}",
+        tool.name,
         serde_json::to_string(&input).unwrap_or_default()
     );
-    let mut preview = vec![item("Command", command), item("Folder", FOLDER.1)];
-    preview.extend(warning.map(|w| item("Warning", w)));
     r.emit(
         s,
         Event::ApprovalRequest(ApprovalRequest {
@@ -172,7 +207,14 @@ fn asked(
     );
 }
 
-fn done(r: &mut Recorder, s: &mut Ctx, id: &str, out: &str, meta: Option<Value>, ms: u64) {
+pub(super) fn done(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    id: &str,
+    out: &str,
+    meta: Option<Value>,
+    ms: u64,
+) {
     let done = ToolResult {
         meta,
         ..result(id, ToolOutcome::Ok, text(out))
@@ -188,7 +230,13 @@ fn process(r: &mut Recorder, s: &mut Ctx, id: &str, tool: &str, out: &str, runni
     } else {
         &[]
     };
-    let facts = meta([("process", Value::from("p1"))], listed);
+    let p1 = ("process", Value::from("p1"));
+    let facts = if running {
+        let no = || Value::from(false);
+        meta([p1, ("terminal", no()), ("waiting", no())], listed)
+    } else {
+        meta([p1, ("ended", Value::from(true))], listed)
+    };
     done(r, s, id, out, facts, 15);
 }
 
@@ -214,7 +262,7 @@ pub fn record() -> Vec<SessionEvent> {
         &mut s,
         "cal_0001",
         "Exit code 0.\nOutput:\n12 tests passed in 48 ms\n",
-        meta([path(), ("exit_code", Value::from(0u64))], &[]),
+        meta([path(), ("exit_code", Value::from(0u64)), limits()], &[]),
         1_900,
     );
     close(&mut r, &mut s, "All 12 tests pass.");
@@ -268,7 +316,12 @@ pub fn record() -> Vec<SessionEvent> {
         "cal_0003",
         "Still running after 10 s, as process p1. Read more with process_read; end it with process_stop.\nOutput so far:\nListening on http://localhost:3000\n",
         meta(
-            [path(), ("process", Value::from("p1"))],
+            [
+                path(),
+                ("process", Value::from("p1")),
+                ("terminal", Value::from(false)),
+                ("waiting", Value::from(false)),
+            ],
             &[("p1", "make serve")],
         ),
         10_000,

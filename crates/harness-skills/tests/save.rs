@@ -77,6 +77,8 @@ impl Bench {
             now: 77,
             child: None,
             result_cap: cap,
+            turn: None,
+            asker: None,
         }
     }
 

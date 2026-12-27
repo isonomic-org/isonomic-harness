@@ -273,11 +273,18 @@ fn only_an_interactive_session_is_offered_the_shell_kit() {
         let parsed = harness_preset::parse(&text);
         let preset = parsed.preset.expect("the preset is valid");
         let (app, session) = (AppId::from("chat"), SessionId::from("s1"));
-        inner.kit_tools(&preset, &app, &session, Some(&Profile::Standard), None)
+        inner
+            .kit_tools(&preset, &app, &session, Some(&Profile::Standard), None)
+            .offered
     };
     assert_eq!(
         offered("interactive"),
-        ["run_command", "process_read", "process_stop"]
+        [
+            "run_command",
+            "process_read",
+            "process_stop",
+            "process_write"
+        ]
     );
     assert!(offered("autonomous").is_empty());
     assert!(offered("delegated").is_empty());
@@ -311,6 +318,7 @@ fn covered_picks_the_first_scope_a_grant_allows_then_one_that_asks() {
     };
     let judged = |first: &str, also: &[&str]| {
         let mut access = Access {
+            sensitive: false,
             scope: folder(first),
             preview: Vec::new(),
             reversible: true,

@@ -244,6 +244,9 @@ open_enum!(
         /// No standing permission covers this call, or it cannot be undone
         /// (tool kits).
         Grant,
+        /// The call touches a file that usually holds secrets: asked at
+        /// every call, and only once (tool kits).
+        Sensitive,
     }
 );
 
@@ -262,6 +265,13 @@ open_enum!(
         Audio,
         /// Typing into other apps, at the cursor (revision 3).
         Typing,
+        /// The screen: what other apps show (revision 4).
+        Screen,
+        /// One other app, acted in (revision 4).
+        App,
+        /// A store the assistant reads back later, such as memory
+        /// (revision 4).
+        Store,
     }
 );
 
@@ -431,8 +441,40 @@ open_enum!(
         /// The request contains memory; it goes to a remote provider only
         /// when the person allowed memory with remote models.
         ContainsMemory,
+        /// The request's history holds text read from the screen.
+        ContainsScreen,
+        /// The request's history holds a transcript.
+        ContainsTranscript,
     }
 );
+
+open_enum!(
+    /// A switch the person turns on per app before a sense can be used.
+    Switch {
+        /// Read the screen.
+        Screen,
+        /// Act in other apps.
+        Control,
+        /// Hear the microphone.
+        Microphone,
+        /// Hear the computer's own sound.
+        SystemAudio,
+        /// Type at the cursor.
+        Typing,
+    }
+);
+
+/// Where a switch stands for one app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SwitchState {
+    /// The person was never asked.
+    #[default]
+    NotAsked,
+    /// The person said yes.
+    On,
+    /// The person said no, or turned it off.
+    Off,
+}
 
 open_enum!(
     /// Whether memory reached a request: recorded on the context record and

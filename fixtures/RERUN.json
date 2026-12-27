@@ -12,6 +12,8 @@
     {"fixture": "kits-offer", "reason": "its sessions run on the app's own preset notes, which is not a built-in; the log names its preset only by id and version, so the preset it ran on is not known"},
     {"fixture": "kits-files-read", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
     {"fixture": "kits-files-write", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "files-guard", "reason": "the session's files live in a memory folder or attachment store that a re-run of the loop alone does not have; the request replay and the files fixture test check it"},
+    {"fixture": "files-attachment", "reason": "the session's files live in a memory folder or attachment store that a re-run of the loop alone does not have; the request replay and the files fixture test check it"},
     {"fixture": "skills-basic", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
     {"fixture": "kits-shell", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
     {"fixture": "kits-web", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
@@ -19,6 +21,10 @@
     {"fixture": "memory", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
     {"fixture": "wrap-up", "reason": "its session runs on an app's own preset, three-steps, which is not a built-in; the log names its preset only by id and version, so a re-run has no text for it. A test drives the loop through it instead"},
     {"fixture": "compact-request", "reason": "the person asked for its compaction, and the log does not hold that; a re-run does not ask. A test drives the loop through it instead"},
-    {"fixture": "dictation", "reason": "what a capture heard and where its text went come from the person's device, and a re-run has neither"}
+    {"fixture": "dictation", "reason": "what a capture heard and where its text went come from the person's device, and a re-run has neither"},
+    {"fixture": "tools-contract", "reason": "its session runs on the app's own preset code, which is not a built-in; the log names its preset only by id and version, so a re-run has no text for it. A test checks its requests instead"},
+    {"fixture": "kits-shell-input", "reason": "its process events come from a command backend and from the person's own controls, which a re-run of the loop alone does not have; the request replay checks its notice lines"},
+    {"fixture": "tools-coerce", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
+    {"fixture": "tools-find", "reason": "its session runs on the app's own preset code, which is not a built-in; the log names its preset only by id and version, so a re-run has no text for it. A test checks its requests instead"}
   ]
 }

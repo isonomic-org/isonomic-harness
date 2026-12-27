@@ -11,7 +11,7 @@
 //! again at the moment of the operation, and that second check is the one
 //! that protects the person.
 
-use harness_core::access::{GrantAnswer, HeldGrant, Scope};
+use harness_core::access::{DenyRule, GrantAnswer, HeldGrant, Scope};
 use harness_core::*;
 use std::sync::Mutex;
 
@@ -50,6 +50,17 @@ pub trait Grants: Send + Sync {
 
     /// These sessions were purged: their session approvals go with them.
     fn forget(&self, sessions: &[SessionId]);
+
+    /// The person's own deny rules for an app, read at each call.
+    fn denies(&self, _app: &AppId) -> Vec<DenyRule> {
+        Vec::new()
+    }
+
+    /// Where a switch stands for an app. An engine without switches
+    /// answers `NotAsked`, and holds no grant a sense tool needs.
+    fn switch(&self, _app: &AppId, _switch: &Switch) -> SwitchState {
+        SwitchState::NotAsked
+    }
 }
 
 /// A standing grant, as issued: `scope.id` of `*` covers every scope of its
@@ -71,6 +82,10 @@ pub struct Standing {
 pub struct MemoryGrants {
     standing: Mutex<Vec<Standing>>,
     approvals: Mutex<Vec<(SessionId, AppId, Effect, Scope)>>,
+    /// The person's deny rules, per app, in the order added.
+    denies: Mutex<Vec<(AppId, DenyRule)>>,
+    /// The switches the person set, per app.
+    switches: Mutex<Vec<(AppId, Switch, bool)>>,
 }
 
 fn covers(grant: &Scope, scope: &Scope) -> bool {
@@ -82,7 +97,7 @@ impl MemoryGrants {
     pub fn new(standing: Vec<Standing>) -> Self {
         Self {
             standing: Mutex::new(standing),
-            approvals: Mutex::default(),
+            ..Self::default()
         }
     }
 
@@ -152,7 +167,10 @@ impl Grants for MemoryGrants {
             && lock(&self.approvals)
                 .iter()
                 .any(|(s, a, e, sc)| s == session && a == app && e == effect && sc == scope);
-        if approved || matching.iter().any(|g| !g.ask_first) {
+        // An action in another app always asks: nothing remembered or
+        // standing turns it into an allow.
+        let asks_always = scope.kind == ScopeKind::App;
+        if !asks_always && (approved || matching.iter().any(|g| !g.ask_first)) {
             GrantAnswer::Allow
         } else if !matching.is_empty() {
             GrantAnswer::Ask
@@ -189,6 +207,24 @@ impl Grants for MemoryGrants {
     fn forget(&self, sessions: &[SessionId]) {
         lock(&self.approvals).retain(|(s, ..)| !sessions.contains(s));
     }
+
+    fn denies(&self, app: &AppId) -> Vec<DenyRule> {
+        let rules = lock(&self.denies);
+        rules
+            .iter()
+            .filter(|(a, _)| a == app)
+            .map(|(_, r)| r.clone())
+            .collect()
+    }
+
+    fn switch(&self, app: &AppId, switch: &Switch) -> SwitchState {
+        let set = lock(&self.switches);
+        match set.iter().find(|(a, s, _)| a == app && s == switch) {
+            Some((.., true)) => SwitchState::On,
+            Some((.., false)) => SwitchState::Off,
+            None => SwitchState::NotAsked,
+        }
+    }
 }
 
 /// The grants contract: every [`Grants`] implementation passes it, the fake
@@ -200,6 +236,11 @@ pub mod contract;
 /// grants: `make` builds one holding these standing grants, `issue` and
 /// `revoke` act as the person does in their settings.
 pub mod revoking;
+
+/// The switches of the senses and the person's deny rules: what each
+/// switch issues, and [`switches::run`], the suite every grants service
+/// with switches passes.
+pub mod switches;
 
 #[cfg(test)]
 mod tests {

@@ -6,7 +6,9 @@
 //!
 //! The schema subset checked: `type` (a name or a list of names),
 //! `properties`, `required`, `items` (one schema for every item) and
-//! `enum`, at the top level and in nested objects and arrays. Anything
+//! `enum`, at the top level and in nested objects and arrays, and
+//! `additionalProperties` at the top level (an engine tool takes no field
+//! its schema does not name). Anything
 //! else in a schema is left to the tool. A reason names the field by its
 //! path, such as `options.mode` or `edits[2].path`.
 //!
@@ -84,6 +86,7 @@ pub fn guard(spec: &ToolSpec, input: &Value, input_raw: Option<&str>) -> Result<
             fits(sub, value, name, &spec.name).map_err(|message| GuardFailure { message })?;
         }
     }
+    unknown(spec, fields, props).map_err(|message| GuardFailure { message })?;
     let mut walk = Walk {
         tool: &spec.name,
         budget: NODES_MAX,
@@ -96,6 +99,69 @@ pub fn guard(spec: &ToolSpec, input: &Value, input_raw: Option<&str>) -> Result<
     }
     Ok(())
 }
+
+/// The top-level field names of a spec: the required ones in their order,
+/// then the rest by name (the schema keeps no other order).
+pub fn field_names(spec: &ToolSpec) -> Vec<String> {
+    schema_field_names(&spec.input_schema)
+}
+
+/// The top-level field names of an input schema, as [`field_names`].
+pub fn schema_field_names(schema: &Value) -> Vec<String> {
+    let mut known: Vec<String> = match schema.get("required") {
+        Some(Value::Array(r)) => r
+            .iter()
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if let Some(Value::Object(props)) = schema.get("properties") {
+        for k in props.keys() {
+            if !known.contains(k) {
+                known.push(k.clone());
+            }
+        }
+    }
+    known
+}
+
+/// `failure` with ` Its fields are a, b, c.` added, unless it says so
+/// already.
+pub fn with_fields(failure: GuardFailure, spec: &ToolSpec) -> GuardFailure {
+    let names = field_names(spec);
+    if names.is_empty() || failure.message.contains("Its fields are") {
+        return failure;
+    }
+    GuardFailure {
+        message: format!("{} Its fields are {}.", failure.message, names.join(", ")),
+    }
+}
+
+/// An unknown top-level field: refused for an engine tool unless its schema
+/// says `additionalProperties: true`, and for a client tool only when its
+/// schema says `additionalProperties: false`.
+fn unknown(spec: &ToolSpec, fields: &Obj, props: &Obj) -> Result<(), String> {
+    let open = match spec.input_schema.get("additionalProperties") {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Object(_)) => true,
+        _ => spec.kind == ToolKind::Client,
+    };
+    let Some(name) = fields.keys().find(|k| !open && !props.contains_key(*k)) else {
+        return Ok(());
+    };
+    let (name, tool) = (shorten(name), &spec.name);
+    let known = field_names(spec);
+    Err(match known.is_empty() {
+        true => format!("{tool} has no field `{name}`. It takes no fields."),
+        false => format!(
+            "{tool} has no field `{name}`. Its fields are {}.",
+            known.join(", ")
+        ),
+    })
+}
+
+type Obj = std::collections::BTreeMap<String, Value>;
 
 /// One input's nested check, with what is left of its work budget.
 struct Walk<'a> {
@@ -232,9 +298,5 @@ fn named(allowed: &[Value]) -> String {
 }
 
 fn shorten(raw: &str) -> String {
-    let mut end = raw.len().min(80);
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    raw[..end].to_owned()
+    crate::results::head(raw, 80).to_owned()
 }

@@ -89,6 +89,70 @@ pub struct MemoryRef {
     pub hash: String,
 }
 
+/// The longest attachment text, in bytes, that is put into a request whole.
+pub const ATTACH_INLINE: usize = 2_048;
+
+/// What the model reads for an attachment: its text when that is at most
+/// [`ATTACH_INLINE`] bytes; otherwise one line that names it in the
+/// session's `Attachments` folder. An attachment with no text gives "".
+/// The name is the one [`attachment_names`] gives it among the session's
+/// attachments.
+pub fn attachment_line(name: &str, a: &Attachment) -> String {
+    let Some(text) = &a.text else {
+        return String::new();
+    };
+    if text.len() <= ATTACH_INLINE {
+        return text.clone();
+    }
+    use crate::kits::file_kinds::{kind_of, Kind};
+    let kind = match kind_of(&a.name) {
+        _ if a.media_type.starts_with("text/") => "text",
+        Kind::Document(word) => word,
+        Kind::Notebook => "notebook",
+        _ => "file",
+    };
+    format!(
+        "Attached: Attachments/{name} ({kind}, {} bytes). Read it with read_file.",
+        a.bytes
+    )
+}
+
+/// [`attachment_line`] for an attachment alone in its session.
+pub fn attachment_text(a: &Attachment) -> String {
+    attachment_line(&attachment_names(&[a])[0], a)
+}
+
+/// The name each attachment has in the session's `Attachments` folder, in
+/// log order: its own name with `/`, `\` and control characters replaced
+/// by `_`; the `n`th (from 2) with the same name, compared without ASCII
+/// case, gets ` (n)` appended.
+pub fn attachment_names(all: &[&Attachment]) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    all.iter()
+        .map(|a| {
+            let clean: String = a
+                .name
+                .chars()
+                .map(|c| match c {
+                    '/' | '\\' => '_',
+                    c if c.is_control() => '_',
+                    c => c,
+                })
+                .collect();
+            let clean = if clean.is_empty() { "_".into() } else { clean };
+            let n = 1 + seen
+                .iter()
+                .filter(|s| s.eq_ignore_ascii_case(&clean))
+                .count();
+            seen.push(clean.clone());
+            match n {
+                1 => clean,
+                n => format!("{clean} ({n})"),
+            }
+        })
+        .collect()
+}
+
 /// The block type names schema v1 defines.
 pub const BLOCK_TYPES: &[&str] = &[
     "text",

@@ -105,6 +105,8 @@ fn heuristic_title_on_intel_and_location_only_when_allowed() {
     p.s = {
         let cfg = Config::new(preset("assistant-panel"), None, vec![]);
         let start = SessionStart {
+            outside_frame: false,
+            policy: None,
             class: SessionClass::Interactive,
             app: AppId::from("docs"),
             principal: Principal {
@@ -378,6 +380,8 @@ fn a_fork_shares_the_prefix_and_is_independent() {
             .collect();
     let cfg = Config::new(preset("test"), Some(Profile::Intel), vec![]);
     let start = SessionStart {
+        outside_frame: false,
+        policy: None,
         class: SessionClass::Interactive,
         app: AppId::from("chat"),
         principal: Principal {

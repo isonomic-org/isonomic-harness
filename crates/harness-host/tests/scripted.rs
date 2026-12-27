@@ -200,12 +200,13 @@ fn a_hung_reply_is_sealed_by_the_hang_timer() {
     let m = MemoryHost::new();
     let toml = preset("custom", "hang_ms = 10000", "hang_ms = 30000");
     let (a, s) = session(&m, Some(toml));
-    for _ in 0..3 {
+    for _ in 0..2 {
         m.model.hang(vec![Ok(ModelEvent::Text("par".into()))]);
     }
     send(&m, &a, &s, "Hi.");
-    // Each hang is found, then its retry waits for its time.
-    for _ in 0..3 {
+    // Each hang is found, then its retry waits for its time. A timed-out
+    // request is tried again once only (#181).
+    for _ in 0..2 {
         m.advance(30_001);
         m.advance(1_000);
     }
@@ -217,17 +218,17 @@ fn a_hung_reply_is_sealed_by_the_hang_timer() {
             _ => None,
         })
         .collect();
-    assert_eq!(attempts.len(), 3, "{attempts:?}");
+    assert_eq!(attempts.len(), 2, "{attempts:?}");
     for (i, t) in attempts.iter().enumerate() {
         assert_eq!(t.error.as_ref().unwrap().code, "model.timeout");
         assert_eq!(t.retry, i as u32);
-        assert_eq!(t.will_retry, i < 2);
+        assert_eq!(t.will_retry, i < 1);
     }
     let end = turn_end(&m, &s);
     assert_eq!(end.stop, TurnStop::Failed);
     assert_eq!(end.error.unwrap().code, "model.timeout");
     let streams = m.model.lanes().iter().filter(|l| *l == REPLY).count();
-    assert_eq!(streams, 3);
+    assert_eq!(streams, 2);
 }
 
 #[test]

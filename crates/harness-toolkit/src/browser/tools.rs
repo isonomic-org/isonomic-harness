@@ -158,6 +158,7 @@ impl PageTool {
                     preview.push(item("Text", typed));
                 }
                 let access = Access {
+                    sensitive: false,
                     scope: Scope {
                         kind: ScopeKind::Site,
                         id: target.site.clone(),

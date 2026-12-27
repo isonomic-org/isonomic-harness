@@ -6,6 +6,8 @@
 //! Objects keep their keys sorted, so serialization is deterministic and a
 //! model request rebuilt from the log is byte-for-byte the one first sent.
 
+#[path = "value/json.rs"]
+mod json;
 use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
@@ -51,6 +53,20 @@ impl Value {
             Value::String(s) => Some(s),
             _ => None,
         }
+    }
+
+    /// The value as compact JSON text, keys in order: what a model is sent.
+    pub fn to_json(&self) -> String {
+        let mut out = String::new();
+        json::write_json(self, &mut out);
+        out
+    }
+
+    /// JSON text read as a value, `None` when it is not one JSON value.
+    /// Whole numbers stay exact up to 64 bits; nesting deeper than 128
+    /// levels is refused.
+    pub fn parse_json(text: &str) -> Option<Value> {
+        json::parse(text)
     }
 
     /// A field of an object.

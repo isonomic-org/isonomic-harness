@@ -6,6 +6,9 @@
 //! service runs the same suite over real folders. A service gives the
 //! suite a [`Bench`] to arrange folders with.
 
+// The first suite keeps testing the method it was written for.
+#![allow(deprecated)]
+
 mod changes;
 mod conflict;
 
@@ -17,8 +20,10 @@ use harness_core::{AppId, CallId, SessionId};
 
 mod listing;
 mod tally;
+pub mod v2;
 
 pub use tally::{tally, tally_reads, CASES, READ_CASES};
+pub use v2::{run_v2, BenchV2, Meddle, Moment, Report, ROWS_V2};
 
 /// What the suite needs beside the service: a way to arrange and inspect
 /// folders from outside the kit.
@@ -195,9 +200,13 @@ fn links_on_disk_never_lead_out<B: Bench>(make: &impl Fn() -> B, rows: Rows) {
 fn protected_places_are_never_changed<B: Bench>(make: &impl Fn() -> B) {
     let b = arranged(make);
     b.symlink("f1", "vcs", Some(("f1", ".git")));
+    // A link to a start-up file leads to a protected place too.
+    b.symlink("f1", "rc", Some(("f1", ".bashrc")));
     b.put("f1", "sub/AGENTS.md", "rules");
     for p in [
         ".git/config",
+        ".bashrc",
+        "rc",
         ".GIT/hooks/x",
         "vcs/config",
         "AGENTS.md",

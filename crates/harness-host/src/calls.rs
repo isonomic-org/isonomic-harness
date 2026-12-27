@@ -13,8 +13,10 @@
 //! ends the command, or the process the command became, before it ends.
 
 use crate::cancel::{unless_cancelled, CancelToken};
+use crate::deadline::{timed_out, Timing};
 use crate::exec::{lock, CatchUnwind};
 use crate::host::{Inner, Slot};
+use crate::results::Limits;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
 use harness_tools::{Handler, ToolDone, ToolOutput};
@@ -23,10 +25,12 @@ use std::sync::Arc;
 
 /// An engine tool call still running.
 pub(crate) struct Open {
-    token: CancelToken,
+    pub(crate) token: CancelToken,
     /// The call is of a kit that ends it when asked to stop (the shell
     /// kit): it is not dropped.
-    stops_itself: bool,
+    pub(crate) stops_itself: bool,
+    /// Its deadline, armed when it started to run.
+    pub(crate) timing: Option<Timing>,
 }
 
 impl Inner {
@@ -50,11 +54,13 @@ impl Inner {
             );
             return;
         }
+        let ctx = self.tool_ctx(slot, &call);
         let token = CancelToken::new();
         let stops_itself = self.stops_itself(tool.as_ref());
         let open = Open {
             token: token.clone(),
             stops_itself,
+            timing: Timing::arm(&spec, tool.timeout_ms(&call.input, &ctx), self.now()),
         };
         {
             // Under the lock `stop_work` takes the calls with: a session
@@ -66,26 +72,42 @@ impl Inner {
             }
             calls.insert(call.call.clone(), open);
         }
-        let ctx = self.tool_ctx(slot, &call);
+        let limits = Limits {
+            kit: tool.kit().is_some(),
+            keeps: tool.keeps(),
+        };
         let (me, s) = (self.clone(), slot.clone());
         let task = async move {
             // A purge stops the run where it waits, and so does a cancel:
             // it writes no more, and has no result.
-            let run = CatchUnwind(Box::pin(tool.call(&call.input, &ctx)));
+            let run = harness_tools::call_caught(tool.as_ref(), &call.input, &ctx);
+            let run = CatchUnwind(Box::pin(run));
             let out = unless_cancelled(&token, s.tools.work(run)).await;
             let Some(Some(out)) = out else {
+                // Stopped at its deadline: the timeout is its result.
+                if let Some(output) = timed_out(&s, &call.call, &token) {
+                    me.apply(
+                        &s,
+                        LoopInput::Tool {
+                            call: call.call.clone(),
+                            output,
+                        },
+                    )
+                    .await;
+                }
                 settle(&s, &call.call, &token);
                 return;
             };
-            let output = match out {
-                Ok(o) => o,
-                Err(m) => {
-                    let msg = format!("{} failed inside the host and did not finish.", call.tool);
-                    let mut d = ToolDone::error("tool.panic", &msg);
-                    d.content.push(Block::text(m));
-                    ToolOutput::Done(d)
-                }
+            let output = match (timed_out(&s, &call.call, &token), out) {
+                (Some(late), _) => late,
+                // Answered already (given up at its time limit): the
+                // tool's own answer is dropped, kept nowhere, and takes
+                // none of the step's bytes.
+                (None, _) if !still_open(&s, &call.call, &token) => return,
+                (None, Ok(o)) => o,
+                (None, Err(_)) => ToolOutput::Done(harness_tools::panicked(&call.tool)),
             };
+            let output = me.fit_result(&s, &call.call, limits, output).await;
             let input = LoopInput::Tool {
                 call: call.call.clone(),
                 output,
@@ -127,8 +149,16 @@ impl Inner {
     /// stopped and answered with a timeout the model reads. False when no
     /// engine call was running.
     pub(crate) fn time_out_calls(self: &Arc<Self>, slot: &Arc<Slot>) -> bool {
-        let running = std::mem::take(&mut *lock(&slot.calls));
-        if running.is_empty() {
+        // A call with its own deadline is not hung before it: the deadline
+        // answers it.
+        let (running, timed): (Vec<_>, Vec<_>) = {
+            let mut calls = lock(&slot.calls);
+            let all = std::mem::take(&mut *calls);
+            all.into_iter().partition(|(_, o)| o.timing.is_none())
+        };
+        let any = !running.is_empty() || !timed.is_empty();
+        lock(&slot.calls).extend(timed);
+        if !any {
             return false;
         }
         for (call, open) in running {
@@ -150,6 +180,13 @@ impl Inner {
             open.token.cancel();
         }
     }
+}
+
+/// Whether `call` is still open under `token`.
+fn still_open(slot: &Slot, call: &CallId, token: &CancelToken) -> bool {
+    lock(&slot.calls)
+        .get(call)
+        .is_some_and(|o| o.token.same(token))
 }
 
 /// A call that is over is no longer running: it goes from the open calls,

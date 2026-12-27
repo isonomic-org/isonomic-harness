@@ -84,6 +84,8 @@ pub fn record() -> Vec<SessionEvent> {
     let mut r = Recorder::new();
     for (profile, model, grants) in cases() {
         let start = SessionStart {
+            outside_frame: false,
+            policy: None,
             class: SessionClass::Interactive,
             app: AppId::from("notes"),
             principal: Principal {

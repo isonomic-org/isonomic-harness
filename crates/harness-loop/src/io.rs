@@ -76,6 +76,16 @@ pub enum Input {
     ClientBack,
     /// The tool set changed (a client registered tools).
     Tools(Vec<ToolSpec>),
+    /// The offer was made again at a turn boundary: the tools offered,
+    /// the ones found through `find_tool`, and the line naming them.
+    Offer {
+        /// The offered tools, as for [`Input::Tools`].
+        tools: Vec<ToolSpec>,
+        /// The findable tools, in admission order.
+        findable: Vec<ToolSpec>,
+        /// The line of the system text naming them.
+        left_out_line: Option<String>,
+    },
     /// The person renamed the session.
     Rename(String),
     /// The person asked for a compaction. Refused in a turn (`Busy`) and
@@ -96,6 +106,11 @@ pub enum Input {
     },
     /// A capture started, heard something, was stopped or was delivered.
     Capture(crate::CaptureInput),
+    /// An event the engine itself reports about the session (a process
+    /// ended, the person stopped one or typed into one). Written at once
+    /// when no step is open; otherwise held and written, in arrival
+    /// order, directly before the next `step.start`. Never starts a turn.
+    Notice(Event),
 }
 
 /// One output of the loop.

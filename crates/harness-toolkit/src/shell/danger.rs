@@ -12,7 +12,10 @@
 //! script handed to a shell with `-c`.
 
 mod prefix;
+mod repo;
 mod split;
+
+pub use repo::warning_for_input;
 
 use prefix::{program, watched};
 use split::split;
@@ -45,6 +48,8 @@ pub enum Mark {
     EndsPrograms,
     /// A write to a shell start file, a login key list or the timetable.
     StartupFiles,
+    /// A write to a repository's hooks or settings, which run later.
+    RepositorySettings,
     /// A private key, a credentials file, a keychain.
     ReadsSecrets,
     /// An upload, or a raw connection to another machine.
@@ -67,6 +72,9 @@ impl Mark {
             Mark::PowersOff => "Shuts down or restarts this computer.",
             Mark::EndsPrograms => "Ends other running programs.",
             Mark::StartupFiles => "Changes what runs when you log in or open a terminal.",
+            Mark::RepositorySettings => {
+                "Changes what runs later without asking (repository hooks or settings)."
+            }
             Mark::ReadsSecrets => "Reads keys or passwords.",
             Mark::SendsData => "Sends data to another computer.",
         }
@@ -120,8 +128,11 @@ const HARMLESS_DEVICES: &[&str] = &[
 /// How deep a script inside a script is followed.
 const DEPTH: usize = 3;
 
-fn base(program: &str) -> &str {
-    program.rsplit('/').next().unwrap_or(program)
+/// A program word as the shell finds it: its last path part, lower-cased,
+/// since a file system that ignores case finds `RM` as `rm`.
+pub(crate) fn program_name(program: &str) -> String {
+    let base = program.rsplit('/').next().unwrap_or(program);
+    base.to_ascii_lowercase()
 }
 
 /// Whether a flag word holds the short flag `f` (`-rf` holds `r`), or is
@@ -148,17 +159,26 @@ fn runs_text(name: &str) -> bool {
     SHELLS.contains(&name) || INTERPRETERS.contains(&name)
 }
 
-fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
+fn inspect(command: &str, depth: usize, marks: &mut Reading) {
+    if depth > DEPTH {
+        marks.whole = false;
+        return;
+    }
     let squeezed: String = command.chars().filter(|c| !c.is_whitespace()).collect();
     if squeezed.contains(":(){:|:&};:") {
         marks.insert(Mark::ForkBomb);
     }
-    let commands = split(command);
+    let (commands, whole) = split(command);
+    marks.whole &= whole;
     let mut before: Option<(String, bool)> = None;
     for simple in &commands {
         let (words, admin) = program(&simple.words);
+        marks.commands.push(Read {
+            program: words.to_vec(),
+            words: simple.words.clone(),
+        });
         // `watch 'rm -rf x'` runs its words as a script.
-        if let Some(script) = watched(&simple.words).filter(|_| depth < DEPTH) {
+        if let Some(script) = watched(&simple.words) {
             inspect(&script, depth + 1, marks);
         }
         if admin {
@@ -177,6 +197,7 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
                 if STARTUP.iter().any(|s| w.contains(s)) {
                     marks.insert(Mark::StartupFiles);
                 }
+                repo::mark(w, marks);
             }
             after_redirect = w == ">";
         }
@@ -184,8 +205,7 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
             before = None;
             continue;
         };
-        // A file system that ignores case finds `RM` as `rm`.
-        let lower = base(first).to_ascii_lowercase();
+        let lower = program_name(first);
         let name = lower.as_str();
         let args = &words[1..];
         // What the command before handed over.
@@ -268,6 +288,14 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
             "tee" if args.iter().any(|w| STARTUP.iter().any(|s| w.contains(s))) => {
                 marks.insert(Mark::StartupFiles);
             }
+            "tee" | "cp" | "mv" | "ln" | "install" => {
+                let targets = if name == "tee" {
+                    args
+                } else {
+                    &args[args.len().saturating_sub(1)..]
+                };
+                targets.iter().for_each(|w| repo::mark(w, marks));
+            }
             "security"
                 if args
                     .first()
@@ -297,14 +325,14 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
             "rsync" if args.iter().any(|w| !w.starts_with('-') && w.contains(':')) => {
                 marks.insert(Mark::SendsData);
             }
-            "eval" if depth < DEPTH => inspect(&args.join(" "), depth + 1, marks),
-            "trap" if depth < DEPTH => {
+            "eval" => inspect(&args.join(" "), depth + 1, marks),
+            "trap" => {
                 let script = args.iter().find(|w| *w != "--");
                 if let Some(script) = script {
                     inspect(script, depth + 1, marks);
                 }
             }
-            n if SHELLS.contains(&n) && depth < DEPTH => {
+            n if SHELLS.contains(&n) => {
                 // The script after `-c` (and a `--`), read as a command of
                 // its own.
                 let c = args
@@ -337,7 +365,7 @@ fn inspect(command: &str, depth: usize, marks: &mut BTreeSet<Mark>) {
     }
 }
 
-fn git(args: &[String], marks: &mut BTreeSet<Mark>) {
+fn git(args: &[String], marks: &mut Reading) {
     // The subcommand is the first word that is not a flag or a flag's value.
     let mut at = 0;
     while at < args.len() && args[at].starts_with('-') {
@@ -387,11 +415,89 @@ fn git(args: &[String], marks: &mut BTreeSet<Mark>) {
     }
 }
 
-/// The marks a command earns, in a fixed order, each once.
+/// The marks a command earns, in a fixed order, each once. The start-up
+/// sentence stands for the repository one when both apply.
 pub fn marks(command: &str) -> Vec<Mark> {
-    let mut found = BTreeSet::new();
-    inspect(command, 0, &mut found);
+    let mut found = read(command).marks;
+    if found.contains(&Mark::StartupFiles) {
+        found.remove(&Mark::RepositorySettings);
+    }
     found.into_iter().collect()
+}
+
+/// The sentence an approval shows for a command the reading could not
+/// finish (`read_whole` false).
+pub const UNREAD: &str = "This command could not be read completely, so its marks may be missing.";
+
+/// Whether the command was read to its end: no quote or substitution left
+/// open, and no script nested deeper than three levels.
+pub fn read_whole(command: &str) -> bool {
+    read(command).whole
+}
+
+/// Each simple command in `command`, nested scripts included, as its
+/// words joined by one space, and again as its program after any prefixes
+/// when that differs (`sudo git push` is also `git push`), and again with
+/// the program named as the shell finds it ([`program_name`]:
+/// `/usr/bin/git push` is also `git push`). `None` when the command could
+/// not be read whole.
+pub fn simple_commands(command: &str) -> Option<Vec<String>> {
+    let reading = read(command);
+    if !reading.whole {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::new();
+    for c in &reading.commands {
+        let named = c.program.split_first().map(|(p, rest)| {
+            let mut w = vec![program_name(p)];
+            w.extend_from_slice(rest);
+            w
+        });
+        for words in [Some(&c.words), Some(&c.program), named.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            let line = words.join(" ");
+            if !line.is_empty() && !out.contains(&line) {
+                out.push(line);
+            }
+        }
+    }
+    Some(out)
+}
+
+/// One simple command as read: the program and its words after any
+/// prefixes, and every word as written, redirects included.
+#[derive(Debug)]
+pub(crate) struct Read {
+    pub(crate) program: Vec<String>,
+    pub(crate) words: Vec<String>,
+}
+
+/// What reading a command found: its marks, whether it was read whole,
+/// and every simple command in it, nested scripts included.
+#[derive(Debug)]
+pub(crate) struct Reading {
+    pub(crate) marks: BTreeSet<Mark>,
+    pub(crate) whole: bool,
+    pub(crate) commands: Vec<Read>,
+}
+
+impl Reading {
+    fn insert(&mut self, mark: Mark) {
+        self.marks.insert(mark);
+    }
+}
+
+/// Read a command the way the marks and the floor see it.
+pub(crate) fn read(command: &str) -> Reading {
+    let mut r = Reading {
+        marks: BTreeSet::new(),
+        whole: true,
+        commands: Vec::new(),
+    };
+    inspect(command, 0, &mut r);
+    r
 }
 
 /// The marks as the approval shows them: one sentence per line. `None`

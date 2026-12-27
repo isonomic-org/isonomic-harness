@@ -97,6 +97,8 @@ fn check_request_reports_call_without_result() {
 /// requests have an empty system text and nothing else wrong. The files
 /// keep their bytes; a fixture leaves this list when it is rewritten.
 const NO_SYSTEM_TEXT: &[&str] = &[
+    "files-attachment",
+    "files-guard",
     "kits-browser",
     "kits-files-read",
     "kits-files-write",

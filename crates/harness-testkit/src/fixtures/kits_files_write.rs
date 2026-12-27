@@ -11,71 +11,29 @@
 use super::build::*;
 use super::kits_files::*;
 use crate::recorder::{Ctx, Recorder};
-use harness_core::access::PreviewItem;
 use harness_core::*;
 
-struct Ask<'a> {
-    id: &'a str,
-    tool: &'a str,
-    input: Value,
-    folder: &'a str,
-    preview: Vec<PreviewItem>,
-    reversible: bool,
-}
-
-/// A call that asks; the person answers `decision`, remembering `kept`.
-fn asked(r: &mut Recorder, s: &mut Ctx, ask: Ask<'_>, decision: Decision, kept: Option<Remember>) {
-    let tool = spec(ask.tool);
-    r.call(s, call(ask.id, &tool, ask.input.clone(), None));
-    let approval = ApprovalId::new(r.id("apv"));
-    let summary = format!(
-        "{} {}",
-        ask.tool,
-        serde_json::to_string(&ask.input).unwrap_or_default()
-    );
-    let offer = if ask.reversible {
-        Remember::Session
-    } else {
-        Remember::Once
-    };
-    r.emit(
-        s,
-        Event::ApprovalRequest(ApprovalRequest {
-            approval: approval.clone(),
-            call: Some(CallId::from(ask.id)),
-            summary,
-            rule: ApprovalRule::Grant,
-            effects: vec![Effect::ModifiesData],
-            expires_at: Some(r.now() + 300_000),
-            scope: Some(scope(ask.folder)),
-            preview: ask.preview,
-            reversible: Some(ask.reversible),
-            remember: Some(offer),
-            confirm: None,
-            calls: Vec::new(),
-        }),
-    );
-    r.advance(3_000);
-    r.emit(
-        s,
-        Event::ApprovalDecision(ApprovalDecision {
-            approval,
-            decision,
-            basis: Basis::User,
-            by: by(DeciderScope::Shell, None),
-            answer: None,
-            reason: None,
-            remember: kept,
-        }),
-    );
-}
-
-fn done(r: &mut Recorder, s: &mut Ctx, id: &str, tool: &str, input: &Value, out: &str) {
+fn done(
+    r: &mut Recorder,
+    s: &mut Ctx,
+    id: &str,
+    (tool, input): (&str, &Value),
+    out: &str,
+    extra: &[(&str, Value)],
+) {
     let done = ToolResult {
-        meta: meta(id, tool, input, true),
+        meta: meta(id, tool, input, true, extra),
         ..result(id, ToolOutcome::Ok, text(out))
     };
     r.result(s, done, 30);
+}
+
+/// What an exact one-line edit of the five-line brief tells.
+fn edited(version: &str, diff: &str) -> Vec<(&'static str, Value)> {
+    let mut facts = changed(version, 1, 1, Some([1, 5, 1, 5]), diff);
+    facts.push(("places", Value::from(1u64)));
+    facts.push(("step", Value::from("exact")));
+    facts
 }
 
 /// The fixture's events.
@@ -106,17 +64,20 @@ pub fn record() -> Vec<SessionEvent> {
                 ("Replace with", "Owner: Alex"),
             ]),
             reversible: true,
+            logged: None,
         },
         Decision::Allow,
         Some(Remember::Session),
     );
+    let diff =
+        " Brief\n \n Goal: a calmer home screen.\n-Owner: Sam\n+Owner: Alex\n Review: Friday\n";
     done(
         &mut r,
         &mut s,
         "cal_0001",
-        "edit_file",
-        &edit("Owner: Sam", "Owner: Alex"),
+        ("edit_file", &edit("Owner: Sam", "Owner: Alex")),
         "Edited Design/brief.md, matched by the exact text. Lines 4 to 4 now read:\nOwner: Alex\n",
+        &edited("m2", diff),
     );
     close(&mut r, &mut s, "Alex is now the owner in the brief.");
 
@@ -127,35 +88,41 @@ pub fn record() -> Vec<SessionEvent> {
         "Say calm, not calmer. Add a status file, tidy the icons, and copy the brief to Archive.",
         false,
     );
-    ok(
+    let diff = " Brief\n \n-Goal: a calmer home screen.\n+Goal: a calm home screen.\n Owner: Alex\n Review: Friday\n";
+    ok_with(
         &mut r,
         &mut s,
         "cal_0002",
         "edit_file",
         edit("calmer", "calm"),
         "Edited Design/brief.md, matched by the exact text. Lines 3 to 3 now read:\nGoal: a calm home screen.\n",
+        &edited("m3", diff),
     );
     let status = args([("path", "Design/status.md"), ("text", "Status: draft\n")]);
-    ok(
+    let mut created = changed("m1", 1, 0, Some([1, 0, 1, 1]), "+Status: draft\n");
+    created.push(("created", Value::Bool(true)));
+    ok_with(
         &mut r,
         &mut s,
         "cal_0003",
         "write_file",
         status,
         "Created Design/status.md (14 bytes).",
+        &created,
     );
     let more = Value::object([
         ("path", Value::from("Design/status.md")),
         ("text", Value::from("Next: review\n")),
         ("append", Value::Bool(true)),
     ]);
-    ok(
+    ok_with(
         &mut r,
         &mut s,
         "cal_0004",
         "write_file",
         more,
         "Appended 13 bytes to Design/status.md (now 27 bytes).",
+        &changed("m2", 1, 0, None, ""),
     );
     let mv = args([
         ("from", "Design/icons/home.svg"),
@@ -237,6 +204,7 @@ pub fn record() -> Vec<SessionEvent> {
                 ("Add to the end", "1. Agree the goal\n"),
             ]),
             reversible: true,
+            logged: None,
         },
         Decision::Deny,
         None,
@@ -274,6 +242,7 @@ pub fn record() -> Vec<SessionEvent> {
             folder: "f4",
             preview: items([("Path", "Camera/shots.md"), ("Add to the end", "Sunset\n")]),
             reversible: false,
+            logged: None,
         },
         Decision::Allow,
         Some(Remember::Once),
@@ -282,9 +251,9 @@ pub fn record() -> Vec<SessionEvent> {
         &mut r,
         &mut s,
         "cal_0011",
-        "write_file",
-        &shot,
+        ("write_file", &shot),
         "Appended 7 bytes to Camera/shots.md (now 17 bytes).",
+        &changed("m2", 1, 0, None, ""),
     );
     // The approval was for that call only: the next change there asks again.
     let moon = Value::object([
@@ -305,6 +274,7 @@ pub fn record() -> Vec<SessionEvent> {
                 ("Add to the end", "Moonrise\n"),
             ]),
             reversible: false,
+            logged: None,
         },
         Decision::Allow,
         Some(Remember::Once),
@@ -313,9 +283,9 @@ pub fn record() -> Vec<SessionEvent> {
         &mut r,
         &mut s,
         "cal_0012",
-        "write_file",
-        &moon,
+        ("write_file", &moon),
         "Appended 9 bytes to Camera/shots.md (now 26 bytes).",
+        &changed("m3", 1, 0, None, ""),
     );
     close(&mut r, &mut s, "Sunset and moonrise are on the shot list.");
     r.finish()

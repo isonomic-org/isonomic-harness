@@ -11,7 +11,7 @@ use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_loop::Input as LoopInput;
-use harness_policy::{interpret, may_answer, may_decide, DecideError, PendingApproval};
+use harness_policy::{may_answer, DecideError, PendingApproval};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
@@ -19,7 +19,7 @@ use crate::sessions::refused;
 
 /// Refuse input of more than [`MESSAGE_MAX`] bytes as JSON: the
 /// event that carries it could not be written to the log.
-fn too_long(what: &str, bytes: usize) -> Result<(), HostError> {
+pub(crate) fn too_long(what: &str, bytes: usize) -> Result<(), HostError> {
     if bytes <= MESSAGE_MAX {
         return Ok(());
     }
@@ -75,6 +75,7 @@ impl Host {
                 }
                 acting = Some(key);
             }
+            me.shell_heard(&id);
             let queued = lock(&slot.lp).running();
             let context = me
                 .deps
@@ -85,6 +86,11 @@ impl Host {
                 ..context
             };
             let memory = me.place_memory(&slot).await;
+            // Before the offer: a first attachment brings the read tools.
+            if let Some(files) = me.files() {
+                files.attached(&id, &input.content);
+            }
+            me.refresh_offer(&slot).await;
             let outs = me
                 .apply(
                     &slot,
@@ -148,7 +154,8 @@ impl Host {
     /// Decide an approval of a session. Approval ids are minted per
     /// session, so the session names which one. Needs a verified
     /// user-action token; Views and third-party code never decide; an
-    /// ambiguous answer is a denial.
+    /// ambiguous answer is a denial. [`Host::decide_approval_with`] with
+    /// no reason.
     pub fn decide_approval(
         &self,
         caller: &Caller,
@@ -158,63 +165,7 @@ impl Host {
         remember: Option<Remember>,
         token: Option<UserActionToken>,
     ) -> Fut<'_, ()> {
-        let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
-        let session = session.clone();
-        Box::pin(async move {
-            if let DecisionInput::Text(raw) = &decision {
-                too_long("answer", harness_log::json_len(raw))?;
-            }
-            let pending = {
-                let st = lock(&me.state);
-                match st.approvals.get(&session, &id) {
-                    Some(p) => p.clone(),
-                    None => {
-                        let seen = st.decided.contains(&(session.clone(), id))
-                            && st
-                                .sessions
-                                .get(&session)
-                                .is_some_and(|s| caller.scope.sees(&s.app));
-                        return Err(if seen {
-                            HostError::AlreadyDecided
-                        } else {
-                            HostError::NotFound
-                        });
-                    }
-                }
-            };
-            // The token is checked only for a pending approval the caller
-            // may decide, so a refused call never spends one.
-            may_answer(&caller.scope, &pending.owner).map_err(decide_error)?;
-            let verified = token
-                .as_ref()
-                .is_some_and(|t| me.deps.scopes.verify_user_action(&caller, t, &session, &id));
-            may_decide(&caller.scope, &pending.owner, token.as_ref(), verified)
-                .map_err(decide_error)?;
-            let slot = me.slot(&pending.session).ok_or(HostError::NotFound)?;
-            let (decision, basis, answer) = interpret(&decision);
-            let limit = pending.request.remember.clone().unwrap_or(Remember::Once);
-            let remember = remember
-                .map(|r| r.at_most(&limit))
-                .filter(|r| verified && decision == Decision::Allow && r.rank() > 0);
-            let d = ApprovalDecision {
-                remember: remember.clone(),
-                approval: id,
-                decision,
-                basis,
-                by: caller.decider(),
-                answer,
-                reason: None,
-            };
-            let outs = me.apply(&slot, LoopInput::Decision(d)).await;
-            // Another decision got there first, or the session failed:
-            // this one was not taken, and its caller is told.
-            not_taken(&outs, HostError::AlreadyDecided)?;
-            // Remembered only once the loop took the decision.
-            if let Some(how) = &remember {
-                me.remember(&pending.session, &pending.owner, &pending.request, how);
-            }
-            Ok(())
-        })
+        self.decide_approval_with(caller, session, id, decision, remember, None, token)
     }
 
     /// Answer an ask-user question of a session. The shell or the owning
@@ -243,9 +194,10 @@ impl Host {
             may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
             let bytes = harness_log::json_len(&(&answer.selected, &answer.text));
             too_long("answer", bytes)?;
+            let target = crate::user_actions::Target::Question(id.clone());
             let verified = token
                 .as_ref()
-                .is_some_and(|t| (me.deps.scopes).verify_answer_action(&caller, t, &session, &id));
+                .is_some_and(|t| (me.deps.scopes).verify_action(&caller, t, &session, &target));
             if !verified {
                 return Err(HostError::MissingUserAction);
             }
@@ -304,17 +256,10 @@ impl Host {
                     "The tool list takes {bytes} bytes as JSON, more than the {MESSAGE_MAX} allowed."
                 )));
             }
-            let specs = {
-                let mut r = lock(&slot.registry);
-                r.register_client(&slot.app, specs)
-                    .map_err(|e| HostError::InvalidTools(format!("{e:?}")))?;
-                let mut s = r.specs();
-                if !slot.cfg.preset.tools.client {
-                    s.retain(|t| t.kind != ToolKind::Client);
-                }
-                s
-            };
-            me.apply(&slot, LoopInput::Tools(specs)).await;
+            lock(&slot.registry)
+                .register_client(&slot.app, specs)
+                .map_err(|e| HostError::InvalidTools(format!("{e:?}")))?;
+            me.reoffer(&slot).await;
             Ok(())
         })
     }
@@ -396,6 +341,8 @@ impl Host {
                 return Ok(());
             }
             let output = crate::early::done(outcome);
+            let limits = me.client_limits(&slot, &call);
+            let output = me.fit_result(&slot, &call, limits, output).await;
             me.apply(&slot, LoopInput::Tool { call, output }).await;
             Ok(())
         })
@@ -419,7 +366,7 @@ impl Host {
 
 /// The answer for an input the loop did not take: the session failed, or
 /// what the input was for is no longer open (`gone`).
-fn not_taken(outs: &[harness_loop::Output], gone: HostError) -> Result<(), HostError> {
+pub(crate) fn not_taken(outs: &[harness_loop::Output], gone: HostError) -> Result<(), HostError> {
     use harness_loop::{Output, Refusal};
     let refusal = outs.iter().find_map(|o| match o {
         Output::Refused(r) => Some(r),
@@ -432,7 +379,7 @@ fn not_taken(outs: &[harness_loop::Output], gone: HostError) -> Result<(), HostE
     }
 }
 
-fn decide_error(e: DecideError) -> HostError {
+pub(crate) fn decide_error(e: DecideError) -> HostError {
     match e {
         DecideError::NotFound => HostError::NotFound,
         DecideError::NotAllowedToDecide => HostError::NotAllowedToDecide,

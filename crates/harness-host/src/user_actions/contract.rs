@@ -24,6 +24,9 @@ pub trait Bench: ScopeResolver {
     fn mint(&self, caller: &Caller, session: &SessionId, target: &Target) -> UserActionToken;
 }
 
+mod tokens;
+pub use tokens::{run_tokens, TokenBench, TOKEN_CASES};
+
 /// The check the host makes for `target`.
 fn verify<B: Bench>(b: &B, c: &Caller, t: &UserActionToken, s: &SessionId, x: &Target) -> bool {
     match x {

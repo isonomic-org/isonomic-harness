@@ -91,56 +91,56 @@
       "sessions": 8
     },
     {
-      "bytes": 17174,
+      "bytes": 17222,
       "committed": true,
       "events": 51,
       "file": "kits-files-read.jsonl",
-      "fnv1a64": "ad328c697c9c9340",
+      "fnv1a64": "d54a3f604569a1a3",
       "name": "kits-files-read",
       "sessions": 1
     },
     {
-      "bytes": 23153,
+      "bytes": 23779,
       "committed": true,
       "events": 73,
       "file": "kits-files-write.jsonl",
-      "fnv1a64": "7c172d9ad9344029",
+      "fnv1a64": "5a8344d12264d4f1",
       "name": "kits-files-write",
       "sessions": 1
     },
     {
-      "bytes": 19938,
+      "bytes": 19853,
       "committed": true,
       "events": 60,
       "file": "skills-basic.jsonl",
-      "fnv1a64": "b391ad4301e7930a",
+      "fnv1a64": "6e87d7b7443b1fea",
       "name": "skills-basic",
       "sessions": 1
     },
     {
-      "bytes": 18653,
+      "bytes": 19361,
       "committed": true,
       "events": 69,
       "file": "kits-shell.jsonl",
-      "fnv1a64": "8663c82efaaff0a9",
+      "fnv1a64": "d93a6fe82d334e64",
       "name": "kits-shell",
       "sessions": 1
     },
     {
-      "bytes": 19958,
+      "bytes": 19921,
       "committed": true,
       "events": 72,
       "file": "kits-web.jsonl",
-      "fnv1a64": "72f1774d3488a52f",
+      "fnv1a64": "326a91dc03a6e0eb",
       "name": "kits-web",
       "sessions": 1
     },
     {
-      "bytes": 18711,
+      "bytes": 18704,
       "committed": true,
       "events": 66,
       "file": "kits-browser.jsonl",
-      "fnv1a64": "e14113da013585db",
+      "fnv1a64": "52b24322ac62dbed",
       "name": "kits-browser",
       "sessions": 1
     },
@@ -154,11 +154,11 @@
       "sessions": 2
     },
     {
-      "bytes": 9397,
+      "bytes": 9485,
       "committed": true,
       "events": 46,
       "file": "faults-model.jsonl",
-      "fnv1a64": "22dce42639189672",
+      "fnv1a64": "8691f3ac376b7c84",
       "name": "faults-model",
       "sessions": 1
     },
@@ -206,10 +206,64 @@
       "fnv1a64": "9550c5db8a9b8768",
       "name": "dictation",
       "sessions": 3
+    },
+    {
+      "bytes": 5813,
+      "committed": true,
+      "events": 16,
+      "file": "tools-contract.jsonl",
+      "fnv1a64": "8dfcc608d2f794dc",
+      "name": "tools-contract",
+      "sessions": 1
+    },
+    {
+      "bytes": 8133,
+      "committed": true,
+      "events": 19,
+      "file": "tools-coerce.jsonl",
+      "fnv1a64": "3fd43a78649d80bd",
+      "name": "tools-coerce",
+      "sessions": 1
+    },
+    {
+      "bytes": 11762,
+      "committed": true,
+      "events": 35,
+      "file": "tools-find.jsonl",
+      "fnv1a64": "e0b9ca9dd34fc10e",
+      "name": "tools-find",
+      "sessions": 1
+    },
+    {
+      "bytes": 19773,
+      "committed": true,
+      "events": 66,
+      "file": "kits-shell-input.jsonl",
+      "fnv1a64": "7f957cc364362db6",
+      "name": "kits-shell-input",
+      "sessions": 1
+    },
+    {
+      "bytes": 9455,
+      "committed": true,
+      "events": 25,
+      "file": "files-guard.jsonl",
+      "fnv1a64": "8193e6b305f4f88e",
+      "name": "files-guard",
+      "sessions": 1
+    },
+    {
+      "bytes": 26406,
+      "committed": true,
+      "events": 18,
+      "file": "files-attachment.jsonl",
+      "fnv1a64": "250687b22e4d2ea4",
+      "name": "files-attachment",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 3,
+  "revision": 5,
   "version": 1
 }

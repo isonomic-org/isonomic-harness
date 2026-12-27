@@ -33,10 +33,12 @@ impl Revised for Event {
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
             Event::ApprovalRequest(p) => p.revision(),
+            Event::SessionStart(p) if p.outside_frame || p.policy.is_some() => 4,
             Event::CaptureStart(_)
             | Event::Transcript(_)
             | Event::CaptureEnd(_)
             | Event::CaptureDelivered(_) => 3,
+            Event::ProcessEnded(_) | Event::ProcessStopped(_) | Event::ProcessTyped(_) => 5,
             // A type this build does not know was written by a newer
             // revision; the file must say at least this build's.
             Event::Unknown(_) => SCHEMA_REVISION,
@@ -75,7 +77,11 @@ impl Revised for StepStart {
 
 impl Revised for ApprovalRequest {
     fn revision(&self) -> u32 {
-        self.scope.as_ref().map_or(1, |s| s.kind.revision())
+        let scope = self.scope.as_ref().map_or(1, |s| s.kind.revision());
+        match self.rule {
+            crate::ApprovalRule::Sensitive => scope.max(6),
+            _ => scope,
+        }
     }
 }
 
@@ -83,6 +89,7 @@ impl Revised for ScopeKind {
     fn revision(&self) -> u32 {
         match self {
             ScopeKind::Audio | ScopeKind::Typing => 3,
+            ScopeKind::Screen | ScopeKind::App | ScopeKind::Store => 4,
             _ => 1,
         }
     }

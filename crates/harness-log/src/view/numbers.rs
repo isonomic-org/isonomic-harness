@@ -235,6 +235,7 @@ impl HistoryView {
         g.carried_from(&self.log);
         let rate = self.options.rate;
         let mut live = Live::new(Some(rate));
+        live.set_frame(self.framed);
         for e in &self.log {
             live.push(e, &g, &self.purposes);
         }

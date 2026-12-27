@@ -8,7 +8,10 @@
 //! session and one decider. It is good only for that decision or answer,
 //! spent by the first one it verifies, and void once its approval is no
 //! longer pending (its question no longer open), whatever ended it.
-//! Tokens are opaque: one built from the ids decides nothing.
+//! Tokens are opaque: one built from the ids decides nothing. A token for
+//! an approval as it was shown ([`Target::Shown`]) also needs the digest
+//! of what the card showed, and every token is good only for its
+//! lifetime (`harness_policy::token`).
 
 use crate::exec::lock;
 use crate::traits::ScopeResolver;
@@ -42,10 +45,84 @@ pub enum Target {
         /// What it listens to.
         sources: Vec<CaptureSource>,
     },
+    /// Deciding a pending approval as its card showed it: the digest is
+    /// `harness_policy::token::approval_digest` of the request, its tool
+    /// and its input. The host verifies a decision with this target; a
+    /// token minted for [`Target::Approval`] (no digest) does not pass it.
+    /// A resolver that knows no digest answers it through
+    /// `verify_user_action` by its own rule.
+    Shown {
+        /// The approval.
+        approval: ApprovalId,
+        /// The digest of what was shown.
+        digest: String,
+    },
+    /// Rewinding a session to before this turn.
+    Rewind {
+        /// The first turn taken back.
+        before: TurnId,
+    },
+    /// Undoing the file change of one call of the session, for the
+    /// person (`Host::undo_change`). Good while the session is loaded and
+    /// good, for [`REWIND_TOKEN_MS`].
+    Undo {
+        /// The call whose change goes.
+        call: CallId,
+    },
+    /// Typing a line into one running process of the session, for the
+    /// person (`Host::type_to_process`). Good while the session is
+    /// loaded and good, for [`PROCESS_INPUT_TOKEN_MS`].
+    ProcessInput {
+        /// The process id, like `p1`.
+        process: String,
+    },
 }
 
-/// How long a token for a capture is good: the person asked for it now.
-pub const CAPTURE_TOKEN_MS: u64 = 10_000;
+pub use harness_policy::token::{
+    APPROVAL_TOKEN_MS, CAPTURE_TOKEN_MS, PROCESS_INPUT_TOKEN_MS, REWIND_TOKEN_MS,
+};
+
+impl Target {
+    /// How long a token for this is good, from minting; `None` for one
+    /// that lives while its target is open.
+    pub fn lifetime_ms(&self) -> Option<u64> {
+        match self {
+            Target::Approval(_) | Target::Question(_) | Target::Shown { .. } => {
+                Some(APPROVAL_TOKEN_MS)
+            }
+            Target::Capture { .. } => Some(CAPTURE_TOKEN_MS),
+            Target::Rewind { .. } | Target::Undo { .. } => Some(REWIND_TOKEN_MS),
+            Target::ProcessInput { .. } => Some(PROCESS_INPUT_TOKEN_MS),
+            Target::Result(_) | Target::Action(_) => None,
+        }
+    }
+
+    /// Whether a token minted for `self` acts on `asked`: the same
+    /// target, with a capture's sources compared as a set. A token minted
+    /// without a digest never decides an approval as shown; it is good
+    /// only through `verify_user_action`.
+    pub fn covers(&self, asked: &Target) -> bool {
+        let set = |s: &[CaptureSource]| s.iter().cloned().collect::<BTreeSet<_>>();
+        match (self, asked) {
+            (
+                Target::Capture { kind, sources },
+                Target::Capture {
+                    kind: k,
+                    sources: s,
+                },
+            ) => kind == k && set(sources) == set(s),
+            _ => self == asked,
+        }
+    }
+
+    /// What is looked up as pending for it.
+    fn pending(&self) -> Target {
+        match self {
+            Target::Shown { approval, .. } => Target::Approval(approval.clone()),
+            other => other.clone(),
+        }
+    }
+}
 
 /// A pending approval or open question as the token store sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,14 +181,20 @@ impl UserActions {
 
     fn lookup(&self, session: &SessionId, target: &Target) -> Option<Open> {
         let f = lock(&self.pending).clone()?;
-        f(session, target)
+        f(session, &target.pending())
     }
 
-    /// Keep only the tokens whose approval or question is still the
-    /// pending one.
+    /// Keep only the tokens inside their lifetime whose approval or
+    /// question is still the pending one. Without a clock the time is 0,
+    /// and a token for a capture, whose age must be known, is good for
+    /// nothing.
     fn prune(&self, live: &mut BTreeMap<UserActionToken, Bound>) {
         let now = self.now();
-        live.retain(|_, b| b.until.is_none() || (now.is_some() && b.until > now));
+        live.retain(|_, b| match (b.until, now) {
+            (None, _) => true,
+            (Some(until), Some(now)) => until > now,
+            (Some(until), None) => until > 0 && !matches!(b.target, Target::Capture { .. }),
+        });
         live.retain(|_, b| {
             self.lookup(&b.session, &b.target)
                 .is_some_and(|o| o.requested_at == b.requested_at)
@@ -133,10 +216,7 @@ impl UserActions {
         let mut live = lock(&self.live);
         self.prune(&mut live);
         if let Some(o) = open {
-            let until = match target {
-                Target::Capture { .. } => Some(self.now().unwrap_or(0) + CAPTURE_TOKEN_MS),
-                _ => None,
-            };
+            let until = target.lifetime_ms().map(|ms| self.now().unwrap_or(0) + ms);
             let b = Bound {
                 until,
                 decider: decider(caller),
@@ -159,7 +239,7 @@ impl UserActions {
         let mut live = lock(&self.live);
         self.prune(&mut live);
         let good = live.get(token).is_some_and(|b| {
-            b.decider == decider(caller) && &b.session == session && &b.target == target
+            b.decider == decider(caller) && &b.session == session && b.target.covers(target)
         });
         if good {
             live.remove(token);
@@ -182,6 +262,15 @@ pub struct MemoryScopes {
 }
 
 impl MemoryScopes {
+    /// In-memory scopes whose tokens age by `clock`. `default()` runs on
+    /// no clock: its time is 0, so a token never ages, and a capture
+    /// token is good for nothing.
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
+        let scopes = Self::default();
+        scopes.use_clock(clock);
+        scopes
+    }
+
     /// Map a token the caller issued (an SDK testkit's `apps.grant`, say)
     /// to a caller.
     pub fn insert(&self, token: CapabilityToken, caller: Caller) {

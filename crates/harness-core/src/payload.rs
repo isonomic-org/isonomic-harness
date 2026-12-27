@@ -49,6 +49,28 @@ pub struct SessionStart {
     /// (`docs/components.md`). Absent: the preset's, as listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub components: Option<crate::components::Components>,
+    /// Whether this session's requests frame outside content
+    /// (`harness_core::frame`). Left out when false: a log without it
+    /// builds its requests as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside_frame: bool,
+    /// The preset's policy as it was at creation. On load the session
+    /// runs on the stricter of this and the host's ceiling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<StartPolicy>,
+}
+
+/// A preset's policy, as a session's start records it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartPolicy {
+    /// The autonomy level: `strict`, `supervised` or `trusted`.
+    pub autonomy: String,
+    /// Tools pre-approved for outward action.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_outward: Vec<String>,
+    /// The preset's deny rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deny: Vec<crate::access::DenyRule>,
 }
 
 /// Limits a session was created with: each one given is the most a turn

@@ -17,7 +17,7 @@ use harness_memory::{FakeMemoryStore, MemoryKit};
 use harness_toolkit::files::MemoryFs;
 use harness_toolkit::shell::ExecBackend;
 use harness_toolkit::{BrowserKit, FilesKit, MemoryGrants, ShellKit, WebKit};
-use harness_tools::Kit;
+use harness_tools::{Kit, ResultStore};
 use std::sync::Arc;
 
 /// The time a `MemoryHost` starts at: `2026-11-14T09:00Z`.
@@ -41,6 +41,7 @@ pub struct MemoryHostBuilder {
     store: Option<Arc<MemoryStore>>,
     over: Option<Over>,
     presets: Option<Arc<MemoryPresets>>,
+    results: Option<Arc<dyn ResultStore>>,
 }
 
 impl MemoryHost {
@@ -58,6 +59,7 @@ impl MemoryHost {
             store: None,
             over: None,
             presets: None,
+            results: None,
         }
     }
 
@@ -130,8 +132,7 @@ impl MemoryHost {
             b = b.kit(Arc::new(BrowserKit::new(surface)));
         }
         if let Some(exec) = exec {
-            let grants = b.grants();
-            b = b.kit(ShellKit::new(exec, grants));
+            b = b.exec(exec);
         }
         if let Some(store) = skills {
             b = b.kit(harness_skills::SkillsKit::new(store));
@@ -150,6 +151,39 @@ impl MemoryHostBuilder {
     /// A kit, after the ones given before it.
     pub fn kit(mut self, kit: Arc<dyn Kit>) -> Self {
         self.kits.push(kit);
+        self
+    }
+
+    /// Connected apps: the connectors kit over `service`, after the kits
+    /// given before it.
+    pub fn connections(self, service: Arc<dyn harness_toolkit::services::Connections>) -> Self {
+        self.kit(harness_toolkit::ConnectorsKit::new(service))
+    }
+
+    /// Where cut results are kept; a new `MemoryResults` unless set.
+    pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
+        self.results = Some(results);
+        self
+    }
+
+    /// The shell kit over `backend`, with the host's grants and the store
+    /// of cut results (made now when none was set). A backend on Windows
+    /// is left out: commands there cannot be read for danger yet.
+    pub fn exec(mut self, backend: Arc<dyn ExecBackend>) -> Self {
+        if backend.platform() == "Windows" {
+            return self;
+        }
+        let results = self
+            .results
+            .get_or_insert_with(|| Arc::new(harness_tools::MemoryResults::new()))
+            .clone();
+        let kit = ShellKit::builder(backend, self.grants()).results(results);
+        self.kit(kit.build())
+    }
+
+    /// Engine tools of the configuration, after the ones it has.
+    pub fn tools(mut self, tools: Vec<Arc<dyn harness_tools::Tool>>) -> Self {
+        self.cfg.tools.extend(tools);
         self
     }
 
@@ -203,6 +237,11 @@ impl MemoryHostBuilder {
     }
 
     /// The host.
+    ///
+    /// # Panics
+    ///
+    /// On two kits of one name, as `Host::new` refuses them.
+    #[allow(deprecated)]
     pub fn build(self) -> MemoryHost {
         let mut cfg = self.cfg;
         if let Some(p) = self.profile {
@@ -240,6 +279,9 @@ impl MemoryHostBuilder {
             grants: Some(grants.clone()),
             presets: presets.clone(),
             kits,
+            results: self
+                .results
+                .unwrap_or_else(|| Arc::new(harness_tools::MemoryResults::new())),
             files: None,
             skills: None,
             web: Default::default(),

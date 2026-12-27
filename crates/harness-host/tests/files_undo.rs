@@ -117,13 +117,15 @@ impl Bench {
     }
 }
 
-const WRITE: &str = "{\"path\":\"Design/notes.md\",\"text\":\"changed\\n\"}";
+// An edit needs no earlier read.
+const WRITE: &str =
+    "{\"path\":\"Design/notes.md\",\"find\":\"one\\ntwo\\n\",\"replace\":\"changed\\n\"}";
 const UNDO: &str = "{\"path\":\"Design/notes.md\"}";
 
 #[test]
 fn an_undo_asks_under_a_standing_allow_and_a_deny_keeps_the_files() {
     let b = bench(Profile::Standard, true);
-    b.calls(&[("write_file", WRITE)]);
+    b.calls(&[("edit_file", WRITE)]);
     assert!(
         b.requests().is_empty(),
         "the write runs on the standing allow"
@@ -163,10 +165,11 @@ fn offered_with_a_write_grant_only_and_never_ahead_of_write_file() {
     let offered = b.offered();
     assert!(offered.contains(&"read_file".to_string()));
     assert!(!offered.contains(&"undo_change".to_string()));
-    // The smallest budget keeps write_file; the undo is the first to go.
+    // The smallest budget leaves the undo out first; its spec bytes then
+    // leave write_file to be found through find_tool.
     let b = bench(Profile::Intel, true);
     b.calls(&[("read_file", UNDO)]);
     let offered = b.offered();
-    assert!(offered.contains(&"write_file".to_string()), "{offered:?}");
+    assert!(offered.contains(&"find_tool".to_string()), "{offered:?}");
     assert!(!offered.contains(&"undo_change".to_string()));
 }

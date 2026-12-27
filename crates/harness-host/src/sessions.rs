@@ -59,14 +59,9 @@ impl Inner {
         from: Option<&SessionId>,
     ) -> Arc<Slot> {
         let now = self.now();
-        let kits: Vec<String> = cfg
-            .tools
-            .iter()
-            .filter(|t| crate::recall::offered_by_name(t))
-            .map(|t| t.name.clone())
-            .collect();
         let result_cap = self.result_cap(&cfg);
-        let registry = self.registry_for(preset, (&meta.app, &meta.id), &kits);
+        let registry = self.slot_registry(preset, (&meta.app, &meta.id), &cfg);
+        let lp = self.gated(lp, &meta.id);
         self.opened(&meta.id, from, lp.events());
         Arc::new(Slot {
             id: meta.id.clone(),
@@ -93,6 +88,8 @@ impl Inner {
             tools: Default::default(),
             calls: Mutex::default(),
             captures: Mutex::default(),
+            revisions: Mutex::new(self.revisions()),
+            step_bytes: Default::default(),
         })
     }
 
@@ -103,12 +100,11 @@ impl Inner {
         (profile, model): (Option<Profile>, Option<&str>),
         limits: Option<harness_policy::Limits>,
     ) -> harness_loop::Config {
-        let kits = self.kit_tools(preset, app, session, profile.as_ref(), model);
-        let specs = self.registry_for(preset, (app, session), &kits).specs();
-        let mut cfg = harness_loop::Config::new(preset.clone(), profile, specs);
+        let mut cfg = self.offered_config(preset, (app, session), (profile, model));
         if let Some(l) = limits {
             cfg.limits = cfg.limits.tighten(&l);
         }
+        cfg.shell = self.shell_line(&cfg);
         cfg
     }
 
@@ -144,7 +140,10 @@ impl Inner {
                         model.as_deref(),
                     )
                     .with_components(components);
-                let cfg = self.with_skills(cfg, &meta.app, id).await;
+                let mut cfg = self.with_skills(cfg, &meta.app, id).await;
+                let level = &mut cfg.preset.policy.policy.autonomy;
+                *level =
+                    crate::start::loaded_autonomy(id, &events, *level, self.cfg.ceiling.autonomy);
                 let cfg = self.with_memory(cfg, &meta.app, id, crate::recall::is_view(caller));
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
@@ -152,11 +151,15 @@ impl Inner {
                 let meta = SessionMeta { model, ..meta };
                 let (used, since) = (crate::watch::used(id, &events), meta.created_at);
                 let (lp, outs) = Session::resume(cfg.clone(), id.clone(), events, self.now());
-                let failed = lp.failed();
+                let (failed, asked) = (lp.failed(), lp.open_questions());
                 let slot = self.new_slot(meta.clone(), lp, cfg, false, &preset, None);
                 slot.failed.store(failed, SeqCst);
                 lock(&slot.outbox).extend(outs);
+                let made = slot.clone();
                 let slot = self.admit_loaded(slot, &used, (since, read_at))?;
+                if Arc::ptr_eq(&slot, &made) {
+                    self.still_asked(id, asked);
+                }
                 // The row is written only once the session is held, where
                 // a purge finds it: one that comes meanwhile takes the row.
                 if stale && !self.put_row(&slot, &meta).await? {
@@ -257,6 +260,11 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
+                outside_frame: me.cfg.start_fields,
+                policy: me
+                    .cfg
+                    .start_fields
+                    .then(|| crate::start::policy_of(&p.policy)),
                 class: p.class.clone(),
                 app: owner.clone(),
                 principal: caller.principal.clone(),
@@ -467,9 +475,9 @@ impl Host {
                 title: parent_meta.title.clone(),
                 ..parent_meta
             };
-            let preset = slot.cfg.preset.clone();
+            me.forked(&id, seq, &child, prefix).await;
             let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
-            let new = me.new_slot(meta, lp, cfg, opt_in, &preset, Some(&id));
+            let new = me.new_slot(meta, lp, cfg, opt_in, &slot.cfg.preset, Some(&id));
             lock(&new.outbox).extend(outs);
             let new = me.admit(&child, new, Read::Log(read_at))?;
             me.flush(&new).await;

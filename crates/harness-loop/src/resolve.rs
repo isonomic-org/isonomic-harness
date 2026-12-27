@@ -8,8 +8,9 @@
 use crate::machine::Session;
 use crate::tools::State;
 use crate::*;
-use harness_core::access::{Access, GrantAnswer};
-use harness_policy::{confirm, rememberable, Resolved, Verdict};
+use harness_core::access::{Access, GrantAnswer, PreviewItem};
+use harness_core::policy_codes;
+use harness_policy::{breaker, confirm, rememberable, tighten, unattended, Resolved, Verdict};
 
 impl Session {
     /// Ask the host to resolve a kit call.
@@ -31,10 +32,11 @@ impl Session {
             self.out.push(Output::Refused(Refusal::NotOpen));
             return;
         };
-        let (access, grant) = match result {
+        let (mut access, grant) = match result {
             Ok(pair) => pair,
             Err(done) => return self.finish(&id, done, false),
         };
+        tighten(&mut access, &self.flags);
         let policy = self.cfg.preset.policy.policy.clone();
         let resolved = Resolved {
             access: &access,
@@ -52,11 +54,22 @@ impl Session {
 
     /// Act on a verdict: run, refuse, or ask the person.
     pub(crate) fn judged(&mut self, id: CallId, rec: &ToolCall, spec: &ToolSpec, verdict: Verdict) {
-        let rule = match verdict {
+        let asks = matches!(verdict, Verdict::Ask(_));
+        let rule = match unattended::settle(&self.cfg.preset.class, verdict) {
             Verdict::Allow => return self.run(id),
+            // No one to ask: refused, nothing written for the person.
+            Verdict::Deny(reason) if asks => {
+                let code = policy_codes::POLICY_UNATTENDED;
+                return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+            }
             Verdict::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
             Verdict::Ask(rule) => rule,
         };
+        // Too many refusals in this turn: not asked again.
+        if self.turn.as_ref().is_some_and(|t| t.breaker.blocks()) {
+            let (code, text) = (policy_codes::POLICY_BREAKER, breaker::BLOCK_TEXT);
+            return self.finish(&id, ToolDone::denied_as(code, text), false);
+        }
         // A call to a tool already turned down in this step, on the same
         // scope, is not asked again.
         let before = self.calls_mut().and_then(|c| {
@@ -67,6 +80,23 @@ impl Session {
             let said = crate::decide::skipped(&rec.tool, &reason);
             return self.finish(&id, ToolDone::denied(&said), false);
         }
+        // The interceptors may only tighten: a deny ends the call, an ask
+        // adds its reason to the card.
+        let screened = self
+            .calls_mut()
+            .and_then(|c| c.calls.get(&id))
+            .and_then(|c| c.screened.clone());
+        let warning = match screened {
+            Some(w) => w,
+            None => match self.screen(&id, rec) {
+                Link::Deny(reason) => {
+                    let code = harness_core::policy_codes::INTERCEPTOR_DENIED;
+                    return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+                }
+                Link::Ask(r) => Some(r),
+                Link::Pass => None,
+            },
+        };
         let (access, typed) = self
             .calls_mut()
             .and_then(|c| c.calls.get(&id))
@@ -86,26 +116,33 @@ impl Session {
                 (format!("{n} calls to {}", rec.tool), calls)
             }
         };
-        self.emit(
-            step,
-            Event::ApprovalRequest(ApprovalRequest {
-                approval: approval.clone(),
-                call: Some(id.clone()),
-                summary: said,
-                rule,
-                effects,
-                expires_at: Some(expires),
-                scope: access.as_ref().map(|a| a.scope.clone()),
-                preview: access
-                    .as_ref()
-                    .map(|a| a.preview.clone())
-                    .unwrap_or_default(),
-                reversible: access.as_ref().map(|a| a.reversible),
-                remember,
-                confirm: typed.then_some(Confirm::Typed),
-                calls: calls.clone(),
-            }),
-        );
+        let mut preview = access
+            .as_ref()
+            .map(|a| a.preview.clone())
+            .unwrap_or_default();
+        preview.extend(warning.map(|w| PreviewItem::warning(&w)));
+        preview.extend(crate::guard::finding_warning(&rule, &self.findings));
+        let request = ApprovalRequest {
+            approval: approval.clone(),
+            call: Some(id.clone()),
+            summary: said,
+            rule,
+            effects,
+            expires_at: Some(expires),
+            scope: access.as_ref().map(|a| a.scope.clone()),
+            preview,
+            reversible: access.as_ref().map(|a| a.reversible),
+            remember,
+            confirm: typed.then_some(Confirm::Typed),
+            calls: calls.clone(),
+        };
+        // A card too large to read is never shown: the call ends here.
+        if crate::guard::preview_bytes(&request) > crate::guard::PREVIEW_MAX {
+            let code = harness_core::policy_codes::APPROVAL_TOO_LARGE;
+            let said = "This is too large to show for approval. Do it in smaller parts.";
+            return self.finish(&id, ToolDone::error(code, said), false);
+        }
+        self.emit(step, Event::ApprovalRequest(request));
         let state = State::Approval(approval, Some(expires));
         let ids = if calls.is_empty() { vec![id] } else { calls };
         if let Some(c) = self.calls_mut() {
@@ -130,5 +167,5 @@ fn summary(rec: &ToolCall) -> String {
         s.truncate(cut);
         s.push('…');
     }
-    s
+    harness_core::safe::one_line(&s, 200)
 }

@@ -9,7 +9,7 @@
 use harness_core::access::{Access, Scope};
 use harness_core::*;
 use harness_toolkit::shell::contract::wait;
-use harness_toolkit::shell::{shell_kit, ScriptedExec, ShellTool, Step};
+use harness_toolkit::shell::{ScriptedExec, ShellKit, ShellTool, Step};
 use harness_toolkit::{MemoryGrants, Standing};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
@@ -48,7 +48,7 @@ pub fn kit_over(exec: ScriptedExec) -> Kit {
         grant(Effect::ReadsPrivateData, folder("f2", "Archive")),
     ]));
     let exec = Arc::new(exec);
-    let tools = shell_kit(exec.clone(), grants.clone());
+    let tools = ShellKit::new(exec.clone(), grants.clone()).shell_tools();
     Kit {
         exec,
         grants,
@@ -68,6 +68,8 @@ pub fn cx(session: &str, call: u32) -> ToolCtx {
         now: 0,
         child: None,
         result_cap: Some(2048),
+        turn: None,
+        asker: None,
     }
 }
 
@@ -132,5 +134,18 @@ pub fn stays() -> Step {
         first: "listening\n".into(),
         later: vec!["GET /\n".into(), "GET /about\n".into()],
         exit: None,
+    }
+}
+
+/// A small seeded source of numbers for the random cases.
+pub struct Rng(pub u64);
+
+impl Rng {
+    /// A number below `below`.
+    pub fn next(&mut self, below: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % below
     }
 }

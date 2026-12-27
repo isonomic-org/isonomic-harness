@@ -128,6 +128,11 @@ from its first publication; every such change is also in `status.md`.
   the load answers `HostError::PresetMissing(PresetRef)` (new), and
   `InvalidPreset` when it no longer passes; it never runs on another
   preset. `recover()` records either as `session.recover_failed`.
+- **A question survives a restart.** Loading a session whose open turn
+  waits only on an `ask_user` question (the step's other calls all have
+  their results, no approval is open) keeps the turn open:
+  `open_session` lists the question and `answer_question` goes on with
+  the turn. Any other open turn is sealed as `interrupted`, as before.
 - **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
   so they hold after a restart and for forks. Limits that set nothing
   record nothing.
@@ -162,7 +167,7 @@ from its first publication; every such change is also in `status.md`.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. With a model
   request open, the request is cancelled and fails with a transient
-  `model.timeout`, and the session stays open. With engine tool calls
+  `model.timeout`, tried again once at most, and the session stays open. With engine tool calls
   running, each is stopped and answered with a `tool.timeout` error,
   and the session stays open; otherwise the session fails. A request's
   token is dropped once its stream has nothing more to deliver, so
@@ -239,3 +244,56 @@ from its first publication; every such change is also in `status.md`.
 - **Tool lists change between turns**: tools registered while a turn
   runs are offered from the next turn on, so a turn's steps all send the
   same tools and system text.
+- **Tools** (`docs/tools.md`): the offer is made by bytes
+  per profile; `harness_loop::Config` gains `findable` (the tools reached
+  through `find_tool`), `width` (calls of a step running at once) and
+  `left_out_line`; a re-offer at a turn boundary goes to the loop as
+  `Input::Offer`. `Deps.results` is where cut results are kept for
+  `result_read` (a `MemoryResults` unless set). A step's results share
+  `step_result_bytes`; a result of a tool that `keeps()` is kept before
+  it is cut. A call's own deadline is armed when it runs and paused by
+  nothing else (`harness_host::deadline`). `MemoryHost::builder()`
+  takes `.results(store)`, `.tools(tools)` and `.connections(service)`,
+  which registers `harness_toolkit::ConnectorsKit` over it. Every
+  session of a host with that kit has the connector gate as a loop link
+  (`harness_loop::Link::Ask` from `pre_tool`).
+- **Permissions** (`docs/permissions.md`): `decide_approval_with` takes
+  a denial's reason (one line, at most 16,384 bytes, else
+  `InvalidInput("reason")`); `decide_approval` is it with none. A
+  user-action token is bound to the card shown (`Target::Shown`, with
+  `harness_policy::token::approval_digest`) and expires
+  (`MemoryScopes::new(clock)`); `MemoryHost::action_token` mints one for
+  any act. `HostConfig.deny` holds the host's deny rules and
+  `HostConfig.start_fields` makes new sessions record `outside_frame`
+  and `policy` on `session.start`. On load a session's autonomy is the
+  stricter of the logged level and the ceiling. `Host::activity` also
+  lists the records of `AUDIT_KINDS`.
+- **Processes** (`docs/kits-shell.md`): five calls for the person, not
+  tools, for the shell or the session's owner (`NotFound` otherwise, the
+  backend not called): `processes` (`ProcessRow`), `stop_process`
+  (records `process.stopped`), `interrupt_process`, `read_process` (1,024
+  to 262,144 bytes, moves nothing) and `type_to_process`, which needs a
+  user-action token for `Target::ProcessInput { process }` (good for
+  10 s, `PROCESS_INPUT_TOKEN_MS`), takes 1 to 2,000 characters
+  (`TYPED_MAX`) with no hidden one, and records `process.typed` with the
+  length. `Update::Output(LiveOutput)` carries live command output on the
+  deltas' queue. A process that ends unread becomes `process.ended` in
+  its session; `send` ends the session's waiting reads first.
+  `MemoryHostBuilder::exec(backend)` registers the shell kit with the
+  host's result store, and a session offered `run_command` gets the shell
+  line in its system text (`harness_loop::Config.shell`). A backend on
+  Windows is not registered.
+
+## MemoryHost
+
+`harness_host::MemoryHost` is a `Host` over in-memory implementations of
+every trait: `MemoryStore`, `MemoryBlobs`, `MemoryClients`, `MemoryScopes`,
+a runtime-free `MemorySpawner`, `ManualClock`, and a `ModelClient` you supply
+(the testkit's scripted model by default). It is a public, documented type;
+the SDK's testkit exposes it through the SDK client API.
+
+Test helpers on `MemoryHost`: `app_token(app, kind)`, `shell_token()`,
+`user_action(caller, session, approval)`, `answer_action(caller, session,
+question)`, `disconnect(app)`, `reconnect(app)`,
+`advance(ms)`, `inject_panic(session)`, `inject_hang(session)`, and
+`log(session)` to read a session's events directly.

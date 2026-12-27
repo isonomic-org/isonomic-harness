@@ -11,6 +11,8 @@ use crate::tools::host;
 use crate::*;
 use std::collections::BTreeMap;
 
+mod question;
+
 /// What the log asked the person about its calls.
 #[derive(Default)]
 struct Asked {
@@ -88,8 +90,15 @@ impl Session {
                 .events
                 .iter()
                 .any(|e| e.turn.as_ref() == Some(&turn) && matches!(e.event, Event::TurnEnd(_)));
+        let mine: Vec<SessionEvent> = self
+            .events
+            .iter()
+            .filter(|e| e.turn.as_ref() == Some(&turn))
+            .cloned()
+            .collect();
         self.turn = Some(Turn {
             closed,
+            breaker: harness_policy::breaker::Breaker::rebuild(&mine),
             ..Turn::open(turn, self.now, None)
         });
         let step = open_step.map(|(s, _)| s);

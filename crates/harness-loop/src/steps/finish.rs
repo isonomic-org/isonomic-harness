@@ -118,10 +118,10 @@ impl Session {
                 self.end_step(id, StepOutcome::Complete, Some(step.usage));
                 let turn = self.turn.as_ref().map(|t| t.id.clone());
                 if let Some(turn) = turn {
-                    for l in &mut self.links {
-                        if let Link::Deny(reason) = l.turn_stopping(&turn) {
-                            return self.end_turn(TurnStop::Failed, Some(reason), None, None);
-                        }
+                    use crate::interceptors::{ask_all, strict};
+                    let said = strict(ask_all(&mut self.links, |l| l.turn_stopping(&turn)));
+                    if let Link::Deny(reason) = said {
+                        return self.end_turn(TurnStop::Failed, Some(reason), None, None);
                     }
                 }
                 // A second empty reply in the step: no answer.

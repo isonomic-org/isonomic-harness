@@ -248,16 +248,20 @@ impl Inner {
         let Some(access) = access else {
             return cfg;
         };
-        let mut named: Vec<String> = cfg
+        let mut named: Vec<String> = cfg.tools.iter().map(|t| t.name.clone()).collect();
+        named.extend(access.tools.iter().cloned());
+        let read = cfg
             .tools
             .iter()
-            .filter(|t| t.scope.is_some() || harness_core::skills::is_skill_tool(&t.name))
-            .map(|t| t.name.clone())
-            .collect();
-        named.extend(access.tools.iter().cloned());
-        cfg.tools = self
+            .any(|t| t.name == harness_core::kits::runtime::RESULT_READ);
+        let find = cfg
+            .tools
+            .iter()
+            .any(|t| t.name == harness_core::kits::runtime::FIND_TOOL);
+        let specs = self
             .registry_for(&cfg.preset, (app, session), &named)
             .specs();
+        cfg.tools = crate::offer::listed(specs, read, find);
         cfg.offer_display();
         cfg.memory = Some(access);
         cfg
@@ -325,14 +329,6 @@ impl Inner {
 /// Whether `tool` is one of the memory tools.
 pub(crate) fn is_memory_tool(tool: &str) -> bool {
     TOOLS.contains(&tool)
-}
-
-/// Whether `tool` is offered by name rather than through `tools.allow`:
-/// a kit's, a skill tool or a memory tool.
-pub(crate) fn offered_by_name(tool: &ToolSpec) -> bool {
-    tool.scope.is_some()
-        || harness_core::skills::is_skill_tool(&tool.name)
-        || is_memory_tool(&tool.name)
 }
 
 /// Whether the caller is a View: it never reads the user's memory.

@@ -6,8 +6,10 @@ Entries for the Milestone 0 crates (step 0 through harness-host) are in
 November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 (27 to 29 November), `status-2026-12-06.md`, `status-2026-12-07.md`,
 `status-2026-12-08.md`, `status-2026-12-09.md` (the earlier entries of
-9 December), `status-2026-12-09-late.md` (the later ones) and
-`status-2026-12-13.md` (the memory and component entries of 13 December).
+9 December), `status-2026-12-09-late.md` (the later ones),
+`status-2026-12-13.md` (the memory and component entries of 13 December)
+`status-2026-12-14.md` (14 December and the later entries of 13
+December) and `status-2026-12-23.md` (23 December).
 
 ## What is left, in priority order
 
@@ -24,9 +26,11 @@ session event schema or the SDK wire.
    `session.start` [nm]. `list_sessions` still reads all of an owner's
    rows, a page at a time, to order them by last change; ordering and
    filtering in the store is not built.
-3. **Shell kit, what is left** (#52): `send_input` is not built. The
-   engine's backend runs `shell::contract` and brings the tests that
-   need real processes; a preset that names `shell` in `[kits]` is the
+3. **Shell kit, what is left**: the engine's backends implement the new
+   `ExecBackend` methods and run `shell::contract` with real commands
+   (the cases that need real processes or confinement are skipped on the
+   fake and counted); the shell's view of the person's process controls
+   and of `Update::Output`; a preset that names `shell` in `[kits]` is the
    app's.
 4. **Web and browser kits, follow-ups** (#53 shipped the kits; see its
    entry in `status-2026-12-06.md`): no built-in preset names `web` or
@@ -66,215 +70,199 @@ session event schema or the SDK wire.
     searching past sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+12. **Permissions, what is left**: the fixture `permissions` and the
+    tests that read it (T-PRM-02-2, 02-3, 22-3, 24-2), once the request
+    context carries the screen, instructions and transcript tail; the
+    shell's cards for `policy.*` refusals and the Activity view of the
+    new audit kinds.
+13. **Files, what is left**: the engine's service and reader run the two
+    suites; the app shows `session_changes` and the Undo control.
 
-## 2026-12-23 — Captures: the loop and the host
+## 2026-12-27 — Files: paged reads, guarded edits, search that goes on, undo for the person [nm]
 
-A person can start, stop and throw away a capture, and a dictation is
-typed where they are (`docs/captures.md`): `harness_loop::capture` holds
-the states, `harness_host::captures` the calls and the listener's task,
-`harness_policy::capture::judge` who may start one. New preset
-`dictation`. Everything runs on the fakes; no engine implements the
-traits yet.
+The second files round (`docs/kits-files.md`). Reads give versions and
+windows up to 64 MiB; a rewrite needs a whole read, and a change to a
+file in another state than the session saw is refused. Searches take
+wildcards and a pattern subset, go on from a cursor and show context
+when short. Edits re-indent, hint at near misses, refuse left-out
+placeholders, warn when JSON stops parsing and report a diff. Documents
+and notebooks read as text; long attachments are read on demand from
+`Attachments`. Secret-like files ask every time. The person can undo one
+change and list what a turn changed.
 
-Not here yet: clean-up by a model, a meeting's notes and its end after
-long silence, watching the screen, and the microphone's echo.
-
-Follow-up, older than this and true of every call that writes: a caller
-that drops the call while the store appends loses that batch, and the
-session's next write is refused. The flush needs a task of its own.
-
-## 2026-12-23 — Captures: the events [nm]
-
-Schema revision 3: `capture.start`, `transcript`, `capture.end`,
-`capture.delivered`, and the scope kinds `audio` and `typing`
-(`docs/captures.md`). All additive; every fixture that existed keeps its
-bytes. The new fixture `dictation` holds them.
-
-## 2026-12-23 — Senses: listening and typing, as traits
-
-`harness-senses` defines `Listener` and `TextSink` with their fakes and
-contract suites (`docs/senses.md`), and `harness-core` the codes
-(`senses::errors`) and `capture::InsertMethod`. No schema change; nothing
-calls them yet. An engine can implement both now and run the suites.
-
-- `Focus` carries the app's writing style, so the engine keeps the list of
-  apps that run commands.
-
-## 2026-12-23 — Dictation: the text rules
-
-`harness-senses` has its first code, two modules of pure functions. The
-rules are in the new `docs/dictation.md`. No schema change.
-
-- `transcript`: `Assembler::take` turns what a recogniser returned into
-  numbered segments. It drops empty text, stock phrases and repeats, and
-  writes the person's own words as they write them.
-- `dictate`: `join` and `polish` turn a dictation's segments into the
-  text to type, in three styles. `deliverable` is the last check on any
-  text that is typed.
-
-## 2026-12-23 — Runtime: steps cost the same on long threads, and the model recovers from full context, cut replies and repeats [nm]
-
-The rules are in the new `docs/runtime.md`. The schema is at revision 2;
-every fixture that existed keeps its bytes, header included.
-
-- **Requests** come from a view kept in step with the log, equal to the
-  log walk on every step. They keep the prefix of the request before, and
-  a report says when they do not.
-- **Compaction** plans on an estimate anchored on the server's own count,
-  at 85 percent of the window, down to a low-water mark, with summaries
-  on the conversation's prefix, a guard against useless ones, and a call
-  to ask for one.
-- **Recovery**: retries that wait, overflow, cut and empty replies,
-  repeated calls and text, a wrap-up reply, a queue of 16, sealed results
-  that say what is known.
-- **Tests**: four fixtures (`summary-prefix`, `retry-overflow`, `wrap-up`,
-  `compact-request`), the model client contract, and
-  `cargo xtask report` rows. In a sandbox, release build:
-  `step_overhead: 0.170 ms at 50 turns, 0.420 ms at 400 turns, ratio 2.5
-  (<= 12)`. Of 1,784 replies in the fixtures 7 changed their prefix: 6
-  after a compaction, 1 on a continue; none unknown.
-- **Request digests** changed for chat-basic and long-thread (a title
-  request holds less of the conversation) and autonomous-run (the summary
-  request).
-
-Choices where the design left room:
-
-- Equal calls with equal results in one step count once toward a repeat.
-- Drawn lines (rules, separators) do not count as repeated text.
-- `NothingToCompact` is also the answer when a plan exists but would not
-  make the request smaller.
-- A session's log does not carry its preset's text yet, so a session still
-  needs its preset kept to load.
-
-**API changes other repositories must follow**
-
-- `HostError` is `#[non_exhaustive]`, with `Busy` and `NothingToCompact`;
-  `send` answers `Busy` for a 17th waiting message.
-- `ModelCaps.tokens_per_kchar` and `ModelRequest.hints` are new fields;
-  `ModelEvent::Usage` and `Update::Context` new variants.
-- `ErrorInfo.retry_after_ms` and `Summary.carry` are new fields.
-- The compaction budget is at most 85 percent of the window.
-- A summary request is the conversation with the instruction as its last
-  user message; its system text is the session's own.
-- Retries wait: the host sleeps through `Spawner::sleep`.
-- The full context's code is `context.overflow` (was
-  `model.context_overflow` in the scripted model).
-- For users of `harness-loop`: `Input::Compact`, `Refusal::Busy` and
-  `NothingToCompact`, `Output::Wake` and `Output::Report`.
-- `JSON_SCHEMA` is the root of a schema in six files; bundle it with
-  `SCHEMA_PARTS`.
-
-## 2026-12-14 — Tests: fixtures re-run from their own logs, model faults by name, request checks on every model request
-
-How tests are written is in `docs/testing.md`. No schema change: the
-schema revision stays 1 and no fixture's bytes changed except the new one.
-
-- **Scripted model.** Lanes (`reply`, `title`, `summary`, and lanes a
-  test adds), a strict mode, a record of every request, and the request
-  check on each (`check_request`, `TAG_RULES`; `unchecked` and
-  `allow_empty_system` to leave it, or its empty-system rule, out).
-- **Faults.** `ModelFault` by name, a seeded `mix`, a 500-step soak under
-  it. `harness_core::fault::FaultPlan` with `FaultyStore`, `FaultyFiles`,
-  `FaultyExec` and `FaultyEgress`; the host's store fault tests and a
-  crash and restart test use them.
-- **Suites.** Every contract suite has `CASES` and `tally`, counts its
-  cases, names the case that fails and waits a bounded time
-  (`harness_core::contract`). New suites: the session store
-  (`harness_log::store::contract`, eight cases, two canaries) and, split
-  out of their modules, the grants and user-action suites.
-- **Fixtures.** A change ledger (`CHANGES.json`), a request digest per
-  fixture (`REQUESTS.json`, `cargo xtask replay --write`), re-runs from a
-  fixture's own log through the real loop and host (`cargo xtask replay
-  --rerun`, `RERUN.json`), and the `faults-model` fixture.
-- **Checks.** Snapshots of the spec sizes, of every error code and of the
-  context after a compaction. `cargo xtask deps` also refuses the network
-  and process modules in library tests and the system clock in library
-  source; test data names no machine path.
-
-Deviations that matter to readers:
-
-- Outside strict mode a request whose lane is empty takes the next reply
-  of the reply lane, so tests written before lanes keep working. Strict
-  mode is the rule for new tests.
-- A re-run needs the preset the session ran on, and the log names it only
-  by id and version. Only sessions on a built-in preset at the version the
-  harness ships re-run; the older fixtures, and the autonomous and
-  app-preset ones, are listed with their reasons in `RERUN.json`.
-- The ledger field is `release`, the harness version a change was made in.
-- `harness_core::all_codes()` lists the codes harness-core defines (kits,
-  shell, components). The `model.*` codes are strings the scripted model
-  and the `faults-model` fixture use; harness-core has no constants for
-  them.
-- The shell suite's `Bench::wait` defaults to a bounded poll of
-  `harness_core::contract::wait`; it is no longer an unbounded loop.
+**Schema revision 6**: the approval rule `sensitive`. Fixtures
+`files-guard` and `files-attachment` are new; `kits-files-read`,
+`kits-files-write`, `kits-web`, `tools-find` and `tools-coerce` change
+(`fixtures/CHANGES.json`). Deviations: `docs/kits-deviations-files.md`.
 
 API changes other repositories must follow:
 
-1. **Suites count their cases.** Each suite gained `tally` and `CASES`,
-   and `run` checks the tally. Call `tally` and then
-   `harness_core::contract::check_tally(&t, CASES, &absent)`, with the
-   capabilities the backend lacks as `absent`.
-2. **Bounded wait.** A suite fails a future that does not finish in
-   10 seconds (`WAIT_MAX`); the wait sleeps until the future is woken. A real backend whose futures take wall time overrides
-   `Bench::wait` (shell suite).
-3. **Fault tests.** Use `harness_core::fault::FaultPlan` and the wrappers
-   (`harness_log::faults::FaultyStore`, `harness_toolkit::faults::*`)
-   in place of local ones.
-4. **Session store.** An engine store must pass
-   `harness_log::store::contract` (`tally` and `CASES`).
-5. **Model failures.** Report them through `ModelClient` as
-   `model.unreachable`, `model.stream_closed`, `model.rate_limited`,
-   `model.server_error` and `model.context_overflow`; the first four are
-   transient, the last is not, as `ModelFault` builds them.
+- `FileSystem` gains `open`, `read_window`, `version`, `find`, `write_if`,
+  `undo_check` and `undo_keep`, each with a default; `FileSystem::search`
+  and `files_kit(fs)` are deprecated (`FilesKit::new`, `with_reader`).
+- `DocumentReader` is a new trait; the engine's service runs
+  `contract::v2::run_v2` and its reader `run_reader`, naming its skips.
+- The rule `sensitive` only adds an ask and loosens nothing.
+- `Host::undo_change`, `Host::session_changes`, `UndoReport`,
+  `ChangedFile`, `ChangeState`, `HostError::Tool`, `Target::Undo`;
+  `FilesKit::protect`, `reader`, `attached`, `has_attachments`, `undone`.
 
-## 2026-12-13 — Typed confirmation and batch approvals [nm]; streaming calls; the widget tier; tokens on answers and actions
+## 2026-12-27 — Shell: input to running commands, waits, notices, limits and the person's own controls [nm]
 
-All in `docs/components.md`. Schema changes [nm], each optional and
-absent unless used, so every existing log and fixture is unchanged
-byte for byte: `confirm` and `calls` on `approval.request`, `batch` on
-`session.start.components` (whose `show` and `ask` now take up to 16
-names). The live delta gains `call`, `tool` and the `tool_output` kind.
+The shell package (`docs/kits-shell.md`). `process_write` types text and
+a key into a running command started with `input`, and asks like a
+command; a password prompt is refused for the model and left to the
+person. `run_command` takes `wait_seconds` 0 to start in the background
+and returns as soon as a command is seen waiting for input;
+`process_read` waits up to 60 s for output and ends when the person
+writes. Processes have a life, silence and kept-time limit. Output is
+cleaned, cut 40 to 60 around a line that names the kept result, and kept
+whole in the result store. A process that ends unread becomes a notice
+line in the next request; a restart's lost processes are named once. The
+person lists, stops, interrupts, reads and types into processes through
+the host and sees live output. The system text names the shell. The
+contract has 32 cases over capabilities, with canaries.
 
-- **Gates.** `confirm: typed` when a call cannot be undone and no grant
-  allows it without asking. For an app that sets `batch`, calls right
-  after an asked call to the same tool with no scope, that policy asks
-  about under the same rule, are asked once (`calls`), decided with one
-  token, run one by one and judged again before each runs.
-- **Streaming.** `ModelEvent::ToolInput` fragments: the call's id is
-  minted at the first one; show and ask calls stream as `tool_input`
-  deltas naming the call and tool. `Host::tool_output` and
-  `Input::ToolProgress` stream a running call's output. A resumed
-  session mints ids after the highest recorded.
-- **Widget tier.** `tier` and `actions` on `DisplaySpec` and `AskSpec`;
-  `show_cards`, `show_recommendation` and `ask_review` in the tier;
-  `[display] found`, `[ask] found` and `find_widget`, one widget at a
-  time for the rest of the turn, each within 2048 bytes;
-  `max_per_turn` for both, which may only tighten 3 and 2.
-- **Tokens.** An ask answer with values needs a token on
-  `client_tool_result` (new fifth argument); a component action (a
-  `json` block on `send`, `Input.user_action`) needs one, is checked
-  against the shown call and the spec's actions, and freezes the
-  component. `ScopeResolver::verify_action` (provided; refuses the new
-  kinds by default), `Target::Result` and `Target::Action`, and the
-  contract over four kinds.
+**Schema revision 5** (`docs/schema.md`): `process.ended`,
+`process.stopped`, `process.typed`. The fixture `kits-shell-input` is new;
+`kits-shell`, `tools-contract` and `tools-find` change where the shell
+specs, the new result meta (`limits`, `terminal`, `waiting`, `ended`) or
+the tool list are recorded (`fixtures/CHANGES.json`).
 
-Deviations: kit calls and memory changes are never batched (each kit
-call resolves against the files as they are when it runs; each memory
-change is checked against the memory written before it). No built-in preset names a widget of the tier,
-and the chat preset is unchanged. Live output comes through
-`Host::tool_output`; the shell kit does not call it yet. An id named
-only on the live channel, for an attempt that failed, may be given again
-after a restart (recording it would change the schema again).
+Deviations: the person's token target is `user_actions::Target::ProcessInput`
+(the host's token type), not a policy action kind; a held notice is
+written when its step ends, not only before the next `step.start`; the
+host takes notices after each fed input in `apply` and in `tick`; a kept
+result's id is the call id; `ShellKit::shell_tools` names the four tools
+(`Kit::tools` gives them as `dyn Tool`).
 
-For other repositories (each [nm] on the wire): isonomic-sdk carries
-`confirm` and `calls` on approvals, `batch` in `components`, `call`,
-`tool` and `tool_output` on deltas, the token on `tools.result` and on
-`sessions.send`, and the new `ModelEvent::ToolInput` where the engine
-streams a model; the engine's resolver implements `verify_action` and
-runs the contract. The conversation kit draws the typed confirm dialog,
-the confirmation card for a batch, partial input from deltas,
-`show_cards`, `show_recommendation` and `ask_review`, and sends the
-tokens.
+API changes other repositories must follow:
+
+- `ExecBackend` gains `shell`, `platform`, `limits`, `read_within`,
+  `write`, `peek`, `glance`, `take_ended`, `watch` and `heard`, each with a
+  default;
+  `Command.env` and `Command.input`; `Confinement.read_only`; `Ran::Running`
+  gains `terminal` and `waiting`; `Progress`, `Ended` and `Process` gain
+  fields; `shell_kit` is deprecated (`ShellKit::builder`); `wait_seconds` 0
+  is the background.
+- `harness_loop::Config.shell`, `Input::Notice(Event)`.
+- `Host::{processes, stop_process, interrupt_process, read_process,
+  type_to_process}`, `ProcessRow`, `TYPED_MAX`, `Update::Output`,
+  `Target::ProcessInput`, `MemoryHostBuilder::exec`.
+
+## 2026-12-27 — Permissions: deny rules, bound approval tokens, a command floor and framed outside content [nm]
+
+The permissions package (`docs/permissions.md`). Deny rules from the
+preset (`[policy] deny`) and from `Grants::deny` refuse before anything
+is asked (`policy.denied`, `policy.unreadable`). **Approval tokens are
+now also bound to what was shown and expire**: a token carries the
+digest of the card the person saw and lasts two minutes (a capture
+token ten seconds); main already made them single use. A person's
+reason for a denial reaches the model. The command floor refuses five
+kinds of command at every level (`shell.forbidden`); writes to shell
+start-up files and secrets folders are refused; the confinement's never
+list holds them, and results say how far the backend enforced it and
+what it refused. Secrets in outside content are withheld before the log
+and the model see them; outside content reaches the model framed when
+the session's `session.start` says `outside_frame`; text that reads
+like instructions is named on later outward approvals. Interceptors
+answer allow, ask or deny, and a panic is a denial. A session nobody
+can answer denies every ask (`policy.unattended`); a turn with many
+refusals stops (`policy.breaker`). Activity gets the permission
+records of `harness_host::AUDIT_KINDS`, details by name and count only.
+
+**Schema revision 4** (`docs/schema.md`): scope kinds `screen`, `app`,
+`store`; privacy tags `contains_screen`, `contains_transcript`;
+`outside_frame` and `policy` on `session.start`. Every recorded fixture
+replays byte for byte.
+
+API changes other repositories must follow:
+
+- `ScopeResolver::verify_action` with `Target::Shown { approval, digest }`
+  and `Target::Rewind { before }` (`user_actions::contract::run_tokens`
+  is the suite); `MemoryScopes::new(clock)`; `MemoryHost::action_token`.
+- `Host::decide_approval_with(.., reason, ..)`: a reason over 16,384
+  bytes is `InvalidInput("reason")`.
+- `Grants::{denies, switch}` (and `deny`); `HostConfig.deny`.
+- `ExecBackend::{enforcement, refused}`, with defaults.
+- `harness_loop::Link::Ask` from `pre_tool`.
+- `HostConfig.start_fields`: a host writes `outside_frame` and `policy`
+  on new sessions only when it is set (the engine sets it; the rerun of
+  a recorded fixture follows the fixture).
+
+Deviations: tokens extend main's `user_actions::Target` (no separate
+token book); `MemoryHost::user_action` is kept, not deprecated, and
+mints a bound token. Main's capture judge and its order of checks are
+kept. Meta `enforcement` is left out for a backend that enforces
+nothing, so recorded fixtures keep their bytes. An interceptor's denial
+keeps outcome `denied`, with code `interceptor.denied`. The line that
+tells the model nobody can answer is added only when `outside_frame` is
+on. The session's `policy.autonomy` is a word, not an enum.
+`StartPolicy` is new in harness-core. Open: the request context has no
+screen, instructions or transcript tail yet, so T-PRM-02-2, 02-3, 22-3
+(fixture rows) and 24-2 are owed with the fixture `permissions`, which
+is not built; T-PRM-27-3 is covered in the loop, not the host.
+
+## 2026-12-27 — Tools: more tools in less prompt, input repaired, long results kept, connected apps
+
+The tools package (`docs/tools.md`). The offer fits specs in bytes per
+profile and names what is left out in one line; `find_tool` searches
+and runs those. A call's name, input text and types are repaired where
+that is unambiguous and noted in `tool.result.meta`; a fifth identical
+call is refused; three steps of refused calls end the turn. Calls of a
+step run a few at a time; each has its own deadline. Long results are
+cut in the middle with `[cut: N bytes left out]` (the old marker of
+recorded fixtures is kept), share a step budget, and are kept for
+`result_read`. The connectors kit lists and calls connected apps, and
+the connector gate asks first for a connector nobody reviewed
+(`harness_loop::Link::Ask`). No schema revision. New refusals of client
+registrations (names, 800-byte specs). The switch
+`policy.undeclared_client_effects` is a rule change, off. The `Deps`
+fields `files`, `skills`, `web`, `exec` stay deprecated for one release.
+
+Deviations: a re-offer reaches the loop as a new `Input::Offer`;
+`Config::new` runs every call of a step at once unless the host sets a
+width; `ConnectorsKit::new` takes the service only (the host keeps cut
+results); the host's asker and `Input::Ask` are not built, so every
+connector question is declined; two equal calls in one step count once
+for the repeat rule. Open: T-TLS-02-4 (the two-host run of kits-offer),
+T-TLS-25-3, and the not-logged answer test, with the asker.
+
+## 2026-12-27 — A waiting question survives a restart (#182)
+
+A session whose open turn waits only on an `ask_user` question is no
+longer sealed when it loads after a restart: the question still waits,
+`open_session` lists it, and its answer goes on with the turn
+(`harness_loop::seal::question`, `Session::open_questions`). The turn
+must have every other call of its step answered and no approval open;
+otherwise it is sealed as before. The rebuilt turn takes from the log
+its steps as the step limit counts them, its usage and meter, whether
+it made a summary, and its record of repeated calls. This is the
+restart rule of AGT-15 ahead of the agents package. No schema or API
+change other than the new `Session::open_questions`.
+## 2026-12-27 — A model that says nothing ends the turn sooner (#181)
+
+A request that timed out (`model.timeout`: the model server's own, or
+the hang watch's after `policy.hang_ms` of silence) is tried again only
+once in a step, where other transient errors are tried twice. With the
+built-in presets a silent model now ends the turn after about ten
+minutes instead of fifteen (a server that times out itself after two
+minutes: about four), failed with `model.timeout`, which stays
+transient so an app offers Retry. Open: ending within five minutes
+when the hang watch fires needs either no retry after it or a shorter
+`hang_ms` for remote models; both are the owner's call. The engine's own gateway may retry
+inside one request; that is the engine's. No schema or API change.
+
+## 2026-12-27 — Following a session mid-reply starts with its beginning (#178)
+
+A subscription that starts while a reply is being written first gets
+what the open step has written so far, one delta per block or running
+call, then the live pieces (`harness_host::events::open`). The durable
+event that replaces a text (the step's `assistant` or `attempt`, its
+`step.end`, the call's result, the turn's end) drops it, and so does a
+fault of the session. A running call keeps only the last 16 KiB of its
+output for this. Nothing is stored; no schema or API change.
+
 ## 2026-12-13 — What other repositories must follow at this revision
 
 The entries below, of 7 and 9 December, are in main together as of this

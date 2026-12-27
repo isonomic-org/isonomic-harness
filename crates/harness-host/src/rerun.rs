@@ -26,6 +26,8 @@ use std::collections::BTreeMap;
 
 /// One thing the driver does, in log order.
 #[derive(Clone, Debug, PartialEq)]
+// The start is the largest step; a box would change the public type.
+#[allow(clippy::large_enum_variant)]
 pub enum Step {
     /// Move the clock to this time; the first step sets where it starts.
     Clock(Millis),

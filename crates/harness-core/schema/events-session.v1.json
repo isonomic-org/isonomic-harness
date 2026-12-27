@@ -43,6 +43,28 @@
             "cost_micros": { "$ref": "session-event.v1.json#/$defs/uint" }
           }
         },
+        "outside_frame": { "type": "boolean", "description": "Requests frame outside content. Left out when false. Revision 4." },
+        "policy": {
+          "type": "object",
+          "description": "The preset's policy at creation. Revision 4.",
+          "required": ["autonomy"],
+          "properties": {
+            "autonomy": { "type": "string", "minLength": 1 },
+            "allow_outward": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "deny": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "required": ["tool", "pattern"],
+                "properties": {
+                  "tool": { "type": "string", "minLength": 1 },
+                  "pattern": { "type": "string", "minLength": 1, "maxLength": 200 }
+                }
+              }
+            }
+          }
+        },
         "components": {
           "type": "object",
           "properties": {

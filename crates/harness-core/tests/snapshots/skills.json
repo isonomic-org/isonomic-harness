@@ -45,15 +45,15 @@
   },
   {
     "name": "skill_save",
-    "description": "Propose a new skill from what you learned. The person is asked, and it stays off until they approve it.",
+    "description": "Propose a new skill from what you learned. It stays off until the person approves it.",
     "input_schema": {
       "properties": {
         "description": {
-          "description": "One or two sentences: what the skill does and when to use it",
+          "description": "What it does and when to use it",
           "type": "string"
         },
         "name": {
-          "description": "A new name: lowercase letters, digits and hyphens, like fix-tests",
+          "description": "New name: a-z, 0-9, hyphens",
           "type": "string"
         },
         "text": {

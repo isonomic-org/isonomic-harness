@@ -191,6 +191,9 @@ pub struct PolicySettings {
     pub max_delegation_depth: u32,
     /// The most tool calls of one step that run; the rest are refused.
     pub max_calls_per_step: u32,
+    /// The app's deny rules (`[policy] deny`), read after the host's and
+    /// before the person's.
+    pub deny: Vec<harness_core::access::DenyRule>,
 }
 
 /// When the context link adds a location.
@@ -372,12 +375,32 @@ impl Preset {
     /// offers no tools: talk of tools and approvals is noise there, and it
     /// makes small models hedge.
     pub fn system_prompt_for(&self, tools: bool) -> String {
-        let parts: Vec<&str> = self
+        self.system_prompt_with(tools, None)
+    }
+
+    /// [`system_prompt_for`](Self::system_prompt_for), with `tail` as the
+    /// last line of the tools section (its own paragraph when the preset
+    /// has none). No tools, no tail.
+    pub fn system_prompt_with(&self, tools: bool, tail: Option<&str>) -> String {
+        let tail = tail.filter(|_| tools);
+        let mut parts: Vec<String> = Vec::new();
+        let mut placed = false;
+        for s in self
             .prompt
             .iter()
             .filter(|s| tools || s.id != TOOLS_SECTION)
-            .map(|s| s.text.trim_end())
-            .collect();
+        {
+            let mut text = s.text.trim_end().to_string();
+            if let (true, Some(t)) = (s.id == TOOLS_SECTION, tail) {
+                text.push('\n');
+                text.push_str(t);
+                placed = true;
+            }
+            parts.push(text);
+        }
+        if let (false, Some(t)) = (placed, tail) {
+            parts.push(t.to_string());
+        }
         parts.join("\n\n")
     }
 
