@@ -7,6 +7,7 @@
 //! run never looks a name up a second time; the service checks them
 //! again as it acts. Every result fits the session's cap (invariant 9).
 
+use super::attach;
 use super::kinds::{kind_of, Kind};
 use super::kit::Shared;
 use super::secret::sensitive;
@@ -150,6 +151,10 @@ impl FilesTool {
             // Every linked folder, so a read grant on any of them covers
             // the listing of their names.
             "list_dir" if self.root(input) => {
+                let mut linked = linked.clone();
+                if self.kit.has_attached(&cx.session) {
+                    linked.push(attach::linked(&cx.session));
+                }
                 if linked.is_empty() {
                     return Err(FsError::new(code::NOT_LINKED, "No folders are linked."));
                 }
@@ -201,6 +206,22 @@ impl FilesTool {
             }
         }
         Ok(places)
+    }
+
+    /// This tool over the session's `Attachments` folder, when the call
+    /// names it and no linked folder has that label.
+    fn routed(&self, input: &Value, cx: &ToolCtx) -> Option<FilesTool> {
+        let key = if self.name() == "move_path" {
+            "from"
+        } else {
+            "path"
+        };
+        let taken = |l: &super::Linked| l.label.eq_ignore_ascii_case(attach::LABEL);
+        if !attach::names_it(text(input, key)) || self.fs().linked(&cx.app).iter().any(taken) {
+            return None;
+        }
+        let kit = self.kit.attached_for(&cx.session, &cx.app)?;
+        Some(FilesTool::new(self.spec, kit))
     }
 
     /// Whether the call's target usually holds secrets.
@@ -377,6 +398,15 @@ impl Tool for FilesTool {
         cx: &'a ToolCtx,
     ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
         Some(Box::pin(async move {
+            if let Some(tool) = self.routed(input, cx) {
+                return match tool.access(input, cx) {
+                    Some(access) => access.await,
+                    None => Err(fail(FsError::new(
+                        code::NOT_LINKED,
+                        "No folders are linked.",
+                    ))),
+                };
+            }
             let clipped = |e: FsError| fail(FsError::new(e.code, clip(&e.message, Self::cap(cx))));
             if self.name() == "undo_change" {
                 let (access, places, change) =
@@ -418,6 +448,9 @@ impl Tool for FilesTool {
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
         Box::pin(async move {
+            if let Some(tool) = self.routed(input, cx) {
+                return tool.call(input, cx).await;
+            }
             let key = (cx.session.clone(), cx.call.clone());
             let places = {
                 let mut kept = self.kept();

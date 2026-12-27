@@ -35,6 +35,7 @@ mod calls;
 mod calls_tests;
 mod cancel;
 mod captures;
+mod changes;
 mod compact;
 mod connector_gate;
 mod create_at;
@@ -45,6 +46,7 @@ mod deps;
 mod early;
 mod events;
 pub mod exec;
+mod files_undo;
 mod flush;
 mod host;
 #[cfg(test)]
@@ -85,8 +87,10 @@ mod web_tests;
 
 pub use audit::AUDIT_KINDS;
 pub use builder::MemoryHostBuilder;
+pub use changes::{ChangeState, ChangedFile};
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
+pub use files_undo::UndoReport;
 pub use harness_loop::{CaptureDelta, CaptureInfo, CapturePhase, CaptureSpec};
 pub use host::{Deps, Host};
 pub use memory::scripted;

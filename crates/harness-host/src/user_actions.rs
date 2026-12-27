@@ -62,6 +62,13 @@ pub enum Target {
         /// The first turn taken back.
         before: TurnId,
     },
+    /// Undoing the file change of one call of the session, for the
+    /// person (`Host::undo_change`). Good while the session is loaded and
+    /// good, for [`REWIND_TOKEN_MS`].
+    Undo {
+        /// The call whose change goes.
+        call: CallId,
+    },
     /// Typing a line into one running process of the session, for the
     /// person (`Host::type_to_process`). Good while the session is
     /// loaded and good, for [`PROCESS_INPUT_TOKEN_MS`].
@@ -84,7 +91,7 @@ impl Target {
                 Some(APPROVAL_TOKEN_MS)
             }
             Target::Capture { .. } => Some(CAPTURE_TOKEN_MS),
-            Target::Rewind { .. } => Some(REWIND_TOKEN_MS),
+            Target::Rewind { .. } | Target::Undo { .. } => Some(REWIND_TOKEN_MS),
             Target::ProcessInput { .. } => Some(PROCESS_INPUT_TOKEN_MS),
             Target::Result(_) | Target::Action(_) => None,
         }

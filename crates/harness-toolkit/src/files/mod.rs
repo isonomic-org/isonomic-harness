@@ -6,6 +6,7 @@
 //! label, then a path inside it, like `Design/notes.md`. The service owns
 //! the real locations; the tools never see one.
 
+pub mod attach;
 pub mod contract;
 pub mod diff;
 pub mod docs;

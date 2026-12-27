@@ -177,6 +177,9 @@ impl FilesTool {
         let rows: Vec<Row> = if root {
             // By label, so that `after` continues a long listing.
             let mut linked = self.fs().linked(&cx.app);
+            if self.kit.has_attached(&cx.session) {
+                linked.push(super::attach::linked(&cx.session));
+            }
             linked.sort_by(|a, b| a.label.cmp(&b.label));
             linked
                 .into_iter()

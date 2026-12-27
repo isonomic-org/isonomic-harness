@@ -132,6 +132,8 @@ pub(crate) struct State {
     /// When each session's loop asked to be ticked again (a retry that
     /// waits), until its timer has ticked it.
     pub(crate) wakes: BTreeMap<SessionId, Millis>,
+    /// File changes the person undid (`Host::undo_change`).
+    pub(crate) undone: BTreeSet<(SessionId, CallId)>,
 }
 
 pub(crate) struct Slot {
@@ -259,6 +261,7 @@ impl Host {
                 unpurged: BTreeMap::new(),
                 purge_waiters: Vec::new(),
                 wakes: BTreeMap::new(),
+                undone: BTreeSet::new(),
             }),
             ids: AtomicU64::new(0),
             minted: Mutex::new(None),

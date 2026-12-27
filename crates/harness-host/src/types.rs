@@ -129,6 +129,14 @@ pub enum HostError {
         /// The sentence.
         message: String,
     },
+    /// A tool's own refusal, for a call the person made through the host
+    /// (an undo): the tool's stable code and its sentence.
+    Tool {
+        /// The code, like `files.changed_since`.
+        code: String,
+        /// The sentence.
+        message: String,
+    },
     /// A turn is running and the call needs the session idle, or as many
     /// messages wait for it as may.
     Busy,

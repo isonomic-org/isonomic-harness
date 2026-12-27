@@ -26,6 +26,8 @@
     "tools-contract": "bcd511f39cc2883e",
     "tools-coerce": "bfdb6824969566e7",
     "tools-find": "6785c7c3b37a7858",
-    "kits-shell-input": "267e824a61880be6"
+    "kits-shell-input": "267e824a61880be6",
+    "files-guard": "1d266caf8c7523bb",
+    "files-attachment": "605cd10119e7ade8"
   }
 }

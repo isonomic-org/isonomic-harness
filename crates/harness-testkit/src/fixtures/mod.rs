@@ -31,6 +31,8 @@
 //! | tools-contract | A shell result whose meta holds an exit code, which no model request carries |
 //! | tools-coerce | A call whose input is coerced to its schema and logged as the model wrote it, and a tool name repaired |
 //! | tools-find | Tools left out by bytes named in the system text, found and run through find_tool, with one tool list |
+//! | files-guard | A whole rewrite allowed by a full read the log shows |
+//! | files-attachment | A 10,000-byte attachment named in the request and read in two pages from `Attachments` |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -44,6 +46,8 @@ mod components;
 mod dictation;
 mod display;
 mod faults_model;
+pub mod files_attachment;
+pub mod files_guard;
 mod kits_browser;
 pub mod kits_files;
 mod kits_files_read;
@@ -122,7 +126,27 @@ pub fn all() -> Vec<Fixture> {
         tools_coerce(),
         tools_find(),
         kits_shell_input(),
+        files_guard(),
+        files_attachment(),
     ]
+}
+
+/// files-guard.
+pub fn files_guard() -> Fixture {
+    Fixture {
+        name: "files-guard",
+        committed: true,
+        events: files_guard::record(),
+    }
+}
+
+/// files-attachment.
+pub fn files_attachment() -> Fixture {
+    Fixture {
+        name: "files-attachment",
+        committed: true,
+        events: files_attachment::record(),
+    }
 }
 
 /// kits-shell-input.

@@ -47,6 +47,15 @@ impl Inner {
             return GrantAnswer::Ask;
         }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
+        // A session's own attachments are read without a grant; no other
+        // session reads them.
+        if scope.kind == ScopeKind::Folder && scope.id.starts_with("attachments:") {
+            let own = scope.id == harness_toolkit::files::attach::folder_id(&slot.id);
+            return match own && effect == Some(Effect::ReadsPrivateData) {
+                true => GrantAnswer::Allow,
+                false => GrantAnswer::Deny("Attachments belong to another chat.".into()),
+            };
+        }
         // An action in another app always asks: a standing grant that does
         // not ask first is read as one that does, and no session answer is
         // consulted.

@@ -9,7 +9,9 @@
 
 use harness_core::access::Access;
 use harness_core::*;
-use harness_testkit::fixtures::{kits_files as seed, kits_files_read, kits_files_write, Fixture};
+use harness_testkit::fixtures::{
+    files_attachment, files_guard, kits_files as seed, kits_files_read, kits_files_write, Fixture,
+};
 use harness_toolkit::files::contract::wait;
 use harness_toolkit::files::{FilesKit, MemoryFs};
 use harness_tools::{ToolCtx, ToolDone};
@@ -17,6 +19,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 fn replay(fixture: Fixture) -> (usize, Arc<MemoryFs>) {
+    replay_with(fixture, &[])
+}
+
+/// [`replay`] over the seed and `added`; the person's attachments are
+/// noted as each message comes.
+fn replay_with(fixture: Fixture, added: &[(&str, &str, &str)]) -> (usize, Arc<MemoryFs>) {
     let fs = Arc::new(MemoryFs::new());
     for (id, label, read_only, reversible) in seed::LINKS {
         fs.link("chat", id, label, *read_only);
@@ -24,14 +32,16 @@ fn replay(fixture: Fixture) -> (usize, Arc<MemoryFs>) {
             fs.irreversible(id);
         }
     }
-    for (folder, path, body) in seed::SEED {
+    for (folder, path, body) in seed::SEED.iter().chain(added) {
         fs.put(folder, path, body);
     }
-    let tools = FilesKit::new(fs.clone()).tools();
+    let kit = FilesKit::new(fs.clone());
+    let tools = kit.tools();
     let mut open: HashMap<CallId, (ToolCall, ToolCtx, Result<Access, ToolDone>)> = HashMap::new();
     let mut checked = 0;
     for e in fixture.events {
         match e.event {
+            Event::User(u) => kit.attached(&e.session, &u.content),
             Event::ToolCall(c) => {
                 let t = tools.iter().find(|t| t.spec().name == c.tool).unwrap();
                 let cx = ToolCtx {
@@ -106,4 +116,17 @@ fn the_write_fixture_is_what_the_tools_return() {
         Some("Status: draft\nNext: review\n")
     );
     assert_eq!(fs.trashed(), ["f1/icons/logo.bin"]);
+}
+
+#[test]
+fn the_guard_fixture_is_what_the_tools_return() {
+    let (checked, fs) = replay_with(files_guard(), &[files_guard::ADDED]);
+    assert_eq!(checked, 2);
+    assert_eq!(fs.get("f1", "a.md").as_deref(), Some("ONE\nTWO\n"));
+}
+
+#[test]
+fn the_attachment_fixture_is_what_the_tools_return() {
+    let (checked, _) = replay(files_attachment());
+    assert_eq!(checked, 2);
 }

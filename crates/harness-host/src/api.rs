@@ -86,6 +86,10 @@ impl Host {
                 ..context
             };
             let memory = me.place_memory(&slot).await;
+            // Before the offer: a first attachment brings the read tools.
+            if let Some(files) = me.files() {
+                files.attached(&id, &input.content);
+            }
             me.refresh_offer(&slot).await;
             let outs = me
                 .apply(

@@ -242,6 +242,24 @@
       "fnv1a64": "7f957cc364362db6",
       "name": "kits-shell-input",
       "sessions": 1
+    },
+    {
+      "bytes": 9455,
+      "committed": true,
+      "events": 25,
+      "file": "files-guard.jsonl",
+      "fnv1a64": "8193e6b305f4f88e",
+      "name": "files-guard",
+      "sessions": 1
+    },
+    {
+      "bytes": 26406,
+      "committed": true,
+      "events": 18,
+      "file": "files-attachment.jsonl",
+      "fnv1a64": "250687b22e4d2ea4",
+      "name": "files-attachment",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
