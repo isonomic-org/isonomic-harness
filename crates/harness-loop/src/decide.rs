@@ -38,6 +38,7 @@ impl Session {
         }
         let step = self.calls_mut().map(|c| c.step.clone());
         let (decision, basis) = (d.decision.clone(), d.basis.clone());
+        let said = crate::guard::denied_text(d.reason.as_deref());
         // Every call the approval covers: one, or a batch.
         let members = self.members(&d.approval);
         let rule = self.approval_rule(&d.approval);
@@ -53,7 +54,7 @@ impl Session {
             Basis::Ambiguous => "The answer was unclear, so this was not done.",
             Basis::Timeout => "No one approved this in time, so it was not done.",
             Basis::Cancelled => "The turn was stopped before this was approved.",
-            _ => "The person denied this action.",
+            _ => said.as_str(),
         };
         // The rest of a batch ends as its first call does, after it.
         let others: Vec<CallId> = members.into_iter().filter(|m| *m != id).collect();
