@@ -8,8 +8,8 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-08.md`, `status-2026-12-09.md` (the earlier entries of
 9 December), `status-2026-12-09-late.md` (the later ones),
 `status-2026-12-13.md` (the memory and component entries of 13 December)
-and `status-2026-12-14.md` (14 December and the later entries of 13
-December).
+`status-2026-12-14.md` (14 December and the later entries of 13
+December) and `status-2026-12-23.md` (23 December).
 
 ## What is left, in priority order
 
@@ -68,6 +68,64 @@ session event schema or the SDK wire.
     searching past sessions.
 11. Milestone 0 gate items still open in `PROGRESS.md`: the schema freeze
     (9), and the report and smoke runs on the Intel Mac (12, 13).
+12. **Permissions, what is left**: the fixture `permissions` and the
+    tests that read it (T-PRM-02-2, 02-3, 22-3, 24-2), once the request
+    context carries the screen, instructions and transcript tail; the
+    shell's cards for `policy.*` refusals and the Activity view of the
+    new audit kinds.
+
+## 2026-12-27 — Permissions: deny rules, bound approval tokens, a command floor and framed outside content [nm]
+
+The permissions package (`docs/permissions.md`). Deny rules from the
+preset (`[policy] deny`) and from `Grants::deny` refuse before anything
+is asked (`policy.denied`, `policy.unreadable`). **Approval tokens are
+now also bound to what was shown and expire**: a token carries the
+digest of the card the person saw and lasts two minutes (a capture
+token ten seconds); main already made them single use. A person's
+reason for a denial reaches the model. The command floor refuses five
+kinds of command at every level (`shell.forbidden`); writes to shell
+start-up files and secrets folders are refused; the confinement's never
+list holds them, and results say how far the backend enforced it and
+what it refused. Secrets in outside content are withheld before the log
+and the model see them; outside content reaches the model framed when
+the session's `session.start` says `outside_frame`; text that reads
+like instructions is named on later outward approvals. Interceptors
+answer allow, ask or deny, and a panic is a denial. A session nobody
+can answer denies every ask (`policy.unattended`); a turn with many
+refusals stops (`policy.breaker`). Activity gets the permission
+records of `harness_host::AUDIT_KINDS`, details by name and count only.
+
+**Schema revision 4** (`docs/schema.md`): scope kinds `screen`, `app`,
+`store`; privacy tags `contains_screen`, `contains_transcript`;
+`outside_frame` and `policy` on `session.start`. Every recorded fixture
+replays byte for byte.
+
+API changes other repositories must follow:
+
+- `ScopeResolver::verify_action` with `Target::Shown { approval, digest }`
+  and `Target::Rewind { before }` (`user_actions::contract::run_tokens`
+  is the suite); `MemoryScopes::new(clock)`; `MemoryHost::action_token`.
+- `Host::decide_approval_with(.., reason, ..)`: a reason over 16,384
+  bytes is `InvalidInput("reason")`.
+- `Grants::{denies, switch}` (and `deny`); `HostConfig.deny`.
+- `ExecBackend::{enforcement, refused}`, with defaults.
+- `harness_loop::Link::Ask` from `pre_tool`.
+- `HostConfig.start_fields`: a host writes `outside_frame` and `policy`
+  on new sessions only when it is set (the engine sets it; the rerun of
+  a recorded fixture follows the fixture).
+
+Deviations: tokens extend main's `user_actions::Target` (no separate
+token book); `MemoryHost::user_action` is kept, not deprecated, and
+mints a bound token. Main's capture judge and its order of checks are
+kept. Meta `enforcement` is left out for a backend that enforces
+nothing, so recorded fixtures keep their bytes. An interceptor's denial
+keeps outcome `denied`, with code `interceptor.denied`. The line that
+tells the model nobody can answer is added only when `outside_frame` is
+on. The session's `policy.autonomy` is a word, not an enum.
+`StartPolicy` is new in harness-core. Open: the request context has no
+screen, instructions or transcript tail yet, so T-PRM-02-2, 02-3, 22-3
+(fixture rows) and 24-2 are owed with the fixture `permissions`, which
+is not built; T-PRM-27-3 is covered in the loop, not the host.
 
 ## 2026-12-27 — Tools: more tools in less prompt, input repaired, long results kept, connected apps
 
@@ -128,103 +186,6 @@ event that replaces a text (the step's `assistant` or `attempt`, its
 `step.end`, the call's result, the turn's end) drops it, and so does a
 fault of the session. A running call keeps only the last 16 KiB of its
 output for this. Nothing is stored; no schema or API change.
-
-## 2026-12-23 — Captures: the loop and the host
-
-A person can start, stop and throw away a capture, and a dictation is
-typed where they are (`docs/captures.md`): `harness_loop::capture` holds
-the states, `harness_host::captures` the calls and the listener's task,
-`harness_policy::capture::judge` who may start one. New preset
-`dictation`. Everything runs on the fakes; no engine implements the
-traits yet.
-
-Not here yet: clean-up by a model, a meeting's notes and its end after
-long silence, watching the screen, and the microphone's echo.
-
-Follow-up, older than this and true of every call that writes: a caller
-that drops the call while the store appends loses that batch, and the
-session's next write is refused. The flush needs a task of its own.
-
-## 2026-12-23 — Captures: the events [nm]
-
-Schema revision 3: `capture.start`, `transcript`, `capture.end`,
-`capture.delivered`, and the scope kinds `audio` and `typing`
-(`docs/captures.md`). All additive; every fixture that existed keeps its
-bytes. The new fixture `dictation` holds them.
-
-## 2026-12-23 — Senses: listening and typing, as traits
-
-`harness-senses` defines `Listener` and `TextSink` with their fakes and
-contract suites (`docs/senses.md`), and `harness-core` the codes
-(`senses::errors`) and `capture::InsertMethod`. No schema change; nothing
-calls them yet. An engine can implement both now and run the suites.
-
-- `Focus` carries the app's writing style, so the engine keeps the list of
-  apps that run commands.
-
-## 2026-12-23 — Dictation: the text rules
-
-`harness-senses` has its first code, two modules of pure functions. The
-rules are in the new `docs/dictation.md`. No schema change.
-
-- `transcript`: `Assembler::take` turns what a recogniser returned into
-  numbered segments. It drops empty text, stock phrases and repeats, and
-  writes the person's own words as they write them.
-- `dictate`: `join` and `polish` turn a dictation's segments into the
-  text to type, in three styles. `deliverable` is the last check on any
-  text that is typed.
-
-## 2026-12-23 — Runtime: steps cost the same on long threads, and the model recovers from full context, cut replies and repeats [nm]
-
-The rules are in the new `docs/runtime.md`. The schema is at revision 2;
-every fixture that existed keeps its bytes, header included.
-
-- **Requests** come from a view kept in step with the log, equal to the
-  log walk on every step. They keep the prefix of the request before, and
-  a report says when they do not.
-- **Compaction** plans on an estimate anchored on the server's own count,
-  at 85 percent of the window, down to a low-water mark, with summaries
-  on the conversation's prefix, a guard against useless ones, and a call
-  to ask for one.
-- **Recovery**: retries that wait, overflow, cut and empty replies,
-  repeated calls and text, a wrap-up reply, a queue of 16, sealed results
-  that say what is known.
-- **Tests**: four fixtures (`summary-prefix`, `retry-overflow`, `wrap-up`,
-  `compact-request`), the model client contract, and
-  `cargo xtask report` rows. In a sandbox, release build:
-  `step_overhead: 0.170 ms at 50 turns, 0.420 ms at 400 turns, ratio 2.5
-  (<= 12)`. Of 1,784 replies in the fixtures 7 changed their prefix: 6
-  after a compaction, 1 on a continue; none unknown.
-- **Request digests** changed for chat-basic and long-thread (a title
-  request holds less of the conversation) and autonomous-run (the summary
-  request).
-
-Choices where the design left room:
-
-- Equal calls with equal results in one step count once toward a repeat.
-- Drawn lines (rules, separators) do not count as repeated text.
-- `NothingToCompact` is also the answer when a plan exists but would not
-  make the request smaller.
-- A session's log does not carry its preset's text yet, so a session still
-  needs its preset kept to load.
-
-**API changes other repositories must follow**
-
-- `HostError` is `#[non_exhaustive]`, with `Busy` and `NothingToCompact`;
-  `send` answers `Busy` for a 17th waiting message.
-- `ModelCaps.tokens_per_kchar` and `ModelRequest.hints` are new fields;
-  `ModelEvent::Usage` and `Update::Context` new variants.
-- `ErrorInfo.retry_after_ms` and `Summary.carry` are new fields.
-- The compaction budget is at most 85 percent of the window.
-- A summary request is the conversation with the instruction as its last
-  user message; its system text is the session's own.
-- Retries wait: the host sleeps through `Spawner::sleep`.
-- The full context's code is `context.overflow` (was
-  `model.context_overflow` in the scripted model).
-- For users of `harness-loop`: `Input::Compact`, `Refusal::Busy` and
-  `NothingToCompact`, `Output::Wake` and `Output::Report`.
-- `JSON_SCHEMA` is the root of a schema in six files; bundle it with
-  `SCHEMA_PARTS`.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 
