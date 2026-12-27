@@ -33,6 +33,7 @@ mod display;
 mod flags;
 mod gates;
 mod guard;
+mod interceptors;
 mod io;
 mod machine;
 mod memory;

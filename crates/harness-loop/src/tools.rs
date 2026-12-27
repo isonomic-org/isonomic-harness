@@ -57,6 +57,8 @@ pub(crate) struct Call {
     pub(crate) notes: Notes,
     /// It got past the checks of its input: the step is no strike.
     pub(crate) valid: bool,
+    /// The interceptors were asked: their warning, if they asked.
+    pub(crate) screened: Option<Option<String>>,
 }
 
 impl Calls {
@@ -92,6 +94,7 @@ impl Calls {
                 answer: None,
                 notes: Notes::default(),
                 valid: true,
+                screened: None,
             };
             (call.record.call.clone(), call)
         });
@@ -209,6 +212,7 @@ impl Session {
                     answer,
                     notes,
                     valid,
+                    screened: None,
                 },
             );
         }
@@ -263,10 +267,15 @@ impl Session {
         call.began = now;
         let approved = matches!(call.state, State::Approval(..)) || call.allowed.is_some();
         let (rec, spec) = (call.record.clone(), call.spec.clone());
+        let screened = call.screened.is_some();
         let mut ask = false;
-        for l in &mut self.links {
-            match l.pre_tool(&rec) {
-                Link::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
+        // A call screened before it was asked is not screened again.
+        if !screened {
+            match self.screen(&id, &rec) {
+                Link::Deny(reason) => {
+                    let code = harness_core::policy_codes::INTERCEPTOR_DENIED;
+                    return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+                }
                 Link::Ask(_) => ask = true,
                 Link::Pass => {}
             }
@@ -294,6 +303,20 @@ impl Session {
             }
         }
         self.out.push(Output::RunTool { call: rec, spec });
+    }
+
+    /// Ask the interceptors about a call, once: their merged answer, and
+    /// the warning of an ask kept on the call.
+    pub(crate) fn screen(&mut self, id: &CallId, rec: &ToolCall) -> Link {
+        let answer = crate::interceptors::ask_all(&mut self.links, |l| l.pre_tool(rec));
+        let warning = match &answer {
+            Link::Ask(r) => Some(r.clone()),
+            _ => None,
+        };
+        if let Some(call) = self.calls_mut().and_then(|c| c.calls.get_mut(id)) {
+            call.screened = Some(warning);
+        }
+        answer
     }
 
     /// Record a call's result (once) and move on when its batch is done.
