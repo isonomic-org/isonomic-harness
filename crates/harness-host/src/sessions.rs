@@ -139,7 +139,10 @@ impl Inner {
                         model.as_deref(),
                     )
                     .with_components(components);
-                let cfg = self.with_skills(cfg, &meta.app, id).await;
+                let mut cfg = self.with_skills(cfg, &meta.app, id).await;
+                let level = &mut cfg.preset.policy.policy.autonomy;
+                *level =
+                    crate::start::loaded_autonomy(id, &events, *level, self.cfg.ceiling.autonomy);
                 let cfg = self.with_memory(cfg, &meta.app, id, crate::recall::is_view(caller));
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
@@ -256,7 +259,11 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
-                outside_frame: me.cfg.frame_outside,
+                outside_frame: me.cfg.start_fields,
+                policy: me
+                    .cfg
+                    .start_fields
+                    .then(|| crate::start::policy_of(&p.policy)),
                 class: p.class.clone(),
                 app: owner.clone(),
                 principal: caller.principal.clone(),
