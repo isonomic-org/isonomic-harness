@@ -122,11 +122,16 @@ impl MemoryHost {
         exec: Option<Arc<dyn ExecBackend>>,
     ) -> Self {
         let mut b = Self::builder().config(cfg);
+        let saves = files
+            .clone()
+            .map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>);
         if let Some(fs) = files {
             b = b.kit(FilesKit::new(fs));
         }
         if let Some(egress) = web.egress {
-            b = b.kit(WebKit::new(egress, web.search));
+            let kit = WebKit::with_files(egress, web.search, saves, None);
+            kit.set_person_deny(web.deny);
+            b = b.kit(kit);
         }
         if let Some(surface) = web.surface {
             b = b.kit(Arc::new(BrowserKit::new(surface)));

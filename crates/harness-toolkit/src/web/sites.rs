@@ -6,10 +6,8 @@
 //! least two labels: `example.org` covers that host and every name under
 //! it, `*.example.org` only the names under it. Pure functions over text.
 
-/// The most patterns in one list.
-pub const MAX_PATTERNS: usize = 256;
-/// The longest pattern, in bytes.
-pub const MAX_PATTERN: usize = 253;
+use harness_core::kits::sites::check_sites;
+pub use harness_core::kits::sites::{MAX_PATTERN, MAX_PATTERNS};
 
 /// The site lists of one session: the preset's allow and deny lists and
 /// the person's deny list, already merged.
@@ -19,42 +17,9 @@ pub struct SiteRules {
     deny: Vec<String>,
 }
 
-/// Why `pattern` is not a site name, or `None` when it is one.
-fn refused(pattern: &str) -> Option<()> {
-    let bad = pattern.is_empty()
-        || pattern.len() > MAX_PATTERN
-        || pattern.contains(['/', ':', '?', '@'])
-        || pattern
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_uppercase());
-    if bad {
-        return Some(());
-    }
-    let name = pattern.strip_prefix("*.").unwrap_or(pattern);
-    let labels: Vec<&str> = name.split('.').collect();
-    let plain = |l: &&str| {
-        !l.is_empty()
-            && l.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || !c.is_ascii())
-    };
-    (name.contains('*') || labels.len() < 2 || !labels.iter().all(plain)).then_some(())
-}
-
-/// Check one list: `Err` names the first bad pattern, as
-/// `[web] allow: "com" is not a site name.`
+/// Check one list: `Err` names the first bad pattern.
 fn checked(list: &[String], which: &str) -> Result<Vec<String>, String> {
-    if list.len() > MAX_PATTERNS {
-        return Err(format!(
-            "[web] {which}: more than {MAX_PATTERNS} sites are listed."
-        ));
-    }
-    for p in list {
-        if refused(p).is_some() {
-            let shown: String = p.chars().take(80).collect();
-            return Err(format!("[web] {which}: \"{shown}\" is not a site name."));
-        }
-    }
-    Ok(list.to_vec())
+    check_sites(list, which).map(|()| list.to_vec())
 }
 
 impl SiteRules {
@@ -83,7 +48,7 @@ impl SiteRules {
     pub fn with_denied_lenient(&self, deny: &[String]) -> Self {
         let good: Vec<String> = deny
             .iter()
-            .filter(|p| refused(p).is_none())
+            .filter(|p| harness_core::kits::sites::is_site_pattern(p))
             .cloned()
             .collect();
         self.with_denied(&good).unwrap_or_else(|_| self.clone())

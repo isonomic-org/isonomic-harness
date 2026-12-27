@@ -320,6 +320,11 @@ fn absolute(base: &str, href: &str) -> String {
     format!("{dir}{href}")
 }
 
+/// Source line breaks are white space; only `br` breaks a line.
+fn spaced(t: &str) -> String {
+    t.replace(['\n', '\r', '\t'], " ")
+}
+
 /// Text in marked form, rules 6.1 and 6.6.
 struct Writer<'a> {
     base: &'a str,
@@ -354,7 +359,7 @@ impl Writer<'_> {
     fn inline(&mut self, el: &El) {
         for k in &el.kids {
             match k {
-                Kid::Text(t) => self.line.push_str(t),
+                Kid::Text(t) => self.line.push_str(&spaced(t)),
                 Kid::El(e) if e.hidden() => {}
                 Kid::El(e) => self.inline_el(e),
             }
@@ -434,7 +439,7 @@ impl Writer<'_> {
         for k in &el.kids {
             let e = match k {
                 Kid::Text(t) => {
-                    self.line.push_str(t);
+                    self.line.push_str(&spaced(t));
                     continue;
                 }
                 Kid::El(e) if e.hidden() => continue,

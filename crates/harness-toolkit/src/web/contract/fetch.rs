@@ -16,6 +16,7 @@ fn hosts<B: Bench>(web: &B, host: &str) -> usize {
     web.connections().iter().filter(|(h, _)| h == host).count()
 }
 
+// T-WEB-02-1
 fn one_private_answer<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     web.point("mixed.example", &[A, "10.0.0.5"]);
     let refused = check(&**web, "https://mixed.example/");
@@ -24,6 +25,7 @@ fn one_private_answer<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-02-2
 fn pinned_after_repoint<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     web.point("a.example", &[A]);
     web.serve("https://a.example/", "A", "Pinned.\n");
@@ -42,6 +44,7 @@ fn pinned_after_repoint<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-02-4
 fn class_changed<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     let url = "https://flip.example/";
     web.point("flip.example", &[A]);
@@ -55,6 +58,7 @@ fn class_changed<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-03-3
 fn redirect_into_denied<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     let sites = SiteRules::new(&[], &["b.example".to_owned()]).expect("a deny list");
     web.redirect("https://a.example/x", "https://b.example/y");
@@ -73,6 +77,7 @@ fn redirect_into_denied<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-04-1
 fn undeclared_oversize<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     web.serve_raw("https://big.example/", Some("text/plain"), 6 << 20, false);
     let page = read_any(&**web, "https://big.example/").expect("a cut page");
@@ -81,6 +86,7 @@ fn undeclared_oversize<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-04-2
 fn declared_oversize<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     let url = "https://big.example/f";
     web.serve_raw(url, Some("text/plain"), 5_242_881, true);
@@ -105,6 +111,7 @@ fn no_content_type<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-05-1
 fn same_site_stops<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     web.redirect("https://a.example/x", "https://b.example/y");
     web.serve("https://b.example/y", "B", "Other.\n");
@@ -142,6 +149,7 @@ fn same_site_follows<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-05-3
 fn six_redirects<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     web.serve("https://c.example/end", "End", "Done.\n");
     for i in 0..6 {
@@ -170,6 +178,7 @@ fn redirect_loop<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-08-1
 fn unreadable_rules<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     web.rules("r.example", 503, "");
     web.serve("https://r.example/a", "R", "Ruled.\n");

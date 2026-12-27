@@ -46,6 +46,7 @@ fn rig() -> Rig {
         egress: Some(web),
         search: None,
         surface: Some(surface),
+        deny: Vec::new(),
     };
     let mut cfg = memory_config();
     cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;

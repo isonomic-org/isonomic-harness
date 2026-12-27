@@ -12,6 +12,7 @@ fn text_of<B: Bench>(web: &B, url: &str, html: &str) -> crate::web::Page {
     read_any(web, url).expect("a page")
 }
 
+// T-WEB-06-1
 fn hidden<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     let html = concat!(
         "<h1>T</h1><p>Seen</p><p hidden>H1</p><p style=\"display: none\">H2</p>",
@@ -61,10 +62,13 @@ fn main_first<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-11-1
 fn script_shell<B: Bench>(web: &Arc<B>) -> Option<&'static str> {
-    let html = "<html><body><div id=\"root\"></div><script src=\"/app.js\"></script></body></html>";
+    let html =
+        "<html><body><div id=\"root\">Loading</div><script src=\"/app.js\"></script></body></html>";
     let page = text_of(&**web, "https://shell.example/", html);
     assert!(page.needs_scripts);
+    assert_eq!(page.text.trim_end(), "Loading");
     None
 }
 

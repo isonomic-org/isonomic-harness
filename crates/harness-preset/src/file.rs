@@ -21,6 +21,7 @@ pub struct PresetFile {
     pub display: DisplayFile,
     pub ask: AskFile,
     pub kits: KitsFile,
+    pub web: WebTable,
     pub skills: SkillsFile,
     pub memory: MemoryFile,
     pub capture: CaptureFile,
@@ -92,6 +93,16 @@ impl Default for ToolsFile {
 pub struct KitsFile {
     #[serde(rename = "use")]
     pub kits: Vec<String>,
+}
+
+/// `[web]`: the sites the web and browser kits may and may not go to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct WebTable {
+    /// Hosts the kits may go to; empty means any public host.
+    pub allow: Vec<String>,
+    /// Hosts the kits never go to.
+    pub deny: Vec<String>,
 }
 
 /// `[skills]`.

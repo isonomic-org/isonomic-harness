@@ -91,7 +91,7 @@ pub const WEB_SPECS: &[KitSpec] = &[
         ScopeKind::Folder,
         Concurrency::Serial,
         false,
-        7,
+        2,
     ),
 ];
 

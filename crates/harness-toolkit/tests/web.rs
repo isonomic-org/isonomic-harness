@@ -49,6 +49,9 @@ const HITS: &[(&str, &str, &str)] = &[
 #[test]
 fn the_fake_search_passes_the_contract() {
     contract::search(&FakeSearch::new(HITS), "tea");
+    let ran = contract::search_rows(|| FakeSearch::new(&[]));
+    ran.assert_complete(contract::SEARCH_ROWS, &[]);
+    assert_eq!(ran.rows, contract::SEARCH_ROWS);
 }
 
 struct Kit {

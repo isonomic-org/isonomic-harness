@@ -22,6 +22,7 @@ pub(super) fn canary<S: SearchBench>(s: &Arc<S>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-10-2
 pub(super) fn recency_and_five<S: SearchBench + 'static>(s: &Arc<S>) -> Option<&'static str> {
     let hits: Vec<(String, String)> = (1..=8)
         .map(|i| (format!("Tea {i}"), format!("https://tea{i}.example/")))
@@ -45,6 +46,7 @@ pub(super) fn recency_and_five<S: SearchBench + 'static>(s: &Arc<S>) -> Option<&
     assert!(!text.contains("6. "), "{text}");
     let last = s.calls().pop().expect("the provider was called");
     assert_eq!((last.0.as_str(), last.2), ("tea", Some(Recent::Week)));
-    assert!(last.1 >= 5);
+    assert_eq!(last.1, 5);
+    assert_eq!(s.calls().len(), 1);
     None
 }

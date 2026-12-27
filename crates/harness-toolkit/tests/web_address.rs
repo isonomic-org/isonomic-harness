@@ -372,3 +372,95 @@ fn a_fetcher_that_looks_the_name_up_again_fails_the_contract() {
     let case = "a_name_pointed_elsewhere_after_the_check_the_read_still_goes";
     assert!(text.starts_with(case), "{text}");
 }
+
+// T-WEB-01-1
+#[test]
+fn parse_upgrades_plain_http_and_bare_hosts() {
+    for given in ["http://Example.org/a#x", "example.org/a"] {
+        let p = parse(given).expect("upgraded");
+        assert_eq!(p.url, "https://example.org/a", "{given}");
+        assert_eq!(p.host, "example.org");
+        assert_eq!(p.port.unwrap_or(443), 443);
+        assert!(p.upgraded);
+    }
+}
+
+// T-WEB-01-2
+#[test]
+fn parse_refuses_addresses_over_2048_bytes() {
+    let long = format!("https://example.org/{}", "a".repeat(2029));
+    assert_eq!(long.len(), 2049);
+    assert_eq!(parse(&long).map_err(|e| e.code), Err("tool.input"));
+    let fits = format!("https://example.org/{}", "a".repeat(2028));
+    assert!(parse(&fits).is_ok());
+}
+
+// T-WEB-01-3
+#[test]
+fn parse_never_panics_and_is_idempotent() {
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let pieces = [
+        "https://",
+        "http://",
+        "example.org",
+        ":8443",
+        "/a",
+        "?q=1",
+        "#f",
+        "@",
+        "%2e",
+        "。",
+        "[::1]",
+        " ",
+        "\\",
+        "\u{0}",
+    ];
+    for round in 0..4000 {
+        let mut bytes: Vec<u8> = Vec::new();
+        let n = (next() % 4097) as usize;
+        while bytes.len() < n {
+            match next() % 3 {
+                0 => bytes.push((next() % 256) as u8),
+                _ => bytes.extend(pieces[(next() % pieces.len() as u64) as usize].as_bytes()),
+            }
+            if round % 2 == 0 && bytes.len() > 64 {
+                break;
+            }
+        }
+        bytes.truncate(n.max(1).min(bytes.len()));
+        let text = String::from_utf8_lossy(&bytes);
+        if let Ok(p) = parse(&text) {
+            let again = parse(&p.url).expect("a normal form parses");
+            assert_eq!(
+                (&again.url, &again.host, again.port),
+                (&p.url, &p.host, p.port)
+            );
+            assert!(!again.upgraded, "{text:?}");
+        }
+    }
+}
+
+// T-WEB-02-3
+#[test]
+fn public_v4_table_covers_special_ranges() {
+    use harness_toolkit::web::address::public_v4;
+    let given = [
+        "100.64.0.1",
+        "169.254.169.254",
+        "198.18.0.1",
+        "192.0.0.8",
+        "224.0.0.1",
+        "93.184.216.34",
+    ];
+    let got: Vec<bool> = given
+        .iter()
+        .map(|a| public_v4(v4(a).expect("an address")))
+        .collect();
+    assert_eq!(got, [false, false, false, false, false, true]);
+}

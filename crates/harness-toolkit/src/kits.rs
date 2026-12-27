@@ -28,6 +28,7 @@ impl Kit for WebKit {
             if let Event::User(user) = &e.event {
                 Kit::heard(self, session, &user.content);
             }
+            self.logged(session, e);
         }
     }
 

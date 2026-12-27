@@ -240,6 +240,11 @@ pub struct WebOpen {
 #[derive(Default)]
 pub(crate) struct State {
     said: Vec<String>,
+    /// The preset's site lists, before the person's are added.
+    base: SiteRules,
+    /// Calls logged with the reads-private effect, whose results are
+    /// learned when they are logged.
+    private_calls: Vec<harness_core::CallId>,
     pub(crate) open: WebOpen,
     pub(crate) cache: PageCache,
     pub(crate) window: Window,
@@ -272,6 +277,8 @@ pub struct WebKit {
     pub(crate) files: Option<Arc<dyn FileSystem>>,
     pub(crate) grants: Option<Arc<dyn Grants>>,
     state: Mutex<BTreeMap<SessionId, State>>,
+    /// The person's own refused sites.
+    person: Mutex<Vec<String>>,
     pub(crate) kept: Kept<Resolved>,
     /// The kit itself, for its tools when the host asks for them.
     me: std::sync::Weak<WebKit>,
@@ -300,6 +307,7 @@ impl WebKit {
             files,
             grants,
             state: Mutex::default(),
+            person: Mutex::default(),
             kept: Kept::default(),
             me: me.clone(),
         })
@@ -336,9 +344,29 @@ impl WebKit {
         f(self.all().entry(session.clone()).or_default())
     }
 
-    /// The session was opened or loaded with these settings.
+    /// The session was opened or loaded with these settings; the
+    /// person's refused sites are added to its site lists.
     pub fn opened(&self, session: &SessionId, open: WebOpen) {
-        self.with(session, |s| s.open = open);
+        let person = self
+            .person
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        self.with(session, |s| {
+            s.base = open.sites.clone();
+            s.open = open;
+            s.open.sites = s.base.with_denied_lenient(&person);
+        });
+    }
+
+    /// The person's refused sites are now `deny`, for every session from
+    /// its next call. A bad pattern is dropped; the host checks them first.
+    pub fn set_person_deny(&self, deny: Vec<String>) {
+        let mut all = self.all();
+        for s in all.values_mut() {
+            s.open.sites = s.base.with_denied_lenient(&deny);
+        }
+        *self.person.lock().unwrap_or_else(|e| e.into_inner()) = deny;
     }
 
     /// The session's site lists (empty rules when never opened).
@@ -381,6 +409,32 @@ impl WebKit {
     /// which are then never sent in an address.
     pub fn saw_private(&self, session: &SessionId, text: &str) {
         self.with(session, |s| s.private.learn(text));
+    }
+
+    /// An event of `session` was logged, or read back on load: a result of
+    /// a call that reads private data teaches its long values.
+    pub fn logged(&self, session: &SessionId, e: &harness_core::SessionEvent) {
+        use harness_core::{Block, Effect, Event};
+        match &e.event {
+            Event::ToolCall(c) if c.effects.contains(&Effect::ReadsPrivateData) => {
+                self.with(session, |s| {
+                    s.private_calls.push(c.call.clone());
+                    let over = s.private_calls.len().saturating_sub(SAID);
+                    s.private_calls.drain(..over);
+                });
+            }
+            Event::ToolResult(r) => self.with(session, |s| {
+                if let Some(i) = s.private_calls.iter().position(|c| *c == r.call) {
+                    s.private_calls.remove(i);
+                    for b in &r.content {
+                        if let Block::Text { text } = b {
+                            s.private.learn(text);
+                        }
+                    }
+                }
+            }),
+            _ => {}
+        }
     }
 
     /// These sessions were purged: what they wrote, read, learned and

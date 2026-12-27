@@ -1,0 +1,3 @@
+See [the guide](https://pages.example/docs/start), [the next page](https://pages.example/links/next.html), [another site](https://other.example/x) and [the top](https://pages.example/links/index.html#top).
+
+No address

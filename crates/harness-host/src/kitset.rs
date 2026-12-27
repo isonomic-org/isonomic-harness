@@ -25,7 +25,18 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
         kits.push(FilesKit::new(fs.clone()));
     }
     if let Some(egress) = &deps.web.egress {
-        kits.push(WebKit::new(egress.clone(), deps.web.search.clone()));
+        let files = deps
+            .files
+            .clone()
+            .map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>);
+        let kit = WebKit::with_files(
+            egress.clone(),
+            deps.web.search.clone(),
+            files,
+            deps.grants.clone(),
+        );
+        kit.set_person_deny(deps.web.deny.clone());
+        kits.push(kit);
     }
     if let Some(surface) = &deps.web.surface {
         kits.push(Arc::new(BrowserKit::new(surface.clone())));
@@ -163,6 +174,7 @@ impl Inner {
     /// holds.
     pub(crate) fn heard(&self, session: &SessionId, outs: &[Output]) {
         self.live.done(session, outs);
+        self.web_logged(session, outs);
         for o in outs {
             if let Output::Event(
                 e @ SessionEvent {

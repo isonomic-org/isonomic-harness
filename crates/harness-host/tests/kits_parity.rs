@@ -129,6 +129,7 @@ fn rig(legacy: bool) -> Rig {
                 egress: Some(web),
                 search: Some(search),
                 surface: Some(surface),
+                deny: Vec::new(),
             },
             false => WebDeps::default(),
         },

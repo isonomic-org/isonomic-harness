@@ -40,6 +40,7 @@ fn save_url<B: Bench + 'static>(
     run_tool(tool, &input, &ctx(0, true))
 }
 
+// T-WEB-13-1
 fn writes<B: Bench + 'static>(web: &Arc<B>) -> Option<&'static str> {
     let Some((fs, place)) = into(&**web, "report.pdf") else {
         return Some(NEEDS);
@@ -55,6 +56,7 @@ fn writes<B: Bench + 'static>(web: &Arc<B>) -> Option<&'static str> {
     None
 }
 
+// T-WEB-13-2
 fn over_limit<B: Bench + 'static>(web: &Arc<B>) -> Option<&'static str> {
     let Some((fs, place)) = into(&**web, "big.bin") else {
         return Some(NEEDS);

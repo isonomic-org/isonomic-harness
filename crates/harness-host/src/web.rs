@@ -2,14 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The web and browser kits in the host (`docs/kits-web.md`): the
-//! services the engine may give through the deprecated `Deps.web`, and
-//! the names no app's tool may take.
+//! services the engine may give through the deprecated `Deps.web`, what a
+//! session's kits are told when it is opened or loaded (its site lists,
+//! whether `page_open` is offered, the values private results showed),
+//! the person's own refused sites, and the names no app's tool may take.
 
+use crate::host::{Host, Inner};
+use crate::types::*;
+use crate::user_actions::Target;
+use harness_core::future::BoxFuture;
+use harness_core::kits::sites::check_sites;
 use harness_core::kits::SCREEN_NAMES;
-use harness_core::ToolSpec;
+use harness_core::{SessionEvent, SessionId, ToolSpec};
+use harness_loop::Output;
+use harness_policy::UserActionToken;
+use harness_preset::Preset;
 use harness_toolkit::browser::Surface;
-use harness_toolkit::web::{Egress, SearchProvider};
+use harness_toolkit::web::{Egress, SearchProvider, SiteRules, WebKit, WebOpen};
 use std::sync::Arc;
+
+type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
 /// The services behind the web and browser kits. Each is optional: a
 /// host without one registers none of its tools, so they are never
@@ -23,6 +35,9 @@ pub struct WebDeps {
     pub search: Option<Arc<dyn SearchProvider>>,
     /// A browser, for the page tools; `None` registers none of them.
     pub surface: Option<Arc<dyn Surface>>,
+    /// The person's own refused sites at start; changed with
+    /// [`Host::set_web_deny`].
+    pub deny: Vec<String>,
 }
 
 /// The first spec that takes a name kept for computer control, which no
@@ -30,4 +45,78 @@ pub struct WebDeps {
 pub(crate) fn kept_name(specs: &[ToolSpec]) -> Option<&str> {
     let kept = |s: &&ToolSpec| SCREEN_NAMES.contains(&s.name.as_str());
     specs.iter().find(kept).map(|s| s.name.as_str())
+}
+
+impl Inner {
+    /// The web kit, when the host has one.
+    pub(crate) fn web_kit(&self) -> Option<&WebKit> {
+        self.kits
+            .iter()
+            .find_map(|k| k.as_any()?.downcast_ref::<WebKit>())
+    }
+
+    /// A session was created or loaded, or forked from `from`: every kit
+    /// opens it, and the web kit learns its site lists and whether
+    /// `page_open` is offered.
+    pub(crate) fn open_kits(
+        &self,
+        session: &SessionId,
+        from: Option<&SessionId>,
+        log: &[SessionEvent],
+        (preset, cfg): (&Preset, &harness_loop::Config),
+    ) {
+        self.opened(session, from, log);
+        if let Some(kit) = self.web_kit() {
+            // A preset with a bad pattern never loads, so this holds.
+            let sites = SiteRules::new(&preset.web.allow, &preset.web.deny).unwrap_or_default();
+            let offered = |t: &ToolSpec| t.name == "page_open";
+            let browser = cfg.tools.iter().chain(&cfg.findable).any(offered);
+            kit.opened(session, WebOpen { sites, browser });
+        }
+    }
+
+    /// What a session's loop gave: the web kit sees every logged event,
+    /// so a result that read private data teaches its values.
+    pub(crate) fn web_logged(&self, session: &SessionId, outs: &[Output]) {
+        let Some(kit) = self.web_kit() else {
+            return;
+        };
+        for o in outs {
+            if let Output::Event(e) = o {
+                kit.logged(session, e);
+            }
+        }
+    }
+}
+
+impl Host {
+    /// Replace the person's refused sites, for every session from its
+    /// next call. `session` is the one the person changed them in, which
+    /// the token was minted for. Errors: `MissingUserAction` without a
+    /// token for [`Target::WebDeny`]; `InvalidInput` with the text of a
+    /// bad pattern.
+    pub fn set_web_deny<'a>(
+        &'a self,
+        caller: &'a Caller,
+        session: &'a SessionId,
+        deny: Vec<String>,
+        token: &'a UserActionToken,
+    ) -> Fut<'a, ()> {
+        let me = self.0.clone();
+        Box::pin(async move {
+            me.load(caller, session).await?;
+            if !me
+                .deps
+                .scopes
+                .verify_action(caller, token, session, &Target::WebDeny)
+            {
+                return Err(HostError::MissingUserAction);
+            }
+            check_sites(&deny, "deny").map_err(HostError::InvalidInput)?;
+            if let Some(kit) = me.web_kit() {
+                kit.set_person_deny(deny);
+            }
+            Ok(())
+        })
+    }
 }
