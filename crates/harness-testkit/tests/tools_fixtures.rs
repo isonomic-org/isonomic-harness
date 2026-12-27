@@ -95,7 +95,7 @@ fn tools_find_fixture_keeps_one_tool_list() {
     let all = requests(&f);
     assert_eq!(all.len(), 5);
     let line = "More tools through find_tool: write_file, edit_file, move_path, trash_path, \
-                undo_change, process_read, process_stop.";
+                undo_change, process_read, process_stop, process_write.";
     for r in &all {
         let names: Vec<&str> = r.tools.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(names, shown);

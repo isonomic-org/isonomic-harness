@@ -33,6 +33,10 @@
     {"fixture": "faults-model", "digest": "8691f3ac376b7c84", "release": "0.1.0", "reason": "a call whose input text ends early is answered as cut off"},
     {"fixture": "tools-contract", "digest": "6efee080770b6ad7", "release": "0.1.0", "reason": "new: a shell result whose meta holds an exit code, which no model request carries"},
     {"fixture": "tools-coerce", "digest": "a652ede559962e06", "release": "0.1.0", "reason": "new: a call whose input is coerced to its schema, logged as the model wrote it, and a tool name repaired"},
-    {"fixture": "tools-find", "digest": "1f500517540ea78c", "release": "0.1.0", "reason": "new: tools left out by bytes named in the system text, found and run through find_tool under one tool list"}
+    {"fixture": "tools-find", "digest": "1f500517540ea78c", "release": "0.1.0", "reason": "new: tools left out by bytes named in the system text, found and run through find_tool under one tool list"},
+    {"fixture": "tools-contract", "digest": "8dfcc608d2f794dc", "release": "0.1.0", "reason": "the shell specs gain process_write, input and waits"},
+    {"fixture": "tools-find", "digest": "a0f777b29edd84fa", "release": "0.1.0", "reason": "process_write joins the shell tools that find_tool offers"},
+    {"fixture": "kits-shell", "digest": "d93a6fe82d334e64", "release": "0.1.0", "reason": "the shell specs gain process_write, input and waits, and the first result of a session names the process limits"},
+    {"fixture": "kits-shell-input", "digest": "7f957cc364362db6", "release": "0.1.0", "reason": "new: the process events of schema revision 5, input to a running command, a notice of a process that ended, a password left to the person and a cut result kept"}
   ]
 }

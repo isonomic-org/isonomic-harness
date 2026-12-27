@@ -31,6 +31,7 @@
 //! | tools-contract | A shell result whose meta holds an exit code, which no model request carries |
 //! | tools-coerce | A call whose input is coerced to its schema and logged as the model wrote it, and a tool name repaired |
 //! | tools-find | Tools left out by bytes named in the system text, found and run through find_tool, with one tool list |
+//! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
 mod asks;
@@ -49,6 +50,7 @@ mod kits_files_read;
 mod kits_files_write;
 mod kits_offer;
 pub mod kits_shell;
+mod kits_shell_input;
 pub mod kits_web;
 mod long_thread;
 pub mod memory;
@@ -119,7 +121,17 @@ pub fn all() -> Vec<Fixture> {
         tools_contract(),
         tools_coerce(),
         tools_find(),
+        kits_shell_input(),
     ]
+}
+
+/// kits-shell-input.
+pub fn kits_shell_input() -> Fixture {
+    Fixture {
+        name: "kits-shell-input",
+        committed: true,
+        events: kits_shell_input::record(),
+    }
 }
 
 /// tools-contract.

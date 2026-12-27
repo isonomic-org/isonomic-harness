@@ -22,10 +22,10 @@ use harness_core::*;
 
 /// What `find_tool {query: "write a file"}` answers over [`left_out`].
 pub const HITS: &str = "write_file: Create or replace a text file with the whole text, or add text to its end.; fields: path string required, text string required, append boolean\n\
+process_write: Send text and a key (enter, none, tab, escape, up, down, ctrl-c, ctrl-d) to the input of a running process.; fields: process string required, key string, text string\n\
 edit_file: Replace one place in a text file. find must match one place; if not, give more lines.; fields: path string required, find string required, replace string required\n\
 trash_path: Move a file or folder to the Trash, where the person can get it back.; fields: path string required\n\
 move_path: Move or rename a file or folder inside one linked folder. Never replaces what is there.; fields: from string required, to string required\n\
-undo_change: Undo a change this chat made to a file or folder: the latest one at path, or the latest of all if path is empty.; fields: path string required\n\
 Run one with use and input.";
 
 fn find_tool() -> ToolSpec {
