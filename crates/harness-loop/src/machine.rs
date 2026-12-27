@@ -60,6 +60,8 @@ pub struct Session {
     pub(crate) compact_mark: bool,
     /// The captures that listen, or whose text is not yet typed.
     pub(crate) captures: Vec<crate::capture::Capture>,
+    /// Engine notices held while a step is open (`notice.rs`).
+    pub(crate) notices: Vec<Event>,
 }
 
 impl Session {
@@ -252,6 +254,7 @@ impl Session {
             }
             Input::ToolProgress { call, text } => self.tool_progress(call, text),
             Input::Capture(c) => self.capture(c),
+            Input::Notice(event) => self.notice(event),
         }
         std::mem::take(&mut self.out)
     }
