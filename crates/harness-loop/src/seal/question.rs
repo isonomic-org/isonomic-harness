@@ -16,12 +16,50 @@ use harness_tools::QuestionSpec;
 struct Waiting {
     turn: TurnId,
     turn_started: Millis,
+    /// The turn's steps as its step limit counts them.
     steps: u32,
+    /// Whether the turn has made a summary step.
+    summarized: bool,
+    /// What the turn and its open step have used so far.
+    usage: (Usage, Usage),
     step: StepId,
     step_started: Millis,
     calls: Vec<ToolCall>,
     call: CallId,
     question: Question,
+}
+
+/// What an event says was used: an attempt's or a reply's usage.
+fn used(e: &SessionEvent) -> Usage {
+    let u = match &e.event {
+        Event::Attempt(a) => a.usage,
+        Event::Assistant(a) => a.usage,
+        _ => None,
+    };
+    u.unwrap_or_default()
+}
+
+/// The turn's steps as the step limit counts them: reply steps, but not
+/// the one that asks again after the model server found the context too
+/// long (`Turn::free_step`).
+fn counted_steps(turn_events: &[&SessionEvent]) -> (u32, bool) {
+    let (mut steps, mut summarized, mut free) = (0, false, false);
+    for e in turn_events {
+        match &e.event {
+            Event::StepStart(s) if s.purpose == Purpose::Summary => summarized = true,
+            Event::StepStart(s) if s.purpose == Purpose::Reply => {
+                if !std::mem::take(&mut free) {
+                    steps += 1;
+                }
+            }
+            Event::Attempt(a) => {
+                let code = a.error.as_ref().map(|e| e.code.as_str());
+                free = code == Some(runtime::errors::CONTEXT_OVERFLOW) && a.will_retry;
+            }
+            _ => {}
+        }
+    }
+    (steps, summarized)
 }
 
 /// The waiting question of the session's open turn, when that turn can go
@@ -46,7 +84,6 @@ fn waiting(own: &[&SessionEvent]) -> Option<Waiting> {
     let mut calls = Vec::new();
     let mut open: Vec<CallId> = Vec::new();
     let mut questions: Vec<Question> = Vec::new();
-    let mut approvals = 0i32;
     for e in step_events {
         match &e.event {
             Event::StepEnd(_) => return None,
@@ -57,8 +94,6 @@ fn waiting(own: &[&SessionEvent]) -> Option<Waiting> {
             Event::ToolResult(r) => open.retain(|c| c != &r.call),
             Event::Question(q) => questions.push(q.clone()),
             Event::Answer(a) => questions.retain(|q| q.question != a.question),
-            Event::ApprovalRequest(_) => approvals += 1,
-            Event::ApprovalDecision(_) => approvals -= 1,
             _ => {}
         }
     }
@@ -66,17 +101,19 @@ fn waiting(own: &[&SessionEvent]) -> Option<Waiting> {
     let [question] = questions.as_slice() else {
         return None;
     };
-    if approvals > 0 || question.call.as_ref() != Some(call) {
+    // A call waiting on an approval has no result either, so the one
+    // open call being the asked one leaves no approval open.
+    if question.call.as_ref() != Some(call) {
         return None;
     }
-    let steps = turn_events
-        .iter()
-        .filter(|e| matches!(e.event, Event::StepStart(_)))
-        .count() as u32;
+    let (steps, summarized) = counted_steps(turn_events);
+    let sum = |es: &[&SessionEvent]| es.iter().fold(Usage::default(), |u, e| u.plus(used(e)));
     Some(Waiting {
         turn,
         turn_started: turn_events[0].at,
         steps,
+        summarized,
+        usage: (sum(turn_events), sum(step_events)),
         step,
         step_started: step_events[0].at,
         calls,
@@ -104,14 +141,22 @@ impl Session {
             multiple: w.question.multiple,
             free_text: w.question.free_text,
         };
+        let (turn_usage, step_usage) = w.usage;
         let calls = Calls::waiting_on(
-            (w.step, w.step_started),
+            (w.step, w.step_started, step_usage),
             w.calls,
             (w.call, w.question.question, spec),
             self.now,
         );
-        let mut turn = Turn::open(w.turn, w.turn_started, None);
+        let mut turn = Turn::open(w.turn.clone(), w.turn_started, None);
         turn.steps = w.steps;
+        turn.summarized = w.summarized;
+        turn.usage = turn_usage;
+        turn.meter.add(&turn_usage);
+        for _ in 0..w.steps {
+            turn.meter.step();
+        }
+        turn.repeats = crate::repeat::Record::from_log(&self.events, &w.turn);
         turn.phase = Phase::Tools(calls);
         self.turn = Some(turn);
         true
@@ -123,5 +168,63 @@ impl Session {
             return Vec::new();
         };
         c.questions()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(event: Event) -> SessionEvent {
+        SessionEvent {
+            session: SessionId::from("ses_0001"),
+            seq: 1,
+            at: 0,
+            turn: Some(TurnId::from("trn_0001")),
+            step: None,
+            event,
+        }
+    }
+
+    fn start(purpose: Purpose) -> SessionEvent {
+        event(Event::StepStart(StepStart {
+            purpose,
+            model: "m".into(),
+            params: Params {
+                max_output_tokens: 1,
+                reasoning: Reasoning::Off,
+                options: Default::default(),
+            },
+            tools: None,
+            memory_policy: None,
+        }))
+    }
+
+    fn overflow(will_retry: bool) -> SessionEvent {
+        event(Event::Attempt(Attempt {
+            outcome: AttemptOutcome::Error,
+            error: Some(ErrorInfo::new(runtime::errors::CONTEXT_OVERFLOW, "long")),
+            content: Vec::new(),
+            usage: None,
+            retry: 0,
+            will_retry,
+        }))
+    }
+
+    #[test]
+    fn steps_count_as_the_step_limit_counts_them() {
+        let events = [
+            start(Purpose::Reply),
+            start(Purpose::Reply),
+            overflow(true),
+            start(Purpose::Summary),
+            start(Purpose::Reply),
+            start(Purpose::Reply),
+        ];
+        let refs: Vec<&SessionEvent> = events.iter().collect();
+        // The reply step after the overflow is free; a summary is not a step.
+        assert_eq!(counted_steps(&refs), (3, true));
+        let refs: Vec<&SessionEvent> = events[..2].iter().collect();
+        assert_eq!(counted_steps(&refs), (2, false));
     }
 }

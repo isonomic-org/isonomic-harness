@@ -125,3 +125,65 @@ fn a_question_beside_a_call_with_no_result_is_sealed_as_before() {
     });
     assert_eq!(end.map(|t| t.stop), Some(TurnStop::Interrupted));
 }
+
+/// The usage each `step.end` and the `turn.end` of a session recorded.
+fn usages(m: &MemoryHost, s: &SessionId) -> (Vec<Option<Usage>>, Option<Usage>) {
+    let mut steps = Vec::new();
+    let mut turn = None;
+    for e in m.log(s) {
+        match e.event {
+            Event::StepEnd(x) => steps.push(x.usage),
+            Event::TurnEnd(x) => turn = Some(x.usage),
+            _ => {}
+        }
+    }
+    (steps, turn)
+}
+
+/// Ask, maybe restart, then answer; the host the turn ended on.
+fn answered(restarted: bool) -> (MemoryHost, SessionId) {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let s = asking(&m, &a);
+    let m = if restarted { restart(m) } else { m };
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let q = m.block_on(m.host.open_session(&a, &s)).unwrap().questions[0].clone();
+    m.model.text("Noted.");
+    let answer = AnswerInput {
+        selected: Vec::new(),
+        text: Some("This one.".into()),
+        skipped: false,
+    };
+    let t = Some(m.answer_action(&a, &s, &q));
+    m.block_on(m.host.answer_question(&a, &s, &q, answer, t))
+        .unwrap();
+    (m, s)
+}
+
+#[test]
+fn a_restart_hands_back_no_usage_of_the_waiting_turn() {
+    let (live, s1) = answered(false);
+    let (after, s2) = answered(true);
+    assert_eq!(usages(&live, &s1), usages(&after, &s2));
+}
+
+#[test]
+fn a_turn_kept_waiting_can_be_stopped() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let s = asking(&m, &a);
+    let m = restart(m);
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    m.block_on(m.host.cancel(&a, &s)).unwrap();
+    let open = m.block_on(m.host.open_session(&a, &s)).unwrap();
+    assert!(open.questions.is_empty());
+    let end = m.log(&s).into_iter().rev().find_map(|e| match e.event {
+        Event::TurnEnd(t) => Some(t),
+        _ => None,
+    });
+    assert_eq!(end.map(|t| t.stop), Some(TurnStop::Cancelled));
+    assert_eq!(
+        (count(&m, &s, "tool.call"), count(&m, &s, "tool.result")),
+        (2, 2)
+    );
+}

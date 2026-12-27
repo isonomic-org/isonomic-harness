@@ -60,7 +60,7 @@ impl Calls {
     /// recorded, in one batch already dispatched, every one done but the
     /// asked one, which waits for its answer.
     pub(crate) fn waiting_on(
-        (step, started): (StepId, Millis),
+        (step, started, usage): (StepId, Millis, Usage),
         records: Vec<ToolCall>,
         (asked, question, spec): (CallId, QuestionId, QuestionSpec),
         now: Millis,
@@ -86,7 +86,7 @@ impl Calls {
         Calls {
             step,
             started,
-            usage: Usage::default(),
+            usage,
             batches: vec![batch],
             next: 1,
             driving: false,
