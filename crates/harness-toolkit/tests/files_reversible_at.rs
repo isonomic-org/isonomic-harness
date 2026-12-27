@@ -9,7 +9,7 @@
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_toolkit::files::{
-    files_kit, ChangeId, Entry, FileSystem, FsResult, Hit, Linked, MemoryFs, Place,
+    ChangeId, Entry, FileSystem, FilesKit, FsResult, Hit, Linked, MemoryFs, Place,
 };
 use harness_tools::{Tool, ToolCtx, ToolOutput};
 use std::sync::Arc;
@@ -30,6 +30,7 @@ impl FileSystem for KeepsSmall {
     fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>> {
         self.0.read(at, max)
     }
+    #[allow(deprecated)]
     fn search<'a>(
         &'a self,
         at: &'a Place,
@@ -100,7 +101,7 @@ fn args<const N: usize>(pairs: [(&str, &str); N]) -> Value {
 }
 
 fn tools(fs: Arc<dyn FileSystem>) -> Vec<Arc<dyn Tool>> {
-    files_kit(fs)
+    FilesKit::new(fs).tools()
 }
 
 fn find<'a>(tools: &'a [Arc<dyn Tool>], name: &str) -> &'a Arc<dyn Tool> {
@@ -185,6 +186,7 @@ impl FileSystem for BySize {
     fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>> {
         self.0.read(at, max)
     }
+    #[allow(deprecated)]
     fn search<'a>(
         &'a self,
         at: &'a Place,
@@ -292,6 +294,7 @@ impl FileSystem for Told {
     fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>> {
         self.fs.read(at, max)
     }
+    #[allow(deprecated)]
     fn search<'a>(
         &'a self,
         at: &'a Place,

@@ -99,15 +99,15 @@
   "files": {
     "specs": [
       {
-        "bytes": 296,
+        "bytes": 362,
         "name": "list_dir"
       },
       {
-        "bytes": 325,
+        "bytes": 350,
         "name": "read_file"
       },
       {
-        "bytes": 374,
+        "bytes": 396,
         "name": "search_files"
       },
       {
@@ -115,7 +115,7 @@
         "name": "write_file"
       },
       {
-        "bytes": 342,
+        "bytes": 397,
         "name": "edit_file"
       },
       {
@@ -131,7 +131,7 @@
         "name": "undo_change"
       }
     ],
-    "total": 2422
+    "total": 2590
   },
   "runtime": {
     "specs": [

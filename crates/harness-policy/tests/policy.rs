@@ -261,6 +261,7 @@ fn approvals_book() {
 fn typed_confirmation_only_for_what_cannot_be_undone_and_no_grant_allows() {
     use harness_core::access::{Access, GrantAnswer, Scope};
     let access = |reversible: bool| Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "fld_1".into(),

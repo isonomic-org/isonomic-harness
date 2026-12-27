@@ -91,20 +91,20 @@
       "sessions": 8
     },
     {
-      "bytes": 16715,
+      "bytes": 16932,
       "committed": true,
       "events": 51,
       "file": "kits-files-read.jsonl",
-      "fnv1a64": "9e154b53b318a419",
+      "fnv1a64": "311c3457a16094ae",
       "name": "kits-files-read",
       "sessions": 1
     },
     {
-      "bytes": 22694,
+      "bytes": 23058,
       "committed": true,
       "events": 73,
       "file": "kits-files-write.jsonl",
-      "fnv1a64": "9ef754e218a4f75a",
+      "fnv1a64": "cbfd1029e79e96fb",
       "name": "kits-files-write",
       "sessions": 1
     },
@@ -127,11 +127,11 @@
       "sessions": 1
     },
     {
-      "bytes": 19764,
+      "bytes": 19877,
       "committed": true,
       "events": 72,
       "file": "kits-web.jsonl",
-      "fnv1a64": "e333384b886b1f29",
+      "fnv1a64": "8816c38c5f460c0e",
       "name": "kits-web",
       "sessions": 1
     },
@@ -217,20 +217,20 @@
       "sessions": 1
     },
     {
-      "bytes": 7916,
+      "bytes": 8133,
       "committed": true,
       "events": 19,
       "file": "tools-coerce.jsonl",
-      "fnv1a64": "a652ede559962e06",
+      "fnv1a64": "3fd43a78649d80bd",
       "name": "tools-coerce",
       "sessions": 1
     },
     {
-      "bytes": 11587,
+      "bytes": 11762,
       "committed": true,
       "events": 35,
       "file": "tools-find.jsonl",
-      "fnv1a64": "a0f777b29edd84fa",
+      "fnv1a64": "e0b9ca9dd34fc10e",
       "name": "tools-find",
       "sessions": 1
     },

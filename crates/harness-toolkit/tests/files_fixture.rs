@@ -11,7 +11,7 @@ use harness_core::access::Access;
 use harness_core::*;
 use harness_testkit::fixtures::{kits_files as seed, kits_files_read, kits_files_write, Fixture};
 use harness_toolkit::files::contract::wait;
-use harness_toolkit::files::{files_kit, MemoryFs};
+use harness_toolkit::files::{FilesKit, MemoryFs};
 use harness_tools::{ToolCtx, ToolDone};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ fn replay(fixture: Fixture) -> (usize, Arc<MemoryFs>) {
     for (folder, path, body) in seed::SEED {
         fs.put(folder, path, body);
     }
-    let tools = files_kit(fs.clone());
+    let tools = FilesKit::new(fs.clone()).tools();
     let mut open: HashMap<CallId, (ToolCall, ToolCtx, Result<Access, ToolDone>)> = HashMap::new();
     let mut checked = 0;
     for e in fixture.events {

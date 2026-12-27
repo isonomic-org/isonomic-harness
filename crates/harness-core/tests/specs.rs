@@ -297,9 +297,9 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");
-    assert_eq!(files_errors::ALL.len(), 16);
+    assert_eq!(files_errors::ALL.len(), 25);
     assert_eq!(files_errors::ALL[0], files_errors::NOT_LINKED);
-    assert_eq!(*files_errors::ALL.last().unwrap(), files_errors::CHANGED);
+    assert_eq!(*files_errors::ALL.last().unwrap(), files_errors::NOT_KEPT);
     assert_eq!(web_errors::ALL.len(), 6);
     assert_eq!(shell::errors::ALL.len(), 9);
     assert_eq!(policy_codes::ALL.len(), 8);

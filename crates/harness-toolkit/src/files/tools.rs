@@ -6,15 +6,16 @@
 //! looks a name up a second time; the service checks them again as it
 //! acts. Every result fits the session's cap (invariant 9).
 
+use super::kit::Shared;
 use super::text::clip;
 use super::{resolve, Change, ChangeId, FileSystem, FsError, Place};
 use harness_core::access::{Access, PreviewItem, Scope, Subjects};
-use harness_core::kits::{files_errors as code, kit_spec, KitSpec};
+use harness_core::kits::{files_errors as code, KitSpec};
 use harness_core::offer::KitMember;
 use harness_core::{future::BoxFuture, CallId, Number, Remember, ScopeKind, SessionId, Value};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The default result cap, in bytes, when the capability table gives none.
 pub const DEFAULT_CAP: usize = 8 * 1024;
@@ -22,6 +23,8 @@ pub const DEFAULT_CAP: usize = 8 * 1024;
 pub const MIN_CAP: usize = 1024;
 /// The largest file the tools read whole.
 pub const READ_MAX: usize = 4 * 1024 * 1024;
+/// The largest file the tools read by window.
+pub const WINDOW_MAX: u64 = 64 * 1024 * 1024;
 /// Resolved calls kept at most for one session; its oldest is dropped
 /// first, so one session never drops another's.
 const KEPT: usize = 64;
@@ -37,28 +40,19 @@ type Key = (SessionId, CallId);
 
 /// What `access` resolved for one call: its places, whether its change
 /// keeps what it replaces, and for an undo the change it undoes.
-type Held = (Key, Vec<Place>, bool, Option<Change>);
+pub(crate) type Held = (Key, Vec<Place>, bool, Option<Change>);
 
 /// One files tool.
 pub struct FilesTool {
     spec: &'static KitSpec,
-    fs: Arc<dyn FileSystem>,
-    places: Mutex<VecDeque<Held>>,
+    kit: Arc<Shared>,
 }
 
-/// The files kit over `fs`, in the specs' order.
+/// The files kit over `fs`, in the specs' order. Kept for one release:
+/// use [`FilesKit::new`](super::FilesKit::new) and its tools.
+#[deprecated(note = "use FilesKit")]
 pub fn files_kit(fs: Arc<dyn FileSystem>) -> Vec<Arc<dyn Tool>> {
-    harness_core::kits::FILES_SPECS
-        .iter()
-        .filter_map(|s| kit_spec(s.name))
-        .map(|spec| {
-            Arc::new(FilesTool {
-                spec,
-                fs: fs.clone(),
-                places: Mutex::new(VecDeque::new()),
-            }) as Arc<dyn Tool>
-        })
-        .collect()
+    super::FilesKit::new(fs).tools()
 }
 
 fn text<'a>(input: &'a Value, key: &str) -> &'a str {
@@ -106,6 +100,14 @@ fn item(label: &str, value: impl Into<String>) -> PreviewItem {
 }
 
 impl FilesTool {
+    pub(crate) fn new(spec: &'static KitSpec, kit: Arc<Shared>) -> Self {
+        Self { spec, kit }
+    }
+
+    fn fs(&self) -> &dyn FileSystem {
+        &*self.kit.fs
+    }
+
     fn name(&self) -> &'static str {
         self.spec.name
     }
@@ -125,7 +127,7 @@ impl FilesTool {
     }
 
     fn kept(&self) -> std::sync::MutexGuard<'_, VecDeque<Held>> {
-        self.places.lock().unwrap_or_else(|e| e.into_inner())
+        self.kit.held()
     }
 
     /// Whether the call lists the linked folders themselves.
@@ -135,7 +137,7 @@ impl FilesTool {
 
     /// Resolve the call's paths and check what a change may touch.
     fn places(&self, input: &Value, cx: &ToolCtx) -> Result<Vec<Place>, FsError> {
-        let linked = self.fs.linked(&cx.app);
+        let linked = self.fs().linked(&cx.app);
         let at = |p: &str| resolve(&cx.app, &linked, p);
         let places = match self.name() {
             // Every linked folder, so a read grant on any of them covers
@@ -260,7 +262,7 @@ impl FilesTool {
 
     /// Whether the change can be undone at every place it touches.
     fn undoable(&self, places: &[Place]) -> bool {
-        places.iter().all(|p| self.fs.reversible_at(p))
+        places.iter().all(|p| self.fs().reversible_at(p))
     }
 
     async fn run(&self, input: &Value, cx: &ToolCtx, places: Vec<Place>, keep: bool) -> ToolDone {
@@ -278,13 +280,13 @@ impl FilesTool {
             "edit_file" => self.edit(input, at, &by, cap, keep).await,
             "move_path" => {
                 let to = &places[1];
-                self.fs
+                self.fs()
                     .rename_with(at, to, &by, keep)
                     .await
                     .map(|()| format!("Moved to {}.", clip(&to.logical(), SHOWN_PATH)))
             }
             "trash_path" => self
-                .fs
+                .fs()
                 .trash_with(at, &by, keep)
                 .await
                 .map(|()| format!("Moved {} to the Trash.", clip(&at.logical(), SHOWN_PATH))),
@@ -307,7 +309,7 @@ impl Tool for FilesTool {
     }
 
     fn offered(&self, app: &harness_core::AppId) -> bool {
-        !self.fs.linked(app).is_empty()
+        !self.fs().linked(app).is_empty()
     }
 
     /// The logical path of each place the call touches (both for a move).
@@ -336,6 +338,7 @@ impl Tool for FilesTool {
             // Asked once, before the change: the result says the same.
             let undoable = self.changes() && self.undoable(&places);
             let access = Access {
+                sensitive: false,
                 scope: Scope {
                     kind: ScopeKind::Folder,
                     id: first.folder.clone(),

@@ -25,7 +25,7 @@ impl FilesTool {
         let root = text(input, "path").trim().is_empty();
         let rows: Vec<(String, String)> = if root {
             // By label, so that `after` continues a long listing.
-            let mut linked = self.fs.linked(&cx.app);
+            let mut linked = self.fs().linked(&cx.app);
             linked.sort_by(|a, b| a.label.cmp(&b.label));
             linked
                 .into_iter()
@@ -38,7 +38,7 @@ impl FilesTool {
                 })
                 .collect()
         } else {
-            self.fs
+            self.fs()
                 .list(at)
                 .await?
                 .into_iter()
@@ -102,7 +102,7 @@ impl FilesTool {
         at: &Place,
         cap: usize,
     ) -> Result<String, FsError> {
-        let content = self.fs.read(at, READ_MAX).await?;
+        let content = self.fs().read(at, READ_MAX).await?;
         let lines = display_lines(&content);
         let total = lines.len();
         let path = clip(&at.logical(), SHOWN_PATH);
@@ -136,6 +136,7 @@ impl FilesTool {
         Ok(format!("{}{}", header(last), out.buf))
     }
 
+    #[allow(deprecated)]
     pub(super) async fn search(
         &self,
         input: &Value,
@@ -147,7 +148,7 @@ impl FilesTool {
             return Ok("Give a query to find.".into());
         }
         let in_text = text(input, "in") == "text";
-        let hits = self.fs.search(at, query, in_text).await?;
+        let hits = self.fs().search(at, query, in_text).await?;
         if hits.is_empty() {
             return Ok(format!(
                 "Nothing under {} matches.\n",
@@ -199,8 +200,10 @@ impl FilesTool {
     ) -> Result<String, FsError> {
         let append = flag(input, "append");
         let body = text(input, "text");
-        let before = self.fs.stat(at).await?.map(|e| e.size);
-        self.fs.write_with(at, body, append, None, by, keep).await?;
+        let before = self.fs().stat(at).await?.map(|e| e.size);
+        self.fs()
+            .write_with(at, body, append, None, by, keep)
+            .await?;
         let path = clip(&at.logical(), SHOWN_PATH);
         let len = body.len();
         Ok(match (before, append) {
@@ -226,10 +229,10 @@ impl FilesTool {
         if find == replace {
             return Ok("No change: find and replace are the same.".into());
         }
-        let content = self.fs.read(at, READ_MAX).await?;
+        let content = self.fs().read(at, READ_MAX).await?;
         match replace_one(&content, find, replace) {
             Found::One { text, step, line } => {
-                self.fs
+                self.fs()
                     .write_with(at, &text, false, Some(&content), by, keep)
                     .await?;
                 let how = match step {

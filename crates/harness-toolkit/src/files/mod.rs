@@ -1,26 +1,43 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The files kit (`docs/kits.md`): the service the eight tools work
+//! The files kit (`docs/kits-files.md`): the service the eight tools work
 //! through, and the logical paths they take. A path is a linked folder's
 //! label, then a path inside it, like `Design/notes.md`. The service owns
 //! the real locations; the tools never see one.
 
 pub mod contract;
+pub mod glob;
+pub mod ignore;
+mod kit;
 pub mod ladder;
 pub mod lines;
 mod memory;
+pub mod near;
 mod path;
+pub mod pattern;
 pub mod protect;
+pub mod secret;
 mod text;
 mod tools;
+mod types;
 
+/// What a file name says the file is (shared with the picture tools).
+pub mod kinds {
+    pub use harness_core::kits::file_kinds::{extension, kind_of, Kind};
+}
+
+pub use kit::FilesKit;
 pub use memory::MemoryFs;
 pub use path::{resolve, Place};
 pub use text::date;
-pub use tools::{files_kit, FilesTool, DEFAULT_CAP, MIN_CAP, READ_MAX};
+#[allow(deprecated)]
+pub use tools::files_kit;
+pub use tools::{FilesTool, DEFAULT_CAP, MIN_CAP, READ_MAX, WINDOW_MAX};
+pub use types::*;
 
 use harness_core::future::BoxFuture;
+use harness_core::kits::files_errors as code;
 use harness_core::{AppId, CallId, SessionId};
 
 /// A folder the person linked for an app.
@@ -158,10 +175,131 @@ pub trait FileSystem: Send + Sync {
     /// A text file's whole content, refused over `max` bytes.
     fn read<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<String>>;
 
+    /// A text file's whole content and its state, refused over `max`
+    /// bytes. Decides text by the rules of the files contract: a sample
+    /// of the first 8,192 bytes, a UTF-16 mark, never a device or pipe.
+    /// The default is `stat` then `read`, the version from size and date.
+    fn open<'a>(&'a self, at: &'a Place, max: usize) -> BoxFuture<'a, FsResult<Opened>> {
+        Box::pin(async move {
+            let entry = self.stat(at).await?;
+            let text = self.read(at, max).await?;
+            let version = entry.map_or_else(String::new, |e| format!("{}:{}", e.size, e.modified));
+            Ok(Opened {
+                text,
+                version: Version(version),
+                utf16: false,
+            })
+        })
+    }
+
+    /// `max_lines` display lines from display line `first` (from 1), at
+    /// most `max_bytes` of them (the first always), and the file's total,
+    /// in one pass that holds no more than `max_bytes` plus one 64 KiB
+    /// buffer. `first == 0` asks for the last `max_lines` display lines
+    /// that fit `max_bytes`. Refused over 64 MiB. The default refuses with
+    /// `files.too_large`.
+    fn read_window<'a>(
+        &'a self,
+        at: &'a Place,
+        first: usize,
+        max_lines: usize,
+        max_bytes: usize,
+    ) -> BoxFuture<'a, FsResult<Window>> {
+        let _ = (first, max_lines, max_bytes);
+        let m = format!("{} is too large to read by window here.", at.logical());
+        harness_core::future::ready(Err(FsError::new(code::TOO_LARGE, m)))
+    }
+
+    /// The file's state, or `None` when nothing is there. The default is
+    /// from `stat`, as `"<size>:<modified>"`.
+    fn version<'a>(&'a self, at: &'a Place) -> BoxFuture<'a, FsResult<Option<Version>>> {
+        Box::pin(async move {
+            let entry = self.stat(at).await?;
+            Ok(entry
+                .filter(|e| !e.dir)
+                .map(|e| Version(format!("{}:{}", e.size, e.modified))))
+        })
+    }
+
+    /// Search under a folder, or in one file. Skips version-control
+    /// metadata, ignored entries and, for content, files that are not
+    /// text, too large or secret-like. Stops at 50,000 entries or 10
+    /// seconds and says so. Hits are paths inside the linked folder. The
+    /// default serves `Mode::Names` and `Mode::Text` through `search`, cut
+    /// by `after` and `limit`; the other modes are `files.bad_pattern`.
+    fn find<'a>(&'a self, at: &'a Place, q: &'a Query<'a>) -> BoxFuture<'a, FsResult<Findings>> {
+        Box::pin(async move {
+            if !matches!(q.mode, Mode::Names | Mode::Text) {
+                let m = "The pattern does not compile: not supported at character 1.";
+                return Err(FsError::new(code::BAD_PATTERN, m));
+            }
+            #[allow(deprecated)]
+            let mut hits = self.search(at, q.query, q.mode == Mode::Text).await?;
+            match &q.after {
+                Some(After::Count(n)) => drop(hits.drain(..(*n).min(hits.len()))),
+                Some(After::Hit { path, line }) => hits.retain(|h| {
+                    let l = h.line.as_ref().map_or(0, |l| l.0);
+                    (h.path.as_str(), l) > (path.as_str(), *line)
+                }),
+                None => {}
+            }
+            let more = hits.len() > q.limit;
+            hits.truncate(q.limit);
+            Ok(Findings {
+                hits,
+                more,
+                ..Findings::default()
+            })
+        })
+    }
+
+    /// [`write_with`](Self::write_with), with a state check, and the state
+    /// it left. With `expected` set and another state there, or with
+    /// `create` set and something there, nothing is written:
+    /// `files.stale`; with `expect` set and other text there,
+    /// `files.changed`. The default is `write_with` (with `expect`), then
+    /// `version`; no other check.
+    fn write_if<'a>(
+        &'a self,
+        at: &'a Place,
+        text: &'a str,
+        opts: &'a WriteOpts,
+        by: &'a ChangeId,
+    ) -> BoxFuture<'a, FsResult<Version>> {
+        Box::pin(async move {
+            let expect = opts.expect.as_deref();
+            self.write_with(at, text, opts.append, expect, by, opts.keep)
+                .await?;
+            Ok(self.version(at).await?.unwrap_or(Version(String::new())))
+        })
+    }
+
+    /// The refusals [`undo`](Self::undo) would give now, changing
+    /// nothing. The default answers `Ok(())`.
+    fn undo_check<'a>(&'a self, app: &'a AppId, by: &'a ChangeId) -> BoxFuture<'a, FsResult<()>> {
+        let _ = (app, by);
+        harness_core::future::ready(Ok(()))
+    }
+
+    /// [`undo_with`](Self::undo_with), keeping what the undo replaces
+    /// under the change `under`, so the undo can itself be undone. The
+    /// default is `undo_with`, keeping nothing.
+    fn undo_keep<'a>(
+        &'a self,
+        app: &'a AppId,
+        by: &'a ChangeId,
+        under: &'a ChangeId,
+        overwrite: bool,
+    ) -> BoxFuture<'a, FsResult<()>> {
+        let _ = under;
+        self.undo_with(app, by, overwrite)
+    }
+
     /// Find under a folder, skipping version-control metadata: names by a
     /// forgiving match, best first then by path; or lines holding `query`
     /// as plain text, without case, in path then line order. Files that are
-    /// not text are skipped.
+    /// not text are skipped. Kept for one release: use [`find`](Self::find).
+    #[deprecated(note = "use FileSystem::find")]
     fn search<'a>(
         &'a self,
         at: &'a Place,

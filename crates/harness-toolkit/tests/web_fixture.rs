@@ -14,7 +14,7 @@ use harness_testkit::fixtures::{kits_browser, kits_files, kits_web, Fixture};
 use harness_toolkit::browser::contract::pages;
 use harness_toolkit::browser::{browser_kit, ScriptedSurface, Surface};
 use harness_toolkit::files::contract::wait;
-use harness_toolkit::files::{files_kit, MemoryFs};
+use harness_toolkit::files::{FilesKit, MemoryFs};
 use harness_toolkit::web::{FakeEgress, FakeSearch, WebKit};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::collections::HashMap;
@@ -47,7 +47,7 @@ fn world() -> World {
     for (url, doc) in pages() {
         surface.serve(url, doc);
     }
-    let mut tools = files_kit(fs);
+    let mut tools = FilesKit::new(fs).tools();
     tools.extend(WebKit::new(web.clone(), Some(search.clone())).tools());
     tools.extend(browser_kit(surface.clone()));
     World {

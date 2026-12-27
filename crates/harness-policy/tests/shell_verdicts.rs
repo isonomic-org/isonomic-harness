@@ -23,6 +23,7 @@ fn flag_states() -> [Flags; 4] {
 
 fn access(confined: bool, effects: Option<Vec<Effect>>) -> Access {
     Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "f1".into(),

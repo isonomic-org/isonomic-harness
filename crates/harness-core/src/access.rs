@@ -82,6 +82,9 @@ pub struct Access {
     /// grant on any one of these scopes covers everything the call
     /// touches. Usually empty.
     pub also: Vec<Scope>,
+    /// The target usually holds secrets (a key file, an environment file).
+    /// Policy asks every time, whatever grant is held.
+    pub sensitive: bool,
 }
 
 impl Access {
@@ -270,6 +273,7 @@ mod tests {
             for reported in 0..32 {
                 for confined in [false, true] {
                     let a = Access {
+                        sensitive: false,
                         scope: scope.clone(),
                         preview: vec![],
                         reversible: true,

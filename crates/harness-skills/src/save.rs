@@ -212,6 +212,7 @@ pub(crate) async fn access(
 ) -> Result<Access, Refusal> {
     let draft = draft(store, input, cx, offered).await?;
     Ok(Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Skills,
             id: SKILLS_SCOPE_ID.to_owned(),

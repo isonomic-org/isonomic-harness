@@ -1,8 +1,9 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Small text helpers for the files tools' results: clipping, dates, and
-//! a buffer that never passes the result cap.
+//! Small text helpers for the files tools' results: clipping, dates,
+//! numbers, the byte order mark, line ending styles, and a buffer that
+//! never passes the result cap.
 
 /// At most `max` bytes of `s`, cut at a character boundary, marked when cut.
 pub(crate) fn clip(s: &str, max: usize) -> String {
@@ -32,6 +33,65 @@ pub fn date(ms: i64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 60, rem % 60)
+}
+
+/// A count with `,` between thousands, like `67,108,864`.
+pub(crate) fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The UTF-8 byte order mark as a character.
+#[allow(dead_code)] // used by the tools of later steps
+pub(crate) const MARK: char = '\u{FEFF}';
+
+/// `text` without a leading byte order mark.
+#[allow(dead_code)] // used by the tools of later steps
+pub(crate) fn strip_mark(text: &str) -> &str {
+    text.strip_prefix(MARK).unwrap_or(text)
+}
+
+/// Whether a file's first bytes say its lines end in CRLF: more `\r\n`
+/// pairs than `\n` alone in its first 4,096 bytes.
+#[allow(dead_code)] // used by the tools of later steps
+pub(crate) fn crlf_style(head: &str) -> bool {
+    let mut end = head.len().min(4096);
+    while !head.is_char_boundary(end) {
+        end -= 1;
+    }
+    let bytes = &head.as_bytes()[..end];
+    let (mut pairs, mut lone) = (0, 0);
+    for (i, b) in bytes.iter().enumerate() {
+        if *b == b'\n' {
+            match i > 0 && bytes[i - 1] == b'\r' {
+                true => pairs += 1,
+                false => lone += 1,
+            }
+        }
+    }
+    pairs > lone
+}
+
+/// `text` with every `\n` not after `\r` made `\r\n`.
+#[allow(dead_code)] // used by the tools of later steps
+pub(crate) fn to_crlf(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + text.len() / 16);
+    let mut prev = '\0';
+    for c in text.chars() {
+        if c == '\n' && prev != '\r' {
+            out.push('\r');
+        }
+        out.push(c);
+        prev = c;
+    }
+    out
 }
 
 /// Lines into a result that never passes its cap. `room` is held back for
@@ -74,5 +134,10 @@ mod tests {
         assert!(out.add("12345", 5));
         assert!(!out.add("6", 5));
         assert_eq!(out.buf, "12345");
+        assert_eq!(thousands(67_108_864), "67,108,864");
+        assert_eq!(thousands(999), "999");
+        assert!(crlf_style("a\r\nb\r\nc\n") && !crlf_style("a\nb\r\n"));
+        assert_eq!(to_crlf("a\nb\r\nc"), "a\r\nb\r\nc");
+        assert_eq!(strip_mark("\u{FEFF}a"), "a");
     }
 }

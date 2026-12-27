@@ -109,13 +109,13 @@ impl FilesTool {
         input: &Value,
         cx: &ToolCtx,
     ) -> Result<(Access, Vec<Place>, Change), FsError> {
-        let linked = self.fs.linked(&cx.app);
+        let linked = self.fs().linked(&cx.app);
         let asked = text(input, "path").trim();
         let within = match asked {
             "" => None,
             p => Some(resolve(&cx.app, &linked, p)?),
         };
-        let changes = self.fs.changes(&cx.app, &cx.session, ASKED).await;
+        let changes = self.fs().changes(&cx.app, &cx.session, ASKED).await;
         let found = changes.iter().find(|c| match &within {
             None => true,
             // At or under the path, or a folder the path was in.
@@ -190,6 +190,7 @@ impl FilesTool {
         let mut preview = vec![item("Undo", upper(&named(change, &places, usize::MAX)))];
         preview.extend(restores(change, &places));
         let access = Access {
+            sensitive: false,
             scope: places[0].scope(),
             preview,
             // There is no redo.
@@ -212,7 +213,7 @@ impl FilesTool {
         let cap = Self::cap(cx);
         let what = named(change, places, SHOWN_PATH);
         // Looked up again: another undo may have taken it since access.
-        let now = self.fs.changes(&cx.app, &cx.session, usize::MAX).await;
+        let now = self.fs().changes(&cx.app, &cx.session, usize::MAX).await;
         let now = now.into_iter().find(|c| c.by == change.by);
         let mut done = match now.map(|c| c.state) {
             None => fail(FsError::new(
@@ -239,7 +240,7 @@ impl FilesTool {
                 code::NOT_UNDOABLE,
                 clip(&format!("The {what} cannot be undone."), cap),
             )),
-            Some(ChangeState::Undoable) => match self.fs.undo(&cx.app, &change.by).await {
+            Some(ChangeState::Undoable) => match self.fs().undo(&cx.app, &change.by).await {
                 Ok(()) => {
                     let rest = match change.what {
                         ChangeKind::Move => "both paths are as they were before",

@@ -37,6 +37,7 @@ fn spec(name: &str, effects: Vec<Effect>, scope: Option<ScopeKind>) -> ToolSpec 
 
 fn access(reversible: bool, confined: bool) -> Access {
     Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Folder,
             id: "f1".into(),
@@ -313,6 +314,7 @@ fn only_a_confined_access_narrows() {
 #[test]
 fn a_site_is_remembered_for_the_session_at_most() {
     let site = |remember: Remember, reversible: bool| Access {
+        sensitive: false,
         scope: Scope {
             kind: ScopeKind::Site,
             id: "example.org".into(),

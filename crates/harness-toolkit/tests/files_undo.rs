@@ -12,7 +12,7 @@ use harness_core::access::Access;
 use harness_core::future::BoxFuture;
 use harness_core::kits::files_errors as code;
 use harness_core::*;
-use harness_toolkit::files::{files_kit, MemoryFs};
+use harness_toolkit::files::{FilesKit, MemoryFs};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
@@ -36,7 +36,7 @@ fn kit() -> Kit {
     fs.put("f1", "notes.md", "one\ntwo\n");
     fs.put("f1", "icons/a.svg", "<svg/>");
     Kit {
-        tools: files_kit(fs.clone()),
+        tools: FilesKit::new(fs.clone()).tools(),
         fs,
     }
 }

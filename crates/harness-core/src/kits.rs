@@ -8,6 +8,8 @@
 //! The tools themselves live in harness-toolkit.
 
 pub mod connectors;
+pub mod file_kinds;
+pub mod files_errors;
 pub mod runtime;
 pub mod web;
 
@@ -119,6 +121,12 @@ const PATH: KitField = field("path", "string", "Like Design/notes.md", true);
 const READ: &[Effect] = &[Effect::ReadsPrivateData];
 const READ_IN: &[Effect] = &[Effect::ReadsPrivateData, Effect::IngestsUntrustedContent];
 const CHANGE: &[Effect] = &[Effect::ModifiesData];
+/// A change whose results and refusals show the file's lines.
+const CHANGE_READ: &[Effect] = &[
+    Effect::ModifiesData,
+    Effect::ReadsPrivateData,
+    Effect::IngestsUntrustedContent,
+];
 
 const fn files(
     name: &'static str,
@@ -145,7 +153,7 @@ const fn files(
 }
 
 /// The files kit, in a fixed order: the three read tools (core), then the
-/// four that change files.
+/// four that change files, then the undo (`docs/kits-files.md`).
 pub const FILES_SPECS: &[KitSpec] = &[
     files(
         "list_dir",
@@ -157,22 +165,18 @@ pub const FILES_SPECS: &[KitSpec] = &[
                 "Folder like Design/icons, or empty",
                 true,
             ),
-            field(
-                "after",
-                "string",
-                "Continue after this name",
-                false,
-            ),
+            field("after", "string", "Continue after this name", false),
+            field("depth", "integer", "Levels to show, 1 to 3", false),
         ],
         READ,
         true,
     ),
     files(
         "read_file",
-        "Read a text file, as much as fits. The header says where to go on.",
+        "Read a text file or a document as text, as much as fits. The header says where to go on.",
         &[
             PATH,
-            field("from_line", "integer", "First line to show, from 1", false),
+            field("from_line", "integer", "First line; -N for the last N", false),
             field("lines", "integer", "Most lines to show", false),
         ],
         READ_IN,
@@ -180,12 +184,12 @@ pub const FILES_SPECS: &[KitSpec] = &[
     ),
     files(
         "search_files",
-        "Find files by name, or lines by plain text, under a folder.",
+        "Find files by name or wildcard, or lines by text or pattern, under a folder.",
         &[
-            field("path", "string", "Folder to search, like Design", true),
+            field("path", "string", "Folder or file; may end *.md", true),
             field("query", "string", "What to find", true),
-            field("in", "string", "names or text", false),
-            field("after", "integer", "From the last result", false),
+            field("in", "string", "names, text or regex", false),
+            field("after", "string", "From the last result", false),
         ],
         READ_IN,
         true,
@@ -205,11 +209,12 @@ pub const FILES_SPECS: &[KitSpec] = &[
         "edit_file",
         "Replace one place in a text file. find must match one place; if not, give more lines.",
         &[
-            PATH,
+            field("path", "string", "Like Design/a.md", true),
             field("find", "string", "Text from the file", true),
             field("replace", "string", "The new text", true),
+            field("all", "boolean", "Every exact match", false),
         ],
-        CHANGE,
+        CHANGE_READ,
         false,
     ),
     files(
@@ -253,63 +258,6 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .find(|s| s.name == name)
 }
 
-/// The files kit's error codes (`docs/kits.md`).
-pub mod files_errors {
-    /// The path does not start with a linked folder's name.
-    pub const NOT_LINKED: &str = "files.not_linked";
-    /// The folder is linked for reading only.
-    pub const READ_ONLY: &str = "files.read_only";
-    /// The path, or a link on it, leads out of the linked folder.
-    pub const OUTSIDE_FOLDER: &str = "files.outside_folder";
-    /// Version-control metadata or the project instruction file.
-    pub const PROTECTED: &str = "files.protected";
-    /// Nothing is there.
-    pub const NOT_FOUND: &str = "files.not_found";
-    /// Something is already there.
-    pub const EXISTS: &str = "files.exists";
-    /// The file is not text.
-    pub const NOT_TEXT: &str = "files.not_text";
-    /// The file is over the size limit.
-    pub const TOO_LARGE: &str = "files.too_large";
-    /// `find` matched nowhere.
-    pub const NO_MATCH: &str = "files.no_match";
-    /// `find` matched more than one place.
-    pub const MANY_MATCHES: &str = "files.many_matches";
-    /// A move between two linked folders.
-    pub const CROSS_FOLDER: &str = "files.cross_folder";
-    /// An undo of a change whose places a later change touched, which is
-    /// to be undone first.
-    pub const CHANGED_SINCE: &str = "files.changed_since";
-    /// An undo of a change whose places no longer hold what it left: they
-    /// were changed some other way since, and the undo would replace that.
-    pub const UNDO_CONFLICT: &str = "files.undo_conflict";
-    /// `undo_change` found no change of this chat to undo there.
-    pub const NOTHING_TO_UNDO: &str = "files.nothing_to_undo";
-    /// The change was made with nothing kept for its undo.
-    pub const NOT_UNDOABLE: &str = "files.not_undoable";
-    /// The file no longer holds what the caller read.
-    pub const CHANGED: &str = "files.changed";
-    /// Every code of this module.
-    pub const ALL: &[&str] = &[
-        NOT_LINKED,
-        READ_ONLY,
-        OUTSIDE_FOLDER,
-        PROTECTED,
-        NOT_FOUND,
-        EXISTS,
-        NOT_TEXT,
-        TOO_LARGE,
-        NO_MATCH,
-        MANY_MATCHES,
-        CROSS_FOLDER,
-        CHANGED_SINCE,
-        UNDO_CONFLICT,
-        NOTHING_TO_UNDO,
-        NOT_UNDOABLE,
-        CHANGED,
-    ];
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,5 +282,21 @@ mod tests {
             .map(|s| s.name)
             .collect();
         assert_eq!(core, ["list_dir", "read_file", "search_files"]);
+    }
+
+    // T-FIL-15-3
+    #[test]
+    fn edit_file_spec_carries_the_read_effects() {
+        let spec = kit_spec("edit_file").unwrap();
+        assert_eq!(
+            spec.effects,
+            [
+                Effect::ModifiesData,
+                Effect::ReadsPrivateData,
+                Effect::IngestsUntrustedContent
+            ]
+        );
+        let names: Vec<&str> = spec.fields.iter().map(|f| f.name).collect();
+        assert_eq!(names, ["path", "find", "replace", "all"]);
     }
 }

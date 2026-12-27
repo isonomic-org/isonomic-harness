@@ -262,6 +262,7 @@ impl Shared {
                 .collect()
         });
         Access {
+            sensitive: false,
             scope,
             preview,
             reversible: false,

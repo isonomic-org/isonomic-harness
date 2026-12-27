@@ -92,6 +92,7 @@ pub(crate) fn web_scope(id: &str) -> Scope {
 /// An access to the web: never undone, asked about once at a time.
 pub(crate) fn web_access(id: &str, preview: Vec<PreviewItem>) -> Access {
     Access {
+        sensitive: false,
         scope: web_scope(id),
         preview,
         reversible: false,

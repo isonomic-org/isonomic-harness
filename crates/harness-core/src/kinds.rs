@@ -244,6 +244,9 @@ open_enum!(
         /// No standing permission covers this call, or it cannot be undone
         /// (tool kits).
         Grant,
+        /// The call touches a file that usually holds secrets: asked at
+        /// every call, and only once (tool kits).
+        Sensitive,
     }
 );
 

@@ -68,6 +68,7 @@ impl Tool for PlaceTool {
         let kind = self.kind.clone();
         Some(Box::pin(async move {
             Ok(Access {
+                sensitive: false,
                 scope: place(&kind, &id),
                 preview: Vec::new(),
                 reversible: true,

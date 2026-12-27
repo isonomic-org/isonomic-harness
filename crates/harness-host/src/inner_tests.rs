@@ -318,6 +318,7 @@ fn covered_picks_the_first_scope_a_grant_allows_then_one_that_asks() {
     };
     let judged = |first: &str, also: &[&str]| {
         let mut access = Access {
+            sensitive: false,
             scope: folder(first),
             preview: Vec::new(),
             reversible: true,
