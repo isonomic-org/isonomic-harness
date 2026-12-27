@@ -135,11 +135,11 @@ mod tests {
         let (work_woken, work_waker) = waker();
         let (stop_woken, stop_waker) = waker();
         // Work that never ends by itself.
-        let mut work = Box::pin(running.work(std::future::pending::<()>()));
+        let mut work = std::pin::pin!(running.work(std::future::pending::<()>()));
         let mut cx = Context::from_waker(&work_waker);
         assert!(work.as_mut().poll(&mut cx).is_pending());
         // The stop wakes the work and waits for it.
-        let mut stop = Box::pin(running.stop());
+        let mut stop = std::pin::pin!(running.stop());
         let mut stop_cx = Context::from_waker(&stop_waker);
         assert!(stop.as_mut().poll(&mut stop_cx).is_pending());
         assert_eq!(work_woken.0.load(SeqCst), 1);
@@ -155,11 +155,13 @@ mod tests {
         let running = Running::default();
         let (_, w) = waker();
         let mut cx = Context::from_waker(&w);
-        let mut work = Box::pin(running.work(std::future::pending::<()>()));
-        assert!(work.as_mut().poll(&mut cx).is_pending());
-        let mut stop = Box::pin(running.stop());
-        assert!(stop.as_mut().poll(&mut cx).is_pending());
-        drop(work);
+        let mut stop = std::pin::pin!(running.stop());
+        {
+            let mut work = std::pin::pin!(running.work(std::future::pending::<()>()));
+            assert!(work.as_mut().poll(&mut cx).is_pending());
+            assert!(stop.as_mut().poll(&mut cx).is_pending());
+            // The work is dropped here, at the end of its block.
+        }
         assert!(stop.as_mut().poll(&mut cx).is_ready());
     }
 
@@ -168,10 +170,13 @@ mod tests {
         let running = Running::default();
         let (_, w) = waker();
         let mut cx = Context::from_waker(&w);
-        let mut done = Box::pin(running.work(async { 7 }));
+        let mut done = std::pin::pin!(running.work(async { 7 }));
         assert_eq!(done.as_mut().poll(&mut cx), Poll::Ready(Some(7)));
-        assert!(Box::pin(running.stop()).as_mut().poll(&mut cx).is_ready());
-        let mut late = Box::pin(running.work(async { 7 }));
+        assert!(std::pin::pin!(running.stop())
+            .as_mut()
+            .poll(&mut cx)
+            .is_ready());
+        let mut late = std::pin::pin!(running.work(async { 7 }));
         assert_eq!(late.as_mut().poll(&mut cx), Poll::Ready(None));
     }
 }
