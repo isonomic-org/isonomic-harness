@@ -1,0 +1,71 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Deny rules, the grant again at run, and the command floor, through the
+//! host: each refuses before anything is asked.
+
+mod policy_bench;
+
+use harness_core::access::DenyRule;
+use harness_core::*;
+use harness_host::*;
+use policy_bench::*;
+
+// T-PRM-05-2
+#[test]
+fn deny_rule_beats_session_approval() {
+    let (m, fs, a, s) = files(true);
+    m.model
+        .calls(&[("write_file", "{\"path\":\"Design/a.txt\",\"text\":\"x\"}")]);
+    send(&m, &a, &s, "Write.");
+    decide(&m, &s, DecisionInput::Allow, Some(Remember::Session));
+    assert_eq!(fs.get("f1", "a.txt").as_deref(), Some("x"));
+    let rule = DenyRule::new("write_file", "Design/secret/*");
+    m.grants.deny(&AppId::from("chat"), rule).unwrap();
+    m.model.calls(&[(
+        "write_file",
+        "{\"path\":\"Design/secret/a.txt\",\"text\":\"y\"}",
+    )]);
+    send(&m, &a, &s, "Write the secret.");
+    let r = results(&m, &s);
+    let last = r.last().unwrap();
+    assert_eq!(last.outcome, ToolOutcome::Denied);
+    assert_eq!(code(last), Some("policy.denied"));
+    assert_eq!(text(last), "A rule forbids this: Design/secret/*");
+    assert_eq!(requests(&m, &s).len(), 1, "no approval for the denied call");
+    assert_eq!(fs.get("f1", "secret/a.txt"), None);
+}
+
+#[test]
+fn a_tool_a_rule_forbids_outright_is_not_offered() {
+    let (m, _fs, a, _) = files(false);
+    m.grants
+        .deny(&AppId::from("chat"), DenyRule::new("trash_path", "*"))
+        .unwrap();
+    let s = create(&m, &a, "test");
+    m.model
+        .calls(&[("read_file", "{\"path\":\"Design/notes.md\"}")]);
+    send(&m, &a, &s, "Read.");
+    let offered: Vec<String> = m.model.requests.lock().unwrap()[0]
+        .tools
+        .iter()
+        .map(|t| t.name.clone())
+        .collect();
+    assert!(offered.contains(&"read_file".to_string()));
+    assert!(!offered.contains(&"trash_path".to_string()), "{offered:?}");
+}
+
+// T-PRM-04-3
+#[test]
+fn revoked_grant_refuses_at_run() {
+    let (m, fs, a, s) = files(true);
+    m.model
+        .calls(&[("write_file", "{\"path\":\"Design/a.txt\",\"text\":\"x\"}")]);
+    send(&m, &a, &s, "Write.");
+    m.grants.revoke(&AppId::from("chat"), &design());
+    decide(&m, &s, DecisionInput::Allow, None);
+    let r = results(&m, &s);
+    assert_eq!(r[0].outcome, ToolOutcome::Error);
+    assert_eq!(code(&r[0]), Some("grant.revoked"));
+    assert_eq!(fs.get("f1", "a.txt"), None);
+}

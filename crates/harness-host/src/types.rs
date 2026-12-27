@@ -404,4 +404,7 @@ pub struct HostConfig {
     pub watchdog_ms: u64,
     /// The hardware profile sessions run under.
     pub profile: Option<Profile>,
+    /// The host's own deny rules, for every app: read before the preset's
+    /// and the person's.
+    pub deny: Vec<harness_core::access::DenyRule>,
 }

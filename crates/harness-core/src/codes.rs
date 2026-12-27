@@ -5,13 +5,14 @@
 //! them in a snapshot: a code is model-facing text.
 
 use crate::kits::{browser_errors, connection_errors, files_errors, tool_errors, web_errors};
-use crate::{components, runtime, senses, shell};
+use crate::{components, policy_codes, runtime, senses, shell};
 
 /// Every error code constant of the kit errors modules, of the component
-/// limits, of the runtime, of the senses, of tool calls and of
-/// connection calls, sorted, each once.
+/// limits, of the runtime, of the senses, of tool calls, of
+/// connection calls and of permission refusals, sorted, each once.
 pub fn all_codes() -> Vec<&'static str> {
-    let lists: [&[&str]; 9] = [
+    let lists: [&[&str]; 10] = [
+        policy_codes::ALL,
         files_errors::ALL,
         web_errors::ALL,
         browser_errors::ALL,

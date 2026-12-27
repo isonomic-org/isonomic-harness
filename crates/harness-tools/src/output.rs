@@ -61,6 +61,16 @@ impl ToolDone {
         Self::with(ToolOutcome::Denied, vec![Block::text(reason)], None)
     }
 
+    /// A denial made by a rule, not by a person: outcome `denied`, the
+    /// reason as text, and the code in `error`.
+    pub fn denied_as(code: &str, reason: &str) -> Self {
+        Self::with(
+            ToolOutcome::Denied,
+            vec![Block::text(reason)],
+            Some(ErrorInfo::new(code, reason)),
+        )
+    }
+
     /// Timed out.
     pub fn timeout(message: &str) -> Self {
         Self::with(

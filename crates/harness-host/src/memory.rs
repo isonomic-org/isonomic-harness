@@ -186,6 +186,7 @@ pub fn memory_config() -> HostConfig {
         subscriber_queue: 256,
         watchdog_ms: 1_000,
         profile: Some(Profile::Standard),
+        deny: Vec::new(),
     }
 }
 

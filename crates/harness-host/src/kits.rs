@@ -47,6 +47,18 @@ impl Inner {
             return GrantAnswer::Ask;
         }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
+        // An action in another app always asks: a standing grant that does
+        // not ask first is read as one that does, and no session answer is
+        // consulted.
+        if scope.kind == ScopeKind::App {
+            return match (&self.deps.grants, effect) {
+                (Some(g), Some(e)) => match g.check(&slot.app, &SessionId::from(""), &e, scope) {
+                    GrantAnswer::Allow => GrantAnswer::Ask,
+                    answer => answer,
+                },
+                _ => no_grant(scope),
+            };
+        }
         match (&self.deps.grants, effect) {
             (Some(g), Some(e)) => {
                 // The standing grants alone: no session has the empty id.
@@ -154,13 +166,20 @@ impl Inner {
                     let msg = format!("{} resolved to the wrong kind of scope.", spec.name);
                     Err(ToolDone::error("kit.scope", &msg))
                 }
+                // A deny rule refuses before the grant check, and is never
+                // asked.
                 Some(Ok(mut access)) => {
-                    let grant = me.covered(&s, &spec, &mut access);
-                    // A denied call never runs, so its scope is not kept.
-                    if !matches!(grant, GrantAnswer::Deny(_)) {
-                        lock(&s.scopes).insert(call.call.clone(), access.scope.clone());
+                    match me.denied(&s, Some(tool.as_ref()), &call, &ctx, Some(&access)) {
+                        Some(done) => Err(done),
+                        None => {
+                            let grant = me.covered(&s, &spec, &mut access);
+                            // A denied call never runs, so its scope is not kept.
+                            if !matches!(grant, GrantAnswer::Deny(_)) {
+                                lock(&s.scopes).insert(call.call.clone(), access.scope.clone());
+                            }
+                            Ok((access, grant))
+                        }
                     }
-                    Ok((access, grant))
                 }
             };
             let input = LoopInput::Resolved {

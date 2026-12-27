@@ -259,6 +259,9 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     if !(1..=64).contains(&calls) {
         c.error("policy.max_calls_per_step", "must be between 1 and 64");
     }
+    if let Err(e) = harness_policy::deny::validate(&f.policy.deny) {
+        c.error("policy.deny", e);
+    }
     let policy = PolicySettings {
         policy: Policy {
             autonomy,
@@ -270,6 +273,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         hang_ms: c.positive("policy.hang_ms", f.policy.hang_ms),
         max_delegation_depth: depth.clamp(0, 4) as u32,
         max_calls_per_step: calls.clamp(1, 64) as u32,
+        deny: f.policy.deny.clone(),
     };
 
     let location = c
