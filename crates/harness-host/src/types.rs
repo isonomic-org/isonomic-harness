@@ -407,4 +407,8 @@ pub struct HostConfig {
     /// The host's own deny rules, for every app: read before the preset's
     /// and the person's.
     pub deny: Vec<harness_core::access::DenyRule>,
+    /// Whether new sessions frame outside content (`session.start`
+    /// `outside_frame`). True for every host; a re-run of a log written
+    /// before framing existed turns it off to write that log again.
+    pub frame_outside: bool,
 }

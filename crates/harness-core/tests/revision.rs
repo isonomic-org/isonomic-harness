@@ -53,6 +53,11 @@ fn f1_header_revision_is_lowest_that_covers() {
         assert_eq!(kind.revision(), 4);
     }
     assert_eq!(LogHeader::for_events(&mixed[..1]).revision, 1);
+    // A session that frames outside content says so from revision 4.
+    let framed = line(
+        r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"outside_frame":true}"#,
+    );
+    assert_eq!(framed.revision(), 4);
     // One carried turn in a summary needs revision 2; a summary without
     // one does not.
     let summary = |carry: &str| {

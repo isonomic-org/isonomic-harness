@@ -33,6 +33,7 @@ impl Revised for Event {
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
             Event::ApprovalRequest(p) => p.revision(),
+            Event::SessionStart(p) if p.outside_frame => 4,
             Event::CaptureStart(_)
             | Event::Transcript(_)
             | Event::CaptureEnd(_)

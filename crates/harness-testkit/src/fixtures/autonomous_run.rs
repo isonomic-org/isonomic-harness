@@ -30,6 +30,7 @@ fn agent_as(
     r.session_as(
         id,
         SessionStart {
+            outside_frame: false,
             class,
             app: AppId::from("agents"),
             principal: Principal {

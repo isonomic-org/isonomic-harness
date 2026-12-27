@@ -421,6 +421,7 @@ pub(crate) mod build {
     /// The `session.start` of [`interactive`].
     pub fn interactive_start(app: &str, preset: &str, profile: Profile) -> SessionStart {
         SessionStart {
+            outside_frame: false,
             class: SessionClass::Interactive,
             app: AppId::from(app),
             principal: Principal {

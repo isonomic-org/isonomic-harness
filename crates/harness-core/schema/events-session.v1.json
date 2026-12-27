@@ -43,6 +43,7 @@
             "cost_micros": { "$ref": "session-event.v1.json#/$defs/uint" }
           }
         },
+        "outside_frame": { "type": "boolean", "description": "Requests frame outside content. Left out when false. Revision 4." },
         "components": {
           "type": "object",
           "properties": {
