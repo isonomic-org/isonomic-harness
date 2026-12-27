@@ -261,13 +261,21 @@ impl Session {
             return;
         };
         call.began = now;
+        let approved = matches!(call.state, State::Approval(..)) || call.allowed.is_some();
         let (rec, spec) = (call.record.clone(), call.spec.clone());
+        let mut ask = false;
         for l in &mut self.links {
-            if let Link::Deny(reason) = l.pre_tool(&rec) {
-                return self.finish(&id, ToolDone::denied(&reason), false);
+            match l.pre_tool(&rec) {
+                Link::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
+                Link::Ask(_) => ask = true,
+                Link::Pass => {}
             }
         }
         let Some(spec) = spec else { return };
+        if ask && !approved {
+            let rule = harness_core::ApprovalRule::Autonomy;
+            return self.judged(id, &rec, &spec, harness_policy::Verdict::Ask(rule));
+        }
         if let Some(call) = self.calls_mut().and_then(|c| c.calls.get_mut(&id)) {
             call.state = State::Running;
         }

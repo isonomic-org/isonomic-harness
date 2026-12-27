@@ -107,6 +107,18 @@ impl ConnectorsKit {
     }
 }
 
+impl ConnectorsKit {
+    /// The label of `handle` and whether the engine vouches for it, from
+    /// the session's latest snapshot; `None` when the snapshot does not
+    /// hold it (or the session has none).
+    pub fn known(&self, session: &SessionId, handle: &str) -> Option<(String, bool)> {
+        let held = lock(&self.shared.snapshots);
+        let (_, snap) = held.get(session)?;
+        let l = snap.iter().find(|l| l.connection.handle == handle)?;
+        Some((l.connection.label.clone(), l.connection.verified))
+    }
+}
+
 impl Kit for ConnectorsKit {
     fn name(&self) -> &'static str {
         harness_core::kits::connectors::KIT

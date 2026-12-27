@@ -363,6 +363,10 @@ pub enum Link {
     Pass,
     /// Stop here, with a reason the model or person can read.
     Deny(String),
+    /// From `pre_tool`: ask the person first, for this reason. A call
+    /// policy allows is asked under the autonomy rule; a call the person
+    /// already approved goes on. Elsewhere it is a pass.
+    Ask(String),
 }
 
 /// A link's verdict on a finished call.

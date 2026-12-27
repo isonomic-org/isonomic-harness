@@ -155,6 +155,12 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// Connected apps: the connectors kit over `service`, after the kits
+    /// given before it.
+    pub fn connections(self, service: Arc<dyn harness_toolkit::services::Connections>) -> Self {
+        self.kit(harness_toolkit::ConnectorsKit::new(service))
+    }
+
     /// Where cut results are kept; a new `MemoryResults` unless set.
     pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
         self.results = Some(results);

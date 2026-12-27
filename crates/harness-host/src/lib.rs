@@ -35,6 +35,7 @@ mod calls_tests;
 mod cancel;
 mod captures;
 mod compact;
+mod connector_gate;
 mod create_at;
 mod deadline;
 mod deps;
