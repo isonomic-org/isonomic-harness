@@ -38,6 +38,7 @@ pub mod policy_codes;
 mod revision;
 pub mod runtime;
 pub mod safe;
+pub mod secrets;
 pub mod senses;
 pub mod shell;
 pub mod skills;

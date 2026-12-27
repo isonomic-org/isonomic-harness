@@ -10,20 +10,8 @@
 pub const ALLOWED: &[&str] = &[
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "LANG", "TZ", "TMPDIR", "PWD",
 ];
-/// Words that make a name a secret, compared in upper case.
-pub const SECRET_WORDS: &[&str] = &[
-    "TOKEN",
-    "SECRET",
-    "PASSWORD",
-    "PASSWD",
-    "API_KEY",
-    "APIKEY",
-    "PRIVATE",
-    "CREDENTIAL",
-    "AUTH",
-    "SESSION",
-    "COOKIE",
-];
+/// Words that make a name a secret ([`harness_core::secrets`]).
+pub use harness_core::secrets::SECRET_WORDS;
 
 /// The names kept, in the order given: allowed, `LC_` or extra, and not
 /// a secret unless marked.
@@ -32,10 +20,7 @@ pub fn filter<'a>(names: &[&'a str], extra: &[&str], marked: &[&str]) -> Vec<&'a
         .iter()
         .copied()
         .filter(|n| ALLOWED.contains(n) || n.starts_with("LC_") || extra.contains(n))
-        .filter(|n| {
-            let upper = n.to_uppercase();
-            marked.contains(n) || !SECRET_WORDS.iter().any(|w| upper.contains(w))
-        })
+        .filter(|n| marked.contains(n) || !harness_core::secrets::secret_name(n))
         .collect()
 }
 
