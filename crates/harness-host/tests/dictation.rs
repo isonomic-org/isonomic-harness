@@ -149,3 +149,25 @@ fn voice_input_never_delivers() {
     let text = b.m.block_on(fitted).unwrap();
     assert!(text.starts_with("Hello there"), "{text}");
 }
+
+/// A spoken message's text keeps the spec's terms.
+#[test]
+fn voice_input_text_keeps_the_spec_terms() {
+    let text = own_preset("chat-voice", "[\"voice_input\"]");
+    let b = bench_on(listener(), true, "chat-voice", Some(&text));
+    let spec = CaptureSpec {
+        kind: CaptureKind::VoiceInput,
+        vocabulary: vec!["Ana".into()],
+        ..dictation()
+    };
+    let token = b.token_for(&spec);
+    let started = b.m.host.start_capture(&b.app, &b.s, spec, token);
+    let id = b.m.block_on(started).unwrap();
+    b.hear(final_(0, 900, "tell ana it is done"));
+    b.m.advance(2_000);
+    let stop = b.m.host.stop_capture(&b.app, &b.s, &id, stopped(false));
+    b.m.block_on(stop).unwrap();
+    let fitted = b.m.host.capture_text(&b.app, &b.s, &id, Default::default());
+    let text = b.m.block_on(fitted).unwrap();
+    assert!(text.starts_with("Tell Ana it is done"), "{text}");
+}

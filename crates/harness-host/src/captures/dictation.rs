@@ -25,6 +25,28 @@ use std::sync::Arc;
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
+/// The speech captures whose terms a session keeps.
+const KEPT_TERMS: usize = 16;
+
+/// Keep a speech capture's terms for its text after it ends.
+pub(super) fn keep_terms(slot: &Slot, kind: &CaptureKind, capture: &CaptureId, terms: Vec<String>) {
+    if !matches!(kind, CaptureKind::Dictation | CaptureKind::VoiceInput) {
+        return;
+    }
+    let mut kept = lock(&slot.terms);
+    if kept.len() == KEPT_TERMS {
+        kept.pop_front();
+    }
+    kept.push_back((capture.clone(), terms));
+}
+
+/// The terms a speech capture was given; none when they are gone.
+fn terms_of(slot: &Slot, capture: &CaptureId) -> Vec<String> {
+    let kept = lock(&slot.terms);
+    let found = kept.iter().find(|(c, _)| c == capture);
+    found.map(|(_, t)| t.clone()).unwrap_or_default()
+}
+
 /// A page of dictations: 50 unless asked, 500 at most.
 const PAGE: usize = 50;
 const PAGE_MAX: usize = 500;
@@ -201,6 +223,7 @@ impl Inner {
     async fn redeliver(
         self: &Arc<Self>,
         slot: &Arc<Slot>,
+        capture: &CaptureId,
         (text, style, evidence): (String, Style, Evidence),
     ) -> DeliveryReport {
         let Some(sink) = self.sink() else {
@@ -214,7 +237,7 @@ impl Inner {
             let e = SinkError::new(code, "This place does not take dictated text.");
             return untyped(text, &e, Some(&at));
         }
-        let vocabulary: &[String] = &[];
+        let vocabulary = &terms_of(slot, capture);
         let place = Place {
             style,
             evidence,
@@ -307,7 +330,7 @@ impl Host {
             }
             let report = DeliveryReport {
                 redelivery: true,
-                ..me.redeliver(&slot, found).await
+                ..me.redeliver(&slot, &capture, found).await
             };
             let input = CaptureInput::Delivered {
                 capture,
@@ -413,6 +436,7 @@ impl Host {
             }
             let said = segments(&events, &capture);
             let said: Vec<&str> = said.iter().map(String::as_str).collect();
+            let terms = terms_of(&slot, &capture);
             let rules = Rules {
                 style: Style::Chat,
                 tone: None,
@@ -420,7 +444,7 @@ impl Host {
                     .and_then(|e| e.evidence.clone())
                     .unwrap_or_else(Evidence::unknown),
                 spoken: slot.cfg.preset.capture.spoken.clone(),
-                vocabulary: &[],
+                vocabulary: &terms,
                 fillers: None,
                 replacements: &[],
             };

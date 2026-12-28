@@ -108,6 +108,9 @@ pub(crate) struct Slot {
     pub(crate) calls: Mutex<BTreeMap<CallId, crate::calls::Open>>,
     /// The captures that listen, to end them by.
     pub(crate) captures: Mutex<BTreeMap<CaptureId, CancelToken>>,
+    /// The terms of the latest speech captures, which the log does not
+    /// keep: text taken after the end is shaped with them.
+    pub(crate) terms: Mutex<VecDeque<(CaptureId, Vec<String>)>>,
     /// The kits' revisions the offer was made at.
     pub(crate) revisions: Mutex<Vec<u64>>,
     /// Content bytes the results of the current step took.

@@ -63,6 +63,7 @@ impl Inner {
             tools: Default::default(),
             calls: Mutex::default(),
             captures: Mutex::default(),
+            terms: Mutex::default(),
             revisions: Mutex::new(self.revisions()),
             step_bytes: Default::default(),
         })

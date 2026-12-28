@@ -199,8 +199,9 @@ impl Inner {
             false => None,
         };
         let styles = spec.dictation.as_ref().map(|d| d.styles.clone());
-        let terms = spec.vocabulary.iter().map(|t| t.written.clone()).collect();
-        let aim = typing::Aim::new(styles.unwrap_or_default(), terms);
+        let terms: Vec<String> = spec.vocabulary.iter().map(|t| t.written.clone()).collect();
+        let aim = typing::Aim::new(styles.unwrap_or_default(), terms.clone());
+        let kind = spec.kind.clone();
         let max_ms = longest(&spec.kind).min(settings.max_ms.unwrap_or(default_ms(&spec.kind)));
         let partials = {
             let model = &slot.cfg.preset.model.id;
@@ -239,6 +240,7 @@ impl Inner {
         let (id, seq) = started.ok_or(HostError::SessionFailed)?;
         listen.capture = id.clone();
         lock(&senses.counted).insert((slot.id.clone(), id.clone()), counted);
+        dictation::keep_terms(slot, &kind, &id, terms);
         if let Some(read) = at_start {
             lock(&senses.aims).insert((slot.id.clone(), id.clone()), aim);
             let aimed = self.aimed(slot, &id, read);
