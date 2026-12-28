@@ -274,7 +274,9 @@ impl Inner {
             .ok_or_else(|| failed("No helper preset."))?;
         let id = self.new_id().await.map_err(|e| failed(&format!("{e:?}")))?;
         let now = self.now();
-        let (profile, model, _, _) = crate::start::started(&parent.id, lock(&parent.lp).events());
+        let (profile, _, _, _) = crate::start::started(&parent.id, lock(&parent.lp).events());
+        // The helper runs on the parent's model (AGT-01.5).
+        let model = Some(parent.cfg.preset.model.id.clone());
         let principal = lock(&parent.lp)
             .events()
             .iter()
