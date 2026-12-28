@@ -11,7 +11,7 @@ use super::SpeechRole;
 use super::{EndReason, Heard, InputDevice, ListenSpec, Listener};
 use super::{FileAsk, FileText, ListenerStatus, Permission, RoleInfo, RoleState, Route};
 use crate::feed::lock;
-use crate::transcript::HeardSegment;
+use crate::transcript::{HeardSegment, Source};
 use crate::{SenseError, SenseResult};
 use harness_core::capture::{GapReason, SystemPath};
 use harness_core::future::{ready, BoxFuture, BoxStream};
@@ -63,6 +63,12 @@ struct Inner {
     hold: usize,
     waiting: Vec<(SessionId, CallId)>,
     asked: Vec<FileAsk>,
+    /// The next capture hears only zero samples for this long, and the
+    /// one listening now does.
+    zeros: Option<u64>,
+    zeros_now: Option<u64>,
+    /// The person goes on speaking this long after each stop or cancel.
+    after_stop: Option<u64>,
 }
 
 fn not_open() -> SenseError {
@@ -146,6 +152,20 @@ impl ScriptedListener {
         lock(&self.inner).refuse = error;
     }
 
+    /// The next capture's microphone gives only zero samples, for `ms`:
+    /// it hears nothing, and its stop reports the loss for the whole
+    /// capture.
+    pub fn zeros(&self, ms: u64) {
+        lock(&self.inner).zeros = Some(ms);
+    }
+
+    /// The person goes on speaking for `ms` after each stop or cancel: a
+    /// stop hears it as one final, `after`, cut at the spec's longest
+    /// tail; a cancel hears none of it.
+    pub fn speech_after_stop(&self, ms: u64) {
+        lock(&self.inner).after_stop = Some(ms);
+    }
+
     /// The capture that listens now hears this too.
     pub fn hear(&self, heard: Heard) {
         if let Some(line) = self.line(|_, _| true) {
@@ -201,6 +221,20 @@ impl ScriptedListener {
         lock(&self.inner).specs.clone()
     }
 
+    /// Where the script's speech ends: the after-stop speech comes later.
+    fn heard_until(&self) -> u64 {
+        let finals = self
+            .script
+            .iter()
+            .chain(&self.tail)
+            .filter_map(|h| match h {
+                Heard::Final(s) => Some(s.end_ms),
+                _ => None,
+            });
+        let queued = self.queued.iter().map(|(s, _)| s.end_ms);
+        finals.chain(queued).max().unwrap_or(0)
+    }
+
     fn line(&self, which: impl Fn(&SessionId, &CaptureId) -> bool) -> Option<Arc<Line>> {
         let inner = lock(&self.inner);
         let now = inner.now.as_ref().filter(|(s, c, _)| which(s, c));
@@ -226,7 +260,12 @@ impl ScriptedListener {
             source: *source,
             at_ms: 0,
         });
-        line.feed.push(ready.chain(self.script.iter().cloned()));
+        inner.zeros_now = inner.zeros.take();
+        let script = match inner.zeros_now {
+            Some(_) => Vec::new(),
+            None => self.script.clone(),
+        };
+        line.feed.push(ready.chain(script));
         inner.now = Some((spec.session.clone(), spec.capture.clone(), line.clone()));
         (inner.started, inner.paused, inner.decoded) = (inner.clock, None, false);
         inner.specs.push(spec);
@@ -260,18 +299,48 @@ impl Listener for ScriptedListener {
     }
 
     fn stop<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
-        let (clock, decoded) = {
+        let (clock, decoded, zeros, after) = {
             let mut inner = lock(&self.inner);
             inner.calls.push("stop");
-            (inner.clock, inner.decoded)
+            let tail = inner.specs.last().map_or(0, |s| u64::from(s.tail_ms.1));
+            let after = inner
+                .after_stop
+                .map(|ms| (inner.clock - inner.started, ms.min(tail)));
+            let zeros = inner
+                .zeros_now
+                .take()
+                .map(|z| z.min(inner.clock - inner.started));
+            (inner.clock, inner.decoded, zeros, after)
         };
         let line = self.line(|s, c| s == session && c == capture);
         if let Some(line) = line.filter(|l| !self.swallow_stop && !l.stopping()) {
+            if let Some(ms) = zeros {
+                let source = Source::Mic;
+                line.feed.push([Heard::Lost {
+                    source,
+                    at_ms: 0,
+                    ms,
+                }]);
+                line.drain(Vec::new(), clock);
+                return ready(());
+            }
+            let mut queued = self.queued.clone();
+            if let Some((now, ms)) = after {
+                let start_ms = now.max(self.heard_until());
+                let segment = HeardSegment {
+                    source: Source::Mic,
+                    start_ms,
+                    end_ms: start_ms + ms,
+                    text: "after".into(),
+                    ..HeardSegment::default()
+                };
+                queued.push((segment, 0));
+            }
             match decoded {
-                true => line.drain(Vec::new(), clock),
+                true => line.drain(queued.split_off(self.queued.len()), clock),
                 false => {
                     line.feed.push(self.tail.iter().cloned());
-                    line.drain(self.queued.clone(), clock);
+                    line.drain(queued, clock);
                 }
             }
         }

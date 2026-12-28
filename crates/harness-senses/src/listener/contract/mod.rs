@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The listener contract: what every [`Listener`] must do, in 20 cases.
+//! The listener contract: what every [`Listener`] must do, in 24 cases.
 //! The scripted listener passes it here; an engine runs the same suite
 //! over its own, with prepared sound in place of the microphone.
 //!
@@ -9,8 +9,9 @@
 //! when it made no start and no file job on it. A broken promise fails
 //! with a fixed message: `missing Ended`, `item after Ended`, `final after
 //! cancel`, `final inside a gap`, `finals out of order`, `item before
-//! start`, `second start not busy`.
+//! start`, `second start not busy`, `final in another language`.
 
+mod dictation;
 mod ends;
 mod files;
 mod order;
@@ -49,6 +50,13 @@ pub trait Bench {
     /// The path of an audio file the listener reads. With `long`, its job
     /// lasts long enough to be still waiting at the end of the case.
     fn file(&self, listener: &Self::Listener, long: bool) -> String;
+
+    /// The person goes on speaking for `ms` after each stop or cancel from
+    /// now; a word that the speech holds.
+    fn speech_after_stop(&self, listener: &Self::Listener, ms: u64) -> String;
+
+    /// The next capture's microphone gives only zero samples, for `ms`.
+    fn silence(&self, listener: &Self::Listener, ms: u64);
 
     /// Backend calls made so far: starts and file jobs.
     fn ran(&self, listener: &Self::Listener) -> u64;
@@ -145,6 +153,15 @@ impl Bench for Scripted {
         "notes.m4a".into()
     }
 
+    fn speech_after_stop(&self, l: &ScriptedListener, ms: u64) -> String {
+        l.speech_after_stop(ms);
+        "after".into()
+    }
+
+    fn silence(&self, l: &ScriptedListener, ms: u64) {
+        l.zeros(ms);
+    }
+
     fn ran(&self, l: &ScriptedListener) -> u64 {
         let backend = |c: &&&str| matches!(**c, "start" | "transcribe_file");
         l.calls().iter().filter(backend).count() as u64
@@ -186,11 +203,18 @@ fn cases<B: Bench>() -> [(&'static str, Case<B>); CASES] {
         ),
         ("cancel_file_ends_job_within_1s", files::cancel),
         ("file_waits_behind_live_capture", files::behind),
+        ("cancel_has_no_tail", dictation::cancel_no_tail),
+        ("stop_tail_within_bounds", dictation::stop_tail),
+        (
+            "silent_microphone_is_lost_for_whole_capture",
+            dictation::silent_mic,
+        ),
+        ("fixed_language_is_respected", dictation::fixed_language),
     ]
 }
 
 /// How many cases the suite has.
-pub const CASES: usize = 20;
+pub const CASES: usize = 24;
 
 /// The cases' names, in the order they run.
 pub fn names() -> Vec<&'static str> {
