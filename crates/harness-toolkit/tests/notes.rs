@@ -231,3 +231,21 @@ fn nested_pairs_load_shallowest_first_within_the_profile() {
     assert_eq!(notes_cap(Some(&Profile::Standard)), 2_048);
     assert_eq!(notes_cap(Some(&Profile::High)), 4_096);
 }
+
+// T-MEM-32-1
+#[test]
+fn paths_header_is_plain_text() {
+    let fs = design();
+    let text = "---\npaths: [\"src/**\"]\n---\nUse tabs.";
+    fs.put("f1", "AGENTS.md", text);
+    let app = AppId::from("chat");
+    let (found, _) = wait(load(&fs, &app, &rules(), &MemoryTrust::default()));
+    assert_eq!(found.len(), 1, "loaded with no file touched");
+    // The header is not read as a rule: it is placed as written.
+    assert!(
+        found[0].text.contains("---\npaths: [\"src/**\"]\n---\n"),
+        "{}",
+        found[0].text
+    );
+    assert!(found[0].text.ends_with("Use tabs."), "{}", found[0].text);
+}
