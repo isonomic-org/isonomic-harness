@@ -188,12 +188,14 @@ fn without_a_speaker_nothing_is_read() {
 }
 
 // T-AUD-29-3, at the files' end: a path outside the linked folders is
-// refused by the files kit's rules before any listener is asked.
+// refused by the files kit's rules before any listener is asked, and so
+// is anything inside version-control metadata.
 #[test]
 fn audio_transcribe_refuses_paths_outside_grants() {
     let fs = Arc::new(MemoryFs::new());
     fs.link("chat", "work", "work", true);
     fs.put("work", "notes.wav", "RIFF");
+    fs.put("work", ".git/hooks/talk.wav", "RIFF");
     let files = FolderAudio::new(fs);
     let cx = harness_tools::ToolCtx {
         session: SessionId::from("ses_a"),
@@ -217,6 +219,8 @@ fn audio_transcribe_refuses_paths_outside_grants() {
     assert_eq!(code("/etc/secret.wav"), "files.not_linked");
     assert_eq!(code("work/../secret.wav"), "files.outside_folder");
     assert_eq!(code("work/gone.wav"), "files.not_found");
+    // Read by the files kit's rules: nothing in version-control metadata.
+    assert_eq!(code("work/.git/hooks/talk.wav"), "files.protected");
     let (file, access) =
         harness_core::contract::wait(files.resolve(&cx, "work/notes.wav")).unwrap();
     assert_eq!(

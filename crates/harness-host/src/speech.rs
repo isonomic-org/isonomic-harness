@@ -44,7 +44,8 @@ pub struct SpeechUpdate {
 }
 
 /// The files `audio_transcribe` may read: a path in a folder linked for
-/// the call's app, found by the files kit's service.
+/// the call's app, found by the files kit's service, and readable by its
+/// rules (nothing inside version-control metadata).
 pub struct FolderAudio(Arc<dyn FileSystem>);
 
 impl FolderAudio {
@@ -63,6 +64,7 @@ impl AudioFiles for FolderAudio {
         Box::pin(async move {
             let failed = |code: &str, m: &str| ToolDone::error(code, m);
             let at = resolve(&cx.app, &self.0.linked(&cx.app), path.trim())
+                .and_then(|at| at.readable().map(|()| at))
                 .map_err(|e| failed(e.code, &e.message))?;
             let found = self
                 .0
