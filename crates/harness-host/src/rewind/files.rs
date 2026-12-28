@@ -35,10 +35,6 @@ pub(super) struct Walk {
     pub(super) kept: Vec<KeptChange>,
 }
 
-fn meta_str<'a>(r: &'a ToolResult, key: &str) -> Option<&'a str> {
-    r.meta.as_ref()?.get(key)?.as_str()
-}
-
 /// The effects that make a call without a kept copy not reversible.
 const CHANGING: [Effect; 3] = [
     Effect::ModifiesData,
@@ -74,14 +70,14 @@ impl Plan {
             if r.outcome != ToolOutcome::Ok {
                 continue;
             }
-            if let Some(p) = meta_str(r, "process") {
+            if let Some(p) = r.meta_str("process") {
                 plan.processes.push(p.to_owned());
             }
             let effects = after.iter().find_map(|c| match &c.event {
                 Event::ToolCall(c) if c.call == r.call => Some(c.effects.clone()),
                 _ => None,
             });
-            match (meta_str(r, "pre_image"), meta_str(r, "path")) {
+            match (r.meta_str("pre_image"), r.meta_str("path")) {
                 (Some(_), Some(path)) => {
                     let gone = undone.contains(&r.call) || by_model.contains(&r.call);
                     if !gone {
@@ -159,7 +155,7 @@ fn under(session: &SessionId, rewind: &str, call: &CallId) -> ChangeId {
 /// The path a log's ok result of `call` names.
 fn path_in(events: &[SessionEvent], call: &CallId) -> Option<String> {
     events.iter().find_map(|e| match &e.event {
-        Event::ToolResult(r) if &r.call == call => meta_str(r, "path").map(str::to_owned),
+        Event::ToolResult(r) if &r.call == call => r.meta_str("path").map(str::to_owned),
         _ => None,
     })
 }

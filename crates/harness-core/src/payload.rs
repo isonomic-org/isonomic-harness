@@ -262,6 +262,13 @@ pub struct ToolResult {
     pub meta: Option<Value>,
 }
 
+impl ToolResult {
+    /// A string field of the result's meta.
+    pub fn meta_str(&self, key: &str) -> Option<&str> {
+        self.meta.as_ref()?.get(key)?.as_str()
+    }
+}
+
 /// Output kept from a long result: the first and last bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Truncation {
