@@ -184,14 +184,9 @@ impl Session {
         let without = view
             .table_estimate(&probe.turn, &probe.start)
             .saturating_add(cfg.bias);
-        let mut c = harness_compact::summarized_carrying(
-            &self.events,
-            &probe,
-            turns,
-            carry,
-            text.clone(),
-            before,
-        );
+        let kept = self.with_open_items(&text);
+        let mut c =
+            harness_compact::summarized_carrying(&self.events, &probe, turns, carry, kept, before);
         // Like the plan's numbers, the estimates carry the view's bias.
         c.tokens_after = c.tokens_after.saturating_add(cfg.bias);
         let reply = SummaryReply {
@@ -209,6 +204,12 @@ impl Session {
 }
 
 impl Session {
+    /// The summary as it is kept: the model's text, then the open to-do
+    /// items and plan step (AGT-12).
+    fn with_open_items(&self, text: &str) -> String {
+        harness_compact::with_open_items(text, &self.events, self.open_items_chars())
+    }
+
     /// Adds the usage of one attempt of the running step to the turn's
     /// usage and meter.
     pub(crate) fn meter_attempt(&mut self, usage: &Usage) {

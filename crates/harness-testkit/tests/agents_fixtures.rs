@@ -45,3 +45,45 @@ fn plan_replays_from_last_successful_call() {
     let plan = lists::plan_state(&f.events).expect("a plan was recorded");
     assert_eq!(lists::render_plan(&plan), "  1. A\n  2. B");
 }
+
+/// Every model request of a fixture's one session, rebuilt from its log.
+fn requests(events: &[SessionEvent]) -> Vec<(StepId, harness_log::ModelRequest)> {
+    let steps = events.iter().filter_map(|e| match e.event {
+        Event::StepStart(_) => e.step.clone(),
+        _ => None,
+    });
+    let rebuild = |s: StepId| {
+        let r = harness_log::history::request_for(events, &s).expect("the request rebuilds");
+        (s, r)
+    };
+    steps.map(rebuild).collect()
+}
+
+// T-AGT-12-3
+#[test]
+fn compacted_session_with_notice_replays() {
+    let f = fixtures::lists_compacted();
+    let all = requests(&f.events);
+    // Rebuilt twice, every request is the same bytes.
+    for (step, req) in &all {
+        let again = harness_log::history::request_for(&f.events, step).unwrap();
+        assert_eq!(again.bytes(), req.bytes(), "step {step}");
+    }
+    let bytes = |r: &harness_log::ModelRequest| String::from_utf8(r.bytes()).unwrap();
+    let notice = format!("[Notice] {}", lists::STALE_LIST);
+    let with: Vec<usize> = (all.iter().enumerate())
+        .filter(|(_, (_, r))| bytes(r).contains(&notice))
+        .map(|(i, _)| i)
+        .collect();
+    assert!(!with.is_empty(), "a request holds the stale notice");
+    let last = bytes(&all.last().unwrap().1);
+    assert_eq!(
+        last.matches(&notice).count(),
+        1,
+        "the notice is written once"
+    );
+    assert!(
+        last.contains("Open items:\\n1. [ ] Book the train"),
+        "{last}"
+    );
+}

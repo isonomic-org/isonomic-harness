@@ -153,14 +153,24 @@ impl Session {
         out
     }
 
+    /// The most characters of the open-items block and the stale notice
+    /// on this session's profile and model; 0 in a helper, which keeps
+    /// neither (AGT-12.4).
+    pub(crate) fn open_items_chars(&self) -> usize {
+        let cfg = &self.cfg;
+        if cfg.preset.class == SessionClass::Delegated {
+            return 0;
+        }
+        let model = &cfg.preset.model.id;
+        let offer = harness_core::offer::offer(cfg.profile.as_ref(), model, cfg.calls_tools);
+        offer.open_items_chars
+    }
+
     /// The stale list notice, when the list has open items and has not
     /// been called for [`STALE_STEPS`] reply steps. Never in a helper.
     fn stale_list(&self) -> Option<String> {
-        let cfg = &self.cfg;
-        let offer =
-            harness_core::offer::offer(cfg.profile.as_ref(), &cfg.preset.model.id, cfg.calls_tools);
-        let chars = offer.open_items_chars;
-        if chars == 0 || self.cfg.preset.class == SessionClass::Delegated {
+        let chars = self.open_items_chars();
+        if chars == 0 {
             return None;
         }
         if lists::steps_since_list_call(&self.events) < STALE_STEPS {

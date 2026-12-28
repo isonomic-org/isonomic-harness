@@ -38,7 +38,9 @@ use harness_log::tokens::Rate;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod guard;
+mod open_items;
 mod pages;
+pub use open_items::with_open_items;
 pub use pages::{older_page_views, PAGE_HEAD_BYTES};
 mod summary;
 pub mod view_plan;

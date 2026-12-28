@@ -38,6 +38,7 @@
 //! | files-attachment | A 10,000-byte attachment named in the request and read in two pages from `Attachments` |
 //! | reply-cut | A reply saved while it streams, one sealed from its save after a kill, a continue that extends it (revision 7) |
 //! | lists | A to-do list added to, started and checked off; a plan recorded and an empty one refused |
+//! | lists-compacted | Thirteen turns with one open item: a summary that keeps the `Open items:` block, and the stale list notice |
 //! | rewind | A turn that wrote a file, then a rewind to before it: the fork and its `session.rewind` (revision 10) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
@@ -65,6 +66,7 @@ pub mod kits_shell;
 mod kits_shell_input;
 pub mod kits_web;
 mod lists;
+mod lists_compacted;
 mod long_thread;
 pub mod memory;
 pub mod memory_block;
@@ -150,6 +152,7 @@ pub fn all() -> Vec<Fixture> {
         memory_forget(),
         session_search_this(),
         lists(),
+        lists_compacted(),
         rewind(),
     ]
 }
@@ -426,6 +429,15 @@ pub fn lists() -> Fixture {
         name: "lists",
         committed: true,
         events: lists::record(),
+    }
+}
+
+/// lists-compacted.
+pub fn lists_compacted() -> Fixture {
+    Fixture {
+        name: "lists-compacted",
+        committed: true,
+        events: lists_compacted::record(),
     }
 }
 

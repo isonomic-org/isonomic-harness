@@ -334,6 +334,15 @@
       "sessions": 1
     },
     {
+      "bytes": 20121,
+      "committed": true,
+      "events": 104,
+      "file": "lists-compacted.jsonl",
+      "fnv1a64": "d4d9d6aa3c6b28a7",
+      "name": "lists-compacted",
+      "sessions": 1
+    },
+    {
       "bytes": 5046,
       "committed": true,
       "events": 25,
