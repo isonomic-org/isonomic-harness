@@ -55,6 +55,7 @@ impl Session {
                         selected: Vec::new(),
                         text: None,
                         skipped: true,
+                        reason: None,
                         by: host(),
                     };
                     self.emit(Some(step.clone()), Event::Answer(a));

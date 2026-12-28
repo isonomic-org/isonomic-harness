@@ -214,8 +214,9 @@ impl Session {
                     return std::mem::take(&mut self.out);
                 }
                 self.inbox.push_back((content, context, memory));
-                if self.turn.is_none() {
-                    self.claim();
+                match self.turn.is_none() {
+                    true => self.claim(),
+                    false => self.moved_on(),
                 }
             }
             Input::Continue => self.continue_turn(),

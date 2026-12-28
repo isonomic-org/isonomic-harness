@@ -78,6 +78,8 @@ pub const OUTCOME_UNKNOWN: &str =
     "The app stopped before this finished; it is not known whether it took effect.";
 /// Result text of a sealed call whose tool had not started.
 pub const NOT_STARTED: &str = "This call did not start.";
+/// Result text of an `ask_user` call the person left for a new message.
+pub const MOVED_ON: &str = "The person sent a new message instead of answering; it comes next. Close briefly without asking again.";
 /// `turn.end.reason` after two empty replies.
 pub const NO_ANSWER: &str = "The model gave no answer.";
 /// Message of `loop.repeated_calls`.

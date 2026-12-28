@@ -213,6 +213,15 @@ impl StopReason {
 }
 
 open_enum!(
+    /// Why a skipped `answer` has none (revision 7). Absent, the person
+    /// chose Skip, or the host closed the question (`by` says which).
+    AnswerReason {
+        /// The person sent a new message instead of answering.
+        MovedOn,
+    }
+);
+
+open_enum!(
     /// How a failed attempt ended.
     AttemptOutcome {
         /// A model or transport error.

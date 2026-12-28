@@ -40,6 +40,7 @@ impl Revised for Event {
             | Event::CaptureDelivered(_) => 3,
             Event::ProcessEnded(_) | Event::ProcessStopped(_) | Event::ProcessTyped(_) => 5,
             Event::AssistantPartial(_) => 7,
+            Event::Answer(a) if a.reason.is_some() => 7,
             Event::Assistant(a) if a.stop == crate::StopReason::Interrupted => 7,
             // A type this build does not know was written by a newer
             // revision; the file must say at least this build's.

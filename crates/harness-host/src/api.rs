@@ -206,6 +206,7 @@ impl Host {
                 selected: answer.selected,
                 text: answer.text,
                 skipped: answer.skipped,
+                reason: None,
                 by: caller.decider(),
             };
             let outs = me.apply(&slot, LoopInput::Answer(a)).await;

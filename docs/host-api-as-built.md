@@ -137,6 +137,10 @@ from its first publication; every such change is also in `status.md`.
   `assistant.partial` every 3 s while a reply streams; on load, an open
   reply step with saves is sealed as an `assistant` with stop
   `interrupted` from them (`docs/schema-revisions.md`, revision 7).
+- **A message closes an open question.** `send` while an `ask_user`
+  question waits (also after a restart) closes it with an `answer`
+  `skipped`, `reason: moved_on`, by the host; `open_session` no longer
+  lists it, and the message has its own turn after the asking one.
 - **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
   so they hold after a restart and for forks. Limits that set nothing
   record nothing.

@@ -105,6 +105,7 @@ fn an_answer_the_loop_already_took_answers_not_found() {
             selected: Vec::new(),
             text: Some("Monday".into()),
             skipped: false,
+            reason: None,
             by: chat.decider(),
         }),
     );

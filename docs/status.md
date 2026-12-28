@@ -79,6 +79,21 @@ session event schema or the SDK wire.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
 
+## 2026-12-27 — A question left for a new message reads as moved on (#172) [nm]
+
+A message the person sends while an `ask_user` question is open now
+closes that question: the `answer` is by the host, `skipped`, with the
+new optional `reason: moved_on`, and the call's result tells the model
+the person wrote instead (`runtime::MOVED_ON`). The turn goes on to a
+short close and the message then has its own turn, as for an ask widget
+left `moved_on`; this holds for a question kept across a restart too.
+Skip still writes no reason, so every older log reads the same.
+
+**Schema revision 7** (with #180): `reason?` on `answer`
+(`harness_core::AnswerReason`). No fixture changes. An app draws an
+answer with `reason: moved_on` as "wrote instead", not "Skipped", and
+need not send Skip before the message.
+
 ## 2026-12-27 — A reply cut by a crash keeps what was written (#180) [nm]
 
 While a reply streams, what it added is saved every 3 seconds by the

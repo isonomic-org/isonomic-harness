@@ -187,3 +187,34 @@ fn a_turn_kept_waiting_can_be_stopped() {
         (2, 2)
     );
 }
+
+#[test]
+fn a_message_sent_while_a_question_waits_closes_it_as_moved_on_even_after_a_restart() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let s = asking(&m, &a);
+    let m = restart(m);
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    m.model.text("We can come back to it.");
+    m.model.text("The budget is on track.");
+    m.block_on(m.host.send(&a, &s, say("How is the budget?")))
+        .unwrap();
+    m.run();
+    let answer = m.log(&s).into_iter().find_map(|e| match e.event {
+        Event::Answer(a) => Some(a),
+        _ => None,
+    });
+    let answer = answer.expect("the question is closed");
+    assert!(answer.skipped);
+    assert_eq!(answer.reason, Some(AnswerReason::MovedOn));
+    let open = m.block_on(m.host.open_session(&a, &s)).unwrap();
+    assert!(open.questions.is_empty(), "nothing waits any more");
+    // The asking turn closes, then the message has its own turn.
+    let ends = m.log(&s).into_iter().filter_map(|e| match e.event {
+        Event::TurnEnd(t) => Some(t.stop),
+        _ => None,
+    });
+    let ends: Vec<TurnStop> = ends.collect();
+    assert_eq!(ends, [TurnStop::Done, TurnStop::Done]);
+    assert_eq!(count(&m, &s, "user"), 2);
+}

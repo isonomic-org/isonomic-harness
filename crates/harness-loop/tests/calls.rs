@@ -242,6 +242,7 @@ fn questions_round_trip_and_pre_tool_denials_are_readable() {
         selected: vec!["wed".into()],
         text: None,
         skipped: false,
+        reason: None,
         by: Decider {
             scope: DeciderScope::App,
             app: Some(AppId::from("chat")),

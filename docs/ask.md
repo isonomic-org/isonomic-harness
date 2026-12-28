@@ -12,7 +12,11 @@ Code: `harness_core::ask` (specs, validator), `harness-preset` (`[ask]`),
 
 `ask_user` is not an ask widget. It stays an engine tool, listed in
 `[tools] allow`, raising a `question` answered by an `answer`, on every
-model.
+model. A message the person sends while its question is open closes
+the question: an `answer` by the host, `skipped` with `reason: moved_on`
+(revision 7), and the call's result says the person wrote instead. The
+turn goes on without an answer; the message then has its own turn, as
+for an ask widget left with `moved_on`.
 
 Three rules hold everywhere: an ask never decides an approval; nothing
 answers for the person; an answer that cannot be read is no answer.
