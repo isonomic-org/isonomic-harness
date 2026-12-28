@@ -219,6 +219,8 @@ pub struct Bench {
     pub s: SessionId,
     pub faults: Arc<Faults>,
     pub mark: Arc<harness_senses::capture::MemoryIndicator>,
+    /// What says text aloud; each utterance plays until stopped.
+    pub voice: Arc<harness_senses::speech::ScriptedSpeaker>,
 }
 
 pub fn scope(kind: ScopeKind, id: &str) -> access::Scope {
@@ -287,8 +289,12 @@ pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
     let disk = faults.clone();
     let mark = Arc::new(harness_senses::capture::MemoryIndicator::new());
     let shows = mark.clone() as Arc<dyn harness_senses::capture::Indicator>;
+    let voice =
+        harness_senses::speech::ScriptedSpeaker::new(vec![harness_senses::speech::voice("v1")]);
+    let voice = Arc::new(voice.held());
     let m = MemoryHost::builder()
         .kit(SensesKit::new(hears, typing, Some(shows)))
+        .speaker(voice.clone())
         .store_over(|store| Arc::new(Disk(store, disk)))
         .build();
     let app = m.caller(&m.app_token("voice", AppKind::FirstParty));
@@ -308,6 +314,7 @@ pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
         s,
         faults,
         mark,
+        voice,
     };
     b.grant(mic(), Effect::ReadsPrivateData);
     b.grant(cursor(), Effect::ModifiesData);

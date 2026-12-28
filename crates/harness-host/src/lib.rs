@@ -91,6 +91,7 @@ mod screen;
 mod screen_list;
 mod sessions;
 mod skills;
+mod speech;
 mod start;
 mod stream;
 #[cfg(test)]
@@ -132,6 +133,7 @@ pub use presets::{MemoryPresets, PresetRecord, PresetStore};
 pub use processes::{ProcessRow, TYPED_MAX};
 pub use read_aloud::ReadAloud;
 pub use recall::resolve_refs;
+pub use speech::{FolderAudio, ReadPhase, SpeechUpdate};
 pub use traits::*;
 pub use types::*;
 pub use types_memory::*;

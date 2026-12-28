@@ -67,6 +67,7 @@ fn subscriber_gets_one_report_per_step() {
             Update::Delta(d) => streamed.push(d.step),
             Update::Event(_)
             | Update::Capture(_)
+            | Update::Speech(_)
             | Update::Output(_)
             | Update::ChildProgress(_) => {}
         }

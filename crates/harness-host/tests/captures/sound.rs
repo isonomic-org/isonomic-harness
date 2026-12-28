@@ -252,3 +252,26 @@ fn a_meeting_stopped_with_notes_becomes_one_turn() {
             .finish_capture(&b.app, &b.s, &"cap_0042".into(), StopInput::default());
     assert_eq!(code(b.m.block_on(unknown)), errors::CAPTURE_UNKNOWN);
 }
+
+// T-AUD-31-4: what is said aloud stops before anything listens.
+#[test]
+fn capture_start_stops_a_reading() {
+    use harness_senses::speech::{SpeakSpec, Speaker, Spoken, SpokenEnd};
+    let b = bench();
+    let spec = SpeakSpec {
+        session: b.s.clone(),
+        utterance: "read-4-0".into(),
+        text: "The plan has three parts.".into(),
+        voice: None,
+        rate: 100,
+    };
+    let mut sound = b.m.block_on(b.voice.speak(&spec)).unwrap();
+    let mut items = || b.m.block_on(harness_core::future::next(&mut sound));
+    assert_eq!(items(), Some(Spoken::Started));
+    b.start().unwrap();
+    let calls = b.voice.calls();
+    assert!(calls.contains(&"stop"), "{calls:?}");
+    assert_eq!(b.ear.specs().len(), 1, "the listener started after");
+    let rest: Vec<Spoken> = std::iter::from_fn(&mut items).collect();
+    assert_eq!(rest.last(), Some(&Spoken::Ended(SpokenEnd::Stopped)));
+}

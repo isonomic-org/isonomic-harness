@@ -60,6 +60,11 @@ impl Senses {
         }))
     }
 
+    /// A capture has the listener, or is about to.
+    pub(crate) fn hearing(&self) -> bool {
+        self.taken.load(SeqCst) || self.listener.busy().is_some()
+    }
+
     /// Take the listener for one capture, from before it is asked until its
     /// stream is gone; `None` while another has it.
     fn take(self: &Arc<Self>) -> Option<Hold> {
@@ -182,7 +187,7 @@ impl Inner {
             token.is_some_and(|t| scopes.verify_action(caller, &t, &slot.id, &target))
         };
         let grant = |kind: &ScopeKind, id: &str| granted(self, slot, kind, id);
-        let busy = senses.taken.load(SeqCst) || senses.listener.busy().is_some();
+        let busy = senses.hearing();
         judge(&request, grant, busy, person).map_err(|why| match why.code() {
             Some(code) => failed(SenseError::new(code, why.message())),
             None => HostError::MissingUserAction,
@@ -240,6 +245,8 @@ impl Inner {
             self.apply(slot, LoopInput::Capture(fail)).await;
             return Err(failed(e));
         }
+        // Nothing said aloud is heard back: a reading stops first.
+        self.hush().await;
         let token = CancelToken::new();
         lock(&slot.captures).insert(id.clone(), token.clone());
         // What closes or ends the session looks for its captures after it
