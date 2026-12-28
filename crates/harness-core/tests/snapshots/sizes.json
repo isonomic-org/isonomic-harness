@@ -61,15 +61,43 @@
   "computer": {
     "specs": [
       {
-        "bytes": 264,
+        "bytes": 397,
         "name": "screen_read"
       },
       {
-        "bytes": 365,
+        "bytes": 399,
         "name": "screen_act"
+      },
+      {
+        "bytes": 181,
+        "name": "screen_apps"
+      },
+      {
+        "bytes": 377,
+        "name": "screen_wait"
+      },
+      {
+        "bytes": 304,
+        "name": "screen_look"
+      },
+      {
+        "bytes": 310,
+        "name": "screen_steps"
+      },
+      {
+        "bytes": 277,
+        "name": "screen_point"
+      },
+      {
+        "bytes": 92,
+        "name": "clipboard_read"
+      },
+      {
+        "bytes": 194,
+        "name": "clipboard_write"
       }
     ],
-    "total": 629
+    "total": 2531
   },
   "connectors": {
     "specs": [

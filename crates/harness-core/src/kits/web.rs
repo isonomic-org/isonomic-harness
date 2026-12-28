@@ -1,12 +1,11 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The web and browser kits' specs, and the two names kept for computer
-//! control (`docs/kits-web.md`). The tools live in harness-toolkit.
+//! The web and browser kits' specs (`docs/kits-web.md`). The tools live
+//! in harness-toolkit.
 
 use super::{field, KitField, KitSpec};
-use crate::kinds::{Concurrency, Effect, ScopeKind, ToolKind};
-use crate::payload::ToolSpec;
+use crate::kinds::{Concurrency, Effect, ScopeKind};
 
 const FETCH: &[Effect] = &[Effect::IngestsUntrustedContent, Effect::ActsOutward];
 const READ: &[Effect] = &[Effect::IngestsUntrustedContent];
@@ -158,57 +157,6 @@ pub const BROWSER_SPECS: &[KitSpec] = &[
     ),
 ];
 
-/// The two names kept for computer control: reading a display and acting
-/// on it, with the browser kit's read-then-act shape.
-pub const SCREEN_NAMES: &[&str] = &["screen_read", "screen_act"];
-
-/// The specs under [`SCREEN_NAMES`]. They exist so that nothing else takes
-/// the names: of kind `cell`, in no kit a preset can be offered, and never
-/// registered by the host. Their inputs and effects are placeholders until
-/// the kit is specified.
-pub fn screen_specs() -> Vec<ToolSpec> {
-    SCREEN
-        .iter()
-        .map(|s| ToolSpec {
-            kind: ToolKind::Cell,
-            scope: Some(ScopeKind::Other("display".into())),
-            ..s.tool_spec()
-        })
-        .collect()
-}
-
-const SCREEN: &[KitSpec] = &[
-    spec(
-        "computer",
-        SCREEN_NAMES[0],
-        "Show a Cell's display as lines; [ref=e3] marks what screen_act can use.",
-        &[
-            field("find", "string", "Show only lines containing this", false),
-            PART,
-        ],
-        &[Effect::ReadsPrivateData, Effect::IngestsUntrustedContent],
-        ScopeKind::Web,
-        Concurrency::Serial,
-        true,
-        1,
-    ),
-    spec(
-        "computer",
-        SCREEN_NAMES[1],
-        "Act on a Cell's display: click, type, select or scroll. Refs come from the display's latest text.",
-        &[
-            field("ref", "string", "The element, like e3", true),
-            field("action", "string", "click, type, select or scroll", true),
-            field("text", "string", "What to type or select", false),
-        ],
-        &[Effect::ActsOutward, Effect::ModifiesData],
-        ScopeKind::Web,
-        Concurrency::Serial,
-        true,
-        1,
-    ),
-];
-
 /// The web kit's error codes.
 pub mod web_errors {
     /// The address is private, loopback or link-local, or a redirect led
@@ -285,6 +233,7 @@ pub mod browser_errors {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kinds::ToolKind;
     use crate::kits::kit_spec;
     use crate::offer::KITS;
 
@@ -349,17 +298,6 @@ mod tests {
             assert_eq!(s.concurrency, Concurrency::Serial);
             let site = s.name == "page_act";
             assert_eq!(s.scope == ScopeKind::Site, site, "{}", s.name);
-        }
-    }
-
-    #[test]
-    fn the_screen_names_are_kept_and_never_a_kit_tool() {
-        let specs = screen_specs();
-        let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, SCREEN_NAMES);
-        for s in &specs {
-            assert_eq!(s.kind, ToolKind::Cell);
-            assert!(kit_spec(&s.name).is_none());
         }
     }
 }

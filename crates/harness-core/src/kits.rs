@@ -8,6 +8,7 @@
 //! The tools themselves live in harness-toolkit.
 
 pub mod agents;
+pub mod computer;
 pub mod connectors;
 pub mod documents;
 pub mod file_kinds;
@@ -19,11 +20,12 @@ pub mod runtime;
 pub mod sites;
 pub mod web;
 
+pub use computer::{computer_errors, ACTING, COMPUTER_SPECS, SCREEN_NAMES};
 pub use connectors::{connection_errors, CONNECTION_SPECS};
 pub use documents::{documents_errors, DOCUMENTS_SPECS};
 pub use media::{media_errors, notify_errors, MEDIA_SPECS};
 pub use runtime::{runtime_spec_bytes, tool_errors, PlainSpec, RESERVED, RUNTIME_SPECS};
-pub use web::{browser_errors, screen_specs, web_errors, BROWSER_SPECS, SCREEN_NAMES, WEB_SPECS};
+pub use web::{browser_errors, web_errors, BROWSER_SPECS, WEB_SPECS};
 
 use crate::kinds::{Concurrency, Effect, ScopeKind, ToolKind};
 use crate::offer::KitMember;
@@ -267,6 +269,7 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .chain(agents::AGENTS_SPECS)
         .chain(MEDIA_SPECS)
         .chain(DOCUMENTS_SPECS)
+        .chain(COMPUTER_SPECS)
         .find(|s| s.name == name)
 }
 

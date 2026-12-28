@@ -1,0 +1,243 @@
+[
+  {
+    "name": "screen_read",
+    "description": "Read a window on the person's screen as lines. [ref=e3] marks what screen_act can use.",
+    "input_schema": {
+      "properties": {
+        "ago": {
+          "description": "Minutes back, with a watch",
+          "type": "integer"
+        },
+        "app": {
+          "description": "App name; default: in use",
+          "type": "string"
+        },
+        "changes": {
+          "description": "Only changes",
+          "type": "boolean"
+        },
+        "find": {
+          "description": "Only lines with this",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "screen"
+  },
+  {
+    "name": "screen_act",
+    "description": "Act in an app: click, type, set, key, select, scroll, drag, menu, open, focus, quit, resize.",
+    "input_schema": {
+      "properties": {
+        "action": {
+          "description": "Which one",
+          "type": "string"
+        },
+        "ref": {
+          "description": "e7, or x,y in the picture",
+          "type": "string"
+        },
+        "text": {
+          "description": "Text, key, option, app",
+          "type": "string"
+        },
+        "to": {
+          "description": "Drag end: ref or x,y",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content",
+      "acts_outward",
+      "executes_code",
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "app"
+  },
+  {
+    "name": "screen_apps",
+    "description": "List open apps and their windows, or the windows of one app.",
+    "input_schema": {
+      "properties": {
+        "app": {
+          "description": "Only this app's windows",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "screen"
+  },
+  {
+    "name": "screen_wait",
+    "description": "Wait until text appears in a window, or is gone, or just wait.",
+    "input_schema": {
+      "properties": {
+        "app": {
+          "description": "App name; default: in use",
+          "type": "string"
+        },
+        "gone": {
+          "description": "Wait until the text is gone",
+          "type": "boolean"
+        },
+        "seconds": {
+          "description": "Default 5, most 30",
+          "type": "integer"
+        },
+        "text": {
+          "description": "Text to wait for",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "screen"
+  },
+  {
+    "name": "screen_look",
+    "description": "Take a picture of a window or a region of it. A model that reads images gets it; others get its text.",
+    "input_schema": {
+      "properties": {
+        "app": {
+          "description": "App name; default: in use",
+          "type": "string"
+        },
+        "region": {
+          "description": "x,y,w,h in the last picture's pixels",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "screen"
+  },
+  {
+    "name": "screen_steps",
+    "description": "Run up to 8 screen_act steps in one app under one approval. Stops at the first step that fails.",
+    "input_schema": {
+      "properties": {
+        "app": {
+          "description": "The app; default the last one read",
+          "type": "string"
+        },
+        "steps": {
+          "description": "One per line: action target text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content",
+      "acts_outward",
+      "executes_code",
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "app"
+  },
+  {
+    "name": "screen_point",
+    "description": "Show the person where something is: a mark on an element of the last screen_read.",
+    "input_schema": {
+      "properties": {
+        "label": {
+          "description": "A few words to show beside it",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The element, like e7",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "serial",
+    "scope": "screen"
+  },
+  {
+    "name": "clipboard_read",
+    "description": "Read the text on the clipboard.",
+    "input_schema": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "screen"
+  },
+  {
+    "name": "clipboard_write",
+    "description": "Put text on the clipboard, replacing what is there.",
+    "input_schema": {
+      "properties": {
+        "text": {
+          "description": "The text; at most 20000 characters",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "app"
+  }
+]
