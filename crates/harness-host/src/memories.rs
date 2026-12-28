@@ -16,12 +16,11 @@ use crate::memory_api::{memory_error, refused, Reach};
 use crate::types::*;
 use crate::types_memory::{MemoryFilter, MemoryRow};
 use harness_core::future::BoxFuture;
-use harness_core::text::{fold, shows};
+use harness_core::text::fold;
 use harness_core::*;
 use harness_memory::find::id_order;
-use harness_memory::never_store::{self, Checked};
-use harness_memory::ops::{self, one_line, Wrote};
-use harness_memory::{Memory, Origin, Place, Write};
+use harness_memory::ops::Wrote;
+use harness_memory::{Memory, Place};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
@@ -188,24 +187,11 @@ impl Host {
             let recall = me.recall_or_off()?.clone();
             let reach = me.reach(&caller)?;
             let current = me.changeable(&reach, &id).await?;
-            let shown: String = text.chars().filter(|c| shows(*c)).collect();
-            let text = one_line(&shown);
-            if let Checked::Refused { message, .. } = never_store::check(&text) {
-                return Err(HostError::InvalidInput(format!("Not saved: {message}.")));
-            }
-            let sensitive = recall.classifier().classify(&text).await.is_some();
-            let write = Write {
-                place: current.place.clone(),
-                text,
-                kind: current.kind,
-                replaces: Some(id.clone()),
-                sensitive,
-                origin: Origin::Person,
-                source: None,
-                at: me.now(),
-                tainted: false,
-            };
-            let memory = match ops::write(recall.store().as_ref(), &write).await {
+            let (place, kind) = (current.place.clone(), current.kind.clone());
+            let wrote = me
+                .person_write(&recall, place, &text, kind, Some(id.clone()))
+                .await;
+            let memory = match wrote {
                 Ok(Wrote::Saved { memory, .. } | Wrote::Revised(memory)) => memory,
                 Ok(Wrote::Already(_)) => current.clone(),
                 Err(r) => return Err(HostError::InvalidInput(r.text)),

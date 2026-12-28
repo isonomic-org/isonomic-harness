@@ -20,7 +20,10 @@ use crate::host::{Host, Inner};
 use crate::recall::Recall;
 use crate::types::*;
 use harness_core::future::BoxFuture;
+use harness_core::text::shows;
 use harness_core::*;
+use harness_memory::never_store::{self, Checked};
+use harness_memory::ops::{self, Wrote};
 use harness_memory::{Memory, MemoryError, MemoryKind, Origin, Place, Saved, Write};
 use std::sync::Arc;
 
@@ -60,6 +63,42 @@ pub struct MemoryPut {
     pub agent: Option<PresetId>,
     /// A container of the app's memory.
     pub container: Option<String>,
+}
+
+impl Inner {
+    /// The one path the person's own text is saved by (`memory_put`,
+    /// `memories_revise`): characters that do not show dropped, one
+    /// line, the never-store detectors, the sensitive classifier, then
+    /// [`ops::write`], which keeps the shelf's limits and folds
+    /// duplicates. The person's text needs no quote and is never tainted.
+    pub(crate) async fn person_write(
+        &self,
+        recall: &Recall,
+        place: Place,
+        text: &str,
+        kind: MemoryKind,
+        replaces: Option<MemoryId>,
+    ) -> Result<Wrote, ops::Refused> {
+        let shown: String = text.chars().filter(|c| shows(*c)).collect();
+        let text = ops::one_line(&shown);
+        if let Checked::Refused { message, .. } = never_store::check(&text) {
+            let code = harness_core::kits::memory::memory_errors::NEVER_STORE;
+            return Err(ops::Refused::new(code, format!("Not saved: {message}.")));
+        }
+        let sensitive = recall.classifier().classify(&text).await.is_some();
+        let write = Write {
+            place,
+            text,
+            kind,
+            replaces,
+            sensitive,
+            origin: Origin::Person,
+            source: None,
+            at: self.now(),
+            tainted: false,
+        };
+        ops::write(recall.store().as_ref(), &write).await
+    }
 }
 
 pub(crate) fn memory_error(e: MemoryError) -> HostError {
@@ -323,7 +362,9 @@ impl Host {
         })
     }
 
-    /// Save a memory the person wrote, or a new revision of one.
+    /// Save a memory the person wrote, or a new revision of one, by
+    /// [`Inner::person_write`]. Text already kept writes nothing and
+    /// answers the kept entry.
     pub fn memory_put(&self, caller: &Caller, put: MemoryPut) -> Fut<'_, Saved> {
         let (me, caller) = (self.0.clone(), caller.clone());
         Box::pin(async move {
@@ -345,25 +386,27 @@ impl Host {
             if let Some(id) = &put.id {
                 me.changeable(&reach, id).await?;
             }
-            harness_policy::never_store::check(&put.text)
-                .map_err(|r| refused(harness_policy::never_store::CODE, &r.message))?;
-            let sensitive = recall.classifier().classify(&put.text).await.is_some();
-            let write = Write {
-                place,
-                text: put.text,
-                kind: put.kind,
-                replaces: put.id,
-                sensitive,
-                origin: Origin::Person,
-                source: None,
-                at: me.now(),
-                tainted: false,
+            let wrote = me
+                .person_write(&recall, place, &put.text, put.kind, put.id)
+                .await
+                .map_err(|r| refused(r.code, &r.text))?;
+            let (op, memory) = match wrote {
+                Wrote::Saved { memory, .. } => (MemoryOp::Created, memory),
+                Wrote::Revised(memory) => (MemoryOp::Revised, memory),
+                Wrote::Already(id) => {
+                    // Nothing was written: the kept entry, as it was.
+                    let kept = recall.store().revisions(&id).await.pop();
+                    let memory = kept.ok_or(HostError::NotFound)?;
+                    let op = match memory.reference.revision {
+                        1 => MemoryOp::Created,
+                        _ => MemoryOp::Revised,
+                    };
+                    return Ok(Saved { op, memory });
+                }
             };
-            let saved = recall.store().save(write).await.map_err(memory_error)?;
-            let op = format!("{:?}", saved.op).to_lowercase();
-            let m = &saved.memory;
-            me.audit_memory(&caller, &op, &m.reference, &m.place.scope);
-            Ok(saved)
+            let word = format!("{op:?}").to_lowercase();
+            me.audit_memory(&caller, &word, &memory.reference, &memory.place.scope);
+            Ok(Saved { op, memory })
         })
     }
 

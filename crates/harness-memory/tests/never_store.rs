@@ -82,7 +82,10 @@ fn each_class_of_the_plan_is_found() {
 fn lookalike_letters_and_spacing_do_not_hide_a_value() {
     let cases = [
         // Full-width digits, and a card with double spaces or dots.
-        ("card ４１１１ １１１１ １１１１ １１１１", Class::PaymentCard),
+        (
+            "card ４１１１ １１１１ １１１１ １１１１",
+            Class::PaymentCard,
+        ),
         ("card 4111  1111  1111  1111", Class::PaymentCard),
         ("card 4111.1111.1111.1111", Class::PaymentCard),
         // A full-width name, colon or value.
