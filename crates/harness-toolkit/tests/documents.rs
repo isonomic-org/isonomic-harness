@@ -18,7 +18,7 @@ use std::sync::Arc;
 fn documents(artifacts: Option<Arc<FakeArtifacts>>) -> Bench {
     let mut b = bench();
     let store = artifacts.map(|a| a as Arc<dyn harness_toolkit::services::ArtifactStore>);
-    let kit = DocumentsKit::new(b.fs.clone(), store, Arc::new(FixedClock(0)));
+    let kit = DocumentsKit::new(b.fs.clone(), None, store, Arc::new(FixedClock(0)));
     b.tools = kit.tools();
     b
 }
@@ -156,9 +156,12 @@ fn write(b: &Bench, json: &str) -> Done {
 #[test]
 fn artifact_write_is_left_out_without_a_store() {
     let names = |b: &Bench| b.tools.iter().map(|t| t.spec().name).collect::<Vec<_>>();
-    assert_eq!(names(&documents(None)), ["present_files"]);
+    assert_eq!(names(&documents(None)), ["present_files", "doc_convert"]);
     let b = documents(Some(Arc::default()));
-    assert_eq!(names(&b), ["present_files", "artifact_write"]);
+    assert_eq!(
+        names(&b),
+        ["present_files", "artifact_write", "doc_convert"]
+    );
 }
 
 // T-KIT-10-2 (the events are checked on the host, which logs them)

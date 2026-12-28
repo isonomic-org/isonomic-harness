@@ -175,6 +175,16 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// What converts documents: `doc_convert` converts over the files
+    /// kit's folders. Without it the tool answers that there is none.
+    pub fn documents(
+        mut self,
+        converter: Arc<dyn harness_toolkit::documents::DocumentConverter>,
+    ) -> Self {
+        self.device.documents = Some(converter);
+        self
+    }
+
     /// Where a session's artifacts are kept: `artifact_write` is offered.
     /// Without it the tool is left out.
     pub fn artifacts(mut self, store: Arc<dyn harness_toolkit::services::ArtifactStore>) -> Self {

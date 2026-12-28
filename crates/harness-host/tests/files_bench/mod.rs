@@ -49,14 +49,14 @@ pub fn bench_over(
     seed: &[(&str, &str)],
     restart: Option<(Arc<harness_log::store::MemoryStore>, Arc<MemoryPresets>)>,
 ) -> Bench {
-    bench_with(seed, restart, |b| b)
+    bench_with(seed, restart, |b, _| b)
 }
 
 /// [`bench_over`] with more set on the host's builder.
 pub fn bench_with(
     seed: &[(&str, &str)],
     restart: Option<(Arc<harness_log::store::MemoryStore>, Arc<MemoryPresets>)>,
-    more: impl FnOnce(MemoryHostBuilder) -> MemoryHostBuilder,
+    more: impl FnOnce(MemoryHostBuilder, &Arc<MemoryFs>) -> MemoryHostBuilder,
 ) -> Bench {
     let fs = Arc::new(MemoryFs::new());
     fs.link("chat", "f1", "Design", false);
@@ -77,7 +77,7 @@ pub fn bench_with(
     let m = b
         .kit(FilesKit::with_reader(fs.clone(), reader.clone()))
         .kit(WebKit::new(egress, Some(search)));
-    let m = more(m).build();
+    let m = more(m, &fs).build();
     for grant in web_grants("chat") {
         m.grants.issue(grant);
     }

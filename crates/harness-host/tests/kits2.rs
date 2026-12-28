@@ -139,7 +139,7 @@ fn with_pictures() -> Bench {
         bytes: 12_345,
     };
     images.picture("Design/shot.png", facts, &["Invoice 7", "Total 42.10"]);
-    let b = bench_with(&[], None, |h| h.images(images));
+    let b = bench_with(&[], None, |h, _| h.images(images));
     b.fs.put_hollow("f1", "shot.png", 12_345);
     b
 }
@@ -185,7 +185,7 @@ fn artifact_events(b: &Bench, s: &SessionId) -> Vec<ArtifactEvent> {
 
 fn with_artifacts() -> Bench {
     let store = std::sync::Arc::new(harness_toolkit::services::FakeArtifacts::default());
-    bench_with(&[], None, |h| h.artifacts(store))
+    bench_with(&[], None, |h, _| h.artifacts(store))
 }
 
 // T-KIT-10-2, on the host: the loop logs the store's events.
@@ -234,4 +234,50 @@ fn present_files_runs_with_a_read_grant() {
     b.turn(&s, "Show me", &[("present_files", call)]);
     let r = b.results(&s).pop().unwrap();
     assert_eq!(text(&r), "Presented Design/report.md (8 bytes)");
+}
+
+fn with_converter() -> (
+    Bench,
+    std::sync::Arc<harness_toolkit::documents::FakeDocuments>,
+) {
+    use harness_toolkit::documents::FakeDocuments;
+    let mut made = None;
+    let b = bench_with(&[("notes.md", "# Notes\n")], None, |h, fs| {
+        let fake = std::sync::Arc::new(FakeDocuments::new(fs.clone()));
+        made = Some(fake.clone());
+        h.documents(fake)
+    });
+    (b, made.expect("the converter"))
+}
+
+#[test]
+fn doc_convert_writes_with_a_write_grant() {
+    let (b, _) = with_converter();
+    b.grant(Effect::ReadsPrivateData);
+    b.grant(Effect::ModifiesData);
+    let s = b.create("supervised");
+    let call = r#"{"path":"Design/notes.md","to":"pdf"}"#;
+    b.turn(&s, "As a pdf", &[("doc_convert", call)]);
+    let r = b.results(&s).pop().unwrap();
+    assert_eq!(text(&r), "Wrote Design/notes.pdf (1 KB)", "{:?}", code(&r));
+    assert_eq!(b.fs.size("f1", "notes.pdf"), Some(1024));
+}
+
+#[test]
+fn a_stalled_conversion_is_killed_at_its_limit() {
+    let (b, fake) = with_converter();
+    b.grant(Effect::ReadsPrivateData);
+    b.grant(Effect::ModifiesData);
+    fake.stall();
+    let s = b.create("supervised");
+    b.m.model
+        .calls(&[("doc_convert", r#"{"path":"Design/notes.md","to":"pdf"}"#)]);
+    b.m.model.text("It took too long.");
+    let _ = b.m.block_on(b.m.host.send(&b.app, &s, say("As a pdf")));
+    assert!(b.results(&s).is_empty());
+    b.m.advance(120_000);
+    assert_eq!(fake.killed().len(), 1);
+    let r = b.results(&s).pop().expect("a result");
+    assert_eq!(r.outcome, ToolOutcome::Timeout);
+    assert!(b.fs.size("f1", "notes.pdf").is_none());
 }
