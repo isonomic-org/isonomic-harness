@@ -12,31 +12,8 @@ use harness_core::*;
 use harness_loop::*;
 use harness_senses::capture::IndicatorKey;
 use harness_senses::listener::ListenInfo;
-use harness_senses::transcript::{HeardSegment, Source};
+use harness_senses::transcript::Source;
 use harness_senses::{EndReason, Heard, SenseError};
-
-fn meeting(d: &mut Driver, sources: Vec<CaptureSource>, opened: Opened) -> (CaptureId, Millis) {
-    let spec = CaptureSpec {
-        kind: CaptureKind::Meeting,
-        sources,
-        role: None,
-        language: Some("en".into()),
-        vocabulary: Vec::new(),
-        title: Some("Weekly".into()),
-    };
-    let id = start_with(d, spec, 14_400_000, opened);
-    (id, d.now)
-}
-
-fn final_of(source: Source, times: (u64, u64), text: &str) -> Heard {
-    Heard::Final(HeardSegment {
-        source,
-        start_ms: times.0,
-        end_ms: times.1,
-        text: text.into(),
-        ..HeardSegment::default()
-    })
-}
 
 fn gaps(events: &[SessionEvent]) -> Vec<CaptureGap> {
     let gap = |e: &SessionEvent| match &e.event {
@@ -52,20 +29,6 @@ fn partials(outs: &[Output]) -> Vec<String> {
         _ => None,
     };
     outs.iter().filter_map(partial).collect()
-}
-
-fn pause(d: &mut Driver, id: &CaptureId, until: Option<Millis>) -> Vec<Output> {
-    let capture_ = id.clone();
-    let input = CaptureInput::Paused {
-        capture: capture_,
-        until,
-    };
-    capture(d, input)
-}
-
-/// Send `input` so that it is taken at `at`.
-fn at(d: &mut Driver, when: Millis) {
-    d.now = when - 100;
 }
 
 // T-AUD-01-3

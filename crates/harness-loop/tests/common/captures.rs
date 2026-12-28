@@ -113,3 +113,41 @@ pub fn ends(events: &[SessionEvent]) -> Vec<CaptureEnd> {
     };
     events.iter().filter_map(end).collect()
 }
+
+/// Start a meeting of `sources`; its id and start time.
+pub fn meeting(d: &mut Driver, sources: Vec<CaptureSource>, opened: Opened) -> (CaptureId, Millis) {
+    let spec = CaptureSpec {
+        kind: CaptureKind::Meeting,
+        sources,
+        role: None,
+        language: Some("en".into()),
+        vocabulary: Vec::new(),
+        title: Some("Weekly".into()),
+    };
+    let id = start_with(d, spec, 14_400_000, opened);
+    (id, d.now)
+}
+
+pub fn final_of(source: Source, times: (u64, u64), text: &str) -> Heard {
+    Heard::Final(HeardSegment {
+        source,
+        start_ms: times.0,
+        end_ms: times.1,
+        text: text.into(),
+        ..HeardSegment::default()
+    })
+}
+
+pub fn pause(d: &mut Driver, id: &CaptureId, until: Option<Millis>) -> Vec<Output> {
+    let capture_ = id.clone();
+    let input = CaptureInput::Paused {
+        capture: capture_,
+        until,
+    };
+    capture(d, input)
+}
+
+/// Send `input` so that it is taken at `at`.
+pub fn at(d: &mut Driver, when: Millis) {
+    d.now = when - 100;
+}

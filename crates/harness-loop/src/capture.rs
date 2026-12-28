@@ -39,12 +39,15 @@ pub use watch::limit_due;
 pub const TAP_MS: Millis = 300;
 /// How long after its stop a capture may take to write down the rest: as
 /// long as it listened, within these. Nothing it still hears extends that,
-/// so a listener that missed the stop is let go too.
+/// so a listener that missed the stop is let go too; and speech that began
+/// after the stop is never written, however long the drain runs.
 pub const DRAIN_WAIT_MS: std::ops::RangeInclusive<Millis> = 120_000..=1_200_000;
 /// How long the answer to "where would text go" is waited for.
 pub const FOCUS_WAIT_MS: Millis = 5_000;
 /// How long typing may take before it counts as broken off.
 pub const TYPING_WAIT_MS: Millis = 30_000;
+/// The longest tail a listener keeps after a dictation's stop.
+const TAIL_MS: u64 = 600;
 /// The most microphone modes a `capture.end` lists.
 const MIC_MODES_MAX: usize = 16;
 
@@ -114,6 +117,18 @@ impl Capture {
     /// Time since the start: what the listener's `at_ms` counts.
     fn clock(&self, now: Millis) -> u64 {
         now.saturating_sub(self.started)
+    }
+
+    /// Whether speech that began at capture time `start_ms` was said while
+    /// the meeting was paused, or after it was stopped: none of it may be
+    /// written (rules AUD-28.5, AUD-01.17). What began before is kept.
+    fn unheard(&self, start_ms: u64) -> bool {
+        let meeting = self.kind == CaptureKind::Meeting;
+        let open = self.pause.open().map(|(since, _)| self.clock(since));
+        // A dictation's listener goes on for a short tail after the stop.
+        let tail = if meeting { 0 } else { TAIL_MS };
+        let stopped = self.stopped.as_ref().map(|(_, at)| self.clock(*at) + tail);
+        (meeting && self.pause.holds(start_ms, open)) || stopped.is_some_and(|at| start_ms >= at)
     }
 
     /// Time it listened: pauses and sleep left out.

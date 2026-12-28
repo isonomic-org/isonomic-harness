@@ -28,6 +28,8 @@ pub(super) struct Run {
     paused: Option<(Millis, Millis)>,
     /// Glances the desktop counted, known at the end.
     pub(super) glances: u32,
+    /// A meeting's pauses that ended, in capture time: from, to.
+    spans: Vec<(u64, u64)>,
 }
 
 impl Run {
@@ -47,6 +49,16 @@ impl Run {
     /// The pause now: since, until.
     pub(super) fn open(&self) -> Option<(Millis, Millis)> {
         self.paused
+    }
+
+    /// Whether capture time `at` lies in a meeting's pause: one that ended,
+    /// or the one now, which began at capture time `open_from`.
+    pub(super) fn holds(&self, at: u64, open_from: Option<u64>) -> bool {
+        let closed = self
+            .spans
+            .iter()
+            .any(|(from, to)| (*from..*to).contains(&at));
+        closed || open_from.is_some_and(|from| at >= from)
     }
 
     /// Close a pause whose time has come, or every pause with `force`.
@@ -126,6 +138,7 @@ impl Session {
         c.pause.settle(now, true);
         let (at_ms, ms) = (c.clock(since), now.min(until).saturating_sub(since));
         // The merger counts it among `gap_ms`.
+        c.pause.spans.push((at_ms, at_ms + ms));
         let gaps = c.gaps.push(None, at_ms, ms, GapReason::Paused);
         self.write_gaps(gaps);
     }

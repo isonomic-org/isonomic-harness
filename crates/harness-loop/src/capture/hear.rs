@@ -74,6 +74,8 @@ impl Session {
                 false => c.mic_modes_more = true,
             },
             Heard::Short { count } => c.short = c.short.saturating_add(count),
+            // Said in a pause or after the stop: never written.
+            Heard::Final(segment) if c.unheard(segment.start_ms) => {}
             Heard::Final(segment) => {
                 let source: CaptureSource = segment.source.into();
                 let gaps = c.gaps.due(Some(&source), c.clock(now));
