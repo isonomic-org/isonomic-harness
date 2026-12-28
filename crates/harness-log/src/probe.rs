@@ -81,6 +81,7 @@ fn probe(kind: &str) -> Option<Probe> {
         "capture.gap" => culprit::<harness_core::capture::CaptureGap>,
         "capture.end" => culprit::<CaptureEnd>,
         "capture.delivered" => culprit::<CaptureDelivered>,
+        "capture.redacted" => culprit::<harness_core::capture::CaptureRedacted>,
         "process.ended" => culprit::<ProcessEnded>,
         "process.stopped" => culprit::<ProcessStopped>,
         "process.typed" => culprit::<ProcessTyped>,

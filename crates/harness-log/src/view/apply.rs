@@ -114,7 +114,13 @@ impl HistoryView {
                     let cont = t.cause == Cause::Continue;
                     self.newest_turn = Some((turn.clone(), cont, false));
                 }
-                false
+                // A fresh turn's requests start at its `turn.start`: the
+                // turns before it leave them.
+                let fresh = event.turn.clone().filter(|_| t.fresh);
+                self.marks.dropped += u64::from(fresh.is_some());
+                let again = fresh.is_some() || self.fresh.is_some();
+                self.fresh = fresh.map(|turn| (turn, self.log.len() - 1));
+                again
             }
             Event::System(s) if s.origin == SystemOrigin::Preset => {
                 self.set_system(&s.text);
@@ -126,12 +132,15 @@ impl HistoryView {
                 self.marks.memory += u64::from(older.is_some());
                 older.is_some()
             }
-            Event::TurnEnd(t) if ends_dropped(t) => {
-                self.globals.dropped.extend(event.turn.clone());
-                self.marks.dropped += 1;
-                true
-            }
-            Event::TurnEnd(_) => {
+            Event::TurnEnd(t) => {
+                // A fresh turn that ended leaves later requests, which read
+                // the history before it again.
+                let fresh = self.fresh.take().is_some();
+                if ends_dropped(t) || fresh {
+                    self.globals.dropped.extend(event.turn.clone());
+                    self.marks.dropped += 1;
+                    return true;
+                }
                 if let Some(turn) = &event.turn {
                     if self.done_set.insert(turn.clone()) {
                         self.done.push(turn.clone());
@@ -150,11 +159,13 @@ impl HistoryView {
 
     /// Builds the messages again from the view's log.
     pub(super) fn rebuild(&mut self) {
-        self.globals = Globals::of(&self.log, None, &self.purposes);
+        let from = self.fresh.as_ref().map_or(0, |(_, i)| *i);
+        let log = &self.log[from..];
+        self.globals = Globals::of(log, None, &self.purposes);
         let mut live = Live::new(Some(self.options.rate));
         live.set_frame(self.framed);
         live.cache = std::mem::take(&mut self.live.cache);
-        for e in &self.log {
+        for e in log {
             live.push(e, &self.globals, &self.purposes);
         }
         self.live = live;

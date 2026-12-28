@@ -90,6 +90,9 @@ pub struct HistoryView {
     strikes: derived::Strikes,
     /// Attempts that overflowed the context, capped at 2.
     overflows: u32,
+    /// The open turn marked fresh and the index of its `turn.start` in
+    /// `log`: its requests hold that turn only.
+    fresh: Option<(TurnId, usize)>,
 }
 
 /// Where the newest `step.start` stands.
@@ -137,6 +140,7 @@ impl HistoryView {
             built: None,
             strikes: derived::Strikes::default(),
             overflows: 0,
+            fresh: None,
         }
     }
 

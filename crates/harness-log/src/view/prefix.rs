@@ -32,7 +32,9 @@ pub enum PrefixReason {
     /// The memory shown changed: a newer memory block took the place of
     /// an older one, or one step withholds memory and the other does not.
     Memory,
-    /// A turn that ended rejected or refused left the history.
+    /// A turn left the history: one that ended rejected or refused, or
+    /// one marked fresh, whose requests hold no earlier turn and which
+    /// later requests leave out once it ended.
     Dropped,
     /// A summary request leaves out the open turn's messages, which the
     /// previous request held.
