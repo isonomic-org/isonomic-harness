@@ -305,6 +305,7 @@ fn f5_old_logs_decode() {
             "documents-artifact.jsonl" => 11,
             "media-attach-image.jsonl" => 11,
             "senses-picture-vision.jsonl" => 12,
+            "senses-glance.jsonl" => 13,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");
