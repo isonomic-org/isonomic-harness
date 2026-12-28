@@ -22,17 +22,20 @@ use harness_policy::capture::{judge, longest, needs, CaptureRequest};
 use harness_senses::capture::{indicator_key, Indicator, IndicatorKey};
 use harness_senses::listener::partials_allowed;
 use harness_senses::{Focus, Listener, SenseError, SenseResult, SensesKit, TextSink};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 mod check;
 mod control;
 mod listening;
+mod orphans;
 mod start;
 mod watch;
 
 pub use control::StopInput;
 use listening::{listening, Reply};
+pub(crate) use orphans::sealed;
 pub(crate) use watch::Gate;
 
 /// How long a start waits to learn what has the keyboard.
@@ -44,6 +47,8 @@ pub(crate) struct Senses {
     sink: Option<Arc<dyn TextSink>>,
     indicator: Option<Arc<dyn Indicator>>,
     taken: AtomicBool,
+    /// Captures a restart left with the listener or the mark.
+    orphans: Mutex<BTreeSet<(SessionId, CaptureId)>>,
 }
 
 impl Senses {
@@ -57,6 +62,7 @@ impl Senses {
             sink: kit.sink().cloned(),
             indicator: kit.indicator().cloned(),
             taken: AtomicBool::new(false),
+            orphans: Mutex::default(),
         }))
     }
 

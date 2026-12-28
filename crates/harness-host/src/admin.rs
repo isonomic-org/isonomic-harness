@@ -95,8 +95,10 @@ impl Host {
                 match me.load(&shell, &m.id).await {
                     Ok(_) => loaded += 1,
                     Err(e) => {
-                        // A watch the desktop runs for it is stopped all the same.
+                        // A watch the desktop runs for it, and a capture the
+                        // listener holds for it, are stopped all the same.
                         me.unwatch_orphan(&m.id).await;
+                        me.unhear_orphans(&m.id, Vec::new()).await;
                         lock(&me.state).audit.push(AuditRecord {
                             session: m.id.clone(),
                             app: m.app.clone(),

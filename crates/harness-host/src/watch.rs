@@ -215,6 +215,7 @@ impl Inner {
             screen.expire(now);
             self.retry_orphans();
         }
+        self.retry_unheard();
         for s in &slots {
             self.tick_captures(s);
             if s.failed.load(SeqCst) || !lock(&s.lp).running() {

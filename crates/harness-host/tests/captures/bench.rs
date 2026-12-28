@@ -64,6 +64,7 @@ pub struct Faults {
     /// The listener does not hear a stop.
     pub deaf: AtomicBool,
     pub stop_panics: AtomicBool,
+    pub cancel_panics: AtomicBool,
     /// The sink says what has the keyboard.
     pub focus: Gate,
     pub focus_panics: AtomicBool,
@@ -106,6 +107,7 @@ impl Listener for Ear {
         }
     }
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
+        assert!(!self.1.cancel_panics.load(SeqCst), "the cancel broke");
         self.0.cancel(session, capture)
     }
     fn roles(&self) -> Vec<harness_senses::listener::RoleInfo> {
