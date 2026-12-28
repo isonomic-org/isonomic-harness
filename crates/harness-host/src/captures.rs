@@ -31,6 +31,7 @@ mod check;
 mod control;
 mod grants;
 mod listening;
+mod marks;
 mod orphans;
 mod start;
 mod watch;
@@ -52,6 +53,8 @@ pub(crate) struct Senses {
     hearing: Hearing,
     /// Captures a restart left with the listener or the mark.
     orphans: Mutex<BTreeSet<(SessionId, CaptureId)>>,
+    /// The order of the mark's changes.
+    marks: Arc<marks::Marks>,
     /// How often each scope a capture needs was revoked when it started.
     counted: Mutex<BTreeMap<(SessionId, CaptureId), grants::Counted>>,
 }
@@ -69,6 +72,7 @@ impl Senses {
             hearing: kit.hearing().clone(),
             orphans: Mutex::default(),
             counted: Mutex::default(),
+            marks: Arc::default(),
         }))
     }
 
@@ -226,7 +230,11 @@ impl Inner {
         listen.capture = id.clone();
         lock(&senses.counted).insert((slot.id.clone(), id.clone()), counted);
         // Nothing listens unseen: a mark that cannot be shown ends it.
-        if let Err(e) = mark.set(&slot.id, &id, key).await {
+        let ticket = senses.marks.ticket();
+        ticket.turn().await;
+        let shown = mark.set(&slot.id, &id, key).await;
+        drop(ticket);
+        if let Err(e) = shown {
             let fail = CaptureInput::Fail {
                 capture: id,
                 error: e.clone().into(),
@@ -311,7 +319,6 @@ impl Inner {
         }));
     }
 
-    /// Nothing starts in the session any more.
     /// Show the mark of a capture as the loop says, or take it away. A
     /// mark that cannot be shown ends the capture: nothing listens unseen.
     pub(crate) fn indicate(
@@ -320,15 +327,23 @@ impl Inner {
         capture: CaptureId,
         key: Option<IndicatorKey>,
     ) {
-        let Some(mark) = self.senses.as_ref().and_then(|s| s.indicator.clone()) else {
+        let Some(senses) = self.senses.clone() else {
             return;
         };
+        let Some(mark) = senses.indicator.clone() else {
+            return;
+        };
+        // The place is taken here, as the loop asks: tasks may run in any
+        // order, changes of the mark do not.
+        let ticket = senses.marks.ticket();
         let (me, s) = (self.clone(), slot.clone());
         self.deps.spawner.spawn(Box::pin(async move {
+            ticket.turn().await;
             let Some(key) = key else {
                 return mark.clear(&s.id, &capture).await;
             };
             if let Err(e) = mark.set(&s.id, &capture, key).await {
+                drop(ticket);
                 let fail = CaptureInput::Fail {
                     capture,
                     error: e.into(),
