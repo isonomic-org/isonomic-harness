@@ -202,6 +202,10 @@ pub struct CreateOptions {
     /// `session.start`. `None`: the preset's, as listed. A catalog is
     /// taken from a first-party app only.
     pub components: Option<harness_core::components::Components>,
+    /// `Some(false)` turns memory off for this session: no block, no
+    /// memory tools, no `memory` event, and `session.start` records
+    /// `memory_off` so a restart keeps it (rule MEM-08.1).
+    pub memory: Option<bool>,
 }
 
 /// `list_sessions` filter.

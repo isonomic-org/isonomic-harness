@@ -66,7 +66,7 @@ pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
 pub use io::{Input, Output, Refusal};
 pub use machine::{Session, VIEW_IDLE_MS};
-pub use memory::{more_line, Placed};
+pub use memory::{more_line, Placed, CHANGED_LINE};
 pub use report::{ContextKind, ContextReport, Report, StepReport};
 pub use subagent::{
     check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,

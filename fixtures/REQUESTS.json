@@ -32,6 +32,8 @@
     "reply-cut": "1d32474c46abad8d",
     "web-chosen": "765d04186be6a3db",
     "browser-control": "257c6a47d47f644f",
-    "browser-views": "fc4b877d5dca0f2f"
+    "browser-views": "fc4b877d5dca0f2f",
+    "memory-context": "646fa53ab65b519a",
+    "memory-forget": "54fdda0f98bbc916"
   }
 }

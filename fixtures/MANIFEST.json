@@ -296,10 +296,28 @@
       "fnv1a64": "aa80fd36d104c100",
       "name": "browser-views",
       "sessions": 1
+    },
+    {
+      "bytes": 17634,
+      "committed": true,
+      "events": 47,
+      "file": "memory-context.jsonl",
+      "fnv1a64": "0ca0c1f0162eca7e",
+      "name": "memory-context",
+      "sessions": 2
+    },
+    {
+      "bytes": 17490,
+      "committed": true,
+      "events": 45,
+      "file": "memory-forget.jsonl",
+      "fnv1a64": "8d2062ba2a4145d7",
+      "name": "memory-forget",
+      "sessions": 2
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 8,
+  "revision": 9,
   "version": 1
 }

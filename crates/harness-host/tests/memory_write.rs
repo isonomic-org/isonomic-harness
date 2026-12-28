@@ -324,6 +324,7 @@ fn notes_are_isolated_by_preset() {
     assert_eq!(code(&last(&b, &s2)), Some("memory.none"));
 }
 
+// T-MEM-11-3
 #[test]
 fn pinned_entry_comes_first_in_next_block() {
     let b = bench();
@@ -336,7 +337,7 @@ fn pinned_entry_comes_first_in_next_block() {
                 .reference()
         })
         .collect();
-    b.m.block_on(b.m.host.memory_pin(&b.shell, &ids[0].id, true))
+    b.m.block_on(b.m.host.memories_pin(&b.shell, &ids[0].id, true))
         .unwrap();
     let s = b.create();
     b.m.model.requests.lock().unwrap().clear();

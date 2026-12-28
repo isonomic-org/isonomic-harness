@@ -54,6 +54,8 @@
     {"fixture": "web-chosen", "digest": "74fa6a754dbce0ce", "release": "0.1.0", "reason": "web and browser: new: a page the person named keeps chosen_by person"},
     {"fixture": "browser-control", "digest": "b5302a3798c70772", "release": "0.1.0", "reason": "web and browser: new: the browser.person_control events of schema revision 8"},
     {"fixture": "browser-views", "digest": "aa80fd36d104c100", "release": "0.1.0", "reason": "web and browser: new: older page views that compaction trims first"},
-    {"fixture": "skills-basic", "digest": "9b0fdece4798ad3d", "release": "0.1.0", "reason": "memory: the skill_view file field is described in 40 characters"}
+    {"fixture": "skills-basic", "digest": "9b0fdece4798ad3d", "release": "0.1.0", "reason": "memory: the skill_view file field is described in 40 characters"},
+    {"fixture": "memory-context", "digest": "0ca0c1f0162eca7e", "release": "0.1.0", "reason": "memory: new: a block laid out by memory_layout (schema revision 9), placed once; a later save adds none"},
+    {"fixture": "memory-forget", "digest": "8d2062ba2a4145d7", "release": "0.1.0", "reason": "memory: new: a block and a search result by reference, then a forget"}
   ]
 }

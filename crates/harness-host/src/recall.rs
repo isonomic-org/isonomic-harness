@@ -117,6 +117,11 @@ impl Recall {
         &self.store
     }
 
+    /// The person's switches, when the memory kit has them.
+    pub(crate) fn resolver(&self) -> Option<&Arc<dyn MemoryResolver>> {
+        self.resolver.as_ref()
+    }
+
     pub(crate) fn classifier(&self) -> &Arc<dyn SensitiveClassifier> {
         &self.classifier
     }
@@ -288,18 +293,19 @@ impl Inner {
     /// `cfg` with the session's memory, when the preset turns memory on
     /// and the host has the memory kit: the memory tools the grant allows,
     /// and what the loop checks a change against. Memory off for the app
-    /// leaves the tools out; each turn then records the policy `off`.
+    /// leaves the tools out; each turn then records the policy `off`. A
+    /// session created with memory off (`off`) has no memory at all.
     pub(crate) fn with_memory(
         &self,
         mut cfg: harness_loop::Config,
         app: &AppId,
         session: &SessionId,
-        view: bool,
+        (view, off): (bool, bool),
     ) -> harness_loop::Config {
         let Some(recall) = self.recall() else {
             return cfg;
         };
-        if !cfg.preset.memory.enabled {
+        if !cfg.preset.memory.enabled || off {
             return cfg;
         }
         let memory = SessionMemory {

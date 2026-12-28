@@ -62,7 +62,7 @@ pub struct MemoryPut {
     pub container: Option<String>,
 }
 
-fn memory_error(e: MemoryError) -> HostError {
+pub(crate) fn memory_error(e: MemoryError) -> HostError {
     if e.code == harness_memory::errors::NOT_FOUND {
         return HostError::NotFound;
     }
@@ -72,7 +72,7 @@ fn memory_error(e: MemoryError) -> HostError {
     }
 }
 
-fn refused(code: &str, message: &str) -> HostError {
+pub(crate) fn refused(code: &str, message: &str) -> HostError {
     HostError::Memory {
         code: code.into(),
         message: message.into(),
@@ -80,24 +80,24 @@ fn refused(code: &str, message: &str) -> HostError {
 }
 
 /// Where a caller reads and writes.
-struct Reach {
-    read: Vec<Place>,
-    write: Vec<Place>,
+pub(crate) struct Reach {
+    pub(crate) read: Vec<Place>,
+    pub(crate) write: Vec<Place>,
     /// The app whose agents' notes the caller reaches, with app memory.
-    agents_of: Option<AppId>,
-    shell: bool,
+    pub(crate) agents_of: Option<AppId>,
+    pub(crate) shell: bool,
 }
 
 impl Reach {
-    fn agents(&self, p: &Place) -> bool {
+    pub(crate) fn agents(&self, p: &Place) -> bool {
         self.agents_of
             .as_ref()
             .is_some_and(|a| p.is_agent_of(a.as_str()))
     }
-    fn reads(&self, p: &Place) -> bool {
+    pub(crate) fn reads(&self, p: &Place) -> bool {
         self.shell || self.agents(p) || self.read.iter().any(|r| r.holds(p))
     }
-    fn writes(&self, p: &Place) -> bool {
+    pub(crate) fn writes(&self, p: &Place) -> bool {
         self.shell || self.agents(p) || self.write.iter().any(|w| w.holds(p))
     }
 }
@@ -111,12 +111,12 @@ fn by(caller: &Caller) -> String {
 }
 
 impl Inner {
-    fn recall_or_off(&self) -> Result<&Arc<Recall>, HostError> {
+    pub(crate) fn recall_or_off(&self) -> Result<&Arc<Recall>, HostError> {
         self.recall()
             .ok_or_else(|| refused("memory.off", "This host keeps no memory."))
     }
 
-    fn reach(&self, caller: &Caller) -> Result<Reach, HostError> {
+    pub(crate) fn reach(&self, caller: &Caller) -> Result<Reach, HostError> {
         let (app, kind) = match &caller.scope {
             Scope::Shell => {
                 return Ok(Reach {
@@ -154,7 +154,7 @@ impl Inner {
 
     /// The place a call names: its scope, and for app and agent scope
     /// whose (the caller itself, for an app) and which agent.
-    fn place(
+    pub(crate) fn place(
         caller: &Caller,
         scope: &MemoryScope,
         app: Option<&AppId>,
@@ -193,7 +193,11 @@ impl Inner {
     }
 
     /// The memory `id` names, when the caller reaches it.
-    async fn reached(&self, reach: &Reach, id: &MemoryId) -> Result<Vec<Memory>, HostError> {
+    pub(crate) async fn reached(
+        &self,
+        reach: &Reach,
+        id: &MemoryId,
+    ) -> Result<Vec<Memory>, HostError> {
         let kept = self.recall_or_off()?.store().revisions(id).await;
         match kept.last() {
             Some(m) if reach.reads(&m.place) => Ok(kept),
@@ -202,7 +206,11 @@ impl Inner {
     }
 
     /// The memory `id` names, when the caller may change it.
-    async fn changeable(&self, reach: &Reach, id: &MemoryId) -> Result<Memory, HostError> {
+    pub(crate) async fn changeable(
+        &self,
+        reach: &Reach,
+        id: &MemoryId,
+    ) -> Result<Memory, HostError> {
         let current = self
             .reached(reach, id)
             .await?
@@ -217,7 +225,13 @@ impl Inner {
         Ok(current)
     }
 
-    fn audit_memory(&self, caller: &Caller, op: &str, r: &MemoryRef, scope: &MemoryScope) {
+    pub(crate) fn audit_memory(
+        &self,
+        caller: &Caller,
+        op: &str,
+        r: &MemoryRef,
+        scope: &MemoryScope,
+    ) {
         let scope = format!("{scope:?}").to_lowercase();
         let detail = format!(
             "{op} {} revision {} ({scope}) {}",

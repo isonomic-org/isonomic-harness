@@ -29,6 +29,8 @@
     {"fixture": "reply-cut", "reason": "its second turn was sealed by a restart after the engine was killed mid-reply, which the log does not hold as an input; a re-run does not kill the engine. A test drives the loop through it instead"},
     {"fixture": "web-chosen", "reason": "its session reads the web through the web kit, which no built-in preset uses; a re-run runs only on built-in presets and replays engine tools without their access step, so the kit's asks and refusals would not be made. The request replay checks its requests, and a host test reloads a live session that does the same"},
     {"fixture": "browser-control", "reason": "its session uses the browser kit, which no built-in preset uses, and the person's takeover and hand back are host calls that a re-run does not make; the request replay checks its requests, and the host's browser tests make those calls"},
-    {"fixture": "browser-views", "reason": "its session uses the browser kit, which no built-in preset uses; a re-run runs only on built-in presets and replays engine tools without their access step, so the page tools' asks would not be made. The request replay checks its trimmed page views"}
+    {"fixture": "browser-views", "reason": "its session uses the browser kit, which no built-in preset uses; a re-run runs only on built-in presets and replays engine tools without their access step, so the page tools' asks would not be made. The request replay checks its trimmed page views"},
+    {"fixture": "memory-context", "reason": "its sessions read memory that a store holds, which a re-run of the loop alone does not have; the request replay checks its requests and the memory tests drive the host through the same turns"},
+    {"fixture": "memory-forget", "reason": "its sessions read memory that a store holds, which a re-run of the loop alone does not have; the request replay checks its requests and the memory tests drive the host through the same turns"}
   ]
 }

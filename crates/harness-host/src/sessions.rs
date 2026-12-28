@@ -144,7 +144,11 @@ impl Inner {
                 let level = &mut cfg.preset.policy.policy.autonomy;
                 *level =
                     crate::start::loaded_autonomy(id, &events, *level, self.cfg.ceiling.autonomy);
-                let cfg = self.with_memory(cfg, &meta.app, id, crate::recall::is_view(caller));
+                let off = events
+                    .iter()
+                    .any(|e| matches!(&e.event, Event::SessionStart(s) if s.memory_off));
+                let view = crate::recall::is_view(caller);
+                let cfg = self.with_memory(cfg, &meta.app, id, (view, off));
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
                 let stale = meta.model != model;
@@ -260,7 +264,7 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
-                memory_off: false,
+                memory_off: opts.memory == Some(false),
                 outside_frame: me.cfg.start_fields,
                 policy: me
                     .cfg
@@ -287,7 +291,8 @@ impl Host {
             );
             let cfg = cfg.with_components(start.components.clone());
             let cfg = me.with_skills(cfg, &start.app, &id).await;
-            let cfg = me.with_memory(cfg, &start.app, &id, crate::recall::is_view(&caller));
+            let view = crate::recall::is_view(&caller);
+            let cfg = me.with_memory(cfg, &start.app, &id, (view, start.memory_off));
             let model = start.model.clone();
             let (lp, outs) = Session::create(cfg.clone(), id.clone(), start, now);
             let meta = SessionMeta {
