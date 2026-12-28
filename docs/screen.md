@@ -70,7 +70,8 @@ set, also after a reload.
 `Host::prepare_glance` takes a glance now and holds it for the session's
 next input with `screen` set; the preview names the app and window, or
 the reason none was taken. A held glance is used once, within 120
-seconds; `drop_glance` drops it. For the session's owner; another caller
+seconds, and dropped after that even when unused; `drop_glance` drops
+it. For the session's owner; another caller
 is `Unauthorized`.
 
 ## A screen watch
@@ -93,7 +94,10 @@ kept glances; `resume_capture` ends the pause early. Both are for the
 session's owner (`capture.caller` otherwise). Stopping ends it as
 `stopped`; archiving or purging the session ends it as `cancelled` and
 then the helper forgets the session's glances. The grant is checked again
-before each glance is used: with the switch off, a turn gets none.
+before each glance is used and on the host's watchdog tick: once the
+switch is off, the watch ends as `revoked` and its kept glances go. A
+watch does not outlive a restart: the load ends it as `failed`
+(`capture.interrupted`) and stops it at the helper too.
 
 ## The person's list
 
