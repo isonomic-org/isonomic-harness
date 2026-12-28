@@ -1,0 +1,120 @@
+[
+  {
+    "name": "image_read",
+    "description": "Read a picture: its size and the text found in it. A model that can see also gets the picture.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "description": "A picture, like Design/a.png",
+          "type": "string"
+        },
+        "region": {
+          "description": "Crop: x1,y1,x2,y2 in picture pixels",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "parallel",
+    "scope": "folder"
+  },
+  {
+    "name": "present_files",
+    "description": "Hand finished files to the person as cards at the end of the turn. For final results only.",
+    "input_schema": {
+      "properties": {
+        "note": {
+          "description": "One line for the person",
+          "type": "string"
+        },
+        "paths": {
+          "description": "1 to 8 file paths, one per line",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
+    "name": "artifact_write",
+    "description": "Create or update a titled document shown beside the chat. It is not a file.",
+    "input_schema": {
+      "properties": {
+        "artifact": {
+          "description": "Id to update, if any",
+          "type": "string"
+        },
+        "kind": {
+          "description": "markdown, text, csv, html, svg",
+          "type": "string"
+        },
+        "text": {
+          "description": "The whole text",
+          "type": "string"
+        },
+        "title": {
+          "description": "A title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "serial",
+    "scope": "session"
+  },
+  {
+    "name": "doc_convert",
+    "description": "Convert a document to pdf, docx, odt, txt, md, xlsx, ods or csv. Writes a new file beside it and never replaces one.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "description": "The source file, like Design/notes.md",
+          "type": "string"
+        },
+        "sheet": {
+          "description": "Worksheet name, for csv only",
+          "type": "string"
+        },
+        "to": {
+          "description": "Target format, like pdf",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "to"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  }
+]

@@ -11,8 +11,8 @@ use harness_core::display::{Tier, DISPLAY_SPECS};
 use harness_core::kits::agents::AGENTS_SPECS;
 use harness_core::kits::memory::MEMORY_SPECS;
 use harness_core::kits::{
-    screen_specs, KitField, KitSpec, BROWSER_SPECS, CONNECTION_SPECS, FILES_SPECS, RUNTIME_SPECS,
-    WEB_SPECS,
+    screen_specs, KitField, KitSpec, BROWSER_SPECS, CONNECTION_SPECS, DOCUMENTS_SPECS, FILES_SPECS,
+    MEDIA_SPECS, RUNTIME_SPECS, WEB_SPECS,
 };
 use harness_core::offer::bytes::{check_spec, spec_bytes, SPEC_MAX};
 use harness_core::shell::SHELL_SPECS;
@@ -59,6 +59,22 @@ fn agents_specs() -> Vec<ToolSpec> {
 #[test]
 fn the_agents_specs_match_their_snapshot() {
     check(AGENTS_PATH, &agents_specs());
+}
+
+/// The `media` and `documents` kits' specs, in a snapshot of their own,
+/// at their planned sizes.
+const KITS2_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-kits2.json"
+);
+
+#[test]
+fn the_media_and_documents_specs_match_their_snapshot() {
+    let all = MEDIA_SPECS.iter().chain(DOCUMENTS_SPECS);
+    let specs: Vec<ToolSpec> = all.map(|k| k.tool_spec()).collect();
+    let sizes: Vec<usize> = specs.iter().map(spec_bytes).collect();
+    assert_eq!(sizes, [305, 295, 400, 397]);
+    check(KITS2_PATH, &specs);
 }
 
 const MEMORY_PATH: &str = concat!(
@@ -123,6 +139,8 @@ fn kit_specs() -> Vec<(&'static KitSpec, ToolSpec)> {
         .chain(WEB_SPECS)
         .chain(BROWSER_SPECS)
         .chain(SHELL_SPECS)
+        .chain(MEDIA_SPECS)
+        .chain(DOCUMENTS_SPECS)
         .map(|k| (k, k.tool_spec()))
         .collect()
 }
@@ -262,6 +280,9 @@ fn groups() -> Vec<(&'static str, Vec<ToolSpec>)> {
         MEMORY_SPECS.iter().map(|k| k.tool_spec()).collect(),
     ));
     kits.push(("agents", agents_specs()));
+    for list in [MEDIA_SPECS, DOCUMENTS_SPECS] {
+        kits.push((list[0].kit, list.iter().map(|k| k.tool_spec()).collect()));
+    }
     kits.push(("display", display(true)));
     kits.push(("ask", asks(true)));
     let mut widgets = display(false);
@@ -341,7 +362,7 @@ fn every_error_code_has_a_snapshot_line() {
 fn every_errors_module_lists_each_of_its_codes_once() {
     use harness_core::kits::{connection_errors, files_errors, tool_errors, web_errors};
     use harness_core::{components, policy_codes, runtime, senses, shell};
-    let lists: [&[&str]; 13] = [
+    let lists: [&[&str]; 16] = [
         policy_codes::ALL,
         files_errors::ALL,
         web_errors::ALL,
@@ -355,6 +376,9 @@ fn every_errors_module_lists_each_of_its_codes_once() {
         harness_core::kits::memory::memory_errors::ALL,
         harness_core::kits::memory::sessions_errors::ALL,
         harness_core::kits::agents::errors::ALL,
+        harness_core::kits::media_errors::ALL,
+        harness_core::kits::notify_errors::ALL,
+        harness_core::kits::documents_errors::ALL,
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");
@@ -369,4 +393,6 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(senses::errors::ALL.len(), 20);
     assert_eq!(tool_errors::ALL.len(), 13);
     assert_eq!(connection_errors::ALL.len(), 6);
+    assert_eq!(harness_core::kits::media_errors::ALL.len(), 4);
+    assert_eq!(harness_core::kits::documents_errors::ALL.len(), 14);
 }

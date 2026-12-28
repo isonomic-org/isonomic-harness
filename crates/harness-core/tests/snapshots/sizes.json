@@ -109,6 +109,23 @@
     ],
     "total": 3107
   },
+  "documents": {
+    "specs": [
+      {
+        "bytes": 295,
+        "name": "present_files"
+      },
+      {
+        "bytes": 400,
+        "name": "artifact_write"
+      },
+      {
+        "bytes": 397,
+        "name": "doc_convert"
+      }
+    ],
+    "total": 1092
+  },
   "files": {
     "specs": [
       {
@@ -145,6 +162,15 @@
       }
     ],
     "total": 2590
+  },
+  "media": {
+    "specs": [
+      {
+        "bytes": 305,
+        "name": "image_read"
+      }
+    ],
+    "total": 305
   },
   "memory": {
     "specs": [

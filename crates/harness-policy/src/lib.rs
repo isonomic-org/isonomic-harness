@@ -36,6 +36,10 @@ pub use budget::{child_limits, ChildRule, Limits, Meter};
 #[path = "verdict_tests.rs"]
 mod verdict_tests;
 
+#[cfg(test)]
+#[path = "verdict_kits2_tests.rs"]
+mod verdict_kits2_tests;
+
 use harness_core::access::{Access, GrantAnswer};
 use harness_core::*;
 

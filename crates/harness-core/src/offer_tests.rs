@@ -298,9 +298,6 @@ fn left_out_set_is_filtered_candidates_minus_admitted() {
     assert_eq!(got.left_out, ["list_dir"]);
 }
 
-#[path = "offer_tests/bytes.rs"]
-mod bytes_tests;
-
 #[test]
 fn the_agent_rows_follow_the_profile() {
     let row = |p: Option<Profile>| {
@@ -313,3 +310,9 @@ fn the_agent_rows_follow_the_profile() {
     assert_eq!(row(Some(Profile::Low)), (0, 0, 0));
     assert_eq!(row(None), (0, 0, 0));
 }
+
+#[path = "offer_tests/bytes.rs"]
+mod bytes_tests;
+
+#[path = "offer_tests/kits2.rs"]
+mod kits2_tests;
