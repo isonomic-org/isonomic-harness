@@ -76,7 +76,7 @@ pub fn preset_as(id: &str, autonomy: &str, delegate: &str) -> String {
         "id = \"{id}\"\nversion = 1\nname = \"Agents\"\nclass = \"interactive\"\n\
          [persona]\nprompt = \"You are a test assistant.\"\n\
          [model]\nid = \"test:scripted\"\nmax_output_tokens = 256\n\
-         [tools]\nallow = [\"todo\"]\n\
+         [tools]\nallow = [\"todo\", \"ask_user\"]\n\
          [kits]\nuse = [\"files\", \"web\", \"agents\"]\n\
          [limits]\ntokens = 200000\nsteps = 16\nwall_ms = 600000\n\
          [policy]\nautonomy = \"{autonomy}\"\n\

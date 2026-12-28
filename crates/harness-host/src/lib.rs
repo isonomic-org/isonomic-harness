@@ -29,6 +29,7 @@ mod admin;
 mod agent_types;
 mod allows;
 mod api;
+mod attention;
 mod audit;
 mod browser_control;
 mod builder;
@@ -101,6 +102,7 @@ mod web;
 mod web_tests;
 
 pub use agent_types::*;
+pub use attention::{attention_of, AttentionFeed};
 pub use audit::AUDIT_KINDS;
 pub use browser_control::BrowserPage;
 pub use builder::MemoryHostBuilder;

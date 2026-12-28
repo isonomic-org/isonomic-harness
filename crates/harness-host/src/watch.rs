@@ -68,6 +68,7 @@ impl Inner {
                 _ => {}
             }
         }
+        self.attention.saw(slot, e);
         let audit = |kind: &str, call: Option<CallId>, detail: String| AuditRecord {
             session: slot.id.clone(),
             app: slot.app.clone(),
