@@ -57,14 +57,20 @@ fn shortened(text: &str, max: usize) -> String {
 /// Outside text made safe for the part: escaped, so it holds no quote,
 /// then defused.
 fn clean(text: &str) -> String {
-    defused(&escaped(text))
+    defuse(&escaped(&visible(text)))
 }
 
 /// Outside text defused as framed text is, and with no character that
 /// does not show anywhere in it ([`shows`]): a zero-width or tag
-/// character hides nothing in the part.
+/// character hides nothing in the part. The hidden characters go first,
+/// so one split inside a mark cannot rejoin it after the defuse.
 fn defused(text: &str) -> String {
-    defuse(text).chars().filter(|c| shows(*c)).collect()
+    defuse(&visible(text))
+}
+
+/// `text` without the characters that do not show ([`shows`]).
+fn visible(text: &str) -> String {
+    text.chars().filter(|c| shows(*c)).collect()
 }
 
 /// `App: "<app>". Window: "<window>".`, at most 400 bytes. The quotes keep
