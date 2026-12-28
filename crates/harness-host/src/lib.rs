@@ -44,6 +44,8 @@ mod create_at;
 mod deadline;
 mod decide;
 mod delegate;
+#[cfg(test)]
+mod delegate_tests;
 mod deny;
 mod deps;
 mod early;

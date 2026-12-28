@@ -185,10 +185,12 @@ impl Bench {
 
     pub fn create_on(&self, preset: &str) -> SessionId {
         let id = PresetId::from(preset);
-        let made = self
-            .m
-            .host
-            .create_session(&self.app, &id, CreateOptions::default());
+        // Titled, so no title request takes a scripted reply.
+        let opts = CreateOptions {
+            title: Some("Test".into()),
+            ..CreateOptions::default()
+        };
+        let made = self.m.host.create_session(&self.app, &id, opts);
         self.m.block_on(made).unwrap()
     }
 
@@ -199,14 +201,26 @@ impl Bench {
         self.m.run();
     }
 
-    /// Both flags set in `s`: a file read, then a page read.
+    /// A helper's next request answered with one call.
+    pub fn child_call(&self, tool: &str, input: &str) {
+        self.m
+            .model
+            .push_on(CHILD, Reply::Events(call(tool, input)));
+    }
+
+    /// A helper's next request is held open.
+    pub fn child_hangs(&self) {
+        self.m.model.push_on(CHILD, Reply::Hang(Vec::new()));
+    }
+
+    /// Both flags set in `s`: a page read, then a file read.
     pub fn flag(&self, s: &SessionId) {
         let file = r#"{"path":"Design/a.md"}"#;
         let page = r#"{"url":"https://example.org/"}"#;
-        self.m.model.calls(&[("read_file", file)]);
         self.m.model.calls(&[("read_url", page)]);
+        self.m.model.calls(&[("read_file", file)]);
         self.m.model.text("Read both.");
-        self.send(s, "Read a.md and the example page.");
+        self.send(s, "Read the example page and a.md.");
     }
 
     /// The helper sessions in the store.
