@@ -44,6 +44,9 @@
 //! | delegate-child | That helper: a delegated session that reads two files and reports, given only its task |
 //! | media-attach-image | A picture sent with its recognised text: the request holds its one line, no pixels (revision 11) |
 //! | documents-artifact | A titled document written, then its second version, with no folder linked, and a rating of the last reply (revision 11) |
+//! | senses-screen | The computer kit: a read, a click and a batch each allowed, a blocked key refused unasked, a wait, a denial, a stop by the person and the latch (revision 4: framed) |
+//! | senses-picture | Pictures of a window and of a region, a click at a point of a picture, a picture the same as before, for a model that reads no images |
+//! | senses-picture-vision | The same session for a model that reads images: its reply steps say so (revision 12) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -81,6 +84,8 @@ mod reply_cut;
 mod retry_overflow;
 mod rewind;
 mod script;
+mod senses_picture;
+mod senses_screen;
 pub mod session_search;
 pub mod skills_basic;
 mod summary_prefix;
@@ -165,6 +170,9 @@ pub fn all() -> Vec<Fixture> {
         delegate_child(),
         media_attach_image(),
         documents_artifact(),
+        senses_screen(),
+        senses_picture(),
+        senses_picture_vision(),
     ]
 }
 
@@ -485,6 +493,33 @@ pub fn documents_artifact() -> Fixture {
         name: "documents-artifact",
         committed: true,
         events: documents_artifact::record(),
+    }
+}
+
+/// senses-screen.
+pub fn senses_screen() -> Fixture {
+    Fixture {
+        name: "senses-screen",
+        committed: true,
+        events: senses_screen::record(),
+    }
+}
+
+/// senses-picture.
+pub fn senses_picture() -> Fixture {
+    Fixture {
+        name: "senses-picture",
+        committed: true,
+        events: senses_picture::record(false),
+    }
+}
+
+/// senses-picture-vision.
+pub fn senses_picture_vision() -> Fixture {
+    Fixture {
+        name: "senses-picture-vision",
+        committed: true,
+        events: senses_picture::record(true),
     }
 }
 

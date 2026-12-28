@@ -386,10 +386,37 @@
       "fnv1a64": "72a79db9735576d8",
       "name": "documents-artifact",
       "sessions": 1
+    },
+    {
+      "bytes": 21889,
+      "committed": true,
+      "events": 64,
+      "file": "senses-screen.jsonl",
+      "fnv1a64": "0bce36ee341b3a80",
+      "name": "senses-screen",
+      "sessions": 1
+    },
+    {
+      "bytes": 15388,
+      "committed": true,
+      "events": 43,
+      "file": "senses-picture.jsonl",
+      "fnv1a64": "fbf0cfbe3e5646aa",
+      "name": "senses-picture",
+      "sessions": 1
+    },
+    {
+      "bytes": 15487,
+      "committed": true,
+      "events": 43,
+      "file": "senses-picture-vision.jsonl",
+      "fnv1a64": "9569c2dd7380d45f",
+      "name": "senses-picture-vision",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 11,
+  "revision": 12,
   "version": 1
 }

@@ -296,6 +296,7 @@ fn f5_old_logs_decode() {
         let want = match name.as_str() {
             "summary-prefix.jsonl" | "retry-overflow.jsonl" => 2,
             "dictation.jsonl" => 3,
+            "senses-screen.jsonl" | "senses-picture.jsonl" => 4,
             "kits-shell-input.jsonl" => 5,
             "reply-cut.jsonl" => 7,
             "browser-control.jsonl" => 8,
@@ -303,6 +304,7 @@ fn f5_old_logs_decode() {
             "rewind.jsonl" | "delegate-basic.jsonl" | "delegate-child.jsonl" => 10,
             "documents-artifact.jsonl" => 11,
             "media-attach-image.jsonl" => 11,
+            "senses-picture-vision.jsonl" => 12,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");
