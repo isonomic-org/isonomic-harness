@@ -174,6 +174,12 @@ impl Kit for ComputerKit {
         self.core.desks.with(session, |d| d.kept.remove(call));
     }
 
+    /// A stopped wait or action ends by itself: an action after its
+    /// current event (rule 28.7).
+    fn stops_calls(&self) -> bool {
+        true
+    }
+
     fn end<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
         for s in sessions {
             self.core.desks.with(s, |d| {
