@@ -66,5 +66,5 @@ browser round (`kits-web.md`, `kits-browser.md`).
     which is what the window's notice is chosen by; the event holds no
     notice text.
 82. **The schema revisions moved.** `docs/schema.md` was at the size
-    limit; revisions 2 to 7 are in `docs/schema-revisions.md`, and the
+    limit; revisions 2 to 8 are in `docs/schema-revisions.md`, and the
     host's web and browser calls in `docs/host-api-web.md`.

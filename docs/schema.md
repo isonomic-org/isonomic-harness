@@ -10,7 +10,7 @@ another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 7.
+single file did. Version 1, revision 8.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -20,7 +20,7 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (7) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (8) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
@@ -119,7 +119,7 @@ lossy channel. The durable `assistant` event that follows replaces them. A
 it, a `tool_output` delta a running call's output; both name `call` (the
 id the call is recorded with) and `tool`, and `block` is the call's
 place in its step. The call's `tool.call` and `tool.result` replace them.
-An `activity` delta is a page tool call's one-line status (revision 7);
+An `activity` delta is a page tool call's one-line status (revision 8);
 nothing replaces it and it is never logged.
 
 ## Order within a session

@@ -25,7 +25,7 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 7; only the header rule keeps old
+    // The writer's own revision is 8; only the header rule keeps old
     // files at 1.
     assert_eq!(SCHEMA_REVISION, 8);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);

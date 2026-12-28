@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isonomic.com/schema/session-event/browser.v1.json",
   "title": "Isonomic session event, schema v1: browser events",
-  "description": "The payload of the browser event (revision 7): the person took over a page of the session's browser, or handed it back. It holds nothing the person typed or saw, carries no turn and no step, and never enters a model request.",
+  "description": "The payload of the browser event (revision 8): the person took over a page of the session's browser, or handed it back. It holds nothing the person typed or saw, carries no turn and no step, and never enters a model request.",
   "$defs": {
     "browser.person_control": {
       "type": "object",

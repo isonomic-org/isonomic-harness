@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The person taking over a session's browser and handing it back
-//! (revision 7). Never part of a model request.
+//! (revision 8). Never part of a model request.
 
 use serde::{Deserialize, Serialize};
 

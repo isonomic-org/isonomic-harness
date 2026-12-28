@@ -284,7 +284,7 @@
       "committed": true,
       "events": 35,
       "file": "browser-control.jsonl",
-      "fnv1a64": "eb6720c0d1d998a1",
+      "fnv1a64": "b5302a3798c70772",
       "name": "browser-control",
       "sessions": 1
     },
@@ -300,6 +300,6 @@
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 7,
+  "revision": 8,
   "version": 1
 }

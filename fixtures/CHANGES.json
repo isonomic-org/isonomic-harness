@@ -49,12 +49,10 @@
     {"fixture": "files-guard", "digest": "8193e6b305f4f88e", "release": "0.1.0", "reason": "new"},
     {"fixture": "files-attachment", "digest": "250687b22e4d2ea4", "release": "0.1.0", "reason": "new"},
     {"fixture": "reply-cut", "digest": "ec65ae4a287c7049", "release": "0.1.0", "reason": "new: replies saved while they stream (schema revision 7), one sealed from its save after a kill and then continued, driven through the loop by a test"},
-    {"fixture": "kits-web", "digest": "fd5cf4963d8fa6f6", "release": "0.1.0", "reason": "web and browser: addresses are read over https, site lists, redirects, crawler rules, save_url and the browser rework"},
-    {"fixture": "kits-browser", "digest": "8bdce9413e81e158", "release": "0.1.0", "reason": "web and browser: addresses are read over https, site lists, redirects, crawler rules, save_url and the browser rework"},
     {"fixture": "kits-web", "digest": "fd5cf4963d8fa6f6", "release": "0.1.0", "reason": "web and browser: addresses are read over https, site lists, redirects, crawler rules, save_url, and pages that report what changed"},
     {"fixture": "kits-browser", "digest": "40c2f59f8d92b8e9", "release": "0.1.0", "reason": "web and browser: addresses are read over https, site lists, redirects, crawler rules, save_url, and pages that report what changed"},
     {"fixture": "web-chosen", "digest": "74fa6a754dbce0ce", "release": "0.1.0", "reason": "web and browser: new: a page the person named keeps chosen_by person"},
-    {"fixture": "browser-control", "digest": "eb6720c0d1d998a1", "release": "0.1.0", "reason": "web and browser: new: the browser.person_control events of schema revision 7"},
+    {"fixture": "browser-control", "digest": "b5302a3798c70772", "release": "0.1.0", "reason": "web and browser: new: the browser.person_control events of schema revision 8"},
     {"fixture": "browser-views", "digest": "aa80fd36d104c100", "release": "0.1.0", "reason": "web and browser: new: older page views that compaction trims first"}
   ]
 }

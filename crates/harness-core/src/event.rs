@@ -130,7 +130,7 @@ pub enum Event {
     #[serde(rename = "process.typed")]
     ProcessTyped(crate::process::ProcessTyped),
     /// The person took over the session's browser or handed it back
-    /// (revision 7). Never part of a model request.
+    /// (revision 8). Never part of a model request.
     #[serde(rename = "browser.person_control")]
     BrowserControl(crate::control::BrowserControl),
     /// An event type from a newer schema revision. Render it generically.
