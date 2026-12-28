@@ -46,7 +46,11 @@ or `delegate.stopped`. Meta: `child`, `steps`, `usage`, `stop`,
 `needed_person`. Refusals: `delegate.off`, `delegate.too_deep`,
 `delegate.too_many`, `delegate.limit`.
 
-The built-in preset `delegate` is the helper's (`docs/presets.md`).
+The built-in preset `delegate` is the helper's (`docs/presets.md`), cut
+by the parent's so a helper never does what its parent may not: the
+parent's `[policy] deny` rules and `[web] deny` sites are added, `[web]
+allow` is the parent's (or the sites both list), autonomy is the
+stricter of the two and `allow_outward` keeps only the tools both list.
 
 The host (`HostHelpers`) starts the helper as a session of class
 `delegated` with the parent's app, principal, profile and model, the

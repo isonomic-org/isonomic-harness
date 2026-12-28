@@ -8,6 +8,7 @@
 //! the progress on the parent's stream all read one registry. Only this
 //! module creates a session of class `delegated`.
 
+mod narrow;
 mod run;
 mod stop;
 

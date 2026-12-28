@@ -149,7 +149,6 @@ impl Inner {
             me: self.clone(),
             key: key.clone(),
         };
-        let child = self.make_child(&parent, &req, &plan).await?;
         let delegation = Delegation {
             parent: req.parent.clone(),
             task: req.task.clone(),
@@ -171,6 +170,9 @@ impl Inner {
         if let Err(e) = checked {
             return Err(failed(&format!("{}: {e:?}", code_of(&e))));
         }
+        // Checked before the helper's session is stored: a refused call
+        // leaves no session behind.
+        let child = self.make_child(&parent, &req, &plan).await?;
         self.apply(&child, LoopInput::Delegate { task: req.task })
             .await;
         ended(&self.helpers, &key).await;
@@ -272,6 +274,7 @@ impl Inner {
         let p = stored
             .and_then(|s| s.preset)
             .ok_or_else(|| failed("No helper preset."))?;
+        let p = super::narrow::narrowed(&p, &parent.cfg.preset);
         let id = self.new_id().await.map_err(|e| failed(&format!("{e:?}")))?;
         let now = self.now();
         let (profile, _, _, _) = crate::start::started(&parent.id, lock(&parent.lp).events());
