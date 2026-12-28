@@ -203,3 +203,25 @@ Audio and speech (`docs/captures.md`, `docs/kits-speech.md`):
 - The tools `audio_transcribe` and `speak`.
 
 A file holding any of them says 14. No earlier file changes.
+
+## Revision 15
+
+Dictation into any app (`docs/dictation.md`):
+
+- `capture.delivered` now says what became of a dictation's text: the
+  app, `field`, `method`, `chars`, the outcomes `inserted`,
+  `unconfirmed`, `kept`, `copied`, `cancelled` (with the earlier ones),
+  `polish` and `polish_fail`, `style`, `tone`, `language`, `clipboard`,
+  `redelivery` (paste last) and `lost_ms`.
+- `capture.redacted {capture}`: the person removed this dictation's
+  text. Its `transcript` events then hold an empty `text`, and its
+  `capture.delivered` an empty `text`; its clean-up turn's messages are
+  emptied.
+- On `capture.end`: `ready_ms` (the start to the microphone's first
+  sound), `empty` (`mic_silent`, `no_speech`) and `evidence` (the
+  language the text rules relied on, and how it is known).
+- A clean-up turn is a capture turn with `fresh`: its requests hold the
+  system prompt and that turn only, and later requests leave it out.
+
+Neither new event carries a turn or a step, and no request holds them.
+A file holding any of them says 15. No earlier file changes.

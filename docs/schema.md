@@ -91,8 +91,9 @@ Ids are opaque strings. Compare them; never parse them.
 | `capture.start` | `capture`, `kind` (`dictation`, `voice_input`, `meeting`, `screen_watch`), `sources` (`mic`, `system`, `screen`), `role?`, `language?`, `title?`, `by {scope, app?}` | Revision 3, as the three below. A person started a capture. |
 | `transcript` | `capture`, `n`, `source`, `start_ms`, `end_ms`, `text`, `said?`, `language?` | One finished stretch of speech; `n` is 1, 2, 3, … per capture. `said` is what the recogniser first wrote, where `text` differs. |
 | `capture.gap` | `capture`, `source?`, `at_ms`, `ms`, `reason` (`lost`, `paused`, `slept`, `silent`, `rebuilt`) | Revision 14. A stretch with no text; merged and written in time order. |
-| `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?}`, `cut?`, `error?`, `glances?`, `paused_ms?`, `gap_ms?`, `corrected?`, `mic_modes?`, `languages?` | Exactly one per `capture.start`. `glances`, `paused_ms`: a screen watch (revision 13); the rest and `dropped {looped, echo, short}`: revision 14. |
-| `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars?`, `outcome` (`ok`, `empty`, `refused`, `failed`, `unknown`), `polish?` (`rules`, `model`, `rules_fallback`), `text?`, `error?` | Where a dictation's text went. |
+| `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?}`, `cut?`, `error?`, `glances?`, `paused_ms?`, `gap_ms?`, `corrected?`, `mic_modes?`, `languages?`, `ready_ms?`, `empty?`, `evidence?` | Exactly one per `capture.start`. `glances`, `paused_ms`: a screen watch (revision 13); `ready_ms`, `empty`, `evidence`: revision 15; the rest and `dropped {looped, echo, short}`: revision 14. |
+| `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars?`, `outcome`, `polish?` (`rules`, `model`, `rules_fallback`), `text?`, `error?`, and from revision 15 `field?`, `polish_fail?`, `style?`, `tone?`, `language?`, `clipboard?`, `redelivery?`, `lost_ms?` | Where a dictation's text went. Outcomes `ok`, `empty`, `refused`, `failed`, `unknown`; from 15 `inserted`, `unconfirmed`, `kept`, `copied`, `cancelled`. |
+| `capture.redacted` | `capture` | Revision 15. The person removed this dictation's text: its `transcript` and `capture.delivered` hold an empty `text`. |
 | `browser.person_control` | `page`, `on`, `site?`, `signed_in?` | Revision 7. The person took over a page of the browser, or handed it back. Never model history. |
 
 ### Blocks
@@ -298,6 +299,6 @@ The codes `widget.unknown` (a `find_widget` call for nothing it can
 find) and the new specs `show_cards`, `show_recommendation` and
 `ask_review` need no schema change. `docs/components.md` has the rules.
 
-## Revisions 2 to 12
+## Revisions 2 to 15
 
 Each later revision and what it adds is in `docs/schema-revisions.md`.

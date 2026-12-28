@@ -22,13 +22,14 @@ Schema revision 3 (`docs/schema.md` has each payload) adds:
 - A dictation that ended `stopped` or `limit` has exactly one
   `capture.delivered`, also when nothing was typed; no other capture has
   one.
-- `outcome` `unknown` means that all or part of the text may be there: an
-  app does not offer it as "not typed".
+- `outcome` `unknown` (revisions before 15) and `unconfirmed` mean that
+  all or part of the text may be there: an app does not offer it as "not
+  typed". So does `refused` with `typing.unfinished`.
 - When the engine stopped first, what is missing is written as the session
   is next read, with the code `capture.interrupted`: `capture.end` with
   `failed`, its `duration_ms` the greatest `end_ms` of its segments (0 with
   none), and no delivery; or, after a `capture.end`, `capture.delivered`:
-  `empty` when nothing was said, else `unknown`, with the text that the
+  `empty` when nothing was said, else `kept`, with the text that the
   rules (`polish` `rules`) make of the segments, since no event holds it.
 
 ## What is kept
@@ -36,9 +37,10 @@ Schema revision 3 (`docs/schema.md` has each payload) adds:
 - Segments are written as they are heard. A capture that breaks or is
   thrown away keeps those already in the log, until the session is purged.
   A dictation thrown away is typed nowhere.
-- A dictation does not start while a password field has the keyboard. That
-  is all: when the person moves to one while they speak, nothing is typed
-  there, but what they said is in the log.
+- A dictation does not start while a password field has the keyboard.
+  When the person moves to one while they speak, nothing is typed there,
+  but what they said is in the log. The person can remove a dictation's
+  text from the log (`Host::redact_capture`, `docs/host-api-senses.md`).
 - `text` on `capture.delivered` is there for the person to copy. It is
   absent when there was none, or when it is withheld.
 
@@ -50,7 +52,7 @@ capture's id once it listens. All of this must hold, else it answers
 
 | Condition | Code |
 | --- | --- |
-| The host has a senses kit, and for a dictation one that can type | `senses.unavailable` |
+| The host has a senses kit (with no sink a dictation's text is kept, not typed) | `senses.unavailable` |
 | The session is interactive | `capture.class` |
 | The caller is the owning first-party app, or the shell | `capture.caller` |
 | The preset's `[capture] kinds` names the kind, and the sources fit it: the microphone for a dictation or a spoken message; the computer's sound, or both, for a meeting | `capture.preset` |
@@ -82,22 +84,27 @@ done.
   discard})` needs no token. With `discard` nothing more is written down
   or typed, also after a first
   stop, until the text is being typed. After `capture.end`, its
-  `capture.delivered` is then `refused`, without the text.
+  `capture.delivered` is then `cancelled`, without the text. Once the
+  text is being typed a discard is too late and is ignored.
   `capture.unknown`: nothing to stop, or too late.
 - After a stop, a listener has as long as it had listened, at least 2 and
   at most 20 minutes, to finish. Then it is cut off, whatever it still
   hears: `failed`, with `speech.failed`. Typing that does not answer for 30 seconds is
-  `unknown`.
+  `refused` with `typing.unfinished`.
+- A microphone that gives no sound within 2 seconds of the start fails
+  the capture (`senses.unavailable`). 30 seconds of silence stop a
+  dictation or a spoken message (`limit`).
 - A dictation stopped within 300 ms of its start is thrown away.
-- Where the text goes is read once, at the stop. The text is cleaned up for
-  that app (`docs/dictation.md`) and typed there or nowhere.
+- Where the text goes is read at the start and at the stop; the preset's
+  `[capture] target` says which. The text is cleaned up for that app
+  (`docs/dictation.md`) and typed there or nowhere.
 - Levels, words so far and phases come as `Update::Capture`, live only.
   `Host::list_captures` lists what runs.
 - The grants, the microphone's too, are checked again before each segment
   is written, every watchdog tick, and before typing. One that is gone ends the capture
   (`revoked`); before typing, the text is `refused`.
-- The longest dictation or spoken message is 20 minutes, the longest
-  meeting 4 hours. Then it ends with `limit`, and a dictation is typed.
+- A dictation lasts 5 minutes unless the preset says otherwise, 20 at
+  most; a spoken message 2 minutes; a meeting 4 hours at most. Then it ends with `limit`, and a dictation is typed.
 - Archiving the session, an engine stop and a failed session end its
   captures (`failed`). A purge ends them and deletes them.
 - A turn and a capture in the same session never wait for each other.

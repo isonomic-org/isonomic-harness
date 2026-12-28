@@ -33,6 +33,9 @@ keys are errors.
 | `[capture] avoid_bluetooth_input` | true | A wired or built-in microphone is chosen over a wireless headset's, whose input lowers its sound. |
 | `[capture] echo_cancel` | none | `auto`, `on` or `off`: whether the computer's own sound is taken out of the microphone's; none leaves it to the kind. |
 | `[capture] vad_start`, `vad_end` | 50, 35 | The voice-activity levels, in percent, at which speech starts and ends; 10 to 90, `vad_end` at most `vad_start`. |
+| `[capture] target`, `deliver` | `stop`, `insert` | A dictation's text goes to the field in front at the stop (`start`: the one at the start); `copy` puts it on the clipboard instead of typing it (`docs/dictation.md`). |
+| `[capture] spoken`, `polish` | `layout`, `rules` | Which spoken commands run (`layout`, `all`, `off`); how the text is cleaned up: by the rules, by a model (`model`), or by a model only when that is quick enough (`auto`). |
+| `[capture] redeliver_ms` | 600000 | How long a dictation may be typed again with paste last, 0 to 86,400,000. A dictation lasts at most 1,200,000 ms, a voice input 120,000. |
 | `[limits] tokens, steps, wall_ms, cost_micros` | unlimited | Per turn. An app's preset may only tighten the host's ceiling. |
 | `[limits] wrap_up` | `false` | One last reply, with no tool call, when the step limit ends a turn whose last reply asked for tools (`docs/runtime.md`). |
 | `[policy] autonomy` | `supervised` | `strict` (any effect asks), `supervised`, `trusted` (outward runs unless the three-flag rule applies; code still asks). May only tighten the ceiling. |
