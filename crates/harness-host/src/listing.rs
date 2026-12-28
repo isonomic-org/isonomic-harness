@@ -82,15 +82,23 @@ impl Host {
             let rows: Vec<SessionMeta> = match filter.interrupted {
                 false => rows,
                 true => {
+                    // Sealed by one recover, rows tie on `updated_at`: the
+                    // turn that was cut off later comes first.
                     let mut kept = Vec::new();
                     for m in rows {
                         let log = me.history(&m).await?;
                         if crate::interrupted::interrupted(&log) {
-                            marks.push(crate::interrupted::repeated(&log));
-                            kept.push(m);
+                            let started = log.iter().rev().find_map(|e| match e.event {
+                                Event::TurnStart(_) => Some(e.at),
+                                _ => None,
+                            });
+                            let repeated = crate::interrupted::repeated(&log);
+                            kept.push((m, started.unwrap_or(0), repeated));
                         }
                     }
-                    kept
+                    kept.sort_by_key(|k| std::cmp::Reverse((k.0.updated_at, k.1)));
+                    marks = kept.iter().map(|k| k.2).collect();
+                    kept.into_iter().map(|k| k.0).collect()
                 }
             };
             let start: usize = filter

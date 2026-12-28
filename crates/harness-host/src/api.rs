@@ -124,10 +124,24 @@ impl Host {
         Box::pin(async move {
             let slot = me.owned(&caller, &id).await?;
             me.refuse_child(&slot)?;
-            if !me.deps.model.caps(&slot.cfg.preset.model.id).prefill {
+            // A turn the app's restart cut off: the model is told once,
+            // before the continued turn's first step (AGT-24.3).
+            let cut = lock(&slot.lp)
+                .events()
+                .iter()
+                .rev()
+                .find_map(|e| match &e.event {
+                    Event::TurnEnd(t) => Some(t.stop == TurnStop::Interrupted),
+                    _ => None,
+                });
+            if cut != Some(true) && !me.deps.model.caps(&slot.cfg.preset.model.id).prefill {
                 return Err(HostError::ContinueRefused(
                     "The model cannot continue a reply.".into(),
                 ));
+            }
+            if cut == Some(true) {
+                let notice = harness_loop::notice::Notice::plain(harness_loop::notice::RESTARTED);
+                me.feed(&slot, LoopInput::TextNotice(notice));
             }
             let outs = me.apply(&slot, LoopInput::Continue).await;
             match refused(&outs) {
