@@ -218,7 +218,7 @@ impl MemoryTool {
         let store = self.recall.store();
         let found = store.search(query, &places, limit).await;
         let ids: Vec<MemoryId> = found.iter().map(|m| m.reference.id.clone()).collect();
-        store.used(&ids).await;
+        store.touch(&ids, cx.now).await;
         if found.iter().any(|m| !access.writes(&m.place)) {
             self.recall.read_shared(&cx.session);
         }
@@ -357,6 +357,7 @@ impl MemoryTool {
                 seq,
             }),
             at: cx.now,
+            tainted: false,
         };
         match store.save(write).await {
             Ok(saved) => {

@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! [`FakeMemoryStore`]: the store and the resolver in memory. Ids count
-//! up (`mem_0001`, ...) and each revision's salt is derived from its id
-//! and number, so a run gives the same references every time; the
-//! engine's store draws each salt at random. The hashes are real SHA-256.
+//! up (`m_1`, `m_2`, ...; a deleted id is never used again) and each
+//! revision's salt is derived from a seed, its id and its number, so a
+//! run gives the same references every time; the engine's store draws
+//! each salt at random. The hashes are real SHA-256. It also holds the
+//! person's switches, and can fail its next call, for tests.
 
 use crate::*;
 use harness_core::future::ready;
@@ -23,6 +25,7 @@ struct Entry {
     kept: Vec<Revision>,
     pinned: bool,
     uses: u64,
+    used: Millis,
 }
 
 impl Entry {
@@ -36,6 +39,7 @@ impl Entry {
         Memory {
             pinned: self.pinned,
             uses: self.uses,
+            used: self.used,
             ..r.memory.clone()
         }
     }
@@ -50,6 +54,11 @@ struct State {
     /// The memories, oldest first.
     entries: Vec<Entry>,
     made: u64,
+    seed: u64,
+    switches: std::collections::BTreeMap<AppId, Switches>,
+    paused: bool,
+    fail: Option<MemoryError>,
+    calls: u64,
 }
 
 /// The memory store in memory, for tests and the in-memory host.
@@ -62,6 +71,55 @@ impl FakeMemoryStore {
     /// An empty store.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty store whose salts come from `seed`.
+    pub fn seeded(seed: u64) -> Self {
+        let s = Self::default();
+        s.lock().seed = seed;
+        s
+    }
+
+    /// Set what `switches(app)` answers (by default: granted, not
+    /// paused, no memory for remote models).
+    pub fn set_switches(&self, app: &AppId, switches: Switches) {
+        self.lock().switches.insert(app.clone(), switches);
+    }
+
+    /// The next save, delete or pin fails with `error`, once; reads go on.
+    pub fn fail_next(&self, error: MemoryError) {
+        self.lock().fail = Some(error);
+    }
+
+    /// The store calls made so far; the resolver's are not counted.
+    pub fn calls(&self) -> u64 {
+        self.lock().calls
+    }
+
+    /// How many revisions of `id` are kept.
+    pub fn kept(&self, id: &MemoryId) -> usize {
+        let st = self.lock();
+        st.entries
+            .iter()
+            .find(|e| &e.id == id)
+            .map_or(0, |e| e.kept.len())
+    }
+
+    /// The state, for one store call: counted, and failing when told to.
+    /// A read: counted, and never failed.
+    fn read(&self) -> MutexGuard<'_, State> {
+        let mut st = self.lock();
+        st.calls += 1;
+        st
+    }
+
+    /// A call that can fail: counted, and failed once by [`Self::fail_next`].
+    fn call(&self) -> Result<MutexGuard<'_, State>, MemoryError> {
+        let mut st = self.read();
+        match st.fail.take() {
+            Some(e) => Err(e),
+            None => Ok(st),
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -79,9 +137,14 @@ impl FakeMemoryStore {
     }
 }
 
-/// The salt of revision `revision` of `id`: 16 bytes, the same every run.
-fn salt(id: &MemoryId, revision: u32) -> Vec<u8> {
-    sha256(format!("salt:{id}:{revision}").as_bytes())[..16].to_vec()
+/// The salt of revision `revision` of `id`: 16 bytes, the same every run
+/// of one seed.
+fn salt(seed: u64, id: &MemoryId, revision: u32) -> Vec<u8> {
+    let key = match seed {
+        0 => format!("salt:{id}:{revision}"),
+        seed => format!("salt:{seed}:{id}:{revision}"),
+    };
+    sha256(key.as_bytes())[..16].to_vec()
 }
 
 fn valid(place: &Place) -> Result<(), MemoryError> {
@@ -102,8 +165,8 @@ fn not_found(id: &MemoryId) -> MemoryError {
     MemoryError::new(errors::NOT_FOUND, format!("There is no memory {id}."))
 }
 
-fn revision(id: &MemoryId, number: u32, write: &Write) -> Revision {
-    let salt = salt(id, number);
+fn revision(seed: u64, id: &MemoryId, number: u32, write: &Write) -> Revision {
+    let salt = salt(seed, id, number);
     let reference = MemoryRef {
         id: id.clone(),
         revision: number,
@@ -120,6 +183,8 @@ fn revision(id: &MemoryId, number: u32, write: &Write) -> Revision {
         at: write.at,
         pinned: false,
         uses: 0,
+        used: write.at,
+        tainted: write.tainted,
     };
     Revision { memory, salt }
 }
@@ -148,7 +213,9 @@ impl State {
         if let Some(at) = target {
             let entry = &mut self.entries[at];
             let number = entry.latest().memory.reference.revision + 1;
-            entry.kept.push(revision(&entry.id, number, &write));
+            entry
+                .kept
+                .push(revision(self.seed, &entry.id, number, &write));
             let over = entry.kept.len().saturating_sub(REVISIONS_KEPT);
             entry.kept.drain(..over);
             let memory = entry.current();
@@ -157,17 +224,9 @@ impl State {
                 memory,
             });
         }
-        let held = self
-            .entries
-            .iter()
-            .filter(|e| e.place.same_scope(&write.place));
-        if held.count() >= MAX_PER_SCOPE {
-            let msg = format!("This scope already holds {MAX_PER_SCOPE} memories.");
-            return Err(MemoryError::new(errors::SCOPE_FULL, msg));
-        }
         self.made += 1;
-        let id = MemoryId::new(format!("mem_{:04}", self.made));
-        let first = revision(&id, 1, &write);
+        let id = MemoryId::new(format!("m_{}", self.made));
+        let first = revision(self.seed, &id, 1, &write);
         let memory = first.memory.clone();
         self.entries.push(Entry {
             id,
@@ -175,6 +234,7 @@ impl State {
             kept: vec![first],
             pinned: false,
             uses: 0,
+            used: write.at,
         });
         Ok(Saved {
             op: MemoryOp::Created,
@@ -195,17 +255,17 @@ impl State {
 
 impl MemoryStore for FakeMemoryStore {
     fn save(&self, write: Write) -> BoxFuture<'_, Result<Saved, MemoryError>> {
-        ready(self.lock().save(write))
+        ready(self.call().and_then(|mut st| st.save(write)))
     }
 
     fn get<'a>(&'a self, reference: &'a MemoryRef) -> BoxFuture<'a, Option<Memory>> {
-        let st = self.lock();
+        let st = self.read();
         let found = st.kept(reference).map(|(e, r)| e.give(r));
         ready(found.filter(|m| m.reference == *reference))
     }
 
     fn revisions<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Vec<Memory>> {
-        let st = self.lock();
+        let st = self.read();
         let entry = st.entries.iter().find(|e| &e.id == id);
         let all = entry.map(|e| e.kept.iter().map(|r| e.give(r)).collect());
         ready(all.unwrap_or_default())
@@ -221,7 +281,7 @@ impl MemoryStore for FakeMemoryStore {
         if words.is_empty() {
             return ready(Vec::new());
         }
-        let st = self.lock();
+        let st = self.read();
         let mut found: Vec<(usize, Memory)> = st
             .entries
             .iter()
@@ -239,13 +299,16 @@ impl MemoryStore for FakeMemoryStore {
     }
 
     fn list<'a>(&'a self, place: &'a Place) -> BoxFuture<'a, Vec<Memory>> {
-        let st = self.lock();
+        let st = self.read();
         let held = st.entries.iter().filter(|e| place.holds(&e.place));
         ready(held.map(Entry::current).collect())
     }
 
     fn delete<'a>(&'a self, id: &'a MemoryId) -> BoxFuture<'a, Result<MemoryRef, MemoryError>> {
-        let mut st = self.lock();
+        let mut st = match self.call() {
+            Ok(st) => st,
+            Err(e) => return ready(Err(e)),
+        };
         let Some(at) = st.entries.iter().position(|e| &e.id == id) else {
             return ready(Err(not_found(id)));
         };
@@ -255,7 +318,10 @@ impl MemoryStore for FakeMemoryStore {
     }
 
     fn pin<'a>(&'a self, id: &'a MemoryId, pinned: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
-        let mut st = self.lock();
+        let mut st = match self.call() {
+            Ok(st) => st,
+            Err(e) => return ready(Err(e)),
+        };
         ready(match st.entries.iter_mut().find(|e| &e.id == id) {
             Some(e) => {
                 e.pinned = pinned;
@@ -265,10 +331,11 @@ impl MemoryStore for FakeMemoryStore {
         })
     }
 
-    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
-        let mut st = self.lock();
+    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
+        let mut st = self.read();
         for e in st.entries.iter_mut().filter(|e| ids.contains(&e.id)) {
             e.uses += 1;
+            e.used = now;
         }
         ready(())
     }
@@ -284,5 +351,17 @@ impl MemoryResolver for FakeMemoryStore {
             Some((_, r)) => checked(reference, &r.salt, &r.memory.text, r.memory.at),
             None => Ok(Resolved::Deleted),
         })
+    }
+
+    fn switches(&self, app: &AppId) -> Switches {
+        let st = self.lock();
+        let mut s = st.switches.get(app).copied().unwrap_or_default();
+        s.paused |= st.paused;
+        s
+    }
+
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
+        self.lock().paused = paused;
+        ready(())
     }
 }

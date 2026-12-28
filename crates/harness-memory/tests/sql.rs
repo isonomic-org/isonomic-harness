@@ -224,23 +224,22 @@ fn an_id_is_never_used_again_after_a_delete() {
     let three = wait(s.save(Write::new(Place::user(), "Three.", 3)))
         .unwrap()
         .memory;
-    assert_eq!(one.reference.id, MemoryId::from("mem_0001"));
-    assert_eq!(three.reference.id, MemoryId::from("mem_0003"));
+    assert_eq!(one.reference.id, MemoryId::from("m_1"));
+    assert_eq!(three.reference.id, MemoryId::from("m_3"));
     assert_eq!(wait(s.resolve(&two.reference)), Ok(Resolved::Deleted));
 }
 
 #[test]
-fn a_full_scope_is_counted_quickly() {
+fn a_full_shelf_is_saved_quickly() {
     let s = store(Db::memory());
     let t0 = std::time::Instant::now();
-    for n in 0..MAX_PER_SCOPE {
+    for n in 0..ENTRIES_MAX {
         let w = Write::new(Place::app("chat", None), format!("Fact {n}."), n as u64);
         wait(s.save(w)).unwrap();
     }
-    let full = wait(s.save(Write::new(Place::app("chat", None), "More.", 0)));
-    assert_eq!(full.err().map(|e| e.code), Some(errors::SCOPE_FULL));
+    assert_eq!(wait(s.list(&Place::app("chat", None))).len(), ENTRIES_MAX);
     let took = t0.elapsed();
-    assert!(took.as_secs() < 30, "{took:?} for {MAX_PER_SCOPE} saves");
+    assert!(took.as_secs() < 30, "{took:?} for {ENTRIES_MAX} saves");
 }
 
 #[test]

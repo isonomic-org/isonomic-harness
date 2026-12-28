@@ -343,6 +343,7 @@ impl Host {
                 origin: Origin::Person,
                 source: None,
                 at: me.now(),
+                tainted: false,
             };
             let saved = recall.store().save(write).await.map_err(memory_error)?;
             let op = format!("{:?}", saved.op).to_lowercase();

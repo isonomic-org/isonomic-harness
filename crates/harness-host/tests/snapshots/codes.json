@@ -7,7 +7,6 @@
   "memory.other_place",
   "memory.read_shared",
   "memory.scope",
-  "memory.scope_full",
   "memory.sensitive",
   "memory.too_long",
   "skills.exists",

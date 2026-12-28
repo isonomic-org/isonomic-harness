@@ -8,6 +8,9 @@
 
 use crate::*;
 use harness_core::contract::Tally;
+
+#[path = "contract/rows.rs"]
+mod rows;
 use harness_core::future::BoxFuture;
 
 /// Run a future to its end on this thread, polling it again whenever it
@@ -36,29 +39,50 @@ pub fn run<S: Store>(make: impl Fn() -> S) {
 }
 
 /// The number of checks [`tally`] runs.
-pub const CASES: usize = 14;
+pub const CASES: usize = 19;
 
 /// Every check, by name.
 fn checks<S: Store>() -> [Check<S>; CASES] {
     [
+        ("create_gives_revision_one_and_fresh_ids", rows::fresh_ids),
         ("a write is created and resolves", created),
-        ("a revision leaves the earlier one as it was", revised),
+        ("revise_keeps_id_and_old_reference", revised),
         ("a matching text is a new revision", dedup),
-        ("only the latest revisions are kept", revision_cap),
-        ("a delete takes every revision", deleted),
+        ("ninth_revision_drops_the_first", revision_cap),
+        ("delete_then_resolve_is_deleted", deleted),
+        ("delete_all_empties_the_shelf_only", rows::delete_all),
         ("a reference with another hash is refused", hash_mismatch),
-        ("every hash is salted", salted),
-        ("the size limits", limits),
-        ("the scope limit", scope_full),
+        ("hash_is_not_the_plain_digest", salted),
+        ("create_refuses_bad_text", limits),
         ("a revision stays where its memory is", other_place),
+        ("app_scope_is_invisible_to_another_app", rows::app_scope),
+        ("user_scope_is_shared_by_granted_apps", rows::user_scope),
+        ("notes_are_isolated_by_preset", rows::notes_by_preset),
         ("search is within the places asked", search),
-        ("a list is of a scope or a container", list),
+        ("all_is_ordered_by_id", list),
         (
             "a revision keeps what it is and where it came from",
             described,
         ),
-        ("a pin and the uses are of the memory", pin_and_uses),
+        ("pin_and_touch_change_only_their_field", pin_and_uses),
+        ("switches_and_pause", rows::switches_and_pause),
     ]
+}
+
+/// The name of every check, in run order.
+pub fn names() -> Vec<&'static str> {
+    checks::<FakeMemoryStore>()
+        .iter()
+        .map(|(n, _)| *n)
+        .collect()
+}
+
+/// One check, by name, on a new store from `make`: `Err` with the reason
+/// when it fails, or when no check has the name.
+pub fn run_one<S: Store>(name: &str, make: impl Fn() -> S) -> Result<(), String> {
+    let found = checks::<S>().into_iter().find(|(n, _)| *n == name);
+    let (_, f) = found.ok_or_else(|| format!("no check {name}"))?;
+    f(&make())
 }
 
 /// The whole suite, each check on a new store from `make`, counted and
@@ -188,7 +212,7 @@ fn revision_cap<S: Store>(s: &S) -> Result<(), String> {
     let first = save(s, write(&Place::user(), "Note 1.", 1))?.memory;
     let id = first.reference.id.clone();
     let mut refs = vec![first.reference];
-    for n in 2..=12 {
+    for n in 2..=9 {
         let mut w = write(&Place::user(), &format!("Note {n}."), n);
         w.replaces = Some(id.clone());
         refs.push(save(s, w)?.memory.reference);
@@ -197,10 +221,10 @@ fn revision_cap<S: Store>(s: &S) -> Result<(), String> {
         .iter()
         .map(|m| m.reference.revision)
         .collect();
-    expect(kept == (3..=12).collect::<Vec<u32>>(), || {
+    expect(kept == (2..=9).collect::<Vec<u32>>(), || {
         format!("kept revisions {kept:?}")
     })?;
-    for old in &refs[..2] {
+    for old in &refs[..1] {
         expect(wait(s.get(old)).is_none(), || {
             format!("revision {} is still given", old.revision)
         })?;
@@ -209,8 +233,8 @@ fn revision_cap<S: Store>(s: &S) -> Result<(), String> {
             format!("revision {} resolved to {r:?}", old.revision)
         })?;
     }
-    let last = resolves(s, &refs[11])?;
-    expect(last.text() == Some("Note 12."), || format!("{last:?}"))
+    let last = resolves(s, &refs[8])?;
+    expect(last.text() == Some("Note 9."), || format!("{last:?}"))
 }
 
 fn deleted<S: Store>(s: &S) -> Result<(), String> {
@@ -263,8 +287,9 @@ fn hash_mismatch<S: Store>(s: &S) -> Result<(), String> {
     })
 }
 
+/// Empty, 401 bytes and two lines are refused, never quoting the text.
 fn limits<S: Store>(s: &S) -> Result<(), String> {
-    let longest = "é".repeat(MAX_CHARS);
+    let longest = "é".repeat(TEXT_MAX / 2);
     save(s, write(&Place::user(), &longest, 1))?;
     let over = format!("{longest}x");
     let refused = wait(s.save(write(&Place::user(), &over, 2)));
@@ -273,35 +298,13 @@ fn limits<S: Store>(s: &S) -> Result<(), String> {
     expect(!err.message.contains("éé"), || {
         "the refusal quotes the text".into()
     })?;
+    let two = code(s, write(&Place::user(), "One line.\nAnother.", 3));
+    expect(two == Some(errors::TOO_LONG), || {
+        format!("two lines: {two:?}")
+    })?;
     let blank = code(s, write(&Place::user(), " \n ", 3));
     expect(blank == Some(errors::EMPTY), || {
         format!("blank text: {blank:?}")
-    })
-}
-
-fn scope_full<S: Store>(s: &S) -> Result<(), String> {
-    let mut last = None;
-    for n in 0..MAX_PER_SCOPE {
-        let room = Place::app("chat", Some(if n % 2 == 0 { "a" } else { "b" }));
-        last = Some(save(s, write(&room, &format!("Fact {n}."), n as Millis))?);
-    }
-    let full = code(s, write(&Place::app("chat", None), "One more.", 0));
-    expect(full == Some(errors::SCOPE_FULL), || {
-        format!("the next write: {full:?}")
-    })?;
-    save(s, write(&Place::app("docs", None), "One more.", 0))?;
-    save(s, write(&Place::user(), "One more.", 0))?;
-    // A revision is not a new memory.
-    let again = save(s, write(&Place::app("chat", Some("a")), "fact 0.", 0))?;
-    expect(again.op == MemoryOp::Revised, || format!("{:?}", again.op))?;
-    // A delete makes room for one memory, whatever revisions are kept.
-    let last = last.ok_or("the scope holds nothing")?.memory.reference.id;
-    wait(s.delete(&last)).map_err(|e| format!("delete failed: {e}"))?;
-    let room = save(s, write(&Place::app("chat", None), "One more.", 0))?;
-    expect(room.op == MemoryOp::Created, || format!("{:?}", room.op))?;
-    let full = code(s, write(&Place::app("chat", None), "And another.", 0));
-    expect(full == Some(errors::SCOPE_FULL), || {
-        format!("the write after the room was taken: {full:?}")
     })
 }
 
@@ -437,9 +440,9 @@ fn pin_and_uses<S: Store>(s: &S) -> Result<(), String> {
     })?;
     let (a, b) = (one.reference.id.clone(), two.reference.id.clone());
     wait(s.pin(&a, true)).map_err(|e| format!("pin failed: {e}"))?;
-    let gone = MemoryId::from("mem_none");
-    wait(s.used(&[a.clone(), b.clone(), gone.clone()]));
-    wait(s.used(std::slice::from_ref(&a)));
+    let gone = MemoryId::from("m_none");
+    wait(s.touch(&[a.clone(), b.clone(), gone.clone()], 10));
+    wait(s.touch(std::slice::from_ref(&a), 20));
     let mut w = write(&Place::user(), "Walks to work every day.", 3);
     w.replaces = Some(a.clone());
     let revised = save(s, w)?.memory;
@@ -450,9 +453,13 @@ fn pin_and_uses<S: Store>(s: &S) -> Result<(), String> {
         )
     })?;
     let listed = wait(s.list(&Place::user()));
-    let seen: Vec<(bool, u64)> = listed.iter().map(|m| (m.pinned, m.uses)).collect();
-    expect(seen == [(true, 2), (false, 1)], || {
+    let seen: Vec<(bool, u64, Millis)> =
+        listed.iter().map(|m| (m.pinned, m.uses, m.used)).collect();
+    expect(seen == [(true, 2, 20), (false, 1, 10)], || {
         format!("listed as {seen:?}")
+    })?;
+    expect(revised.text == "Walks to work every day.", || {
+        "a touch changed the text".into()
     })?;
     wait(s.pin(&a, false)).map_err(|e| format!("unpin failed: {e}"))?;
     let got = wait(s.get(&revised.reference)).ok_or("get gave nothing")?;

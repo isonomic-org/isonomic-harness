@@ -16,7 +16,8 @@ mod rows;
 
 use crate::*;
 use harness_core::future::ready;
-use rows::{get_int, get_opt_text, get_text, get_u64, row};
+use rows::{get_int, get_opt_text, get_text, row};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// One value bound to, or read from, a statement.
@@ -69,6 +70,7 @@ CREATE TABLE IF NOT EXISTS memories (
     container TEXT,
     pinned INTEGER NOT NULL DEFAULT 0,
     uses INTEGER NOT NULL DEFAULT 0,
+    used INTEGER NOT NULL DEFAULT 0,
     current INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS memories_place ON memories (scope, owner, container);
@@ -86,6 +88,7 @@ CREATE TABLE IF NOT EXISTS memory_revisions (
     source_session TEXT,
     source_seq INTEGER,
     at INTEGER NOT NULL,
+    tainted INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (memory, revision)
 );
 CREATE INDEX IF NOT EXISTS memory_revisions_norm ON memory_revisions (norm);
@@ -97,7 +100,7 @@ const MIN_SALT: usize = 16;
 /// The columns every read gives, in [`row`]'s order.
 const COLUMNS: &str = "m.id, m.scope, m.owner, m.container, m.pinned, m.uses, \
      r.revision, r.text, r.salt, r.hash, r.kind, r.sensitive, r.origin, \
-     r.source_session, r.source_seq, r.at";
+     r.source_session, r.source_seq, r.at, m.used, r.tainted";
 
 /// Memories with their current revision.
 const CURRENT: &str = "FROM memories m JOIN memory_revisions r \
@@ -110,6 +113,9 @@ const ANY: &str = "FROM memories m JOIN memory_revisions r ON r.memory = m.id";
 pub struct SqlMemoryStore {
     db: Arc<dyn SqlDatabase>,
     salts: Arc<dyn Salts>,
+    /// The person paused memory everywhere (the engine keeps the other
+    /// switches).
+    paused: AtomicBool,
 }
 
 /// Why a transaction's work stopped.
@@ -165,12 +171,12 @@ fn valid(place: &Place) -> Result<&'static str, MemoryError> {
 
 /// The row number of a public id; `None` for an id the store never gave.
 fn row_id(id: &MemoryId) -> Option<i64> {
-    let n: i64 = id.as_str().strip_prefix("mem_")?.parse().ok()?;
+    let n: i64 = id.as_str().strip_prefix("m_")?.parse().ok()?;
     (n > 0 && public_id(n) == *id).then_some(n)
 }
 
 pub(crate) fn public_id(n: i64) -> MemoryId {
-    MemoryId::new(format!("mem_{n:04}"))
+    MemoryId::new(format!("m_{n}"))
 }
 
 fn text(v: &str) -> SqlValue {
@@ -211,7 +217,11 @@ impl SqlMemoryStore {
     /// The store over `db`, its tables created when missing. Opening the
     /// same database again keeps what it holds.
     pub fn open(db: Arc<dyn SqlDatabase>, salts: Arc<dyn Salts>) -> Result<Self, MemoryError> {
-        let store = Self { db, salts };
+        let store = Self {
+            db,
+            salts,
+            paused: AtomicBool::new(false),
+        };
         store.tx(|c| {
             for statement in SCHEMA.split(';').map(str::trim).filter(|s| !s.is_empty()) {
                 c.execute(statement, &[])?;
@@ -313,18 +323,16 @@ impl SqlMemoryStore {
                 (n, get_int(v)? + 1, MemoryOp::Revised)
             }
             None => {
-                let sql = "SELECT COUNT(*) FROM memories WHERE scope = ?1 AND owner = ?2";
-                let found = c.query(sql, &[text(scope), text(&write.place.owner)])?;
-                let v = found.first().and_then(|r| r.first()).ok_or(Fail::Backend)?;
-                if get_u64(v)? >= MAX_PER_SCOPE as u64 {
-                    let msg = format!("This scope already holds {MAX_PER_SCOPE} memories.");
-                    return Err(Fail::Refused(MemoryError::new(errors::SCOPE_FULL, msg)));
-                }
-                let sql = "INSERT INTO memories (scope, owner, container, pinned, uses, current) \
-                           VALUES (?1, ?2, ?3, 0, 0, 1)";
+                let sql = "INSERT INTO memories (scope, owner, container, pinned, uses, used, \
+                           current) VALUES (?1, ?2, ?3, 0, 0, ?4, 1)";
                 c.execute(
                     sql,
-                    &[text(scope), text(&write.place.owner), opt_text(container)],
+                    &[
+                        text(scope),
+                        text(&write.place.owner),
+                        opt_text(container),
+                        int(write.at),
+                    ],
                 )?;
                 let found = c.query("SELECT last_insert_rowid()", &[])?;
                 let v = found.first().and_then(|r| r.first()).ok_or(Fail::Backend)?;
@@ -334,8 +342,8 @@ impl SqlMemoryStore {
         let hash = salted_hash(salt, &write.text);
         let source = write.source.as_ref();
         let sql = "INSERT INTO memory_revisions (memory, revision, text, folded, norm, salt, \
-                   hash, kind, sensitive, origin, source_session, source_seq, at) \
-                   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)";
+                   hash, kind, sensitive, origin, source_session, source_seq, at, tainted) \
+                   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)";
         let params = [
             int(n),
             int(number),
@@ -350,6 +358,7 @@ impl SqlMemoryStore {
             opt_text(source.map(|s| s.session.as_str())),
             source.map_or(SqlValue::Null, |s| int(s.seq)),
             int(write.at),
+            int(i64::from(write.tainted)),
         ];
         c.execute(sql, &params)?;
         c.execute(
@@ -467,7 +476,7 @@ impl MemoryStore for SqlMemoryStore {
         }))
     }
 
-    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
         let mut rows: Vec<i64> = ids.iter().filter_map(row_id).collect();
         rows.sort_unstable();
         rows.dedup();
@@ -476,8 +485,8 @@ impl MemoryStore for SqlMemoryStore {
             let _ = self.tx(|c| {
                 for n in &rows {
                     c.execute(
-                        "UPDATE memories SET uses = uses + 1 WHERE id = ?1",
-                        &[int(*n)],
+                        "UPDATE memories SET uses = uses + 1, used = ?2 WHERE id = ?1",
+                        &[int(*n), int(now)],
                     )?;
                 }
                 Ok(())
@@ -497,5 +506,17 @@ impl MemoryResolver for SqlMemoryStore {
             Ok(None) => Ok(Resolved::Deleted),
             Err(e) => Err(e),
         })
+    }
+
+    fn switches(&self, _: &AppId) -> Switches {
+        Switches {
+            paused: self.paused.load(Ordering::SeqCst),
+            ..Switches::default()
+        }
+    }
+
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
+        self.paused.store(paused, Ordering::SeqCst);
+        ready(())
     }
 }

@@ -44,7 +44,7 @@ pub(crate) fn get_opt_text(v: &SqlValue) -> Work<Option<String>> {
 
 /// A row of [`COLUMNS`]: the revision as the store gives it, and its salt.
 pub(crate) fn row(r: &[SqlValue]) -> Work<(Memory, Vec<u8>)> {
-    if r.len() != 16 {
+    if r.len() != 18 {
         return Err(Fail::Backend);
     }
     let scope = scope_of(&get_text(&r[1])?).ok_or(Fail::Backend)?;
@@ -78,6 +78,8 @@ pub(crate) fn row(r: &[SqlValue]) -> Work<(Memory, Vec<u8>)> {
         source,
         at: get_u64(&r[15])?,
         pinned: get_int(&r[4])? != 0,
+        used: get_u64(&r[16])?,
+        tainted: get_int(&r[17])? != 0,
         uses: get_u64(&r[5])?,
     };
     Ok((memory, salt))

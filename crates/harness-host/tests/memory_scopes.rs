@@ -238,7 +238,7 @@ fn context_text(b: &Bench, s: &SessionId) -> String {
 #[test]
 fn a_block_cut_to_the_budget_says_how_many_more_are_saved() {
     let b = bench(UserMemory::ReadWrite);
-    for n in 0..60 {
+    for n in 0..200 {
         let text = format!(
             "Fact number {n} about the person, long enough to cost a few tokens in the block."
         );
@@ -248,8 +248,8 @@ fn a_block_cut_to_the_budget_says_how_many_more_are_saved() {
     let s = b.create("mem");
     b.say(&s, "Hello.");
     let placed = b.context_memory(&s).len();
-    assert!(placed > 0 && placed < 60, "{placed} placed");
-    let want = harness_loop::more_line(60 - placed, true);
+    assert!(placed > 0 && placed < 200, "{placed} placed");
+    let want = harness_loop::more_line(200 - placed, true);
     let text = context_text(&b, &s);
     assert!(text.ends_with(&format!("\n{want}")), "{text}");
     let reqs = b.m.model.requests.lock().unwrap();

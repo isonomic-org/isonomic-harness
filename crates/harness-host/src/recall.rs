@@ -18,7 +18,7 @@ use harness_core::*;
 use harness_log::recall::{memory_refs, resolve_memory, RefText, RefTexts};
 use harness_log::ModelRequest;
 use harness_loop::{MemoryAccess, Placed};
-use harness_memory::block::{self, Budget};
+use harness_memory::block;
 use harness_memory::sensitive::SensitiveClassifier;
 use harness_memory::{errors, MemoryKit, MemoryResolver, MemoryStore, Place, Resolved};
 use harness_policy::memory::{writable, FORGET, TOOLS, WRITE};
@@ -36,7 +36,8 @@ pub(crate) struct SessionMemory {
     pub(crate) class: SessionClass,
     /// The memory tools the preset offers.
     pub(crate) tools: Vec<String>,
-    pub(crate) budget: Budget,
+    /// The block's token budget on the session's profile.
+    pub(crate) budget: u64,
     /// The person's messages, for the evidence rule.
     pub(crate) said: Vec<SessionEvent>,
     /// The session read memory it may not change: it writes none.
@@ -79,7 +80,7 @@ impl SessionMemory {
             read,
             write,
             tools,
-            search_limit: self.budget.search,
+            search_limit: harness_memory::SEARCH_LIMIT,
         })
     }
 }
@@ -285,15 +286,34 @@ impl Inner {
         for place in &access.read {
             all.extend(store.list(place).await);
         }
-        let total = all.len();
-        let placed = block::place(all, memory.budget.tokens);
-        if placed.iter().any(|m| !access.writes(&m.place)) {
+        let (entries, notes): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .partition(|m| m.place.scope != MemoryScope::Agent);
+        let search = access
+            .tools
+            .iter()
+            .any(|t| t == harness_policy::memory::SEARCH);
+        let est = |t: &str| {
+            harness_log::tokens::to_tokens(harness_log::tokens::text_twelfths(
+                t,
+                Default::default(),
+            ))
+        };
+        let built = block::build(&entries, &notes, memory.budget, search, &est);
+        let all: Vec<_> = entries.iter().chain(&notes).collect();
+        let shown = |r: &MemoryRef| all.iter().find(|m| m.reference.id == r.id).copied();
+        if built
+            .refs
+            .iter()
+            .filter_map(shown)
+            .any(|m| !access.writes(&m.place))
+        {
             recall.read_shared(&slot.id);
         }
         Some(Placed {
-            refs: block::refs(&placed),
+            more: built.layout.more as usize,
+            refs: built.refs,
             policy: MemoryPolicy::Used,
-            more: total - placed.len(),
         })
     }
 
