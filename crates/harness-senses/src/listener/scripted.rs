@@ -5,14 +5,15 @@
 
 use super::{EndReason, FileAsk, FileText, Heard, InputDevice, ListenSpec, Listener};
 use super::{ListenerStatus, Permission, RoleInfo, Route, SpeechRole};
+use crate::feed::{lock, Feed, Last};
 use crate::{SenseError, SenseResult};
 use harness_core::capture::{GapReason, SystemPath};
 use harness_core::future::{ready, BoxFuture, BoxStream, Stream};
 use harness_core::senses::errors;
 use harness_core::{CallId, CaptureId, SessionId};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 /// A listener for tests: each capture hears the script at once, then what
@@ -45,58 +46,16 @@ struct Inner {
 }
 
 /// What one capture's stream still has to give.
-#[derive(Default)]
-struct Line(Mutex<Queue>);
+type Line = Feed<Heard>;
 
-#[derive(Default)]
-struct Queue {
-    items: VecDeque<Heard>,
-    ended: bool,
-    /// Its `Ended` was read.
-    over: bool,
-    waker: Option<Waker>,
+impl Last for Heard {
+    fn last(&self) -> bool {
+        matches!(self, Heard::Ended(_))
+    }
 }
 
 fn not_open() -> SenseError {
     SenseError::new(errors::CAPTURE_UNKNOWN, "No such capture is listening.")
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-impl Line {
-    fn push(&self, items: impl IntoIterator<Item = Heard>) {
-        let mut q = lock(&self.0);
-        for item in items {
-            if q.ended {
-                break;
-            }
-            q.ended = matches!(item, Heard::Ended(_));
-            q.items.push_back(item);
-        }
-        let waker = q.waker.take();
-        drop(q);
-        if let Some(w) = waker {
-            w.wake();
-        }
-    }
-
-    /// Nothing more, and nothing that is still waiting, but this.
-    fn cut(&self, end: EndReason) {
-        let mut q = lock(&self.0);
-        if q.over {
-            return;
-        }
-        q.items.clear();
-        q.items.push_back(Heard::Ended(end));
-        q.ended = true;
-        let waker = q.waker.take();
-        drop(q);
-        if let Some(w) = waker {
-            w.wake();
-        }
-    }
 }
 
 struct Stretch {
@@ -122,22 +81,15 @@ impl Stream for Stretch {
     type Item = Heard;
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Heard>> {
-        let mut q = lock(&self.line.0);
-        match q.items.pop_front() {
-            Some(item) => {
-                q.over = matches!(item, Heard::Ended(_));
-                let over = q.over;
-                drop(q);
+        match self.line.poll(cx) {
+            Poll::Ready(Some((item, over))) => {
                 if over {
                     self.free();
                 }
                 Poll::Ready(Some(item))
             }
-            None if q.ended => Poll::Ready(None),
-            None => {
-                q.waker = Some(cx.waker().clone());
-                Poll::Pending
-            }
+            Poll::Ready(None) => Poll::Ready(None),
+            Poll::Pending => Poll::Pending,
         }
     }
 }
@@ -261,7 +213,7 @@ impl Listener for ScriptedListener {
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
         lock(&self.inner).calls.push("cancel");
         if let Some(line) = self.line(|s, c| s == session && c == capture) {
-            line.cut(EndReason::Cancelled);
+            line.cut(Heard::Ended(EndReason::Cancelled));
         }
         ready(())
     }
@@ -380,7 +332,7 @@ impl Listener for ScriptedListener {
         drop(inner);
         wakers.into_iter().for_each(Waker::wake);
         if let Some(line) = self.line(|s, _| sessions.contains(s)) {
-            line.cut(EndReason::Cancelled);
+            line.cut(Heard::Ended(EndReason::Cancelled));
         }
         ready(())
     }
