@@ -490,3 +490,10 @@ pub(crate) fn is_view(caller: &crate::Caller) -> bool {
         }
     )
 }
+
+/// Whether the log's session started with memory off.
+pub(crate) fn off(events: &[SessionEvent]) -> bool {
+    events
+        .iter()
+        .any(|e| matches!(&e.event, Event::SessionStart(s) if s.memory_off))
+}

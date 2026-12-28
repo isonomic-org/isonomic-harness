@@ -144,11 +144,8 @@ impl Inner {
                 let level = &mut cfg.preset.policy.policy.autonomy;
                 *level =
                     crate::start::loaded_autonomy(id, &events, *level, self.cfg.ceiling.autonomy);
-                let off = events
-                    .iter()
-                    .any(|e| matches!(&e.event, Event::SessionStart(s) if s.memory_off));
-                let view = crate::recall::is_view(caller);
-                let cfg = self.with_memory(cfg, &meta.app, id, (view, off));
+                let how = (crate::recall::is_view(caller), crate::recall::off(&events));
+                let cfg = self.with_memory(cfg, &meta.app, id, how);
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
                 let stale = meta.model != model;

@@ -12,13 +12,15 @@
 //! counts a personal skill's text as untrusted content.
 
 use crate::catalog::{self, Catalog, Selection, Skill};
+use crate::loaded::Loaded;
 use crate::store::{file_ok, Root, SkillStore};
 use harness_core::access::Access;
 use harness_core::future::BoxFuture;
 use harness_core::skills::{SkillToolSpec, SKILL_SAVE, SKILL_SEARCH, SKILL_SPECS, SKILL_VIEW};
+use harness_core::SessionEvent;
 use harness_core::{AppId, Number, SessionId, ToolSpec, Value};
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 /// Error codes of the skill tools and stores.
@@ -72,6 +74,7 @@ pub struct Offered {
 pub struct SkillKit {
     pub(crate) store: Arc<dyn SkillStore>,
     sessions: Mutex<BTreeMap<SessionId, Arc<Offered>>>,
+    loaded: Mutex<BTreeMap<SessionId, BTreeSet<Loaded>>>,
 }
 
 impl SkillKit {
@@ -80,6 +83,7 @@ impl SkillKit {
         Arc::new(Self {
             store,
             sessions: Mutex::default(),
+            loaded: Mutex::default(),
         })
     }
 
@@ -146,6 +150,23 @@ impl SkillKit {
     /// Purged sessions are forgotten.
     pub fn forget(&self, sessions: &[SessionId]) {
         self.lock().retain(|id, _| !sessions.contains(id));
+        self.shown().retain(|id, _| !sessions.contains(id));
+    }
+
+    fn shown(&self) -> std::sync::MutexGuard<'_, BTreeMap<SessionId, BTreeSet<Loaded>>> {
+        self.loaded.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Set the session's loaded set from its log (on open and on fork).
+    pub fn loaded(&self, session: &SessionId, events: &[SessionEvent]) {
+        self.shown()
+            .insert(session.clone(), crate::loaded::from_log(events));
+    }
+
+    /// A compaction happened: the loaded set is emptied, so a load shows
+    /// the text whole again.
+    pub fn compacted(&self, session: &SessionId) {
+        self.shown().remove(session);
     }
 
     /// What a session may load.
@@ -306,7 +327,19 @@ impl SkillTool {
             "{head}: part {part} of {total}.{next}\n\n{}{last}",
             chunks[part - 1]
         );
-        if file.is_empty() {
+        let seen = Loaded {
+            skill: skill.name.clone(),
+            file: file.to_owned(),
+            part: part as u32,
+            hash: skill.hash.clone(),
+        };
+        let again = !self
+            .kit
+            .shown()
+            .entry(cx.session.clone())
+            .or_default()
+            .insert(seen);
+        if file.is_empty() && !again {
             store.used(&cx.app, &skill.at, cx.now).await;
         }
         let mut facts = vec![
@@ -322,6 +355,10 @@ impl SkillTool {
         if !file.is_empty() {
             facts.push(("file", Value::from(file)));
         }
+        let shown = match again {
+            true => crate::loaded::stub(part as u32, total as u32),
+            false => shown,
+        };
         let mut done = ToolDone::ok(clip(&shown, cap));
         done.meta = Some(Value::object(facts));
         done

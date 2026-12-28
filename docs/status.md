@@ -14,6 +14,30 @@ December), `status-2026-12-23.md` (23 December),
 and `status-2026-12-27-tools.md` (the tools and permissions entries of
 27 December).
 
+
+## 2026-12-28: memory (package 08)
+
+Built: the memory scope kind and card; the block as plain lines; the
+person's memory page calls; session search, `session_search` and
+`search_sessions`; export; the title guard; instruction files with the
+person's mark and write protection; the skill repeat stub.
+
+Deviations:
+
+- Block lines carry no id or age (MEM-07.5); a context record is still
+  written every turn, so "no event" reads as "no record lists it".
+- `StoreError` has no invalid-input kind: a bad search cursor is
+  `Backend("invalid input: ...")`.
+- `sessions.slow` is not wired (no clock limit in the host's past
+  search); head-and-tail results set no untrusted meta.
+- The marks store is set with `Host::set_notes_trust` (no `Deps` field);
+  the per-session nested limit counts since the last summary; the
+  "more notes exist deeper" line is not written.
+- The token target is `Target::TrustNotes` (the plan's `ActionKind`).
+- The loop tests of instruction files drive the loop directly; the
+  fixtures `notes-change` and `notes-nested` are not recorded.
+- Not built: `send_with` with skill blocks (MEM-39) and its tests.
+
 ## What is left, in priority order
 
 "Design" is "Tool kits: architecture v0.3", which is not in this
