@@ -137,6 +137,8 @@ pub(crate) struct Inner {
     /// The helpers that run, and the `agents` kit's tool.
     pub(crate) helpers: Arc<crate::delegate::HostHelpers>,
     pub(crate) attention: crate::attention::Attention,
+    /// The host's notices through the device's notifier.
+    pub(crate) notices: crate::notices::Notices,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -160,6 +162,11 @@ impl Host {
     /// A host, or `InvalidInput("kit name taken: <name>")` when two kits
     /// have one name, or with the text of a bad pattern in `deps.web.deny`.
     pub fn try_new(deps: Deps, cfg: HostConfig) -> Result<Self, HostError> {
+        let mut cfg = cfg;
+        if let Some(n) = &deps.notifier {
+            let notify = harness_toolkit::notify::NotifyTool::new(n.clone());
+            cfg.tools.push(Arc::new(notify));
+        }
         let kits = crate::kitset::kits(&deps);
         crate::kitset::check(&deps, &kits).map_err(HostError::InvalidInput)?;
         let mut presets = BTreeMap::new();
@@ -216,6 +223,7 @@ impl Host {
             notes: Default::default(),
             helpers: crate::delegate::HostHelpers::new(me.clone()),
             attention: Default::default(),
+            notices: Default::default(),
             kits,
         });
         crate::process_feed::Live::start(&inner);

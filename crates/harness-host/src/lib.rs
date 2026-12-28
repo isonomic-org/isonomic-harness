@@ -72,6 +72,7 @@ mod memory_tools;
 mod mode;
 pub mod model_contract;
 mod notes;
+mod notices;
 mod offer;
 mod past;
 mod presets;

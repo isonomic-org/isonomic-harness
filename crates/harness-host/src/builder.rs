@@ -44,6 +44,7 @@ pub struct MemoryHostBuilder {
     presets: Option<Arc<MemoryPresets>>,
     results: Option<Arc<dyn ResultStore>>,
     device: DeviceServices,
+    notifier: Option<Arc<dyn harness_toolkit::notify::Notifier>>,
 }
 
 impl MemoryHost {
@@ -63,6 +64,7 @@ impl MemoryHost {
             presets: None,
             results: None,
             device: DeviceServices::default(),
+            notifier: None,
         }
     }
 
@@ -182,6 +184,13 @@ impl MemoryHostBuilder {
         converter: Arc<dyn harness_toolkit::documents::DocumentConverter>,
     ) -> Self {
         self.device.documents = Some(converter);
+        self
+    }
+
+    /// What shows notifications: `notify` is registered, for presets that
+    /// allow it, and the host posts its own notices.
+    pub fn notifier(mut self, notifier: Arc<dyn harness_toolkit::notify::Notifier>) -> Self {
+        self.notifier = Some(notifier);
         self
     }
 
@@ -320,6 +329,7 @@ impl MemoryHostBuilder {
             skills: None,
             web: Default::default(),
             exec: None,
+            notifier: self.notifier,
         };
         let host = Host::new(deps, cfg);
         watch_open(&scopes, &host);

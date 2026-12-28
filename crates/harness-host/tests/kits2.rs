@@ -281,3 +281,46 @@ fn a_stalled_conversion_is_killed_at_its_limit() {
     assert_eq!(r.outcome, ToolOutcome::Timeout);
     assert!(b.fs.size("f1", "notes.pdf").is_none());
 }
+
+fn with_notifier() -> (Bench, std::sync::Arc<harness_toolkit::notify::FakeNotifier>) {
+    let fake = std::sync::Arc::new(harness_toolkit::notify::FakeNotifier::new());
+    let n = fake.clone();
+    let b = bench_with(&[("a.md", "# A")], None, move |h, _| h.notifier(n));
+    (b, fake)
+}
+
+// T-KIT-20-3, with the notice of the wait for the person's answer.
+#[test]
+fn long_turn_end_posts_finished() {
+    let (b, fake) = with_notifier();
+    b.grant(Effect::ReadsPrivateData);
+    let s = b.create("strict");
+    let renamed = b.m.host.rename_session(&b.app, &s, "Trip plan".into());
+    b.m.block_on(renamed).unwrap();
+    b.turn(&s, "Read it", &[("read_file", r#"{"path":"Design/a.md"}"#)]);
+    let bodies = |f: &harness_toolkit::notify::FakeNotifier| {
+        f.posts().into_iter().map(|p| p.3).collect::<Vec<_>>()
+    };
+    assert_eq!(bodies(&fake), ["Needs your answer: Trip plan"]);
+    b.m.advance(61_000);
+    b.decide(&s, true);
+    b.m.advance(10);
+    assert_eq!(
+        bodies(&fake),
+        ["Needs your answer: Trip plan", "Finished: Trip plan"]
+    );
+    // A short turn posts nothing more.
+    b.turn(&s, "Hi", &[]);
+    assert_eq!(bodies(&fake).len(), 2);
+}
+
+#[test]
+fn notify_is_a_tool_only_with_a_notifier() {
+    let named = |b: &Bench| {
+        let s = b.create("trusted");
+        b.turn(&s, "Hi", &[]);
+        b.offered().iter().any(|t| t == "notify")
+    };
+    assert!(!named(&bench(&[])));
+    assert!(named(&with_notifier().0));
+}

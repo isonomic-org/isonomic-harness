@@ -105,6 +105,7 @@ impl Rig {
             web: Default::default(),
             presets: Arc::new(MemoryPresets::default()),
             exec: None,
+            notifier: None,
         };
         let mut cfg = memory_config();
         cfg.watchdog_ms = 1_000_000;

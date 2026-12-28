@@ -73,6 +73,10 @@ pub struct Deps {
     /// grants)`); removed in a later release.
     #[deprecated(note = "register a kit")]
     pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
+    /// Shows notifications on this device: the `notify` tool and the
+    /// host's own notices (`docs/kits-documents.md`). `None` offers no
+    /// `notify` and posts nothing.
+    pub notifier: Option<Arc<dyn harness_toolkit::notify::Notifier>>,
 }
 
 impl Deps {
@@ -109,6 +113,7 @@ impl Deps {
             web: Default::default(),
             presets: Arc::new(crate::presets::MemoryPresets::default()),
             exec: None,
+            notifier: None,
         }
     }
 }

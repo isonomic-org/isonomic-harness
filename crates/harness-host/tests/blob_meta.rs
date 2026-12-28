@@ -85,6 +85,7 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
         skills: None,
         web: Default::default(),
         exec: None,
+        notifier: None,
         kits: Vec::new(),
         results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         presets: Arc::new(harness_host::MemoryPresets::default()),

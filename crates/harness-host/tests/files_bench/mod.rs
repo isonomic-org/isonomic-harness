@@ -36,7 +36,7 @@ fn preset(autonomy: &str) -> String {
         "id = \"files-{autonomy}\"\nversion = 1\nname = \"Files\"\nclass = \"interactive\"\n\
          [persona]\nprompt = \"You are a test assistant.\"\n\
          [model]\nid = \"test:scripted\"\nmax_output_tokens = 256\n\
-         [tools]\nallow = [\"ask_user\"]\n\
+         [tools]\nallow = [\"ask_user\", \"notify\"]\n\
          [kits]\nuse = [\"files\", \"web\", \"media\", \"documents\"]\n\
          [limits]\ntokens = 200000\nsteps = 8\nwall_ms = 60000\n\
          [policy]\nautonomy = \"{autonomy}\"\n"

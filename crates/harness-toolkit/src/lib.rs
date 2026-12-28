@@ -32,6 +32,7 @@ pub mod files;
 pub mod grants;
 mod kits;
 pub mod media;
+pub mod notify;
 mod now;
 mod placed;
 pub mod services;
