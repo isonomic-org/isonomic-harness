@@ -9,7 +9,8 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 9 December), `status-2026-12-09-late.md` (the later ones),
 `status-2026-12-13.md` (the memory and component entries of 13 December)
 `status-2026-12-14.md` (14 December and the later entries of 13
-December) and `status-2026-12-23.md` (23 December).
+December), `status-2026-12-23.md` (23 December) and
+`status-2026-12-27.md` (the fixes of 27 December before #180).
 
 ## What is left, in priority order
 
@@ -77,6 +78,24 @@ session event schema or the SDK wire.
     new audit kinds.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
+
+## 2026-12-27 — A reply cut by a crash keeps what was written (#180) [nm]
+
+While a reply streams, what it added is saved every 3 seconds by the
+session's clock as an `assistant.partial` event; the step's `assistant`
+or `attempt` replaces the saves, so a reply under 3 seconds writes none.
+When the app or the engine is killed mid-reply, the restart seals the
+open step from its saves as an `assistant` with stop `interrupted`
+(what streamed after the last save is lost), then the `attempt` and the
+turn end `interrupted` as before. The reply is model history, cut off
+rather than stopped by the person, and continue extends it.
+
+**Schema revision 7**: the event `assistant.partial` and the stop value
+`interrupted` (`docs/schema-revisions.md`). Fixture `reply-cut` is new;
+no other fixture changes. API: `harness_core::{AssistantPartial,
+PARTIAL_SAVE_MS, extend_reply, unsaved_reply, reply_mark}`,
+`StopReason::sealed`. An app draws `interrupted` as cut off, with Retry
+or Continue, never as "You stopped this response".
 
 ## 2026-12-27 — Files: paged reads, guarded edits, search that goes on, undo for the person [nm]
 
@@ -227,41 +246,6 @@ results); the host's asker and `Input::Ask` are not built, so every
 connector question is declined; two equal calls in one step count once
 for the repeat rule. Open: T-TLS-02-4 (the two-host run of kits-offer),
 T-TLS-25-3, and the not-logged answer test, with the asker.
-
-## 2026-12-27 — A waiting question survives a restart (#182)
-
-A session whose open turn waits only on an `ask_user` question is no
-longer sealed when it loads after a restart: the question still waits,
-`open_session` lists it, and its answer goes on with the turn
-(`harness_loop::seal::question`, `Session::open_questions`). The turn
-must have every other call of its step answered and no approval open;
-otherwise it is sealed as before. The rebuilt turn takes from the log
-its steps as the step limit counts them, its usage and meter, whether
-it made a summary, and its record of repeated calls. This is the
-restart rule of AGT-15 ahead of the agents package. No schema or API
-change other than the new `Session::open_questions`.
-## 2026-12-27 — A model that says nothing ends the turn sooner (#181)
-
-A request that timed out (`model.timeout`: the model server's own, or
-the hang watch's after `policy.hang_ms` of silence) is tried again only
-once in a step, where other transient errors are tried twice. With the
-built-in presets a silent model now ends the turn after about ten
-minutes instead of fifteen (a server that times out itself after two
-minutes: about four), failed with `model.timeout`, which stays
-transient so an app offers Retry. Open: ending within five minutes
-when the hang watch fires needs either no retry after it or a shorter
-`hang_ms` for remote models; both are the owner's call. The engine's own gateway may retry
-inside one request; that is the engine's. No schema or API change.
-
-## 2026-12-27 — Following a session mid-reply starts with its beginning (#178)
-
-A subscription that starts while a reply is being written first gets
-what the open step has written so far, one delta per block or running
-call, then the live pieces (`harness_host::events::open`). The durable
-event that replaces a text (the step's `assistant` or `attempt`, its
-`step.end`, the call's result, the turn's end) drops it, and so does a
-fault of the session. A running call keeps only the last 16 KiB of its
-output for this. Nothing is stored; no schema or API change.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

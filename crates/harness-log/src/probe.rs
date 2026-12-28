@@ -62,6 +62,7 @@ fn probe(kind: &str) -> Option<Probe> {
         "user" => culprit::<User>,
         "step.start" => culprit::<StepStart>,
         "assistant" => culprit::<Assistant>,
+        "assistant.partial" => culprit::<AssistantPartial>,
         "attempt" => culprit::<Attempt>,
         "tool.call" => culprit::<ToolCall>,
         "tool.result" => culprit::<ToolResult>,

@@ -25,6 +25,7 @@
     {"fixture": "tools-contract", "reason": "its session runs on the app's own preset code, which is not a built-in; the log names its preset only by id and version, so a re-run has no text for it. A test checks its requests instead"},
     {"fixture": "kits-shell-input", "reason": "its process events come from a command backend and from the person's own controls, which a re-run of the loop alone does not have; the request replay checks its notice lines"},
     {"fixture": "tools-coerce", "reason": "recorded on version 1 of the built-in chat preset, which the harness no longer ships; the log names its preset only by id and version, so the preset it ran on is not known"},
-    {"fixture": "tools-find", "reason": "its session runs on the app's own preset code, which is not a built-in; the log names its preset only by id and version, so a re-run has no text for it. A test checks its requests instead"}
+    {"fixture": "tools-find", "reason": "its session runs on the app's own preset code, which is not a built-in; the log names its preset only by id and version, so a re-run has no text for it. A test checks its requests instead"},
+    {"fixture": "reply-cut", "reason": "its second turn was sealed by a restart after the engine was killed mid-reply, which the log does not hold as an input; a re-run does not kill the engine. A test drives the loop through it instead"}
   ]
 }

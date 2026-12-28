@@ -10,7 +10,7 @@ another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 6.
+single file did. Version 1, revision 7.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -20,7 +20,7 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (6) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (7) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
@@ -72,7 +72,8 @@ Ids are opaque strings. Compare them; never parse them.
 | `turn.start` | `cause` (`user`, `continue`, `wake`, `delegate`), `wake? {source, id}` | |
 | `user` | `content` (blocks) | |
 | `step.start` | `purpose` (`reply`, `title`, `summary`), `model`, `params {max_output_tokens, reasoning, options?}`, `memory_policy?` (`used`, `withheld`, `off`), `tools?` | `tools` appears when the tool set differs from the last step that had one. `memory_policy` is the request record's memory policy. |
-| `assistant` | `content`, `stop` (`end`, `tool_use`, `max_tokens`, `cancelled`), `stream`, `usage?`, `continues?` | Tool calls follow as `tool.call`. |
+| `assistant` | `content`, `stop` (`end`, `tool_use`, `max_tokens`, `cancelled`, `interrupted`), `stream`, `usage?`, `continues?` | Tool calls follow as `tool.call`. `interrupted`: sealed on restart from the reply's saves. |
+| `assistant.partial` | `content` | Revision 7. What a streaming reply added since its last save; replaced by the step's `assistant` or `attempt`. |
 | `attempt` | `outcome` (`error`, `cancelled`, `refused`), `error?`, `content?`, `usage?`, `retry?`, `will_retry?` | Never model history. |
 | `tool.call` | `call`, `tool`, `kind` (`engine`, `client`, `cell`, `display`), `input`, `input_raw?`, `effects?`, `batch?`, `child?` | |
 | `tool.result` | `call`, `outcome` (`ok`, `error`, `denied`, `timeout`, `cancelled`), `content?`, `error?`, `truncated?`, `duration_ms?`, `display?` (`shown`, `retry`, `fallback`), `meta?` | Exactly one per call, even if the step fails. `display` is on a display call's result only (`docs/display.md`). |
@@ -128,6 +129,7 @@ turn.start
   user                             cause user
   system(context)                  turns with user input, when the preset enables the context link
   step.start(reply)
+    assistant.partial*             a reply saved while it streams
     assistant | attempt+           attempts before a retried success
     tool.call*
     (approval.request approval.decision)?   per gated call, before it runs
@@ -153,9 +155,10 @@ A heuristic title is a lone `title` event after `turn.end`.
   `system(context)`, placed before that turn's user message.
 - Included: `user`; `assistant` blocks of `reply` steps except reasoning;
   `tool.call` with its `tool.result`.
-- Left out: `attempt` (errors, cancellations, refusals), turns that ended
+- Left out: `attempt` (errors, cancellations, refusals), `assistant.partial`, turns that ended
   `rejected` or `refused`, and every `title` or `summary` step.
-- A cancelled reply (`stop: cancelled`) stays, sealed with its partial text.
+- A cancelled or cut-off reply (`stop: cancelled`, `interrupted`) stays,
+  sealed with its partial text.
   A later `assistant` with `continues` extends it in place.
 - `compacted` applies from its position on: trimmed results keep their first
   `head_bytes` and last `tail_bytes`; summarized turns are replaced by the
@@ -290,56 +293,6 @@ The codes `widget.unknown` (a `find_widget` call for nothing it can
 find) and the new specs `show_cards`, `show_recommendation` and
 `ask_review` need no schema change. `docs/components.md` has the rules.
 
-## Revision 2
+## Revisions 2 to 7
 
-A file's header says 2 only when one of its events holds an item below
-(`harness_core::Revised`); every other file keeps revision 1.
-
-- `carry?` on `compacted.summary`: the summarised turns whose typed user
-  text is shown word for word after the summary, in log order.
-- `retry_after_ms?` on the error object of `attempt` and `turn.end`: the
-  wait the model server asked for, in ms. Set by a model client only.
-- An event of a type this build does not know counts as this build's
-  revision.
-
-Error codes the runtime starts to write (codes are open strings and do
-not raise a file's revision): `context.overflow`, `model.empty`,
-`model.output_limit`, `model.unreachable`, `model.overloaded`,
-`model.rate_limited`, `model.bad_request`, `model.unknown`,
-`loop.repeated_calls` and `loop.repeated_text` on `attempt` and
-`turn.end`; `tool.cut_off` and `tool.not_now` on `tool.result`.
-
-Rules that add no item:
-
-- A `system` event with origin `notice`, a turn id and the wrap-up text is
-  part of model history.
-- A summary step may be followed in its turn by no `compacted` event: its
-  summary was not kept.
-- A reply step may end `failed` and be followed by a `compacted` event and
-  another reply step in the same turn.
-- A `user` event appears only right after `turn.start`.
-
-## Revision 3
-
-Captures: the events `capture.start`, `transcript`, `capture.end` and
-`capture.delivered`, and the scope kinds `audio` and `typing`. The rules
-are in `docs/captures.md`.
-
-## Revision 4
-
-Permissions: scope kinds `screen`, `app`, `store`; privacy tags
-`contains_screen`, `contains_transcript`; `outside_frame` and `policy` on
-`session.start`. The rules are in `docs/permissions.md`.
-
-## Revision 5
-
-Processes: `process.ended` (`process`, `code`, `reason`), `process.stopped`
-(`process`, `by`) and `process.typed` (`process`, `chars`; never the
-text). None holds output. The first two give the model one line in the
-next request. Shell result meta adds `terminal`, `waiting`, `ended`,
-`kept`, `lost` and `limits`. The rules are in `docs/kits-shell.md`.
-
-## Revision 6
-
-The approval rule `sensitive`: a file that usually holds secrets. New
-`files.*` codes and meta fields raise no revision (`docs/kits-files.md`).
+Each later revision and what it adds is in `docs/schema-revisions.md`.

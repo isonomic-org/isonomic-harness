@@ -150,6 +150,10 @@ impl Session {
             self.emit(step.clone(), Event::ToolResult(r));
         }
         if let Some(s) = step {
+            // What the reply had saved is kept, cut off.
+            if let Some(reply) = self.saved_reply(&s) {
+                self.emit(Some(s.clone()), Event::Assistant(reply));
+            }
             self.emit(
                 Some(s.clone()),
                 Event::Attempt(Attempt {

@@ -450,7 +450,7 @@ impl Session {
                     return Err("The reply ended with tool calls.");
                 }
                 Event::Assistant(a) if sealed.is_none() => {
-                    if !matches!(a.stop, StopReason::Cancelled | StopReason::MaxTokens) {
+                    if !(a.stop.sealed() || a.stop == StopReason::MaxTokens) {
                         return Err("There is no partial reply to continue.");
                     }
                     sealed = Some(e.seq);

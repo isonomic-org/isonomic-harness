@@ -165,7 +165,7 @@ impl HistoryView {
                 let most = self.options.context_tokens.unwrap_or(u64::MAX);
                 let reported = a.usage.filter(|u| (1..=most).contains(&u.input_tokens));
                 match self.pending.as_mut().filter(|p| &p.step == step) {
-                    Some(p) if a.stop != StopReason::Cancelled => p.usage = reported,
+                    Some(p) if !a.stop.sealed() => p.usage = reported,
                     _ => {}
                 }
             }

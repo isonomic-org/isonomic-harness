@@ -133,6 +133,10 @@ from its first publication; every such change is also in `status.md`.
   their results, no approval is open) keeps the turn open:
   `open_session` lists the question and `answer_question` goes on with
   the turn. Any other open turn is sealed as `interrupted`, as before.
+- **A reply cut by a crash keeps its saves.** Subscribers see an
+  `assistant.partial` every 3 s while a reply streams; on load, an open
+  reply step with saves is sealed as an `assistant` with stop
+  `interrupted` from them (`docs/schema-revisions.md`, revision 7).
 - **`CreateOptions.limits`** are recorded as `session.start`'s `limits`,
   so they hold after a restart and for forks. Limits that set nothing
   record nothing.

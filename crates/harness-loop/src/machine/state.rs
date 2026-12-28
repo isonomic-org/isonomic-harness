@@ -112,6 +112,9 @@ pub(crate) struct Step {
     pub(crate) estimate: u64,
     /// The watch on the answer text of a reply step.
     pub(crate) text_watch: crate::repeat_text::Watch,
+    /// When the reply was last saved (`assistant.partial`), and what of
+    /// it: its save mark (`harness_core::reply_mark`).
+    pub(crate) saved: (Millis, (usize, usize)),
 }
 
 impl Session {

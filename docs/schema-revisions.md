@@ -1,0 +1,77 @@
+# Session event schema: revisions 2 to 7
+
+The revisions after 1 of schema v1 (`docs/schema.md`), each additive. A
+file's header says a revision only when one of its events holds an item
+of it (`harness_core::Revised`).
+
+## Revision 2
+
+A file's header says 2 only when one of its events holds an item below
+(`harness_core::Revised`); every other file keeps revision 1.
+
+- `carry?` on `compacted.summary`: the summarised turns whose typed user
+  text is shown word for word after the summary, in log order.
+- `retry_after_ms?` on the error object of `attempt` and `turn.end`: the
+  wait the model server asked for, in ms. Set by a model client only.
+- An event of a type this build does not know counts as this build's
+  revision.
+
+Error codes the runtime starts to write (codes are open strings and do
+not raise a file's revision): `context.overflow`, `model.empty`,
+`model.output_limit`, `model.unreachable`, `model.overloaded`,
+`model.rate_limited`, `model.bad_request`, `model.unknown`,
+`loop.repeated_calls` and `loop.repeated_text` on `attempt` and
+`turn.end`; `tool.cut_off` and `tool.not_now` on `tool.result`.
+
+Rules that add no item:
+
+- A `system` event with origin `notice`, a turn id and the wrap-up text is
+  part of model history.
+- A summary step may be followed in its turn by no `compacted` event: its
+  summary was not kept.
+- A reply step may end `failed` and be followed by a `compacted` event and
+  another reply step in the same turn.
+- A `user` event appears only right after `turn.start`.
+
+## Revision 3
+
+Captures: the events `capture.start`, `transcript`, `capture.end` and
+`capture.delivered`, and the scope kinds `audio` and `typing`. The rules
+are in `docs/captures.md`.
+
+## Revision 4
+
+Permissions: scope kinds `screen`, `app`, `store`; privacy tags
+`contains_screen`, `contains_transcript`; `outside_frame` and `policy` on
+`session.start`. The rules are in `docs/permissions.md`.
+
+## Revision 5
+
+Processes: `process.ended` (`process`, `code`, `reason`), `process.stopped`
+(`process`, `by`) and `process.typed` (`process`, `chars`; never the
+text). None holds output. The first two give the model one line in the
+next request. Shell result meta adds `terminal`, `waiting`, `ended`,
+`kept`, `lost` and `limits`. The rules are in `docs/kits-shell.md`.
+
+## Revision 6
+
+The approval rule `sensitive`: a file that usually holds secrets. New
+`files.*` codes and meta fields raise no revision (`docs/kits-files.md`).
+
+## Revision 7
+
+Replies saved while they stream, and a question left for a new message.
+
+- The event `assistant.partial` (`content`): every `PARTIAL_SAVE_MS`
+  (3,000 ms, by the session's clock) while a reply step streams, the
+  blocks added since its last save. The first block continues the last
+  one saved when both are text or both reasoning
+  (`harness_core::extend_reply`). A reply that ends within 3 s writes
+  none. The step's `assistant` or `attempt` replaces every save before it;
+  a save is never model history.
+- The stop value `interrupted` on `assistant`: a restart found a reply
+  step open, and seals it from the saves since its last `attempt`, with a
+  stream chunk per save, before the `attempt` (`cancelled`) that records
+  the cut request. The turn ends `interrupted` as before. The reply is
+  history, cut off, not stopped by the person, and continue may extend it.
+  A step with no save is sealed as before, with no `assistant`.

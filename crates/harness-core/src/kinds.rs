@@ -199,8 +199,18 @@ open_enum!(
         MaxTokens,
         /// Cancelled mid-stream; the partial reply is sealed and kept.
         Cancelled,
+        /// Cut off when the engine stopped mid-stream: the reply saved so
+        /// far is sealed and kept; continue may extend it (revision 7).
+        Interrupted,
     }
 );
+
+impl StopReason {
+    /// Whether the reply was sealed part way: cancelled or interrupted.
+    pub fn sealed(&self) -> bool {
+        matches!(self, StopReason::Cancelled | StopReason::Interrupted)
+    }
+}
 
 open_enum!(
     /// How a failed attempt ended.
