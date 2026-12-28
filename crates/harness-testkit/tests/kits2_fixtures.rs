@@ -48,3 +48,23 @@ fn image_attachment_replays_without_pixels() {
         assert!(longest_base64_run(&line) <= 64, "{line}");
     }
 }
+
+// T-KIT-10-4: the requests rebuild from the log; no blob is read, and no
+// request names one.
+#[test]
+fn artifact_session_replays_from_the_log() {
+    let f = fixtures::documents_artifact();
+    let all = requests(&f.events);
+    assert_eq!(all.len(), 4);
+    let last = all.last().unwrap();
+    assert!(last.contains("Saved art_0001 version 1 (3 bytes)"));
+    assert!(last.contains("Saved art_0001 version 2 (3 bytes)"));
+    assert!(all.iter().all(|r| !r.contains("blb_")));
+    let ops: Vec<String> = (f.events.iter())
+        .filter_map(|e| match &e.event {
+            Event::Artifact(a) => Some(format!("{:?} {}", a.op, a.version)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ops, ["Create 1", "Update 2"]);
+}

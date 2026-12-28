@@ -203,7 +203,10 @@ fn artifact_versions_are_logged_with_their_calls() {
         "Saved art_0001 version 2 (3 bytes)",
     ];
     assert_eq!(texts, want);
-    let ops: Vec<_> = artifact_events(&b, &s).iter().map(|a| a.op.clone()).collect();
+    let ops: Vec<_> = artifact_events(&b, &s)
+        .iter()
+        .map(|a| a.op.clone())
+        .collect();
     assert_eq!(ops, [ArtifactOp::Create, ArtifactOp::Update]);
     assert!(artifact_events(&b, &s).iter().all(|a| a.call.is_some()));
 }

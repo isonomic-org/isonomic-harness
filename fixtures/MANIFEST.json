@@ -377,6 +377,15 @@
       "fnv1a64": "c88d76054d249a35",
       "name": "media-attach-image",
       "sessions": 1
+    },
+    {
+      "bytes": 7227,
+      "committed": true,
+      "events": 28,
+      "file": "documents-artifact.jsonl",
+      "fnv1a64": "4131de913367e6c4",
+      "name": "documents-artifact",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

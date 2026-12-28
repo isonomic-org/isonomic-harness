@@ -43,6 +43,7 @@
 //! | delegate-basic | A parent that hands a search to a helper and answers from its report (revision 10) |
 //! | delegate-child | That helper: a delegated session that reads two files and reports, given only its task |
 //! | media-attach-image | A picture sent with its recognised text: the request holds its one line, no pixels (revision 11) |
+//! | documents-artifact | A titled document written, then its second version, with no folder linked (revision 11) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -58,6 +59,7 @@ mod components;
 mod delegate;
 mod dictation;
 mod display;
+mod documents_artifact;
 mod faults_model;
 pub mod files_attachment;
 pub mod files_guard;
@@ -162,6 +164,7 @@ pub fn all() -> Vec<Fixture> {
         delegate_basic(),
         delegate_child(),
         media_attach_image(),
+        documents_artifact(),
     ]
 }
 
@@ -473,6 +476,15 @@ pub fn media_attach_image() -> Fixture {
         name: "media-attach-image",
         committed: true,
         events: media_attach_image::record(),
+    }
+}
+
+/// documents-artifact.
+pub fn documents_artifact() -> Fixture {
+    Fixture {
+        name: "documents-artifact",
+        committed: true,
+        events: documents_artifact::record(),
     }
 }
 
