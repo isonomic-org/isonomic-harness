@@ -231,16 +231,11 @@ impl Live {
     fn context(&mut self, e: &SessionEvent, s: &System, g: &Globals) {
         // The context text, then the memory placed for the turn when it
         // is the newest block.
-        let text = (!s.text.is_empty()).then(|| Part::Context {
-            text: s.text.clone(),
-        });
         let newest = g.newest_memory == Some(e.seq);
-        let memory = s.memory.iter().filter(|_| newest).map(|m| Part::MemoryRef {
-            id: m.id.clone(),
-            revision: m.revision,
-            hash: m.hash.clone(),
-        });
-        let lead: Vec<Part> = text.into_iter().chain(memory).collect();
+        let lead: Vec<Part> = crate::memory::block_parts(s)
+            .into_iter()
+            .filter(|p| newest || matches!(p, Part::Context { .. }))
+            .collect();
         if lead.is_empty() {
             return;
         }

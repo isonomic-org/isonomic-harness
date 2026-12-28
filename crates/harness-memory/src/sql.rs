@@ -476,7 +476,18 @@ impl MemoryStore for SqlMemoryStore {
         }))
     }
 
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        self.count_uses(ids, None)
+    }
+
     fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
+        self.count_uses(ids, Some(now))
+    }
+}
+
+impl SqlMemoryStore {
+    /// One use of each of `ids`, and when, if `now` is given.
+    fn count_uses(&self, ids: &[MemoryId], now: Option<Millis>) -> BoxFuture<'_, ()> {
         let mut rows: Vec<i64> = ids.iter().filter_map(row_id).collect();
         rows.sort_unstable();
         rows.dedup();
@@ -484,10 +495,16 @@ impl MemoryStore for SqlMemoryStore {
             // A failure loses the count of these uses only.
             let _ = self.tx(|c| {
                 for n in &rows {
-                    c.execute(
-                        "UPDATE memories SET uses = uses + 1, used = ?2 WHERE id = ?1",
-                        &[int(*n), int(now)],
-                    )?;
+                    match now {
+                        Some(now) => c.execute(
+                            "UPDATE memories SET uses = uses + 1, used = ?2 WHERE id = ?1",
+                            &[int(*n), int(now)],
+                        )?,
+                        None => c.execute(
+                            "UPDATE memories SET uses = uses + 1 WHERE id = ?1",
+                            &[int(*n)],
+                        )?,
+                    };
                 }
                 Ok(())
             });

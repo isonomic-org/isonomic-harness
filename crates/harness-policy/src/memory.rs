@@ -224,7 +224,7 @@ pub const NO_QUOTE: &str = "Not saved: quote must be the person's own words in t
 /// session's log): the newest that holds the folded quote, and the quote
 /// sharing a word with the text. `None` for an agent's note, which needs
 /// no quote.
-pub fn check_evidence(write: &WriteRequest, said: &[Said]) -> Result<Option<Seq>, Refusal> {
+pub fn check_quote(write: &WriteRequest, said: &[Said]) -> Result<Option<Seq>, Refusal> {
     if write.place.scope == MemoryScope::Agent {
         return Ok(None);
     }
@@ -236,6 +236,35 @@ pub fn check_evidence(write: &WriteRequest, said: &[Said]) -> Result<Option<Seq>
         return Err(refuse(codes::NO_EVIDENCE, msg));
     }
     Ok(Some(seq))
+}
+
+/// Check 3 over a log: [`check_quote`] on the person's messages of
+/// `session` in `events`.
+pub fn check_evidence(
+    write: &WriteRequest,
+    session: &SessionId,
+    events: &[SessionEvent],
+) -> Result<Option<Seq>, Refusal> {
+    check_quote(write, &said(&of_session(session, events)))
+}
+
+/// The events of one session.
+fn of_session(session: &SessionId, events: &[SessionEvent]) -> Vec<SessionEvent> {
+    events
+        .iter()
+        .filter(|e| &e.session == session)
+        .cloned()
+        .collect()
+}
+
+/// The person's words a write rested on before the tool took `quote`.
+#[deprecated(note = "memory_write takes the person's words as quote")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Evidence {
+    /// The `user` event.
+    pub seq: Seq,
+    /// Words copied from it.
+    pub span: String,
 }
 
 /// Words too common to tie a span to a memory: a span that holds only
@@ -277,26 +306,31 @@ fn ties(span: &str, text: &str) -> bool {
         })
 }
 
-/// Check 4: the never-store detectors on a write's text, then on its
-/// quote.
-pub fn check_never_store(write: &WriteRequest) -> Result<(), Refusal> {
-    let quote = write.quote.as_deref().unwrap_or("");
-    never_store::check(&write.text)
-        .and_then(|()| never_store::check(quote))
-        .map_err(|r| refuse(never_store::CODE, r.message))
+/// Check 4: the never-store detectors on a text.
+pub fn check_never_store(text: &str) -> Result<(), Refusal> {
+    never_store::check(text).map_err(|r| refuse(never_store::CODE, r.message))
 }
 
-/// Checks 1 to 4 on a call, in order.
+/// Check 4 on a write: its text, then its quote.
+pub fn check_write(write: &WriteRequest) -> Result<(), Refusal> {
+    check_never_store(&write.text)?;
+    check_never_store(write.quote.as_deref().unwrap_or(""))
+}
+
+/// Checks 1 to 4 on a call of `session`, in order: the never-store
+/// detectors before the evidence, so a secret in a quote is named as
+/// such.
 pub fn precheck(
     tool: &str,
     input: &Value,
     access: &MemoryAccess,
+    session: &SessionId,
     events: &[SessionEvent],
 ) -> Result<Change, Refusal> {
     let change = read_change(tool, input, access)?;
     if let Change::Write(w) = &change {
-        check_never_store(w)?;
-        check_evidence(w, &said(events))?;
+        check_write(w)?;
+        check_evidence(w, session, events)?;
     }
     Ok(change)
 }
@@ -305,9 +339,15 @@ pub fn precheck(
 /// has entered the session, a write to the person's memory and every
 /// forget do, kept once and never remembered: memory outlives the session.
 /// The agent's own notes are written unasked and stored tainted.
-pub fn asks(flags: &Flags, change: &Change) -> bool {
+pub fn asks_for(flags: &Flags, change: &Change) -> bool {
     let note = matches!(change, Change::Write(w) if w.place.scope == MemoryScope::Agent);
     flags.untrusted && !note
+}
+
+/// Check 5 as it was: every change asks once untrusted content is in.
+#[deprecated(note = "use asks_for: an agent's own note no longer asks")]
+pub fn asks(flags: &Flags) -> bool {
+    flags.untrusted
 }
 
 /// The places a session of `class` may write, from those it may read: an

@@ -241,16 +241,18 @@ fn a_block_cut_to_the_budget_says_how_many_more_are_saved() {
     b.say(&s, "Hello.");
     let placed = b.context_memory(&s).len();
     assert!(placed > 0 && placed < 200, "{placed} placed");
-    let want = harness_loop::more_line(200 - placed, true);
+    // The record's text never holds the block (MEM-07.7); the request
+    // ends the block with the line.
+    let want = harness_core::memory::more_line(200 - placed as u32, true);
     let text = context_text(&b, &s);
-    assert!(text.ends_with(&format!("\n{want}")), "{text}");
+    assert!(!text.contains(&want), "{text}");
     let reqs = b.m.model.requests.lock().unwrap();
     let json = String::from_utf8(reqs.last().unwrap().bytes()).unwrap();
     assert!(json.contains(&want), "{json}");
 }
 
 #[test]
-fn a_memory_two_days_old_is_recalled_with_its_age() {
+fn a_memory_two_days_old_is_recalled_as_its_block_line() {
     let b = bench(UserMemory::ReadWrite);
     let put = MemoryPut {
         id: None,
@@ -262,13 +264,17 @@ fn a_memory_two_days_old_is_recalled_with_its_age() {
         container: None,
     };
     let saved = b.m.block_on(b.m.host.memory_put(&b.shell, put)).unwrap();
-    let id = saved.memory.reference.id;
+    assert!(saved.memory.reference.id.as_str().starts_with("m_"));
     b.m.advance(2 * 86_400_000 + 60_000);
     let s = b.create("mem");
     b.m.model.requests.lock().unwrap().clear();
     b.say(&s, "Hello.");
     let reqs = b.m.model.requests.lock().unwrap();
     let json = String::from_utf8(reqs[0].bytes()).unwrap();
-    let want = format!("[{id}] (saved 2 days ago) Prefers short answers.");
+    // One `- <text>` line per entry, under the heading (MEM-07.5).
+    let want = format!(
+        "{}\\n- Prefers short answers.\\n",
+        harness_core::memory::BLOCK_HEADING
+    );
     assert!(json.contains(&want), "{json}");
 }

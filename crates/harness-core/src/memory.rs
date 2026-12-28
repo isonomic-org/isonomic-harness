@@ -108,3 +108,30 @@ pub fn untrusted_result(tool: &str, meta: Option<&crate::Value>) -> bool {
             Some(crate::Value::Bool(true))
         )
 }
+
+/// What a memory reference stands for when a request is sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Resolved {
+    /// The revision's text.
+    Text(String),
+    /// The memory, or this revision, is gone.
+    Deleted,
+    /// Memory may not reach this request.
+    Withheld,
+}
+
+/// What the model reads in place of a deleted memory.
+pub const DELETED: &str = "[memory deleted]";
+/// What the model reads in place of a withheld memory.
+pub const WITHHELD: &str = "[memory withheld]";
+
+impl Resolved {
+    /// The text the model reads.
+    pub fn shown(&self) -> &str {
+        match self {
+            Resolved::Text(t) => t,
+            Resolved::Deleted => DELETED,
+            Resolved::Withheld => WITHHELD,
+        }
+    }
+}

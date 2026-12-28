@@ -113,6 +113,17 @@ impl FakeMemoryStore {
         st
     }
 
+    /// One use of each of `ids`, and when, if `now` is given.
+    fn count_uses(&self, ids: &[MemoryId], now: Option<Millis>) {
+        let mut st = self.read();
+        for e in st.entries.iter_mut().filter(|e| ids.contains(&e.id)) {
+            e.uses += 1;
+            if let Some(now) = now {
+                e.used = now;
+            }
+        }
+    }
+
     /// A call that can fail: counted, and failed once by [`Self::fail_next`].
     fn call(&self) -> Result<MutexGuard<'_, State>, MemoryError> {
         let mut st = self.read();
@@ -331,12 +342,13 @@ impl MemoryStore for FakeMemoryStore {
         })
     }
 
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        self.count_uses(ids, None);
+        ready(())
+    }
+
     fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
-        let mut st = self.read();
-        for e in st.entries.iter_mut().filter(|e| ids.contains(&e.id)) {
-            e.uses += 1;
-            e.used = now;
-        }
+        self.count_uses(ids, Some(now));
         ready(())
     }
 }

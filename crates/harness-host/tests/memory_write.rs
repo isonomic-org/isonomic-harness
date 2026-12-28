@@ -64,12 +64,29 @@ fn write_asks_once_untrusted_flag_is_set() {
     b.call(&s, "memory_write", call, "Remember it.");
     let reqs = asked(&b, &s);
     assert_eq!(reqs.len(), 1, "{:?}", b.results(&s));
-    assert_ne!(reqs[0].remember, Some(Remember::Always));
-    // The card shows the text, the scope (the user's, by default) and
-    // the person's words.
-    let card = &reqs[0].summary;
-    assert!(card.contains("Prefers metric units"), "{card}");
-    assert!(card.contains("I prefer metric units"), "{card}");
+    assert_eq!(reqs[0].remember, Some(Remember::Once));
+    assert_eq!(reqs[0].rule, ApprovalRule::Grant);
+    let scope = reqs[0].scope.as_ref().expect("a scope");
+    assert_eq!(
+        (scope.kind.clone(), scope.id.as_str()),
+        (ScopeKind::Memory, "saved")
+    );
+    // The card shows the text, the scope (the user's, by default), the
+    // person's words and why it asks.
+    let items: Vec<(&str, &str)> = reqs[0]
+        .preview
+        .iter()
+        .map(|p| (p.label.as_str(), p.value.as_str()))
+        .collect();
+    assert_eq!(
+        items[..3],
+        [
+            ("Text", "Prefers metric units"),
+            ("Where", "about you, in every app"),
+            ("Their words", "I prefer metric units"),
+        ]
+    );
+    assert_eq!(items[3].0, "Why you are asked");
     assert!(b.m.memory.is_empty());
 }
 

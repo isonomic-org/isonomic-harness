@@ -28,9 +28,10 @@
     },
     "kind": "engine",
     "effects": [
-      "reads_private_data"
+      "modifies_data"
     ],
-    "concurrency": "serial"
+    "concurrency": "serial",
+    "scope": "memory"
   },
   {
     "name": "session_search",
@@ -53,7 +54,8 @@
     "effects": [
       "reads_private_data"
     ],
-    "concurrency": "parallel"
+    "concurrency": "parallel",
+    "scope": "memory"
   },
   {
     "name": "memory_search",
@@ -78,7 +80,8 @@
     "effects": [
       "reads_private_data"
     ],
-    "concurrency": "serial"
+    "concurrency": "parallel",
+    "scope": "memory"
   },
   {
     "name": "memory_forget",
@@ -97,8 +100,9 @@
     },
     "kind": "engine",
     "effects": [
-      "reads_private_data"
+      "modifies_data"
     ],
-    "concurrency": "serial"
+    "concurrency": "serial",
+    "scope": "memory"
   }
 ]

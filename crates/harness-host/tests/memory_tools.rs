@@ -152,7 +152,8 @@ fn after_untrusted_content_a_change_asks_and_only_a_yes_saves() {
                     _ => None,
                 })
                 .expect("the write asks");
-        assert_eq!(req.rule, ApprovalRule::ThreeFlag);
+        assert_eq!(req.rule, ApprovalRule::Grant);
+        assert_eq!(req.remember, Some(Remember::Once));
         let t = b.m.user_action(&b.shell, &s, &req.approval);
         let decided =
             b.m.host
@@ -189,8 +190,9 @@ fn the_next_session_has_the_memory_in_its_context_as_notes() {
     assert_eq!(start.unwrap().memory_policy, Some(MemoryPolicy::Used));
     let reqs = b.m.model.requests.lock().unwrap();
     let json = String::from_utf8(reqs[0].bytes()).unwrap();
-    assert!(json.contains("<user_notes>"), "{json}");
-    assert!(json.contains(FACT), "{json}");
+    // The block's heading, then one line per entry (MEM-07.5).
+    assert!(json.contains(harness_core::memory::BLOCK_HEADING), "{json}");
+    assert!(json.contains(&format!("\\n- {FACT}")), "{json}");
     assert_eq!(reqs[0].privacy, vec![PrivacyTag::ContainsMemory]);
 }
 

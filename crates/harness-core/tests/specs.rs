@@ -148,9 +148,9 @@ fn every_engine_spec_is_at_most_400_bytes() {
         RUNTIME_SPECS
             .iter()
             .chain(CONNECTION_SPECS)
-            .chain(MEMORY_SPECS)
             .map(|p| p.tool_spec()),
     );
+    all.extend(MEMORY_SPECS.iter().map(|k| k.tool_spec()));
     for s in &all {
         assert_eq!(check_spec(s, SPEC_MAX), Ok(()), "{}", s.name);
     }
@@ -237,7 +237,10 @@ fn groups() -> Vec<(&'static str, Vec<ToolSpec>)> {
         |list: &[harness_core::kits::PlainSpec]| list.iter().map(|p| p.tool_spec()).collect();
     kits.push(("runtime", plain(RUNTIME_SPECS)));
     kits.push(("connectors", plain(CONNECTION_SPECS)));
-    kits.push(("memory", plain(MEMORY_SPECS)));
+    kits.push((
+        "memory",
+        MEMORY_SPECS.iter().map(|k| k.tool_spec()).collect(),
+    ));
     kits.push(("display", display(true)));
     kits.push(("ask", asks(true)));
     let mut widgets = display(false);

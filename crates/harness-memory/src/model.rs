@@ -277,6 +277,10 @@ pub mod errors {
     /// The text is over [`TEXT_MAX`](crate::TEXT_MAX) bytes, or not one
     /// line.
     pub const TOO_LONG: &str = "memory.too_long";
+    /// The scope held its most memories: superseded by the harness's
+    /// `memory.full`, which a full shelf now answers.
+    #[deprecated(note = "a full shelf is harness_core's memory.full")]
+    pub const SCOPE_FULL: &str = "memory.scope_full";
     /// No such memory, or it was deleted (harness-core's code).
     pub use harness_core::kits::memory::memory_errors::NOT_FOUND;
     /// A revision may not move a memory to another place.

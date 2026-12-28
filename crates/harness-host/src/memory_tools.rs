@@ -15,11 +15,16 @@
 //! duplicates (`harness_memory::ops`). Every refusal names its reason and
 //! never the value.
 
+#[path = "memory_tools/resolve.rs"]
+mod resolve;
 #[path = "memory_tools/search.rs"]
 mod search;
 
+pub(crate) use resolve::answer;
+
 use crate::recall::{Recall, SessionMemory};
 use crate::traits::ScopeResolver;
+use harness_core::access::Access;
 use harness_core::future::BoxFuture;
 use harness_core::kits::memory::memory_errors as codes;
 use harness_core::*;
@@ -28,7 +33,7 @@ use harness_memory::policy::taint;
 use harness_memory::sensitive::explicit_request;
 use harness_memory::{Origin, Source, Write, FAILURES_PER_TURN};
 use harness_policy::memory::{
-    check_evidence, check_never_store, codes as rules, read_change, Change, MemoryAccess, Refusal,
+    check_quote, check_write, codes as rules, read_change, Change, MemoryAccess, Refusal,
     WriteRequest, FORGET, SEARCH, WRITE,
 };
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
@@ -115,31 +120,88 @@ impl Tool for MemoryTool {
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
         Box::pin(async move {
-            let Some(memory) = self.recall.session(&cx.session) else {
-                return ToolOutput::Done(off());
-            };
-            let access = memory.access(self.scopes.memory_grant(&memory.app));
-            let offered = access
-                .as_ref()
-                .is_some_and(|a| a.tools.iter().any(|t| t == self.name));
-            let (Some(access), true, false) = (access, offered, self.recall.paused(&memory.app))
-            else {
-                return ToolOutput::Done(off());
+            let (memory, access) = match self.gate(cx) {
+                Ok(pair) => pair,
+                Err(done) => return ToolOutput::Done(*done),
             };
             let done = match self.name {
                 SEARCH => search::run(&self.recall, input, cx, &access).await,
                 FORGET => self.forget(input, cx, &memory, &access).await,
-                _ => {
-                    if self.recall.failures(&cx.session) >= FAILURES_PER_TURN {
-                        let msg =
-                            "Not saved: three saves failed in this turn. Go on without saving.";
-                        return ToolOutput::Done(ToolDone::error(codes::TRY_LATER, msg));
-                    }
-                    self.write(input, cx, &memory, &access).await
-                }
+                _ => self.write(input, cx, &memory, &access).await,
             };
             ToolOutput::Done(done)
         })
+    }
+
+    fn access<'a>(
+        &'a self,
+        input: &'a Value,
+        cx: &'a ToolCtx,
+    ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
+        Some(Box::pin(async move {
+            let (memory, access) = self.gate(cx).map_err(|d| *d)?;
+            let write = match self.name {
+                WRITE => Some(
+                    self.checked_write(input, cx, &memory, &access)
+                        .map_err(|d| *d)?
+                        .0,
+                ),
+                _ => None,
+            };
+            let untrusted = self.recall.untrusted(&cx.session);
+            Ok(resolve::access(
+                self.name,
+                input,
+                write.as_ref(),
+                &memory,
+                untrusted,
+            ))
+        }))
+    }
+}
+
+impl MemoryTool {
+    /// The session's memory and what it may do, or `memory.off` when the
+    /// session has none, the tool is not offered or memory is paused.
+    fn gate(&self, cx: &ToolCtx) -> Result<(SessionMemory, MemoryAccess), Box<ToolDone>> {
+        let memory = self
+            .recall
+            .session(&cx.session)
+            .ok_or_else(|| Box::new(off()))?;
+        let access = memory.access(self.scopes.memory_grant(&memory.app));
+        let offered = access
+            .as_ref()
+            .is_some_and(|a| a.tools.iter().any(|t| t == self.name));
+        match (access, offered, self.recall.paused(&memory.app)) {
+            (Some(access), true, false) => Ok((memory, access)),
+            _ => Err(Box::new(off())),
+        }
+    }
+
+    /// The checks of a write before the store, in order: the failures of
+    /// the turn, the text and scope, the never-store detectors on the text
+    /// and the quote, then the evidence.
+    fn checked_write(
+        &self,
+        input: &Value,
+        cx: &ToolCtx,
+        memory: &SessionMemory,
+        access: &MemoryAccess,
+    ) -> Result<(WriteRequest, Option<Seq>), Box<ToolDone>> {
+        if self.recall.failures(&cx.session) >= FAILURES_PER_TURN {
+            let msg = "Not saved: three saves failed in this turn. Go on without saving.";
+            return Err(Box::new(ToolDone::error(codes::TRY_LATER, msg)));
+        }
+        let boxed = |r| Box::new(refused(r));
+        let w = match read_change(WRITE, input, access) {
+            Ok(Change::Write(w)) => w,
+            Ok(Change::Forget(_)) => return Err(Box::new(off())),
+            Err(r) => return Err(boxed(r)),
+        };
+        check_write(&w).map_err(boxed)?;
+        let said = harness_memory::evidence::said(&memory.said);
+        let seq = check_quote(&w, &said).map_err(boxed)?;
+        Ok((w, seq))
     }
 }
 
@@ -225,18 +287,9 @@ impl MemoryTool {
         memory: &SessionMemory,
         access: &MemoryAccess,
     ) -> ToolDone {
-        let w = match read_change(WRITE, input, access) {
-            Ok(Change::Write(w)) => w,
-            Ok(Change::Forget(_)) => return off(),
-            Err(r) => return refused(r),
-        };
-        if let Err(r) = check_never_store(&w) {
-            return refused(r);
-        }
-        let said = harness_memory::evidence::said(&memory.said);
-        let seq = match check_evidence(&w, &said) {
-            Ok(seq) => seq,
-            Err(r) => return refused(r),
+        let (w, seq) = match self.checked_write(input, cx, memory, access) {
+            Ok(checked) => checked,
+            Err(done) => return *done,
         };
         if !self.may_change(cx, memory, access).await {
             return read_shared();

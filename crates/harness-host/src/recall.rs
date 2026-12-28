@@ -20,7 +20,7 @@ use harness_log::ModelRequest;
 use harness_loop::{MemoryAccess, Placed};
 use harness_memory::block;
 use harness_memory::sensitive::SensitiveClassifier;
-use harness_memory::{errors, MemoryKit, MemoryResolver, MemoryStore, Place, Resolved};
+use harness_memory::{errors, MemoryKit, MemoryResolver, MemoryStore, Origin, Place, Resolved};
 use harness_policy::memory::{writable, FORGET, TOOLS, WRITE};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -339,21 +339,45 @@ impl Inner {
         cfg
     }
 
-    /// The memory a new turn's context carries: within the profile's
-    /// budget, from every place the session reads; `off` when memory is
-    /// off for the app now. `None` for a session without memory.
+    /// The memory a new turn's context carries. The block is built once,
+    /// at the session's first turn, within the profile's budget, from
+    /// every shelf the session reads; again only after a summary
+    /// compaction, or when the person revised an entry it shows. Any
+    /// other turn carries no reference: the model still reads the block
+    /// placed. `off` when memory is off for the app now; `None` for a
+    /// session without memory.
     pub(crate) async fn place_memory(&self, slot: &Slot) -> Option<Placed> {
         let recall = self.recall()?;
         let memory = recall.session(&slot.id)?;
         let access = memory.access(self.deps.scopes.memory_grant(&slot.app));
+        let nothing = |policy| Placed {
+            refs: Vec::new(),
+            policy,
+            more: 0,
+            layout: None,
+            changed: false,
+        };
         let Some(access) = access.filter(|_| !recall.paused(&slot.app)) else {
-            return Some(Placed {
-                refs: Vec::new(),
-                policy: MemoryPolicy::Off,
-                more: 0,
-            });
+            return Some(nothing(MemoryPolicy::Off));
         };
         let store = recall.store();
+        let before = harness_log::memory::placed(lock(&slot.lp).events());
+        let changed = match &before {
+            None => false,
+            Some(refs) => {
+                let mut by_person = false;
+                for r in refs {
+                    let now = store.revisions(&r.id).await.pop();
+                    by_person |= now.is_some_and(|m| {
+                        m.reference.revision != r.revision && m.origin == Origin::Person
+                    });
+                }
+                if !by_person {
+                    return Some(nothing(MemoryPolicy::Used));
+                }
+                true
+            }
+        };
         let mut all = Vec::new();
         for place in &access.read {
             all.extend(store.list(place).await);
@@ -371,7 +395,11 @@ impl Inner {
                 Default::default(),
             ))
         };
-        let built = block::build(&entries, &notes, memory.budget, search, &est);
+        let mut built = block::build(&entries, &notes, memory.budget, search, &est);
+        if !search {
+            // The "more" line names memory_search; without it, none.
+            built.layout.more = 0;
+        }
         let all: Vec<_> = entries.iter().chain(&notes).collect();
         let shown = |r: &MemoryRef| all.iter().find(|m| m.reference.id == r.id).copied();
         if built
@@ -382,10 +410,16 @@ impl Inner {
         {
             recall.read_shared(&slot.id);
         }
+        let ids: Vec<MemoryId> = built.refs.iter().map(|r| r.id.clone()).collect();
+        if before.is_none() {
+            store.touch(&ids, self.now()).await;
+        }
         Some(Placed {
             more: built.layout.more as usize,
             refs: built.refs,
             policy: MemoryPolicy::Used,
+            layout: Some(built.layout),
+            changed,
         })
     }
 

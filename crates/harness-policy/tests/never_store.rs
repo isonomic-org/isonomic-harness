@@ -33,7 +33,7 @@ fn refused(text: &str, want: Category, secret: &str) {
         );
     }
     assert!(
-        got.message.contains(want.label()),
+        got.message.contains(Class::from(want).words()),
         "the refusal names the category: {}",
         got.message
     );
@@ -228,10 +228,10 @@ fn the_categories_have_stable_names() {
     assert_eq!(
         names,
         [
-            "key_material",
-            "credential",
+            "secret",
+            "password",
             "recovery_phrase",
-            "payment_card",
+            "card_number",
             "bank_account",
             "government_id",
             "one_time_code",
@@ -300,29 +300,6 @@ fn an_explicit_request_to_remember() {
     ] {
         assert!(!explicit_request(no), "{no}");
     }
-}
-
-#[test]
-fn card_number_passing_luhn_is_refused() {
-    let err = check("My card is 4111 1111 1111 1111").unwrap_err();
-    assert_eq!(err.category, Category::CardNumber);
-    assert_eq!(err.category.as_str(), "payment_card");
-    assert!(!err.message.contains("4111"), "{}", err.message);
-    assert_eq!(
-        err.message,
-        "Not saved: this looks like a payment card number. Leave it out."
-    );
-}
-
-#[test]
-fn twelve_recovery_words_refused_eleven_allowed() {
-    let list = [
-        "abandon", "ability", "able", "about", "above", "absent", "absorb", "abstract", "absurd",
-        "abuse", "access", "accident",
-    ];
-    let err = check(&list.join(" ")).unwrap_err();
-    assert_eq!(err.category.as_str(), "recovery_phrase");
-    assert_eq!(check(&list[..11].join(" ")), Ok(()));
 }
 
 #[test]

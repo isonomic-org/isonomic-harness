@@ -89,10 +89,10 @@ fn a_write_with_the_persons_words_passes() {
         "The book club meets on the first Thursday of each month.",
         "our club meets on the FIRST Thursday  of each month",
     );
-    let w = write_of(precheck(WRITE, &call, &interactive(), &events));
+    let w = write_of(precheck(WRITE, &call, &interactive(), &session(), &events));
     assert_eq!(w.place, Place::user());
     assert_eq!(w.kind, MemoryKind::Fact);
-    assert_eq!(check_evidence(&w, &said(&events)), Ok(Some(3)));
+    assert_eq!(check_quote(&w, &said(&events)), Ok(Some(3)));
 }
 
 #[test]
@@ -101,11 +101,17 @@ fn memory_off_or_a_tool_not_offered_is_refused_first() {
     let call = write_call("x", "nothing like it");
     let mut off = interactive();
     off.tools = vec![SEARCH.into()];
-    assert_eq!(code(precheck(WRITE, &call, &off, &events)), codes::OFF);
+    assert_eq!(
+        code(precheck(WRITE, &call, &off, &session(), &events)),
+        codes::OFF
+    );
     let none = MemoryAccess::default();
     let forget = input(&[("id", "m_1")]);
-    assert_eq!(code(precheck(FORGET, &forget, &none, &events)), codes::OFF);
-    let got = precheck(SEARCH, &call, &interactive(), &events);
+    assert_eq!(
+        code(precheck(FORGET, &forget, &none, &session(), &events)),
+        codes::OFF
+    );
+    let got = precheck(SEARCH, &call, &interactive(), &session(), &events);
     assert_eq!(code(got), codes::OFF);
 }
 
@@ -126,14 +132,14 @@ fn autonomous_and_delegated_sessions_never_write_user_or_app_memory() {
                 ("quote", "first Thursday"),
                 ("scope", scope),
             ]);
-            let got = precheck(WRITE, &call, &access, &events);
+            let got = precheck(WRITE, &call, &access, &session(), &events);
             assert_eq!(code(got), codes::SCOPE, "{class:?} {scope}");
         }
         // Its own notes need no quote.
         let note = input(&[("text", "Checked the inbox at nine."), ("scope", "agent")]);
-        let w = write_of(precheck(WRITE, &note, &access, &[]));
+        let w = write_of(precheck(WRITE, &note, &access, &session(), &[]));
         assert_eq!(w.kind, MemoryKind::Note);
-        assert_eq!(check_evidence(&w, &[]), Ok(None));
+        assert_eq!(check_quote(&w, &[]), Ok(None));
     }
 }
 
@@ -141,7 +147,7 @@ fn autonomous_and_delegated_sessions_never_write_user_or_app_memory() {
 fn write_without_matching_quote_is_refused() {
     let events = told(&[(1, "hello there")]);
     let call = write_call("Lives in Lisbon", "I live in Lisbon");
-    let got = precheck(WRITE, &call, &interactive(), &events);
+    let got = precheck(WRITE, &call, &interactive(), &session(), &events);
     assert_eq!(code(got), codes::NO_EVIDENCE);
 }
 
@@ -172,7 +178,7 @@ fn the_quote_must_be_the_persons_words_in_a_turn_they_caused() {
         ),
     ];
     for (events, call) in cases {
-        let got = precheck(WRITE, &call, &access, &events);
+        let got = precheck(WRITE, &call, &access, &session(), &events);
         assert_eq!(code(got), codes::NO_EVIDENCE, "{call:?}");
     }
 }
@@ -181,12 +187,12 @@ fn the_quote_must_be_the_persons_words_in_a_turn_they_caused() {
 fn the_never_store_check_comes_before_the_evidence_and_never_echoes() {
     let events = told(&[(3, "My card is 4111 1111 1111 1111, remember it")]);
     let call = write_call("Card: 4111 1111 1111 1111", "not said");
-    let err = precheck(WRITE, &call, &interactive(), &events).unwrap_err();
+    let err = precheck(WRITE, &call, &interactive(), &session(), &events).unwrap_err();
     assert_eq!(err.code, harness_policy::never_store::CODE);
     assert!(!err.message.contains("4111"), "{}", err.message);
     // A quote holding a secret is refused as well.
     let call = write_call("Has a password manager.", "password: hunter2-ABCDEF");
-    let err = precheck(WRITE, &call, &interactive(), &events).unwrap_err();
+    let err = precheck(WRITE, &call, &interactive(), &session(), &events).unwrap_err();
     assert_eq!(err.code, harness_policy::never_store::CODE);
     assert!(!err.message.contains("hunter2"), "{}", err.message);
 }
@@ -203,11 +209,11 @@ fn app_memory_goes_to_the_sessions_container() {
         ("quote", "first Thursday"),
         ("scope", "app"),
     ]);
-    let w = write_of(precheck(WRITE, &call, &access, &events));
+    let w = write_of(precheck(WRITE, &call, &access, &session(), &events));
     assert_eq!(w.place, Place::app("chat", Some("trip")));
     // The user's memory is not this session's to write.
     let user_call = write_call("Meets on Thursdays.", "first Thursday");
-    let got = precheck(WRITE, &user_call, &access, &events);
+    let got = precheck(WRITE, &user_call, &access, &session(), &events);
     assert_eq!(code(got), codes::SCOPE);
 }
 
@@ -226,17 +232,24 @@ fn bad_input_is_readable() {
         ]),
     ];
     for call in cases {
-        let got = precheck(WRITE, &call, &access, &events);
+        let got = precheck(WRITE, &call, &access, &session(), &events);
         assert_eq!(code(got), codes::INPUT, "{call:?}");
     }
-    let err = precheck(WRITE, &input(&[("text", &long)]), &access, &events).unwrap_err();
+    let err = precheck(
+        WRITE,
+        &input(&[("text", &long)]),
+        &access,
+        &session(),
+        &events,
+    )
+    .unwrap_err();
     assert_eq!(
         err.message,
         "Not saved: text is one line of 1 to 400 bytes; this is 431."
     );
     // Line breaks become spaces: the text is one line.
     let call = write_call("Meets on\nThursdays.", "first Thursday");
-    let w = write_of(precheck(WRITE, &call, &access, &events));
+    let w = write_of(precheck(WRITE, &call, &access, &session(), &events));
     assert_eq!(w.text, "Meets on Thursdays.");
 }
 
@@ -246,6 +259,7 @@ fn untrusted_content_makes_a_change_of_the_persons_memory_ask() {
         WRITE,
         &write_call("Meets on Thursdays.", "first Thursday"),
         &interactive(),
+        &session(),
         &told(&[(3, SAID)]),
     ));
     let note = WriteRequest {
@@ -261,9 +275,9 @@ fn untrusted_content_makes_a_change_of_the_persons_memory_ask() {
         (flags(false, true), true),
         (flags(true, true), true),
     ] {
-        assert_eq!(asks(&f, &user), want, "{f:?}");
-        assert_eq!(asks(&f, &forget), want, "{f:?}");
-        assert!(!asks(&f, &Change::Write(note.clone())), "{f:?}");
+        assert_eq!(asks_for(&f, &user), want, "{f:?}");
+        assert_eq!(asks_for(&f, &forget), want, "{f:?}");
+        assert!(!asks_for(&f, &Change::Write(note.clone())), "{f:?}");
     }
     assert!(changes(WRITE) && changes(FORGET) && !changes(SEARCH));
 }
@@ -292,7 +306,13 @@ fn the_quote_shares_a_word_with_the_memory() {
         ("The person is vegan.", 5, "I'm vegan"),
     ];
     for (text, seq, quote) in cases {
-        let w = write_of(precheck(WRITE, &write_call(text, quote), &access, &events));
-        assert_eq!(check_evidence(&w, &said(&events)), Ok(Some(seq)), "{quote}");
+        let w = write_of(precheck(
+            WRITE,
+            &write_call(text, quote),
+            &access,
+            &session(),
+            &events,
+        ));
+        assert_eq!(check_quote(&w, &said(&events)), Ok(Some(seq)), "{quote}");
     }
 }

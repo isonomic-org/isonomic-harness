@@ -10,6 +10,8 @@
 //! withheld from a remote model the person did not allow, and used.
 
 use crate::Switches;
+use harness_core::access::GrantAnswer;
+use harness_core::kits::memory::{NOTES, SAVED};
 use harness_core::{MemoryPolicy, MemoryScope, SessionClass};
 
 /// What decides whether memory reaches a session.
@@ -56,4 +58,36 @@ pub fn memory_state(inputs: &StateInputs) -> MemoryPolicy {
 /// only the agent's notes are ever tainted.
 pub fn taint(scope: &MemoryScope, untrusted: bool, approved: bool) -> bool {
     *scope == MemoryScope::Agent && untrusted && !approved
+}
+
+/// Why a session that is not a conversation is refused a change of the
+/// saved memories.
+pub const NOT_A_CONVERSATION: &str =
+    "Only a conversation with the person can change saved memories.";
+
+/// The grant answer for a memory tool call on `scope_id` (`saved`,
+/// `notes` or `sessions`): a change of the saved memories outside a
+/// conversation is denied; a change of the saved memories, or a forget
+/// of a note, while the session holds untrusted content asks; anything
+/// else is allowed. The state is answered at run (`memory.off`), so it
+/// asks nothing here.
+pub fn answer(
+    scope_id: &str,
+    modifies: bool,
+    state: &MemoryPolicy,
+    class: &SessionClass,
+    untrusted: bool,
+) -> GrantAnswer {
+    let _ = state;
+    if !modifies {
+        return GrantAnswer::Allow;
+    }
+    if scope_id == SAVED && *class != SessionClass::Interactive {
+        return GrantAnswer::Deny(NOT_A_CONVERSATION.into());
+    }
+    match (scope_id, untrusted) {
+        (_, false) => GrantAnswer::Allow,
+        (NOTES, true) => GrantAnswer::Allow,
+        _ => GrantAnswer::Ask,
+    }
 }

@@ -3,13 +3,13 @@
 
 //! The memory kit's tools (`docs/memory.md`): `memory_write` and
 //! `session_search` (core), `memory_search` and `memory_forget`, and the
-//! codes their results carry. Each reads private data; the host decides
-//! who may read and change memory, and the result's meta says when a
-//! search brought untrusted text (`crate::memory::untrusted_result`).
+//! codes their results carry. Each acts on scope kind `memory`: the two
+//! searches read private data, a write and a forget modify data; the host
+//! decides who may read and change memory, and the result's meta says
+//! when a search brought untrusted text (`crate::memory::untrusted_result`).
 
-use super::field;
-use super::runtime::PlainSpec;
-use crate::kinds::{Concurrency, Effect};
+use super::{field, KitSpec};
+use crate::kinds::{Concurrency, Effect, ScopeKind};
 
 /// `memory_write`.
 pub const WRITE: &str = "memory_write";
@@ -21,11 +21,13 @@ pub const SEARCH: &str = "memory_search";
 pub const FORGET: &str = "memory_forget";
 
 const READ: &[Effect] = &[Effect::ReadsPrivateData];
+const CHANGE: &[Effect] = &[Effect::ModifiesData];
 
 /// The four tools, core first: `memory_write`, `session_search`,
 /// `memory_search`, `memory_forget`.
-pub const MEMORY_SPECS: &[PlainSpec] = &[
-    PlainSpec {
+pub const MEMORY_SPECS: &[KitSpec] = &[
+    KitSpec {
+        kit: "memory",
         name: WRITE,
         description: "Save a lasting fact the person told you. No secrets or task progress.",
         fields: &[
@@ -34,11 +36,14 @@ pub const MEMORY_SPECS: &[PlainSpec] = &[
             field("scope", "string", "user (default), app or agent", false),
             field("replaces", "string", "Id to revise, like m_7", false),
         ],
-        effects: READ,
+        effects: CHANGE,
         concurrency: Concurrency::Serial,
+        scope: ScopeKind::Memory,
+        core: true,
         since_revision: 9,
     },
-    PlainSpec {
+    KitSpec {
+        kit: "memory",
         name: SESSION_SEARCH,
         description: "Search this app's earlier conversations, or list recent ones. Give session to read one.",
         fields: &[
@@ -47,9 +52,12 @@ pub const MEMORY_SPECS: &[PlainSpec] = &[
         ],
         effects: READ,
         concurrency: Concurrency::Parallel,
+        scope: ScopeKind::Memory,
+        core: true,
         since_revision: 9,
     },
-    PlainSpec {
+    KitSpec {
+        kit: "memory",
         name: SEARCH,
         description: "Find saved memories by words: up to five, each with its id and date.",
         fields: &[
@@ -57,15 +65,20 @@ pub const MEMORY_SPECS: &[PlainSpec] = &[
             field("scope", "string", "user, app or agent; all if absent", false),
         ],
         effects: READ,
-        concurrency: Concurrency::Serial,
+        concurrency: Concurrency::Parallel,
+        scope: ScopeKind::Memory,
+        core: false,
         since_revision: 9,
     },
-    PlainSpec {
+    KitSpec {
+        kit: "memory",
         name: FORGET,
         description: "Delete one saved memory for good. Use when the person asks to forget it.",
         fields: &[field("id", "string", "The memory's id, like m_7", true)],
-        effects: READ,
+        effects: CHANGE,
         concurrency: Concurrency::Serial,
+        scope: ScopeKind::Memory,
+        core: false,
         since_revision: 9,
     },
 ];
@@ -75,7 +88,7 @@ pub fn memory_spec(name: &str) -> Option<crate::payload::ToolSpec> {
     MEMORY_SPECS
         .iter()
         .find(|s| s.name == name)
-        .map(PlainSpec::tool_spec)
+        .map(KitSpec::tool_spec)
 }
 
 /// The scope id of saved memories about the person and for the app.

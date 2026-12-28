@@ -5,7 +5,9 @@
 //! log become the memories' text just before the request is sent, and on
 //! replay.
 //!
-//! A run of `memory_ref` parts in one message becomes one text part, a
+//! A reference right after a text part (a line of the block, a search
+//! result's line) becomes its text in that part. Any other run of
+//! `memory_ref` parts in one message becomes one text part, a
 //! block marked as notes about the user (data, never instructions), with
 //! one line per memory: its id, its age when it is a day old or more
 //! (counted from the request's step, so a replay gives the same), and its
@@ -189,11 +191,15 @@ fn resolve_parts(
     as_of: Millis,
     redacted: &mut Vec<MemoryRef>,
 ) -> Result<(), HistoryError> {
-    let mut out = Vec::with_capacity(parts.len());
+    let mut out = Inline::default();
     let mut run: Vec<String> = Vec::new();
     for p in parts.drain(..) {
         if let Some(r) = as_ref(&p) {
-            run.push(line(&r, texts, as_of, redacted)?);
+            if run.is_empty() && out.after_text() {
+                out.fill(&shown(&r, texts, redacted)?);
+            } else {
+                run.push(line(&r, texts, as_of, redacted)?);
+            }
             continue;
         }
         if !run.is_empty() {
@@ -219,8 +225,66 @@ fn resolve_parts(
     if !run.is_empty() {
         out.push(block(&run));
     }
-    *parts = out;
+    *parts = out.parts;
     Ok(())
+}
+
+/// Parts as they are filled: a reference right after a text part that
+/// ends with a line's lead ([`LEADS`]: a block line's `- `, a search
+/// result's `m_1 | user | ... | `) becomes its text in that part, and the
+/// text after it joins the same part. A run of references after anything
+/// else is the earlier framed block, so older logs read as they did.
+#[derive(Default)]
+struct Inline {
+    parts: Vec<Part>,
+    /// The last part took a reference's text: a text part after it joins.
+    open: bool,
+}
+
+/// How a line that a reference completes ends before it.
+const LEADS: [&str; 2] = ["- ", " | "];
+
+impl Inline {
+    fn after_text(&self) -> bool {
+        matches!(self.parts.last(), Some(Part::Text { text }) if LEADS.iter().any(|l| text.ends_with(l)))
+    }
+
+    fn fill(&mut self, shown: &str) {
+        if let Some(Part::Text { text }) = self.parts.last_mut() {
+            text.push_str(shown);
+            self.open = true;
+        }
+    }
+
+    fn push(&mut self, p: Part) {
+        match (p, self.open, self.parts.last_mut()) {
+            (Part::Text { text: next }, true, Some(Part::Text { text })) => text.push_str(&next),
+            (p, _, _) => self.parts.push(p),
+        }
+        self.open = false;
+    }
+}
+
+/// What an inline reference shows: its text on one line, or
+/// [`MEMORY_DELETED`].
+fn shown(
+    r: &MemoryRef,
+    texts: &dyn MemoryTexts,
+    redacted: &mut Vec<MemoryRef>,
+) -> Result<String, HistoryError> {
+    match texts.text(r) {
+        Some(RefText::Text(t) | RefText::Saved { text: t, .. }) => {
+            Ok(t.split_whitespace().collect::<Vec<_>>().join(" "))
+        }
+        Some(RefText::Deleted) => {
+            if !redacted.contains(r) {
+                redacted.push(r.clone());
+            }
+            Ok(MEMORY_DELETED.to_owned())
+        }
+        Some(RefText::Changed) => Err(HistoryError::MemoryChanged(r.id.clone())),
+        None => Err(HistoryError::MemoryUnknown(r.id.clone())),
+    }
 }
 
 /// How old a memory written at `at` is at `as_of`, when a day or more:
@@ -273,14 +337,19 @@ fn block(lines: &[String]) -> Part {
     Part::Text { text }
 }
 
-/// A run of references in a request whose memory is withheld or off: one
-/// [`MEMORY_WITHHELD`] text in place of each run.
+/// The references of a request whose memory is withheld or off: an
+/// inline one (after a text part) becomes [`MEMORY_WITHHELD`] in that
+/// part; a run of others one [`MEMORY_WITHHELD`] text.
 pub(crate) fn withhold(parts: &mut Vec<Part>) {
-    let mut out = Vec::with_capacity(parts.len());
+    let mut out = Inline::default();
     let mut in_run = false;
     for p in parts.drain(..) {
         match p {
             Part::MemoryRef { .. } => {
+                if !in_run && out.after_text() {
+                    out.fill(MEMORY_WITHHELD);
+                    continue;
+                }
                 if !in_run {
                     out.push(Part::Text {
                         text: MEMORY_WITHHELD.to_owned(),
@@ -305,5 +374,5 @@ pub(crate) fn withhold(parts: &mut Vec<Part>) {
         }
         in_run = false;
     }
-    *parts = out;
+    *parts = out.parts;
 }

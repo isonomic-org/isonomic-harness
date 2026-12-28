@@ -75,6 +75,9 @@ impl MemoryStore for Canary {
     fn pin<'a>(&'a self, id: &'a MemoryId, on: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
         self.store.pin(id, on)
     }
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        self.store.touch(ids, 0)
+    }
     fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
         self.store.touch(ids, now)
     }
@@ -152,6 +155,9 @@ impl MemoryStore for Unsalted {
     }
     fn pin<'a>(&'a self, id: &'a MemoryId, on: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
         self.0.pin(id, on)
+    }
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
+        self.0.touch(ids, 0)
     }
     fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
         self.0.touch(ids, now)

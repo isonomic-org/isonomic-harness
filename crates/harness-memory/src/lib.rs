@@ -24,6 +24,7 @@
 //! - [`sensitive`]: the sensitive categories, the classifier the engine
 //!   runs on its local model and a keyword fake, and what counts as an
 //!   explicit request to remember.
+//! - [`never_store`]: what memory never stores, by class.
 //! - [`sql`]: the store over a SQL records database the engine
 //!   hands in through [`sql::SqlDatabase`].
 //!
@@ -35,7 +36,9 @@ pub mod evidence;
 mod fake;
 pub mod find;
 mod kit;
+
 mod model;
+pub mod never_store;
 pub mod ops;
 pub mod policy;
 mod salted;
@@ -52,6 +55,14 @@ use harness_core::{AppId, MemoryId, MemoryOp, MemoryRef, MemoryScope, Millis, Se
 
 /// The longest memory, in bytes.
 pub const TEXT_MAX: usize = 400;
+/// The longest memory, in characters: superseded by [`TEXT_MAX`], which
+/// counts bytes. Every text within [`TEXT_MAX`] is within this.
+#[deprecated(note = "use TEXT_MAX (bytes)")]
+pub const MAX_CHARS: usize = TEXT_MAX;
+/// The most memories of one scope: superseded by the shelf limits
+/// [`ENTRIES_MAX`] and [`NOTES_MAX`], which the harness holds (`ops`).
+#[deprecated(note = "use ENTRIES_MAX or NOTES_MAX")]
+pub const MAX_PER_SCOPE: usize = ENTRIES_MAX;
 /// The shortest quote of the person's words, in bytes after folding.
 pub const QUOTE_MIN: usize = 8;
 /// The longest quote, in bytes after folding.
@@ -127,9 +138,20 @@ pub trait MemoryStore: Send + Sync {
     /// Pin a memory, or unpin it. No new revision.
     fn pin<'a>(&'a self, id: &'a MemoryId, pinned: bool) -> BoxFuture<'a, Result<(), MemoryError>>;
 
+    /// Count one use of each of these memories. Ids that are gone are
+    /// passed over. Superseded by [`MemoryStore::touch`], which also
+    /// records when; kept so a store written against it still builds.
+    #[deprecated(note = "use MemoryStore::touch, which records when")]
+    fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()>;
+
     /// Count one use of each of these memories, at `now`: `uses` goes up
     /// by one and `used` becomes `now`. Ids that are gone are passed over.
-    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()>;
+    /// The default counts the use only ([`MemoryStore::used`]).
+    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
+        let _ = now;
+        #[allow(deprecated)]
+        self.used(ids)
+    }
 
     /// The current revision of `id` when it is within `place`; `None`
     /// otherwise, the same as for an id that never existed.

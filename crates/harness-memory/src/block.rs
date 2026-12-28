@@ -12,6 +12,13 @@
 //! prefix for which the whole block fits. An entry is in or out, never
 //! cut, and a line names how many entries were left out.
 
+#[path = "block/legacy.rs"]
+mod legacy;
+
+pub use legacy::refs;
+#[allow(deprecated)]
+pub use legacy::{cost, line_tokens, place, rank, Budget, AGE_BYTES, FRAME_TOKENS};
+
 use crate::find::id_order;
 use crate::Memory;
 use harness_core::memory::{block_text, MemoryBlock, MemoryLayout};

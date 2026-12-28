@@ -110,6 +110,7 @@ impl Revised for ScopeKind {
         match self {
             ScopeKind::Audio | ScopeKind::Typing => 3,
             ScopeKind::Screen | ScopeKind::App | ScopeKind::Store => 4,
+            ScopeKind::Memory => 9,
             _ => 1,
         }
     }

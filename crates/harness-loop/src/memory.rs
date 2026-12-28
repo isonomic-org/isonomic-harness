@@ -15,7 +15,8 @@
 use crate::context::context_text;
 use crate::machine::Session;
 use crate::*;
-use harness_policy::memory::{asks, changes, precheck};
+use harness_core::memory::MemoryLayout;
+use harness_policy::memory::{asks_for, changes, precheck};
 use harness_policy::Verdict;
 use harness_tools::ToolDone;
 
@@ -29,7 +30,16 @@ pub struct Placed {
     pub policy: MemoryPolicy,
     /// How many memories the session reads did not fit the budget.
     pub more: usize,
+    /// How the references are laid out as the block; `None` for the
+    /// earlier framed list, whose "more" goes in the record's text.
+    pub layout: Option<MemoryLayout>,
+    /// The person changed a placed entry: the record says so before the
+    /// block.
+    pub changed: bool,
 }
+
+/// The line before a block the person changed.
+pub const CHANGED_LINE: &str = "The person changed what you remember. It now reads:";
 
 /// The line a context record carries when memories did not fit the
 /// block: how many, and that a search finds them when the session may
@@ -64,7 +74,17 @@ impl Session {
         if unattended && self.cfg.outside_frame && !text.is_empty() {
             text = crate::context::with_unattended_line(&text);
         }
-        let (refs, policy) = match memory {
+        let (refs, policy, layout) = match memory {
+            Some(m) if m.policy == MemoryPolicy::Used && m.layout.is_some() => {
+                if m.changed && !m.refs.is_empty() {
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str(CHANGED_LINE);
+                }
+                let layout = m.layout.filter(|_| !m.refs.is_empty());
+                (m.refs, Some(m.policy), layout)
+            }
             Some(m) if m.policy == MemoryPolicy::Used => {
                 if m.more > 0 {
                     let search = self.cfg.memory.as_ref().is_some_and(|a| {
@@ -75,10 +95,10 @@ impl Session {
                     }
                     text.push_str(&more_line(m.more, search));
                 }
-                (m.refs, Some(m.policy))
+                (m.refs, Some(m.policy), None)
             }
-            Some(m) => (Vec::new(), Some(m.policy)),
-            None => (Vec::new(), None),
+            Some(m) => (Vec::new(), Some(m.policy), None),
+            None => (Vec::new(), None, None),
         };
         if text.is_empty() && refs.is_empty() && policy.is_none() {
             return;
@@ -89,7 +109,7 @@ impl Session {
         self.emit(
             None,
             Event::System(System {
-                memory_layout: None,
+                memory_layout: layout,
                 origin: SystemOrigin::Context,
                 memory: refs,
                 memory_policy: policy,
@@ -127,11 +147,11 @@ impl Session {
             return None;
         }
         let access = self.cfg.memory.as_ref()?;
-        let change = match precheck(&spec.name, &rec.input, access, &self.events) {
+        let change = match precheck(&spec.name, &rec.input, access, &self.id, &self.events) {
             Ok(c) => c,
             Err(r) => return Some(Err(ToolDone::error(r.code, &r.message))),
         };
-        asks(&self.flags, &change).then_some(Ok(Verdict::Ask(ApprovalRule::ThreeFlag)))
+        asks_for(&self.flags, &change).then_some(Ok(Verdict::Ask(ApprovalRule::ThreeFlag)))
     }
 
     /// The `memory` events of an ok result, right after it.

@@ -25,6 +25,7 @@ pub mod check;
 pub mod faults;
 pub mod history;
 pub mod jsonl;
+pub mod memory;
 pub mod migrate;
 pub mod model;
 pub mod pages;
