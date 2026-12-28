@@ -171,7 +171,7 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
 /// than 12 words, or more than 40 characters in a script written without
 /// spaces. The heuristic title is used instead.
 fn wordy(line: &str) -> bool {
-    let unspaced = line.chars().any(harness_log::search::unspaced);
+    let unspaced = line.chars().any(harness_core::text::unspaced);
     line.split_whitespace().count() > 12 || (unspaced && line.chars().count() > 40)
 }
 

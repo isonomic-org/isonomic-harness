@@ -16,7 +16,7 @@
 
 use crate::store::{SessionMeta, StoreError};
 use harness_core::search::{SessionHit, SessionHits, SessionLine, SessionQuery, Speaker};
-use harness_core::text::{fold, words};
+use harness_core::text::{fold, unspaced, words};
 use harness_core::*;
 use std::collections::BTreeMap;
 
@@ -51,12 +51,6 @@ pub fn searchable_text(
         .collect();
     let text = texts.join("\n");
     (!text.trim().is_empty()).then_some((speaker, text))
-}
-
-/// Whether `c` is of a script written without spaces between words
-/// (rule MEM-16.3).
-pub fn unspaced(c: char) -> bool {
-    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF | 0x0E00..=0x0E7F)
 }
 
 /// How often `word` occurs in `text`: as a whole word, or inside a run

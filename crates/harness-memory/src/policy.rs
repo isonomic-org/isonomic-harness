@@ -67,10 +67,12 @@ pub const NOT_A_CONVERSATION: &str =
 
 /// The grant answer for a memory tool call on `scope_id` (`saved`,
 /// `notes` or `sessions`): a change of the saved memories outside a
-/// conversation is denied; a change of the saved memories, or a forget
-/// of a note, while the session holds untrusted content asks; anything
-/// else is allowed. The state is answered at run (`memory.off`), so it
-/// asks nothing here.
+/// conversation is denied; a change of the saved memories while the
+/// session holds untrusted content asks; a change of the agent's notes,
+/// and every read, is allowed. The host judges every forget on `saved`
+/// (its shelf is known only when it runs), so a forget asks under the
+/// flag whatever it removes. `state` is answered at run (`memory.off`),
+/// so it decides nothing here.
 pub fn answer(
     scope_id: &str,
     modifies: bool,
