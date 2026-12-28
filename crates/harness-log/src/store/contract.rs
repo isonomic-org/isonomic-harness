@@ -176,6 +176,7 @@ fn row(session: &SessionId, app: &str, title: Option<&str>) -> SessionMeta {
         created_at: 1_000,
         updated_at: 1_000,
         model: None,
+        parent: None,
     }
 }
 

@@ -78,14 +78,17 @@ impl Host {
         })
     }
 
-    /// Engine start: load every session, sealing interrupted turns. A
+    /// Engine start: load every session, sealing interrupted turns,
+    /// helpers before the sessions that delegated to them. A
     /// session that cannot be loaded is left as it is, with an audit
     /// record (`session.recover_failed`), and the rest still load. Returns
     /// how many loaded.
     pub fn recover(&self) -> Fut<'_, u64> {
         let me = self.0.clone();
         Box::pin(async move {
-            let metas = harness_log::all_meta(&*me.deps.store, None).await?;
+            let mut metas = harness_log::all_meta(&*me.deps.store, None).await?;
+            // Helpers are sealed before their parents.
+            metas.sort_by_key(|m| m.class != SessionClass::Delegated);
             let shell = Caller::shell();
             let mut loaded = 0;
             for m in &metas {

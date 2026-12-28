@@ -7,6 +7,7 @@
 //! the input, asks for a helper and writes the report.
 
 mod child;
+pub mod contract;
 mod fake;
 mod report;
 
@@ -22,6 +23,10 @@ use harness_core::kits::agents::{AGENTS_SPECS, TASK_MAX_CHARS, TITLE_MAX_CHARS};
 use harness_core::*;
 use harness_tools::{Kit, Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
+
+/// How long a `delegate_task` call waits: the longest wall time a preset
+/// may give a helper (7,200 s), and a minute for its grace step.
+const HELPER_WAIT_MS: u64 = 7_260_000;
 
 /// One task for a helper.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,6 +254,12 @@ impl Tool for Delegate {
             also: Vec::new(),
             adds: Vec::new(),
         })))
+    }
+
+    /// A helper ends at its own wall time, at most two hours, then gets
+    /// its grace step: the call waits that long.
+    fn timeout_ms(&self, _input: &Value, _cx: &ToolCtx) -> Option<u64> {
+        Some(HELPER_WAIT_MS)
     }
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {

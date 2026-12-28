@@ -149,6 +149,11 @@ impl Hub {
         self.live(self.last.load(SeqCst), &Update::Output(o));
     }
 
+    /// Publish a helper's progress, after the last event published.
+    pub(crate) fn child(&self, p: crate::agent_types::ChildProgress) {
+        self.live(self.last.load(SeqCst), &Update::ChildProgress(p));
+    }
+
     fn live(&self, after: Seq, update: &Update) {
         push(&lock(&self.feeds), after, update);
     }
@@ -209,6 +214,9 @@ pub enum Update {
     /// Live output of a running command (lossy, on the deltas' queue;
     /// never stored).
     Output(LiveOutput),
+    /// A helper's progress, on its parent's stream (lossy, on the
+    /// deltas' queue; never stored).
+    ChildProgress(crate::agent_types::ChildProgress),
 }
 
 /// What the live queues hold for a waiting subscriber.

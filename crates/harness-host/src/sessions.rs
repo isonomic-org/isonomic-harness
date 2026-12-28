@@ -268,19 +268,7 @@ impl Host {
             let cfg = me.with_memory(cfg, &start.app, &id, (view, start.memory_off));
             let model = start.model.clone();
             let (lp, outs) = Session::create(cfg.clone(), id.clone(), start, now);
-            let meta = SessionMeta {
-                id: id.clone(),
-                app: owner,
-                class: p.class.clone(),
-                preset: p.reference.clone(),
-                title: None,
-                status: Status::Active,
-                archived: false,
-                forked_from: None,
-                created_at: now,
-                updated_at: now,
-                model,
-            };
+            let meta = crate::start::new_meta(&id, owner, &p, model, None, now);
             let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p, None);
             lock(&slot.outbox).extend(outs);
             let slot = me.admit(&id, slot, Read::Preset(at))?;
@@ -363,6 +351,7 @@ impl Host {
             // A purge that ends while the fork is made takes the fork too.
             let read_at = me.purges();
             let slot = me.owned(&caller, &id).await?;
+            me.refuse_child(&slot)?;
             let events = lock(&slot.lp).events().to_vec();
             let own: Vec<&SessionEvent> = events.iter().filter(|e| e.session == id).collect();
             let seq = match &at {
@@ -440,6 +429,7 @@ impl Host {
                 return Err(HostError::NotFound);
             }
             if archived {
+                me.stop_helpers(&id).await;
                 me.interrupt_captures(&slot).await;
                 me.end_processes(std::slice::from_ref(&id)).await;
             }
@@ -453,6 +443,7 @@ impl Host {
         Box::pin(async move {
             let title = titled(title)?;
             let slot = me.load(&caller, &id).await?;
+            me.refuse_child(&slot)?;
             me.apply(&slot, LoopInput::Rename(title)).await;
             Ok(())
         })

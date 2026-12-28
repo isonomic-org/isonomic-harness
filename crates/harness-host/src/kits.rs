@@ -38,6 +38,10 @@ impl Inner {
     /// covers the person's own skills: a save there always asks, and the
     /// grants are not consulted.
     fn check(&self, slot: &Slot, spec: &ToolSpec, scope: &Scope) -> GrantAnswer {
+        // The session itself needs no grant.
+        if scope.kind == ScopeKind::Session {
+            return GrantAnswer::Allow;
+        }
         if scope.kind == ScopeKind::Skills {
             // Asked again at every call: a session opened, or forked, while
             // the app could save keeps the tool, but not the right.

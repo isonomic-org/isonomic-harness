@@ -307,6 +307,11 @@ impl MemoryHost {
         self.action_token(caller, session, target)
     }
 
+    /// The host's helpers, as the `agents` kit runs them.
+    pub fn helpers(&self) -> Arc<dyn harness_toolkit::agents::Helpers> {
+        self.host.0.helpers.clone()
+    }
+
     /// Mint a token as a person's press would, for any target.
     pub fn action_token(
         &self,

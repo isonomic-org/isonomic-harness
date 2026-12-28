@@ -26,6 +26,7 @@ impl Host {
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
             may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
+            me.refuse_child(&slot)?;
             me.apply(&slot, LoopInput::Mode(mode)).await;
             Ok(())
         })

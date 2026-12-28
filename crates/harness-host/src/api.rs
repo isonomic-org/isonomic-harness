@@ -45,6 +45,7 @@ impl Host {
             }
             too_long("message", harness_log::json_len(&input.content))?;
             let slot = me.owned(&caller, &id).await?;
+            me.refuse_child(&slot)?;
             for b in &input.content {
                 if let Block::Attachment(a) = b {
                     // Its owner only: the bytes are not read here.
@@ -122,6 +123,7 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.owned(&caller, &id).await?;
+            me.refuse_child(&slot)?;
             if !me.deps.model.caps(&slot.cfg.preset.model.id).prefill {
                 return Err(HostError::ContinueRefused(
                     "The model cannot continue a reply.".into(),
@@ -138,11 +140,12 @@ impl Host {
         })
     }
 
-    /// Stop the running turn. Idempotent.
+    /// Stop the running turn, its helpers' turns first. Idempotent.
     pub fn cancel(&self, caller: &Caller, id: &SessionId) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
+            me.stop_helpers(&id).await;
             me.apply(&slot, LoopInput::Cancel).await;
             Ok(())
         })

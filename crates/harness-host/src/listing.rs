@@ -27,6 +27,21 @@ pub(crate) fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
         updated_at: m.updated_at,
         last_seq,
         model: m.model.clone(),
+        parent: m.parent.clone(),
+        interrupted: false,
+        repeated: false,
+    }
+}
+
+/// The most rows of one page of interrupted sessions.
+const INTERRUPTED_PAGE: usize = 10;
+
+/// Whether a row passes the class part of `filter`: helpers only when
+/// their class is asked for.
+fn class_kept(filter: &SessionFilter, m: &SessionMeta) -> bool {
+    match &filter.class {
+        Some(c) => c == &m.class,
+        None => m.class != SessionClass::Delegated,
     }
 }
 
@@ -54,6 +69,8 @@ impl Host {
             let text = filter.text.as_ref().map(|t| t.to_lowercase());
             let rows: Vec<SessionMeta> = metas
                 .into_iter()
+                .filter(|m| class_kept(&filter, m))
+                .filter(|m| !filter.interrupted || m.class == SessionClass::Interactive)
                 .filter(|m| filter.archived.is_none_or(|a| a == m.archived))
                 .filter(|m| filter.preset.as_ref().is_none_or(|p| p == &m.preset.id))
                 .filter(|m| {
@@ -61,21 +78,41 @@ impl Host {
                         .is_none_or(|t| m.title.as_deref().unwrap_or("").to_lowercase().contains(t))
                 })
                 .collect();
+            let mut marks = Vec::new();
+            let rows: Vec<SessionMeta> = match filter.interrupted {
+                false => rows,
+                true => {
+                    let mut kept = Vec::new();
+                    for m in rows {
+                        let log = me.history(&m).await?;
+                        if crate::interrupted::interrupted(&log) {
+                            marks.push(crate::interrupted::repeated(&log));
+                            kept.push(m);
+                        }
+                    }
+                    kept
+                }
+            };
             let start: usize = filter
                 .cursor
                 .as_deref()
                 .and_then(|c| c.parse().ok())
                 .unwrap_or(0);
-            let limit = if filter.limit == 0 {
+            let mut limit = if filter.limit == 0 {
                 50
             } else {
                 filter.limit as usize
             };
-            let items = rows
-                .iter()
-                .skip(start)
-                .take(limit)
-                .map(|m| summary(m, me.slot(&m.id).map_or(0, |s| last_seq(&s))))
+            if filter.interrupted {
+                limit = limit.min(INTERRUPTED_PAGE);
+            }
+            let items = (rows.iter().enumerate().skip(start).take(limit))
+                .map(|(i, m)| {
+                    let mut row = summary(m, me.slot(&m.id).map_or(0, |s| last_seq(&s)));
+                    row.interrupted = filter.interrupted;
+                    row.repeated = marks.get(i).copied().unwrap_or(false);
+                    row
+                })
                 .collect();
             let end = start.saturating_add(limit);
             let next = (end < rows.len()).then(|| end.to_string());

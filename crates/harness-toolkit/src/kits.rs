@@ -23,10 +23,14 @@ impl Kit for WebKit {
     }
 
     /// The addresses the person wrote in the session's log are theirs, and
-    /// its private results teach their values.
+    /// its private results teach their values. A helper's task is not the
+    /// person's.
     fn open(&self, session: &SessionId, _: Option<&SessionId>, log: &[SessionEvent]) {
+        let helper = log.iter().any(
+            |e| matches!(&e.event, Event::SessionStart(s) if s.class == SessionClass::Delegated),
+        );
         for e in log {
-            if let Event::User(user) = &e.event {
+            if let (Event::User(user), false) = (&e.event, helper) {
                 Kit::heard(self, session, &user.content);
             }
             self.private_store().loaded(session, e);

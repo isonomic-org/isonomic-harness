@@ -80,6 +80,31 @@ impl Inner {
     }
 }
 
+/// The registry row of a session created now from `preset`.
+pub(crate) fn new_meta(
+    id: &SessionId,
+    app: AppId,
+    preset: &harness_preset::Preset,
+    model: Option<String>,
+    parent: Option<ParentRef>,
+    now: Millis,
+) -> harness_log::SessionMeta {
+    harness_log::SessionMeta {
+        id: id.clone(),
+        app,
+        class: preset.class.clone(),
+        preset: preset.reference.clone(),
+        title: None,
+        status: Status::Active,
+        archived: false,
+        forked_from: None,
+        created_at: now,
+        updated_at: now,
+        model,
+        parent,
+    }
+}
+
 /// The preset's policy as a session's start records it.
 pub(crate) fn policy_of(p: &harness_preset::PolicySettings) -> harness_core::StartPolicy {
     harness_core::StartPolicy {

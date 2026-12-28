@@ -221,6 +221,12 @@ pub struct SessionFilter {
     pub cursor: Option<String>,
     /// Page size; 0 means 50.
     pub limit: u32,
+    /// One class only. Helpers (class `delegated`) are listed only when
+    /// this names their class.
+    pub class: Option<SessionClass>,
+    /// Only interactive sessions a restart interrupted: the last turn
+    /// ended `interrupted` and none came since. At most 10 a page.
+    pub interrupted: bool,
 }
 
 /// A page of results.
@@ -260,6 +266,13 @@ pub struct SessionSummary {
     /// The model picked for it at creation; `None` when it runs on its
     /// preset's model.
     pub model: Option<String>,
+    /// For a helper: the session and call that delegated to it.
+    pub parent: Option<ParentRef>,
+    /// Set in a list of interrupted sessions.
+    pub interrupted: bool,
+    /// Set in that list when its last two turns were both interrupted and
+    /// the later one continued the earlier.
+    pub repeated: bool,
 }
 
 /// `open_session`: the summary and what is pending.

@@ -20,70 +20,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
-/// Everything the engine supplies.
-///
-/// The fields `files`, `skills`, `web` and `exec` are deprecated (use
-/// `kits`; they are removed in a later release): each stands for a kit
-/// that `kits` now takes, and their kits come before those in `kits`.
-#[derive(Clone)]
-pub struct Deps {
-    /// The event log and registry rows.
-    pub store: Arc<dyn SessionStore>,
-    /// Models.
-    pub model: Arc<dyn ModelClient>,
-    /// Client tool delivery.
-    pub clients: Arc<dyn ClientToolChannel>,
-    /// Tokens to callers.
-    pub scopes: Arc<dyn ScopeResolver>,
-    /// Attachments and artifacts.
-    pub blobs: Arc<dyn BlobStore>,
-    /// Background work.
-    pub spawner: Arc<dyn Spawner>,
-    /// Time.
-    pub clock: Arc<dyn Clock>,
-    /// Session work, with faults reported.
-    pub executor: Arc<dyn Executor>,
-    /// The person's locale.
-    pub locale: Arc<dyn Locale>,
-    /// Grants, for the tool kits (`docs/kits.md`); `None` offers no kit
-    /// tool.
-    pub grants: Option<Arc<dyn harness_toolkit::Grants>>,
-    /// The kits (`docs/kits.md`): their tools, and what each keeps for a
-    /// session. Each kit's tools are offered after the configuration's, in
-    /// the kits' order.
-    pub kits: Vec<Arc<dyn harness_tools::Kit>>,
-    /// Where cut results are kept, for `result_read` (`docs/tools.md`).
-    pub results: Arc<dyn harness_tools::ResultStore>,
-    /// The person's linked folders, for the files kit; `None` registers no
-    /// files tool.
-    ///
-    /// Deprecated: use `kits` (`harness_toolkit::FilesKit::new(fs)`);
-    /// removed in a later release.
-    #[deprecated(note = "register a kit")]
-    pub files: Option<Arc<dyn harness_toolkit::files::FileSystem>>,
-    /// The skill store (`docs/skills.md`); `None` offers no skills.
-    ///
-    /// Deprecated: use `kits` (`harness_skills::SkillsKit::new(store)`);
-    /// removed in a later release.
-    #[deprecated(note = "register a kit")]
-    pub skills: Option<Arc<dyn harness_skills::SkillStore>>,
-    /// The web and browser kits' services (`docs/kits-web.md`); each is
-    /// optional.
-    ///
-    /// Deprecated: use `kits` (`harness_toolkit::WebKit` and
-    /// `BrowserKit`); removed in a later release.
-    #[deprecated(note = "register a kit")]
-    pub web: crate::WebDeps,
-    /// Where apps' presets are kept, so they outlast the host.
-    pub presets: Arc<dyn crate::PresetStore>,
-    /// Where commands run, for the shell kit (`docs/kits.md`); `None`
-    /// registers no shell tool. The kit also needs `grants`.
-    ///
-    /// Deprecated: use `kits` (`harness_toolkit::ShellKit::new(exec,
-    /// grants)`); removed in a later release.
-    #[deprecated(note = "register a kit")]
-    pub exec: Option<Arc<dyn harness_toolkit::shell::ExecBackend>>,
-}
+pub use crate::deps::Deps;
 
 pub(crate) struct State {
     pub(crate) sessions: BTreeMap<SessionId, Arc<Slot>>,
@@ -195,6 +132,8 @@ pub(crate) struct Inner {
     pub(crate) live: Arc<crate::process_feed::Live>,
     /// The person's marks on instruction files.
     pub(crate) notes: crate::notes::Trusts,
+    /// The helpers that run, and the `agents` kit's tool.
+    pub(crate) helpers: Arc<crate::delegate::HostHelpers>,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -235,7 +174,7 @@ impl Host {
                 );
             }
         }
-        let inner = Arc::new(Inner {
+        let inner = Arc::new_cyclic(|me| Inner {
             deps,
             cfg,
             state: Mutex::new(State {
@@ -272,6 +211,7 @@ impl Host {
             stopping: AtomicBool::new(false),
             live: Arc::default(),
             notes: Default::default(),
+            helpers: crate::delegate::HostHelpers::new(me.clone()),
             kits,
         });
         crate::process_feed::Live::start(&inner);
@@ -336,7 +276,7 @@ impl Inner {
             // Into the outbox before the loop is let go, so the outbox
             // holds every output in the order the loop made it.
             if let Ok(outs) = &res {
-                self.heard(&slot.id, outs);
+                self.heard(slot, outs);
                 lock(&slot.outbox).extend(outs.iter().cloned());
             }
             res

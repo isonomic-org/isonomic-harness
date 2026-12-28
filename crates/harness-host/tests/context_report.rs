@@ -64,7 +64,10 @@ fn subscriber_gets_one_report_per_step() {
                 reports.push(r);
             }
             Update::Delta(d) => streamed.push(d.step),
-            Update::Event(_) | Update::Capture(_) | Update::Output(_) => {}
+            Update::Event(_)
+            | Update::Capture(_)
+            | Update::Output(_)
+            | Update::ChildProgress(_) => {}
         }
     }
     let purpose = |r: &ContextReport| {
