@@ -5,7 +5,8 @@
 //! 2; a summary compaction at the start of turn 7 replaces turns 1 to 6,
 //! so the model no longer reads that word. In turn 8 the model calls
 //! `session_search {query: "kestrel", session: "this"}` and gets the one
-//! passage back from the log.
+//! passage back from the log. The preset links no context, so the
+//! turns carry no context record.
 
 use super::build::*;
 use crate::recorder::{Ctx, Recorder};
@@ -46,7 +47,9 @@ pub fn record() -> Vec<SessionEvent> {
     let mut s = interactive(&mut r, "chat", "chat", Profile::Standard);
     r.preset_prompt(&mut s, "You are a helpful assistant.");
     let search = memory_spec(SESSION_SEARCH).expect("session_search");
-    let tools = || Some(vec![search.clone()]);
+    // Listed on the first step only, as the loop writes an unchanged list.
+    let mut listed = false;
+    let mut tools = || (!std::mem::replace(&mut listed, true)).then(|| vec![search.clone()]);
     let mut turns = Vec::new();
     let mut said_at = 0;
     for (says, reply) in TURNS {
@@ -56,7 +59,6 @@ pub fn record() -> Vec<SessionEvent> {
         if says == SAID {
             said_at = r.events.last().map_or(0, |e| e.at);
         }
-        r.context(&mut s, None);
         answer(&mut r, &mut s, tools(), reply);
         r.end_turn(&mut s, TurnStop::Done, None);
         turns.push(s.turn.clone().expect("a turn"));
@@ -66,7 +68,6 @@ pub fn record() -> Vec<SessionEvent> {
     r.advance(30_000);
     r.turn(&mut s, Cause::User, None);
     r.user(&mut s, "Let us plan the next one.");
-    r.context(&mut s, None);
     let through = r.events.last().map_or(0, |e| e.seq);
     r.step(&mut s, Purpose::Summary, None);
     let summary = "Goal: plan weekend walks. Done: tips on boots, picnics and weather. State: none. Decisions: none. Open: the next walk.";
@@ -91,7 +92,6 @@ pub fn record() -> Vec<SessionEvent> {
     r.advance(30_000);
     r.turn(&mut s, Cause::User, None);
     r.user(&mut s, "Which bird did I see last time?");
-    r.context(&mut s, None);
     r.step(&mut s, Purpose::Reply, tools());
     r.reply(&mut s, vec![], StopReason::ToolUse, None);
     let input = Value::object([

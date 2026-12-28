@@ -298,29 +298,29 @@
       "sessions": 1
     },
     {
-      "bytes": 17634,
+      "bytes": 11819,
       "committed": true,
       "events": 47,
       "file": "memory-context.jsonl",
-      "fnv1a64": "0ca0c1f0162eca7e",
+      "fnv1a64": "c90a7ee832e48928",
       "name": "memory-context",
       "sessions": 2
     },
     {
-      "bytes": 17490,
+      "bytes": 11675,
       "committed": true,
       "events": 45,
       "file": "memory-forget.jsonl",
-      "fnv1a64": "8d2062ba2a4145d7",
+      "fnv1a64": "e15f7743920193ed",
       "name": "memory-forget",
       "sessions": 2
     },
     {
-      "bytes": 17578,
+      "bytes": 11978,
       "committed": true,
-      "events": 67,
+      "events": 59,
       "file": "session-search-this.jsonl",
-      "fnv1a64": "1abc6a27d7ca4f0e",
+      "fnv1a64": "892fe4811e4fd6be",
       "name": "session-search-this",
       "sessions": 1
     }

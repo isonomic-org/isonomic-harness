@@ -44,16 +44,23 @@ fn spec(name: &str) -> ToolSpec {
     memory_spec(name).unwrap_or_else(|| panic!("{name} is a memory tool"))
 }
 
-fn offered() -> Vec<ToolSpec> {
-    ["memory_forget", "memory_search", "memory_write"]
-        .into_iter()
-        .map(spec)
-        .collect()
+/// The memory tools the reading session offers.
+const OFFERED: [&str; 3] = ["memory_forget", "memory_search", "memory_write"];
+/// The earlier session's app may only save.
+const SAVES: [&str; 1] = ["memory_write"];
+
+/// The tool list of a reply step of `s`: `tools` on the session's first
+/// step and none after, as the loop writes an unchanged list.
+fn offered(r: &Recorder, s: &Ctx, tools: &[&str]) -> Option<Vec<ToolSpec>> {
+    let listed = r.events.iter().any(|e| {
+        e.session == s.session && matches!(&e.event, Event::StepStart(x) if x.tools.is_some())
+    });
+    (!listed).then(|| tools.iter().copied().map(spec).collect())
 }
 
 /// A turn's opening: the message, the context record (the block when
 /// `block` names references) and a reply step, memory used.
-fn open(r: &mut Recorder, s: &mut Ctx, says: &str, block: &[MemoryRef]) -> Seq {
+fn open(r: &mut Recorder, s: &mut Ctx, says: &str, block: &[MemoryRef], tools: &[&str]) -> Seq {
     r.turn(s, Cause::User, None);
     r.user(s, says);
     let seq = r.events.last().map(|e| e.seq).unwrap_or_default();
@@ -69,7 +76,8 @@ fn open(r: &mut Recorder, s: &mut Ctx, says: &str, block: &[MemoryRef]) -> Seq {
         };
         sys.memory_layout = (!block.is_empty()).then_some(layout);
     }
-    r.step(s, Purpose::Reply, Some(offered()));
+    let listed = offered(r, s, tools);
+    r.step(s, Purpose::Reply, listed);
     if let Some(Event::StepStart(ss)) = r.events.last_mut().map(|e| &mut e.event) {
         ss.memory_policy = Some(MemoryPolicy::Used);
     }
@@ -83,9 +91,10 @@ fn answer(r: &mut Recorder, s: &mut Ctx, said: &str) {
 }
 
 /// A tool step's end, then the reply step that answers.
-fn after_tool(r: &mut Recorder, s: &mut Ctx, said: &str) {
+fn after_tool(r: &mut Recorder, s: &mut Ctx, said: &str, tools: &[&str]) {
     r.end_step(s, StepOutcome::ToolCalls);
-    r.step(s, Purpose::Reply, Some(offered()));
+    let listed = offered(r, s, tools);
+    r.step(s, Purpose::Reply, listed);
     if let Some(Event::StepStart(ss)) = r.events.last_mut().map(|e| &mut e.event) {
         ss.memory_policy = Some(MemoryPolicy::Used);
     }
@@ -94,11 +103,11 @@ fn after_tool(r: &mut Recorder, s: &mut Ctx, said: &str) {
 
 /// An earlier session in which the person had `saves` kept: one turn,
 /// one `memory_write` call per entry, each result followed by its
-/// `memory` event.
+/// `memory` event. Its app may only save, so it lists one tool.
 fn seed(r: &mut Recorder, says: &str, saves: &[(MemoryRef, &str, &str)]) {
     let mut s = interactive(r, "chat", "chat", Profile::Standard);
     r.preset_prompt(&mut s, PROMPT);
-    let said = open(r, &mut s, says, &[]);
+    let said = open(r, &mut s, says, &[], &SAVES);
     r.reply(&mut s, vec![], StopReason::ToolUse, None);
     for (n, (reference, fact, quote)) in saves.iter().enumerate() {
         let id = format!("cal_{:04}", n + 1);
@@ -114,7 +123,7 @@ fn seed(r: &mut Recorder, says: &str, saves: &[(MemoryRef, &str, &str)]) {
         };
         r.emit(&s, Event::Memory(event));
     }
-    after_tool(r, &mut s, "Noted.");
+    after_tool(r, &mut s, "Noted.", &SAVES);
     r.advance(60_000);
 }
 
@@ -133,12 +142,12 @@ pub fn context() -> Vec<SessionEvent> {
     let mut s = interactive(&mut r, "chat", "chat", Profile::Standard);
     r.preset_prompt(&mut s, PROMPT);
     let block = [entry("m_1", '1'), entry("m_2", '2')];
-    open(&mut r, &mut s, "Hello.", &block);
+    open(&mut r, &mut s, "Hello.", &block, &OFFERED);
     answer(&mut r, &mut s, "Hello! How can I help?");
 
     r.advance(30_000);
     let says = "I always want answers in short bullet points.";
-    let said = open(&mut r, &mut s, says, &[]);
+    let said = open(&mut r, &mut s, says, &[], &OFFERED);
     r.reply(&mut s, vec![], StopReason::ToolUse, None);
     let input = Value::object([
         ("text", Value::from("Wants answers in short bullet points.")),
@@ -157,10 +166,21 @@ pub fn context() -> Vec<SessionEvent> {
         evidence_seq: Some(said),
     };
     r.emit(&s, Event::Memory(event));
-    after_tool(&mut r, &mut s, "Noted: short bullet points from now on.");
+    after_tool(
+        &mut r,
+        &mut s,
+        "Noted: short bullet points from now on.",
+        &OFFERED,
+    );
 
     r.advance(30_000);
-    open(&mut r, &mut s, "What is the capital of Portugal?", &[]);
+    open(
+        &mut r,
+        &mut s,
+        "What is the capital of Portugal?",
+        &[],
+        &OFFERED,
+    );
     answer(&mut r, &mut s, "- Lisbon.");
     r.finish()
 }
@@ -185,6 +205,7 @@ pub fn forget() -> Vec<SessionEvent> {
         &mut s,
         "What do you know about my pets?",
         &[m3.clone(), m4.clone()],
+        &OFFERED,
     );
     r.reply(&mut s, vec![], StopReason::ToolUse, None);
     let input = Value::object([("query", Value::from("cats"))]);
@@ -199,10 +220,16 @@ pub fn forget() -> Vec<SessionEvent> {
         Block::MemoryRef(m4),
     ];
     r.result(&mut s, result("cal_0001", ToolOutcome::Ok, found), 20);
-    after_tool(&mut r, &mut s, "You have two cats.");
+    after_tool(&mut r, &mut s, "You have two cats.", &OFFERED);
 
     r.advance(30_000);
-    open(&mut r, &mut s, "Please forget about my cats.", &[]);
+    open(
+        &mut r,
+        &mut s,
+        "Please forget about my cats.",
+        &[],
+        &OFFERED,
+    );
     r.reply(&mut s, vec![], StopReason::ToolUse, None);
     let input = Value::object([("id", Value::from("m_3"))]);
     r.call(
@@ -218,6 +245,11 @@ pub fn forget() -> Vec<SessionEvent> {
         evidence_seq: None,
     };
     r.emit(&s, Event::Memory(event));
-    after_tool(&mut r, &mut s, "Done: I no longer remember your cats.");
+    after_tool(
+        &mut r,
+        &mut s,
+        "Done: I no longer remember your cats.",
+        &OFFERED,
+    );
     r.finish()
 }
