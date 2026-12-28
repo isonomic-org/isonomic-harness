@@ -119,3 +119,23 @@ fn token_for_one_mode_does_not_work_for_another() {
     assert_eq!(b.fs.get("f1", "b.txt").as_deref(), Some("new"));
     assert_eq!(b.fs.get("f1", "a.txt").as_deref(), Some("two"));
 }
+
+// A rewind of both whose file walk fails after the fork is made still
+// records the rewind in the fork, so the fork is not left unexplained.
+#[test]
+fn a_failed_walk_still_records_the_rewind_in_its_fork() {
+    let b = bench(&[("a.txt", "one")], "");
+    let (s, turn) = two_turns(&b);
+    b.fs.unlink("chat", "f1");
+    let what = RewindWhat::Both;
+    let t = token(&b, &s, &turn, what.clone());
+    let got =
+        b.m.block_on(b.m.host.rewind_session(&b.app, &s, &turn, what, &t));
+    b.m.run();
+    assert!(matches!(got, Err(HostError::Tool { .. })), "{got:?}");
+    let filter = harness_host::SessionFilter::default();
+    let page = b.m.block_on(b.m.host.list_sessions(&b.app, filter));
+    let ids: Vec<SessionId> = page.unwrap().items.into_iter().map(|i| i.id).collect();
+    let fork = ids.into_iter().find(|id| id != &s).expect("the fork");
+    assert_eq!(b.count(&fork, "session.rewind"), 1);
+}

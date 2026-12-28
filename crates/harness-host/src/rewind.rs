@@ -115,12 +115,21 @@ impl Inner {
             }
         };
         let id = next_id(&own(&goes_on));
-        let walk = match &what {
-            RewindWhat::Conversation => Walk::not_requested(&plan),
+        let (walk, failed) = match &what {
+            RewindWhat::Conversation => (Walk::not_requested(&plan), None),
             _ => {
                 let under = real.then(|| (goes_on.id.clone(), id.clone()));
-                self.walk(&slot.app, &plan, under.as_ref()).await?
+                match self.walk(&slot.app, &plan, under.as_ref()).await {
+                    Ok(walk) => (walk, None),
+                    Err((walk, e)) => (walk, Some(e)),
+                }
             }
+        };
+        // A walk that failed part way is still recorded when it was real,
+        // so the fork it may have made, and what it undid, are not lost.
+        let failed = match failed {
+            Some(e) if !real => return Err(e),
+            failed => failed,
         };
         let report = RewindReport {
             rewind: real.then(|| id.clone()),
@@ -145,7 +154,10 @@ impl Inner {
             };
             self.record(&goes_on, rewound).await;
         }
-        Ok(report)
+        match failed {
+            Some(e) => Err(e),
+            None => Ok(report),
+        }
     }
 }
 

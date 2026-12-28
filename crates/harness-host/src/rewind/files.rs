@@ -189,13 +189,14 @@ impl Inner {
     }
 
     /// The plan's changes put back newest first, each kept under
-    /// `(session, rewind)` when given; without, only checked.
+    /// `(session, rewind)` when given; without, only checked. An error
+    /// stops the walk and comes with what it did until then.
     pub(super) async fn walk(
         &self,
         app: &AppId,
         plan: &Plan,
         keep: Option<&(SessionId, String)>,
-    ) -> Result<Walk, HostError> {
+    ) -> Result<Walk, (Walk, HostError)> {
         let mut walk = Walk {
             undone: Vec::new(),
             kept: Vec::new(),
@@ -227,7 +228,9 @@ impl Inner {
             if done.is_ok() {
                 cleared.insert(path);
             }
-            walk.take(call, path, done)?;
+            if let Err(e) = walk.take(call, path, done) {
+                return Err((walk, e));
+            }
         }
         Ok(walk)
     }
