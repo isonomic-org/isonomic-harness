@@ -76,8 +76,8 @@ pub struct HistoryView {
     session: SessionId,
     /// Whether the session's start asked for outside content framed.
     framed: bool,
-    /// Whether a turn was started by a capture.
-    captured: bool,
+    /// What the history holds outside results: a capture's turn, a screen.
+    outside: crate::history::outside::Held,
     /// The session of the newest event, and whether it compacted.
     own: Option<SessionId>,
     compacted_here: bool,
@@ -128,7 +128,7 @@ impl HistoryView {
             pending: None,
             session,
             framed: false,
-            captured: false,
+            outside: Default::default(),
             own: None,
             compacted_here: false,
             key: None,

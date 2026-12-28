@@ -20,10 +20,15 @@ use harness_senses::dictate::{self, Style};
 use harness_senses::transcript::{Assembler, Segment};
 use harness_senses::{EndReason, Focus, Heard, Inserted, SenseError, SpeechRole};
 
+mod delivered;
 mod seal;
 mod types;
+mod watch;
+
+use delivered::{interrupted, untyped};
 
 pub use types::*;
+pub use watch::limit_due;
 
 /// A dictation stopped sooner than this after its start was a slip of the
 /// finger: it is thrown away.
@@ -75,6 +80,8 @@ pub(crate) struct Capture {
     speech_ms: u64,
     lost_ms: u64,
     focus: Option<Result<Focus, SenseError>>,
+    /// A screen watch's pauses and glances.
+    watch: Option<watch::Run>,
 }
 
 impl Capture {
@@ -89,48 +96,6 @@ impl Capture {
     }
 }
 
-/// What became of a text that was not typed as asked, by the error's code.
-fn outcome_of(code: &str) -> DeliveryOutcome {
-    match code {
-        errors::TYPING_UNFINISHED | errors::CAPTURE_INTERRUPTED => DeliveryOutcome::Unknown,
-        errors::TYPING_FAILED | errors::SENSES_UNAVAILABLE | errors::SENSES_UNSUPPORTED => {
-            DeliveryOutcome::Failed
-        }
-        _ => DeliveryOutcome::Refused,
-    }
-}
-
-/// The `capture.delivered` of a text that was not typed, or may not be.
-fn untyped(
-    capture: CaptureId,
-    app: Option<AppRef>,
-    text: String,
-    error: Option<ErrorInfo>,
-) -> CaptureDelivered {
-    let blank = text.trim().is_empty();
-    let outcome = match &error {
-        Some(e) if !blank => outcome_of(&e.code),
-        _ => DeliveryOutcome::Empty,
-    };
-    CaptureDelivered {
-        capture,
-        app,
-        method: None,
-        chars: (outcome != DeliveryOutcome::Unknown).then_some(0),
-        outcome,
-        polish: (!blank).then_some(Polish::Rules),
-        text: (!blank).then_some(text),
-        error: error.filter(|_| !blank),
-    }
-}
-
-fn interrupted() -> ErrorInfo {
-    ErrorInfo::new(
-        errors::CAPTURE_INTERRUPTED,
-        "The capture was interrupted before it was finished.",
-    )
-}
-
 impl Session {
     /// The captures that listen, or whose text is not yet typed.
     pub fn captures(&self) -> Vec<CaptureInfo> {
@@ -140,6 +105,7 @@ impl Session {
             kind: c.kind.clone(),
             sources: c.sources.clone(),
             started_at: c.started,
+            paused_until: c.watch.as_ref().and_then(|w| w.paused_until(self.now)),
             segments: c.segments,
             phase: match c.state {
                 State::Listening => CapturePhase::Listening,
@@ -159,6 +125,13 @@ impl Session {
                 by,
             } => return self.start_capture(spec, role, max_ms, by),
             CaptureInput::Interrupt => return self.end_captures(interrupted()),
+            CaptureInput::Paused { capture, until } => return self.pause_watch(&capture, until),
+            CaptureInput::Watched {
+                capture,
+                reason,
+                glances,
+                error,
+            } => return self.watched(&capture, reason, glances, error),
             CaptureInput::Heard { ref capture, .. }
             | CaptureInput::Stop { ref capture, .. }
             | CaptureInput::Revoked { ref capture }
@@ -199,11 +172,12 @@ impl Session {
 
     fn start_capture(&mut self, spec: CaptureSpec, role: SpeechRole, max_ms: u64, by: Decider) {
         let id = CaptureId::new(self.next_id("cap"));
+        let watch = (spec.kind == CaptureKind::ScreenWatch).then(watch::Run::default);
         self.emit_apart(Event::CaptureStart(CaptureStart {
             capture: id.clone(),
             kind: spec.kind.clone(),
             sources: spec.sources.clone(),
-            role: Some(role.as_str().to_owned()),
+            role: watch.is_none().then(|| role.as_str().to_owned()),
             language: spec.language.clone(),
             title: spec.title,
             by,
@@ -223,6 +197,7 @@ impl Session {
             speech_ms: 0,
             lost_ms: 0,
             focus: None,
+            watch,
         });
         self.phase(id, CapturePhase::Listening);
     }
@@ -388,8 +363,8 @@ impl Session {
             lost_ms: (c.lost_ms > 0).then_some(c.lost_ms),
             dropped: (dropped != DroppedSegments::default()).then_some(dropped),
             cut: (heard.cut > 0).then_some(heard.cut),
-            glances: None,
-            paused_ms: None,
+            glances: c.watch.as_ref().map(|w| w.glances),
+            paused_ms: c.watch.as_ref().map(|w| w.paused_ms(now)),
             error,
         };
         c.state = State::Ended(now);
@@ -492,7 +467,7 @@ impl Session {
         for i in (0..self.captures.len()).rev() {
             let c = &mut self.captures[i];
             match c.state {
-                State::Listening if past(c.started, c.max_ms) => self.drain(i, CaptureStop::Limit),
+                State::Listening if watch::over(c, now) => self.drain(i, CaptureStop::Limit),
                 State::Draining => {
                     let stopped = c.stopped.as_ref().map_or(c.started, |(_, at)| *at);
                     let listened = stopped.saturating_sub(c.started);

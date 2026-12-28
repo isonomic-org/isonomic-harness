@@ -93,6 +93,10 @@ pub struct RequestContext {
     /// The code of a glance that failed (revision 13).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_failed: Option<String>,
+    /// The line of a glance that failed, on its way to the context text.
+    /// Never written: only the code is kept.
+    #[serde(skip)]
+    pub screen_line: Option<String>,
 }
 
 /// `turn.start`.
