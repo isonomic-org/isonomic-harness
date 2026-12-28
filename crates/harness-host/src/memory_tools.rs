@@ -162,7 +162,9 @@ impl Tool for MemoryTool {
 
 impl MemoryTool {
     /// The session's memory and what it may do, or `memory.off` when the
-    /// session has none, the tool is not offered or memory is paused.
+    /// session has none, the tool is not offered, or memory is not used
+    /// for the session's model now (paused, or withheld from a remote
+    /// model).
     fn gate(&self, cx: &ToolCtx) -> Result<(SessionMemory, MemoryAccess), Box<ToolDone>> {
         let memory = self
             .recall
@@ -172,8 +174,9 @@ impl MemoryTool {
         let offered = access
             .as_ref()
             .is_some_and(|a| a.tools.iter().any(|t| t == self.name));
-        match (access, offered, self.recall.paused(&memory.app)) {
-            (Some(access), true, false) => Ok((memory, access)),
+        let state = self.recall.state(&memory, access.as_ref(), &memory.model);
+        match (access, offered, state) {
+            (Some(access), true, MemoryPolicy::Used) => Ok((memory, access)),
             _ => Err(Box::new(off())),
         }
     }

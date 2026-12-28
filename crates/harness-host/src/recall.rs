@@ -15,10 +15,11 @@ use crate::exec::lock;
 use crate::host::{Inner, Slot};
 use crate::{MemoryGrant, UserMemory};
 use harness_core::*;
-use harness_log::recall::{memory_refs, resolve_memory, RefText, RefTexts};
+use harness_log::recall::{memory_refs, resolve_memory, withhold_memory, RefText, RefTexts};
 use harness_log::ModelRequest;
 use harness_loop::{MemoryAccess, Placed};
 use harness_memory::block;
+use harness_memory::policy::{memory_state, StateInputs};
 use harness_memory::sensitive::SensitiveClassifier;
 use harness_memory::{errors, MemoryKit, MemoryResolver, MemoryStore, Origin, Place, Resolved};
 use harness_policy::memory::{writable, FORGET, TOOLS, WRITE};
@@ -34,6 +35,8 @@ pub(crate) struct SessionMemory {
     /// The app is a View: it never reads the user's memory.
     pub(crate) view: bool,
     pub(crate) class: SessionClass,
+    /// The model the preset's steps go to.
+    pub(crate) model: String,
     /// The memory tools the preset offers.
     pub(crate) tools: Vec<String>,
     /// The block's token budget on the session's profile.
@@ -203,11 +206,29 @@ impl Recall {
         lock(&self.sessions).get(id).map_or(0, |m| m.failed)
     }
 
-    /// Whether the person paused memory for `app`.
-    pub(crate) fn paused(&self, app: &AppId) -> bool {
-        self.resolver
-            .as_ref()
-            .is_some_and(|r| r.switches(app).paused)
+    /// Used, withheld or off for `memory` on `model` (rule MEM-08), by
+    /// the person's switches as they are now: off without `access` (the
+    /// grant), when paused or outside a conversation; withheld from a
+    /// remote model the person did not allow. A host without the switches
+    /// answers as [`harness_memory::Switches::default`].
+    pub(crate) fn state(
+        &self,
+        memory: &SessionMemory,
+        access: Option<&MemoryAccess>,
+        model: &str,
+    ) -> MemoryPolicy {
+        let mut switches = match &self.resolver {
+            Some(r) => r.switches(&memory.app),
+            None => harness_memory::Switches::default(),
+        };
+        switches.granted &= access.is_some();
+        memory_state(&StateInputs {
+            enabled: true,
+            session_off: false,
+            switches,
+            class: memory.class.clone(),
+            model: model.to_owned(),
+        })
     }
 
     /// The session read memory it may not change.
@@ -325,6 +346,7 @@ impl Inner {
             agent: cfg.preset.reference.id.clone(),
             view,
             class: cfg.preset.class.clone(),
+            model: cfg.preset.model.id.clone(),
             tools: cfg.preset.memory.tools.clone(),
             budget: block::budget(cfg.profile.as_ref()),
             said: Vec::new(),
@@ -380,9 +402,11 @@ impl Inner {
             layout: None,
             changed: false,
         };
-        let Some(access) = access.filter(|_| !recall.paused(&slot.app)) else {
-            return Some(nothing(MemoryPolicy::Off));
-        };
+        match recall.state(&memory, access.as_ref(), &memory.model) {
+            MemoryPolicy::Used => {}
+            other => return Some(nothing(other)),
+        }
+        let access = access?;
         let store = recall.store();
         let before = harness_log::memory::placed(lock(&slot.lp).events());
         let changed = match &before {
@@ -447,19 +471,33 @@ impl Inner {
     }
 
     /// `request` with its references turned into the memories' text, when
-    /// the host can resolve them. A revision that no longer matches its
-    /// hash, or a store that fails, is an error: never silent text.
+    /// the host can resolve them and memory is used for the request's
+    /// model now; withheld or off, every reference is withheld and the
+    /// resolver is not asked. A revision that no longer matches its hash,
+    /// or a store that fails, is an error: never silent text.
     pub(crate) async fn resolve_request(
         &self,
+        slot: &Slot,
         mut request: ModelRequest,
     ) -> Result<ModelRequest, ErrorInfo> {
-        let Some(resolver) = self.recall().and_then(|r| r.resolver.clone()) else {
+        let Some(recall) = self.recall() else {
             return Ok(request);
         };
         let refs = memory_refs(&request);
         if refs.is_empty() {
             return Ok(request);
         }
+        let used = recall.session(&slot.id).map(|m| {
+            let access = m.access(self.deps.scopes.memory_grant(&slot.app));
+            recall.state(&m, access.as_ref(), &request.model)
+        });
+        if used.is_some_and(|p| p != MemoryPolicy::Used) {
+            withhold_memory(&mut request);
+            return Ok(request);
+        }
+        let Some(resolver) = recall.resolver.clone() else {
+            return Ok(request);
+        };
         let texts = match resolve_refs(resolver.as_ref(), &refs).await {
             Ok(t) => t,
             Err(why) => {

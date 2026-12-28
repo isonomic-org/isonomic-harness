@@ -11,7 +11,7 @@ use harness_memory::contract::wait;
 use harness_memory::{MemoryKind, Place};
 
 fn preset(id: &str) -> String {
-    format!("id = \"{id}\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"test:scripted\"\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n")
+    format!("id = \"{id}\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"local:scripted\"\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n")
 }
 
 struct Bench {

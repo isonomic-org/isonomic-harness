@@ -34,7 +34,7 @@ impl Tool for Fetch {
     }
 }
 
-pub const PRESET: &str = "id = \"mem\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"test:scripted\"\n[tools]\nallow = [\"fetch_page\"]\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n";
+pub const PRESET: &str = "id = \"mem\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"local:scripted\"\n[tools]\nallow = [\"fetch_page\"]\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n";
 
 pub struct Bench {
     pub m: MemoryHost,

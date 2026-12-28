@@ -12,7 +12,7 @@ use harness_log::recall::{memory_refs, request_with, MEMORY_DELETED};
 use harness_log::request_for;
 use harness_memory::MemoryKind;
 
-const PRESET: &str = "id = \"mem\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"test:scripted\"\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n";
+const PRESET: &str = "id = \"mem\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"local:scripted\"\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n";
 
 const FACT: &str = "Prefers short answers.";
 

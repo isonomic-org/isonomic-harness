@@ -337,6 +337,15 @@ fn block(lines: &[String]) -> Part {
     Part::Text { text }
 }
 
+/// Every reference of `req` as [`MEMORY_WITHHELD`], and no memory tag:
+/// memory is withheld from, or off for, the model the request goes to.
+pub fn withhold_memory(req: &mut ModelRequest) {
+    for m in &mut req.messages {
+        withhold(&mut m.content);
+    }
+    req.privacy.retain(|t| *t != PrivacyTag::ContainsMemory);
+}
+
 /// The references of a request whose memory is withheld or off: an
 /// inline one (after a text part) becomes [`MEMORY_WITHHELD`] in that
 /// part; a run of others one [`MEMORY_WITHHELD`] text.
