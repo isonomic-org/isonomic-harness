@@ -370,3 +370,22 @@ fn screen_part_is_defused_and_quotes_the_app() {
         assert_eq!(line.matches('"').count(), 4, "{line}");
     }
 }
+
+#[test]
+fn screen_part_drops_characters_that_do_not_show() {
+    let hidden = "\u{200b}\u{2060}\u{feff}\u{e0041}\u{e007f}";
+    let lines = format!("text \"pl{hidden}an\"\ntext \"a{hidden} b\"");
+    let app = format!("No{hidden}tes");
+    let (g, n) = prepare(glance(
+        &app,
+        &format!("w{hidden}in"),
+        Some("pl\u{200b}an"),
+        &lines,
+    ));
+    let note = note_for(&g, 4_096, n);
+    for c in hidden.chars() {
+        assert!(!note.text.contains(c), "{c:?} in {}", note.text);
+    }
+    assert!(note.text.contains("plan"), "{}", note.text);
+    assert!(note.text.contains("win"), "{}", note.text);
+}

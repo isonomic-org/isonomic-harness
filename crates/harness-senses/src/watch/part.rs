@@ -8,6 +8,7 @@
 use super::glance::{escaped, glance_hash, Glance};
 use harness_core::frame::defuse;
 use harness_core::screen::{ScreenNote, SCREEN_HEADER};
+use harness_core::text::shows;
 use harness_core::Profile;
 
 /// The longest `App:` line, in bytes.
@@ -54,9 +55,16 @@ fn shortened(text: &str, max: usize) -> String {
 }
 
 /// Outside text made safe for the part: escaped, so it holds no quote,
-/// then defused as framed text is.
+/// then defused.
 fn clean(text: &str) -> String {
-    defuse(&escaped(text))
+    defused(&escaped(text))
+}
+
+/// Outside text defused as framed text is, and with no character that
+/// does not show anywhere in it ([`shows`]): a zero-width or tag
+/// character hides nothing in the part.
+fn defused(text: &str) -> String {
+    defuse(text).chars().filter(|c| shows(*c)).collect()
 }
 
 /// `App: "<app>". Window: "<window>".`, at most 400 bytes. The quotes keep
@@ -134,7 +142,7 @@ pub fn screen_part(g: &Glance, cap: usize) -> Part {
     if let Some(s) = selection {
         head.push(selected_line(s, cap / 3));
     }
-    let text = defuse(&g.text);
+    let text = defused(&g.text);
     let lines: Vec<&str> = text.lines().collect();
     let m = lines.len();
     let used: usize = head.iter().map(|l| l.len() + 1).sum();
@@ -150,7 +158,7 @@ pub fn screen_part(g: &Glance, cap: usize) -> Part {
     let reserve = format!("(cut: {m} of {m} lines shown)").len() + 1;
     let room = room.saturating_sub(reserve);
     let needle: Option<String> = selection.map(|s| {
-        defuse(s)
+        defused(s)
             .replace(['\n', '\r'], " ")
             .chars()
             .take(CENTRE_CHARS)
