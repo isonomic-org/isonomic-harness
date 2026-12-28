@@ -58,15 +58,29 @@ Deviations:
   reason). The clean-up request is framed as outside content, as every
   capture turn's is.
 - `ModelCaps` rates reach the loop through `Config.polish_rates`.
-- Paste last uses no vocabulary for the fit; the age for `too_old` is
-  counted from the first delivery.
+- The capture's terms are not in the log: the host keeps those of a
+  session's latest 16 speech captures, for the composer's text and
+  paste last; past those, the text is shaped without terms. The age for
+  `too_old` is counted from the first delivery.
+- A tool call in a clean-up's reply runs nothing and is not recorded as
+  a call: the step is one failed attempt, the turn ends `failed`, and
+  the rules' text goes in with `polish_fail: error`.
+- A turn marked fresh is never a source of the session's title (model
+  or heuristic), so removing a dictation leaves no title made from it.
+- The host judges the focus read it types at again (secure field,
+  protected app, no field), as the loop may have judged another read.
 - The engine-stop seal reuses `harness_log::capture::unfinished`.
 - T-DIC-14-1, 15-3, 16-3, 17-3, 18-1 and 37-1 are rows of
   `sink::contract`, named so; T-DIC-22-3 is an eval for package 16; the
   V2 and V3 rows are not written.
 
 Breaking for other repositories: `harness_senses::sink` and `dictate`
-and their re-exports are gone (`dictation::sink`); `CaptureInput`
+remain as deprecated paths to `dictation::sink` and `dictation`, and
+the root re-exports stay, but with the new shapes (`Focus`, `Inserted`,
+`TextSink`, `ScriptedSink`, `sink::contract`, `dictate::{join, polish,
+deliverable}`, `dictate::Style` as `harness_core::capture::Style`);
+`sink::Target`, `sink::contract::Move`, `dictate::{join_said,
+ends_line, FILLERS, REAL_REPEATS}` are gone; `CaptureInput`
 `Focused`/`Typing` are gone and `Output::Deliver` changed; the
 listener `Bench` has new required methods; `CaptureRequest.delivers` and
 `needs()` changed; `ModelCaps` gained two fields; `user_actions::Target`
