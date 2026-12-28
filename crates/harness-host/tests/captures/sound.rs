@@ -222,6 +222,27 @@ fn resume_needs_a_fresh_capture_token() {
     assert_eq!(open[0].phase, CapturePhase::Listening);
 }
 
+// A resume the grants refuse leaves the person's token unspent.
+#[test]
+fn a_refused_resume_keeps_the_token() {
+    use harness_host::ScopeResolver;
+    let b = meeting_bench(ear());
+    let id = b.start_meeting().unwrap();
+    let paused = b.m.host.pause_capture(&b.app, &b.s, &id, None);
+    b.m.block_on(paused).unwrap();
+    let target = Target::Resume {
+        capture: id.clone(),
+    };
+    let fresh = b.m.action_token(&b.app, &b.s, target.clone());
+    b.m.grants.revoke(&"voice".into(), &system());
+    let resume = b.m.host.resume_capture(&b.app, &b.s, &id, Some(&fresh));
+    assert_eq!(code(b.m.block_on(resume)), errors::CAPTURE_NOT_GRANTED);
+    assert!(
+        b.m.scopes.verify_action(&b.app, &fresh, &b.s, &target),
+        "unspent"
+    );
+}
+
 #[test]
 fn a_meeting_stopped_with_notes_becomes_one_turn() {
     let b = meeting_bench(ear());

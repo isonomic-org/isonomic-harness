@@ -4,7 +4,7 @@
 //! What a person does with a running capture: stop it with their notes,
 //! cancel it, pause and resume a meeting, and run a finish again.
 
-use super::{failed, granted, refused, unknown};
+use super::{failed, refused, unknown};
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
 use crate::types::*;
@@ -14,7 +14,6 @@ use harness_core::future::BoxFuture;
 use harness_core::senses::errors;
 use harness_core::*;
 use harness_loop::{CaptureInfo, CaptureInput, Input as LoopInput, Output};
-use harness_policy::capture::needs;
 use harness_senses::SenseError;
 use std::sync::Arc;
 
@@ -92,13 +91,15 @@ impl Inner {
         let target = Target::Resume {
             capture: c.capture.clone(),
         };
+        // The grants first: a resume they refuse leaves the person's token
+        // unspent.
+        if !self.may_go_on(slot, &c) {
+            let why = "This app may no longer listen.";
+            return Err(failed(SenseError::new(errors::CAPTURE_NOT_GRANTED, why)));
+        }
         let scopes = &self.deps.scopes;
         if !token.is_some_and(|t| scopes.verify_action(caller, t, &slot.id, &target)) {
             return Err(HostError::MissingUserAction);
-        }
-        if !needs(&c.kind, &c.sources).all(|(kind, id)| granted(self, slot, &kind, id)) {
-            let why = "This app may no longer listen.";
-            return Err(failed(SenseError::new(errors::CAPTURE_NOT_GRANTED, why)));
         }
         let senses = self.senses.as_ref().ok_or_else(|| failed(super::off()))?;
         let listener = &senses.listener;
