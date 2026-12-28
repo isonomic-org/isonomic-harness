@@ -131,6 +131,11 @@ pub struct CaptureFile {
     pub roles: Option<Vec<String>>,
     pub max_ms: Option<i64>,
     pub screen_watch_max: Option<i64>,
+    pub partials: Option<bool>,
+    pub avoid_bluetooth_input: Option<bool>,
+    pub echo_cancel: Option<String>,
+    pub vad_start: Option<i64>,
+    pub vad_end: Option<i64>,
 }
 
 /// `[display]`.
