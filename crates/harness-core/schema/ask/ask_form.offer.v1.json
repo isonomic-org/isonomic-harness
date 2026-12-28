@@ -1,0 +1,1 @@
+{"type":"object","properties":{"title":{"type":"string"},"fields":{"type":"array","items":{"type":"object"},"description":"1 to 6 of {name, label, kind, options}"}},"required":["title","fields"]}

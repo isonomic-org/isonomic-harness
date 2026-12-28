@@ -5,6 +5,7 @@
 //! the person's answer and an approval decision.
 
 use super::State;
+use crate::ask;
 use crate::machine::Session;
 use crate::*;
 use harness_tools::ToolDone;
@@ -32,6 +33,10 @@ impl Session {
         self.settle_awaiting();
         match output {
             ToolOutput::Done(done) => self.finish(&id, done, true),
+            ToolOutput::Ask(_) if self.questions_dismissed() => {
+                let done = ToolDone::error(ask::ASK_DISMISSED, ask::DISMISSED);
+                self.finish(&id, done, true);
+            }
             ToolOutput::Ask(q) => {
                 let question = QuestionId::new(self.next_id("qst"));
                 let step = self.calls_mut().map(|c| c.step.clone());
@@ -69,7 +74,7 @@ impl Session {
         let text = if a.reason == Some(AnswerReason::MovedOn) {
             runtime::MOVED_ON.to_string()
         } else if a.skipped {
-            "The person skipped this question.".to_string()
+            ask::SKIPPED.to_string()
         } else {
             let mut parts: Vec<String> = a
                 .selected

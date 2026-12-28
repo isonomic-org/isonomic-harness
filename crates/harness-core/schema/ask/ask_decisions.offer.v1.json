@@ -1,0 +1,1 @@
+{"type":"object","properties":{"decisions":{"type":"array","items":{"type":"object"},"description":"1 to 5 of {id,title,primary,secondary}"}},"required":["decisions"]}

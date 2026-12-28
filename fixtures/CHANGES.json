@@ -60,6 +60,8 @@
     {"fixture": "session-search-this", "digest": "892fe4811e4fd6be", "release": "0.1.0", "reason": "memory: new: session_search reads back a word a summary compaction removed"},
     {"fixture": "lists", "digest": "b099d6d08de88bfc", "release": "0.1.0", "reason": "agents: new: a to-do list added to, started and checked off, a plan recorded and an empty one refused"},
     {"fixture": "rewind", "digest": "fabe29de16048ada", "release": "0.1.0", "reason": "agents: new: a rewind to before a turn that wrote a file, the fork and its session.rewind (schema revision 10)"},
-    {"fixture": "lists-compacted", "digest": "d4d9d6aa3c6b28a7", "release": "0.1.0", "reason": "agents: new: a summary that keeps the open to-do items, and the stale list notice twelve steps after the list was called"}
+    {"fixture": "lists-compacted", "digest": "d4d9d6aa3c6b28a7", "release": "0.1.0", "reason": "agents: new: a summary that keeps the open to-do items, and the stale list notice twelve steps after the list was called"},
+    {"fixture": "asks", "digest": "c2e58bac4f6e3c76", "release": "0.1.0", "reason": "agents: the ask widgets are offered with short schemas; the strict schemas still check every call"},
+    {"fixture": "components", "digest": "77ddd213b415599f", "release": "0.1.0", "reason": "agents: the ask widgets are offered with short schemas; the strict schemas still check every call"}
   ]
 }

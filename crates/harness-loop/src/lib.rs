@@ -54,7 +54,7 @@ mod tools;
 mod widgets;
 mod wrap_up;
 
-pub use ask::{ASK_INVALID, ASK_IN_WORDS};
+pub use ask::{ASK_DISMISSED, ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
 pub use gates::BATCH_MAX;
 pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};

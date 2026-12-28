@@ -5,8 +5,10 @@
 //! the model is offered shows up in review. `UPDATE_SNAPSHOTS=1 cargo test
 //! -p harness-core --test specs` rewrites it.
 
+use harness_core::ask::user::ask_user_spec;
 use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::display::{Tier, DISPLAY_SPECS};
+use harness_core::kits::agents::AGENTS_SPECS;
 use harness_core::kits::memory::MEMORY_SPECS;
 use harness_core::kits::{
     screen_specs, KitField, KitSpec, BROWSER_SPECS, CONNECTION_SPECS, FILES_SPECS, RUNTIME_SPECS,
@@ -40,6 +42,24 @@ const RUNTIME_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/specs-runtime.json"
 );
+
+/// The agents package's specs: `delegate_task`, then `ask_user`.
+const AGENTS_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-agents.json"
+);
+
+/// `delegate_task` and `ask_user`, as offered.
+fn agents_specs() -> Vec<ToolSpec> {
+    let mut specs: Vec<ToolSpec> = AGENTS_SPECS.iter().map(|k| k.tool_spec()).collect();
+    specs.push(ask_user_spec());
+    specs
+}
+
+#[test]
+fn the_agents_specs_match_their_snapshot() {
+    check(AGENTS_PATH, &agents_specs());
+}
 
 const MEMORY_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -241,6 +261,7 @@ fn groups() -> Vec<(&'static str, Vec<ToolSpec>)> {
         "memory",
         MEMORY_SPECS.iter().map(|k| k.tool_spec()).collect(),
     ));
+    kits.push(("agents", agents_specs()));
     kits.push(("display", display(true)));
     kits.push(("ask", asks(true)));
     let mut widgets = display(false);
@@ -320,7 +341,7 @@ fn every_error_code_has_a_snapshot_line() {
 fn every_errors_module_lists_each_of_its_codes_once() {
     use harness_core::kits::{connection_errors, files_errors, tool_errors, web_errors};
     use harness_core::{components, policy_codes, runtime, senses, shell};
-    let lists: [&[&str]; 12] = [
+    let lists: [&[&str]; 13] = [
         policy_codes::ALL,
         files_errors::ALL,
         web_errors::ALL,
@@ -333,6 +354,7 @@ fn every_errors_module_lists_each_of_its_codes_once() {
         connection_errors::ALL,
         harness_core::kits::memory::memory_errors::ALL,
         harness_core::kits::memory::sessions_errors::ALL,
+        harness_core::kits::agents::errors::ALL,
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");

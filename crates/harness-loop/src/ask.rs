@@ -23,6 +23,14 @@ pub const ASK_INVALID: &str = "ask.invalid";
 /// one turn, or the turn has asked as often as it may.
 pub const ASK_IN_WORDS: &str = components::ASK_IN_WORDS;
 
+/// The error code of a question refused after two skipped questions.
+pub const ASK_DISMISSED: &str = harness_core::kits::agents::errors::ASK_DISMISSED;
+/// What the model is told then.
+pub(crate) const DISMISSED: &str =
+    "The person skipped two questions in this turn. Go on without asking.";
+/// The result of a question the person skipped.
+pub(crate) const SKIPPED: &str = "The person skipped this question.";
+
 /// Whether `spec` is an ask tool: a client tool named by a known ask spec.
 pub(crate) fn is_ask(spec: &ToolSpec) -> bool {
     spec.kind == ToolKind::Client && ask::ask_spec(&spec.name).is_some()
@@ -94,6 +102,31 @@ impl Session {
         } else {
             ToolDone::error(ASK_INVALID, &reason)
         })
+    }
+
+    /// Whether the person skipped [`ASK_SKIPS_MAX`] `ask_user` questions
+    /// in this turn, counted from the log: then no further question is
+    /// shown.
+    ///
+    /// [`ASK_SKIPS_MAX`]: harness_core::ask::user::ASK_SKIPS_MAX
+    pub(crate) fn questions_dismissed(&self) -> bool {
+        let mut skipped = Vec::new();
+        let mut count = 0;
+        for e in self.events.iter().rev() {
+            match &e.event {
+                Event::TurnStart(_) => break,
+                Event::ToolResult(r)
+                    if r.outcome == ToolOutcome::Ok && r.content == [Block::text(SKIPPED)] =>
+                {
+                    skipped.push(r.call.clone());
+                }
+                Event::ToolCall(c) if c.tool == "ask_user" && skipped.contains(&c.call) => {
+                    count += 1;
+                }
+                _ => {}
+            }
+        }
+        count >= harness_core::ask::user::ASK_SKIPS_MAX
     }
 
     /// Whether a call to `tool` was already refused in this turn.

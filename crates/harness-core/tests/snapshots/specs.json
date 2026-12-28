@@ -521,75 +521,17 @@
   },
   {
     "name": "ask_form",
-    "description": "Ask the person to fill in a short form. Use when you need two to six facts at once.",
+    "description": "Ask the person to fill in a short form of 1 to 6 fields. A field's kind: text, email, number, note, select, choice or checkbox.",
     "input_schema": {
-      "additionalProperties": false,
       "properties": {
-        "description": {
-          "maxLength": 200,
-          "type": "string"
-        },
         "fields": {
+          "description": "1 to 6 of {name, label, kind, options}",
           "items": {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "enum": [
-                  "text",
-                  "email",
-                  "number",
-                  "note",
-                  "select",
-                  "choice",
-                  "checkbox"
-                ],
-                "type": "string"
-              },
-              "label": {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              "name": {
-                "maxLength": 32,
-                "minLength": 1,
-                "type": "string"
-              },
-              "options": {
-                "items": {
-                  "maxLength": 40,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "maxItems": 8,
-                "type": "array"
-              },
-              "placeholder": {
-                "maxLength": 60,
-                "type": "string"
-              },
-              "required": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "name",
-              "label",
-              "kind"
-            ],
             "type": "object"
           },
-          "maxItems": 6,
-          "minItems": 1,
           "type": "array"
         },
-        "submit_label": {
-          "maxLength": 24,
-          "type": "string"
-        },
         "title": {
-          "maxLength": 80,
-          "minLength": 1,
           "type": "string"
         }
       },
@@ -604,49 +546,14 @@
   },
   {
     "name": "ask_decisions",
-    "description": "Ask the person to make one to five quick either-or decisions.",
+    "description": "Ask the person to make one to five quick either-or decisions. primary and secondary are the two button texts.",
     "input_schema": {
-      "additionalProperties": false,
       "properties": {
         "decisions": {
+          "description": "1 to 5 of {id,title,primary,secondary}",
           "items": {
-            "additionalProperties": false,
-            "properties": {
-              "detail": {
-                "maxLength": 200,
-                "type": "string"
-              },
-              "id": {
-                "maxLength": 32,
-                "minLength": 1,
-                "type": "string"
-              },
-              "primary": {
-                "maxLength": 24,
-                "minLength": 1,
-                "type": "string"
-              },
-              "secondary": {
-                "maxLength": 24,
-                "minLength": 1,
-                "type": "string"
-              },
-              "title": {
-                "maxLength": 80,
-                "minLength": 1,
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "title",
-              "primary",
-              "secondary"
-            ],
             "type": "object"
           },
-          "maxItems": 5,
-          "minItems": 1,
           "type": "array"
         }
       },
@@ -660,45 +567,28 @@
   },
   {
     "name": "ask_time_slot",
-    "description": "Ask the person to pick a start time on one day.",
+    "description": "Ask the person to pick a start time.",
     "input_schema": {
-      "additionalProperties": false,
       "properties": {
         "booked_minutes": {
           "items": {
-            "maximum": 1439,
-            "minimum": 0,
             "type": "integer"
           },
-          "maxItems": 96,
           "type": "array"
         },
         "first_hour": {
-          "maximum": 23,
-          "minimum": 0,
           "type": "integer"
         },
         "label": {
-          "maxLength": 60,
-          "minLength": 1,
           "type": "string"
         },
         "last_hour": {
-          "maximum": 23,
-          "minimum": 0,
           "type": "integer"
         },
         "length_minutes": {
-          "maximum": 1440,
-          "minimum": 1,
           "type": "integer"
         },
         "step_minutes": {
-          "enum": [
-            15,
-            30,
-            60
-          ],
           "type": "integer"
         }
       },
@@ -719,26 +609,18 @@
     "name": "ask_period",
     "description": "Ask the person to pick a date or a range of dates.",
     "input_schema": {
-      "additionalProperties": false,
       "properties": {
         "earliest": {
-          "maxLength": 10,
-          "minLength": 10,
           "type": "string"
         },
         "label": {
-          "maxLength": 60,
-          "minLength": 1,
           "type": "string"
         },
         "latest": {
-          "maxLength": 10,
-          "minLength": 10,
           "type": "string"
         },
         "today": {
-          "maxLength": 10,
-          "minLength": 10,
+          "description": "YYYY-MM-DD",
           "type": "string"
         }
       },
@@ -755,16 +637,11 @@
     "name": "ask_amount",
     "description": "Ask the person for one number within a range.",
     "input_schema": {
-      "additionalProperties": false,
       "properties": {
         "decimals": {
-          "maximum": 4,
-          "minimum": 0,
           "type": "integer"
         },
         "label": {
-          "maxLength": 60,
-          "minLength": 1,
           "type": "string"
         },
         "max": {
@@ -777,14 +654,10 @@
           "type": "number"
         },
         "unit": {
-          "maxLength": 12,
           "type": "string"
         },
         "unit_position": {
-          "enum": [
-            "before",
-            "after"
-          ],
+          "description": "before or after",
           "type": "string"
         }
       },

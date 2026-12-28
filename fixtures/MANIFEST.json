@@ -64,20 +64,20 @@
       "sessions": 1
     },
     {
-      "bytes": 36084,
+      "bytes": 34913,
       "committed": true,
       "events": 147,
       "file": "asks.jsonl",
-      "fnv1a64": "d5f8cbac45c39769",
+      "fnv1a64": "c2e58bac4f6e3c76",
       "name": "asks",
       "sessions": 1
     },
     {
-      "bytes": 15311,
+      "bytes": 14655,
       "committed": true,
       "events": 42,
       "file": "components.jsonl",
-      "fnv1a64": "cc4ddd7ecf265881",
+      "fnv1a64": "77ddd213b415599f",
       "name": "components",
       "sessions": 1
     },

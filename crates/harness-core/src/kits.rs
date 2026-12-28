@@ -7,6 +7,7 @@
 //! it acts on, whether it is a core tool, and the revision that added it.
 //! The tools themselves live in harness-toolkit.
 
+pub mod agents;
 pub mod connectors;
 pub mod file_kinds;
 pub mod files_errors;
@@ -259,6 +260,7 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .chain(BROWSER_SPECS)
         .chain(crate::shell::SHELL_SPECS)
         .chain(memory::MEMORY_SPECS)
+        .chain(agents::AGENTS_SPECS)
         .find(|s| s.name == name)
 }
 
