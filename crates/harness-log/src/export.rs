@@ -8,6 +8,8 @@
 //! context record is filled through `resolve`, so a deleted memory reads
 //! `[memory deleted]` and never its former text.
 
+pub mod redact;
+
 use crate::memory::block_parts;
 use crate::model::Part;
 use harness_core::memory::Resolved;

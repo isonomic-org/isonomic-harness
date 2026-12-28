@@ -288,3 +288,52 @@ fn a_conversation_exports_without_its_memory_and_only_to_its_app() {
     let denied = b.m.host.export_session(&other, &s, ExportFormat::Log);
     assert_eq!(b.m.block_on(denied).map(|_| ()), Err(HostError::NotFound));
 }
+
+#[test]
+fn a_log_export_leaves_out_the_text_of_a_forgotten_memory() {
+    let b = bench();
+    let (s, reference) = saved(&b);
+    let export = |b: &Bench| {
+        let log = b.m.host.export_session(&b.a, &s, ExportFormat::Log);
+        b.m.block_on(log).unwrap().text
+    };
+    assert!(export(&b).contains("The book club meets"));
+    b.m.block_on(b.m.host.memory_forget(&b.shell, &reference.id))
+        .unwrap();
+    let text = export(&b);
+    assert!(!text.contains("The book club meets"), "{text}");
+    assert!(text.contains("[memory deleted]"), "{text}");
+    // The log itself is as it was written.
+    assert_eq!(text.lines().count(), b.m.log(&s).len());
+}
+
+#[test]
+fn a_log_export_leaves_a_forgotten_memory_out_of_its_approval_too() {
+    let b = bench();
+    let s = b.create();
+    b.say(&s, SAID);
+    b.call(&s, "fetch_page", Value::object::<&str>([]), "Look it up.");
+    let input = write_input(FACT, 0, "first Thursday of each month");
+    b.call(&s, "memory_write", input, "Remember it.");
+    let req = b.m.log(&s).into_iter().rev().find_map(|e| match e.event {
+        Event::ApprovalRequest(r) => Some(r),
+        _ => None,
+    });
+    let req = req.expect("the write asks");
+    let t = b.m.user_action(&b.shell, &s, &req.approval);
+    let decided = b.m.host.decide_approval(
+        &b.shell,
+        &s,
+        &req.approval,
+        DecisionInput::Allow,
+        None,
+        Some(t),
+    );
+    b.m.block_on(decided).unwrap();
+    let reference = b.memory_events(&s).pop().expect("saved").reference;
+    b.m.block_on(b.m.host.memory_forget(&b.shell, &reference.id))
+        .unwrap();
+    let log = b.m.host.export_session(&b.a, &s, ExportFormat::Log);
+    let text = b.m.block_on(log).unwrap().text;
+    assert!(!text.contains("The book club meets"), "{text}");
+}

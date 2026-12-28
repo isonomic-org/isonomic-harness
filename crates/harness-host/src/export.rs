@@ -4,7 +4,9 @@
 //! `export_session` (rule MEM-22): a session as a Markdown transcript, or
 //! its log as JSON lines, for the person to keep. The harness writes no
 //! file; the text stays in the caller's hands. Memory is not part of a
-//! transcript: context records are left out, so no memory's text is.
+//! transcript: context records are left out, so no memory's text is. A
+//! log keeps the `memory_write` calls, less the text of each memory the
+//! store no longer keeps (`harness_log::export::redact`).
 
 use crate::host::Host;
 use crate::types::*;
@@ -12,7 +14,7 @@ use crate::types_memory::{ExportFormat, Exported};
 use harness_core::future::BoxFuture;
 use harness_core::memory::Resolved;
 use harness_core::*;
-use harness_log::export::{markdown, ExportOptions};
+use harness_log::export::{markdown, redact, ExportOptions};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
@@ -33,6 +35,15 @@ impl Host {
             let events = me.history(&meta).await?;
             let (media_type, text) = match format {
                 ExportFormat::Log => {
+                    let mut gone = Vec::new();
+                    if let Some(recall) = me.recall() {
+                        for r in redact::written(&events).into_values() {
+                            if recall.store().get(&r).await.is_none() {
+                                gone.push(r);
+                            }
+                        }
+                    }
+                    let events = redact::without_forgotten(&events, &gone);
                     let mut out = String::new();
                     for e in &events {
                         let line = serde_json::to_string(e)
