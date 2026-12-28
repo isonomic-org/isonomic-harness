@@ -25,6 +25,8 @@ pub(crate) struct Globals {
     pub trims: BTreeMap<CallId, (u64, u64)>,
     /// The `system(context)` whose memory goes to the model.
     pub newest_memory: Option<Seq>,
+    /// Turns a capture started: their text is what was heard.
+    pub captured: BTreeSet<TurnId>,
 }
 
 impl Globals {
@@ -69,7 +71,23 @@ impl Globals {
                 self.dropped.extend(e.turn.clone());
             }
             Event::Compacted(c) => self.compacted(c),
+            Event::TurnStart(t) if crate::history::outside::is_capture(&t.cause) => {
+                self.captured.extend(e.turn.clone());
+            }
             _ => {}
+        }
+    }
+
+    /// A capture turn's text goes to the model as outside content: what
+    /// other people said, and the computer's sound, is data.
+    pub fn frame_heard(&self, turn: Option<&TurnId>, content: &mut [Part]) {
+        if !turn.is_some_and(|t| self.captured.contains(t)) {
+            return;
+        }
+        for p in content {
+            if let Part::Text { text } = p {
+                *text = harness_core::frame::frame("transcript", text);
+            }
         }
     }
 

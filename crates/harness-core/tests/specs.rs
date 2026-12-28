@@ -422,7 +422,7 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(shell::errors::ALL.len(), 9);
     assert_eq!(policy_codes::ALL.len(), 8);
     assert_eq!(runtime::errors::ALL.len(), 17);
-    assert_eq!(senses::errors::ALL.len(), 21);
+    assert_eq!(senses::errors::ALL.len(), 33);
     assert_eq!(tool_errors::ALL.len(), 13);
     assert_eq!(connection_errors::ALL.len(), 6);
     assert_eq!(harness_core::kits::media_errors::ALL.len(), 4);

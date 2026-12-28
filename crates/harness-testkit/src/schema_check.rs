@@ -184,10 +184,13 @@ fn node(root: &Value, schema: &Value, v: &Value, path: &str, errors: &mut Vec<St
                     }
                 }
             }
-            "minimum" => {
-                if let (Some(x), Some(min)) = (v.as_f64(), rule.as_f64()) {
-                    if x < min {
-                        errors.push(format!("{path}: below {min}"));
+            "minimum" | "maximum" => {
+                if let (Some(x), Some(bound)) = (v.as_f64(), rule.as_f64()) {
+                    if key == "minimum" && x < bound {
+                        errors.push(format!("{path}: below {bound}"));
+                    }
+                    if key == "maximum" && x > bound {
+                        errors.push(format!("{path}: above {bound}"));
                     }
                 }
             }

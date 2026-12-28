@@ -29,24 +29,26 @@ impl Session {
     }
 
     fn claim_one(&mut self) {
-        let Some((content, context, memory)) = self.inbox.pop_front() else {
+        let Some((content, context, memory, mark)) = self.inbox.pop_front() else {
             self.out.push(Output::Idle);
             return;
         };
         let id = TurnId::new(self.next_id("trn"));
         self.turn = Some(Turn::open(id.clone(), self.now, None));
         // A helper takes no input from a caller: its turns are its task.
-        let cause = match self.cfg.preset.class {
-            SessionClass::Delegated => Cause::Delegate,
-            _ => Cause::User,
+        let cause = match (&mark, &self.cfg.preset.class) {
+            (Some(_), _) => Cause::Capture,
+            (None, SessionClass::Delegated) => Cause::Delegate,
+            (None, _) => Cause::User,
         };
+        let (capture, fresh) = mark.map_or((None, false), |(c, fresh)| (Some(c), fresh));
         self.emit(
             None,
             Event::TurnStart(TurnStart {
                 cause,
                 wake: None,
-                capture: None,
-                fresh: false,
+                capture,
+                fresh,
             }),
         );
         self.emit(

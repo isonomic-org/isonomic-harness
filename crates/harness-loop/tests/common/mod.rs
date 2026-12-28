@@ -5,6 +5,7 @@
 //! and checks the invariants every scenario must keep.
 #![allow(dead_code)]
 
+pub mod captures;
 pub mod specs;
 
 use harness_core::*;

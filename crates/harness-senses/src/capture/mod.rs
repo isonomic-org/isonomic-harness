@@ -7,9 +7,11 @@
 
 mod finish;
 mod gaps;
+mod memory;
 
 pub use finish::{CaptureTurn, Finish, Finished, Finisher, TranscriptFinisher, CAPTURE_TEXT_MAX};
 pub use gaps::GapMerger;
+pub use memory::{MemoryIndicator, Shown};
 
 use crate::SenseResult;
 use harness_core::capture::{CaptureKind, CaptureSource};

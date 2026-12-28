@@ -159,6 +159,7 @@ fn watch(d: &mut Driver, max_ms: u64) -> CaptureId {
         role: SpeechRole::Accurate,
         max_ms,
         by,
+        opened: Opened::default(),
     };
     let outs = d.send(Input::Capture(start));
     let id = outs.iter().find_map(|o| match o {

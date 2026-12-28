@@ -47,7 +47,8 @@ pub struct Session {
     pub(crate) findings: Vec<String>,
     pub(crate) counters: BTreeMap<&'static str, u32>,
     pub(crate) turn: Option<Turn>,
-    pub(crate) inbox: VecDeque<(Vec<Block>, Option<RequestContext>, Option<Placed>)>,
+    /// Waiting messages; a capture turn names its capture.
+    pub(crate) inbox: VecDeque<Queued>,
     /// A claim is running, and one asked for meanwhile is to follow it.
     pub(crate) claiming: bool,
     pub(crate) claim_again: bool,
@@ -63,11 +64,22 @@ pub struct Session {
     pub(crate) compact_mark: bool,
     /// The captures that listen, or whose text is not yet typed.
     pub(crate) captures: Vec<crate::capture::Capture>,
+    /// What follows a capture that ended well, by kind.
+    pub(crate) finishers: Vec<std::sync::Arc<dyn harness_senses::capture::Finisher>>,
     /// Engine notices held while a step is open (`notice.rs`).
     pub(crate) notices: Vec<Event>,
     /// Text notices waiting for the next reply step (`notice.rs`).
     pub(crate) queued: VecDeque<crate::notice::Notice>,
 }
+
+/// A message waiting for its turn: its content, context and memory, and
+/// for a capture turn its capture.
+pub(crate) type Queued = (
+    Vec<Block>,
+    Option<RequestContext>,
+    Option<Placed>,
+    crate::capture::Mark,
+);
 
 impl Session {
     /// A new session: `session.start`, then `system(preset)`.
@@ -223,7 +235,7 @@ impl Session {
                     self.out.push(Output::Refused(Refusal::Busy));
                     return std::mem::take(&mut self.out);
                 }
-                self.inbox.push_back((content, context, memory));
+                self.inbox.push_back((content, context, memory, None));
                 match self.turn.is_none() {
                     true => self.claim(),
                     false => self.moved_on(),
@@ -269,7 +281,8 @@ impl Session {
             Input::Notice(event) => self.notice(event),
             Input::TextNotice(n) => self.queue_notice(n),
             Input::Delegate { task } => {
-                self.inbox.push_back((vec![Block::text(task)], None, None));
+                self.inbox
+                    .push_back((vec![Block::text(task)], None, None, None));
                 if self.turn.is_none() {
                     self.claim();
                 }

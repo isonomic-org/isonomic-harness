@@ -43,6 +43,7 @@
     {"fixture": "senses-screen", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"},
     {"fixture": "senses-picture", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"},
     {"fixture": "senses-picture-vision", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"},
-    {"fixture": "senses-glance", "reason": "its turns carry what a desktop showed, which a re-run does not have; the request replay checks its requests and the host's screen tests drive the same turns"}
+    {"fixture": "senses-glance", "reason": "its turns carry what a desktop showed, which a re-run does not have; the request replay checks its requests and the host's screen tests drive the same turns"},
+    {"fixture": "senses-meeting", "reason": "its turn is started by a capture, from what a listener heard, never by a person's message; the request replay checks its request and the loop's and host's capture tests drive the same meeting"}
   ]
 }

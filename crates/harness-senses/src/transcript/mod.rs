@@ -359,11 +359,15 @@ impl Assembler {
     }
 }
 
-/// One line without control characters, ends trimmed, spaces folded.
+/// One line without control characters or characters that do not show
+/// (a zero-width or tag character hides nothing in a transcript), ends
+/// trimmed, spaces folded. What was heard is outside content: requests
+/// frame it, and the hidden characters go first, so none split inside a
+/// frame mark rejoins it.
 fn clean(text: &str) -> String {
     let kept: String = text
         .chars()
-        .filter(|c| c.is_whitespace() || !c.is_control())
+        .filter(|c| c.is_whitespace() || (!c.is_control() && harness_core::text::shows(*c)))
         .collect();
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }

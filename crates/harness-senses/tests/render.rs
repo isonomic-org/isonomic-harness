@@ -3,7 +3,8 @@
 
 //! A transcript written out: paragraphs, labels, times and gap lines.
 
-use harness_core::capture::{CaptureSource, GapReason};
+use harness_core::capture::{CaptureKind, CaptureSource, GapReason};
+use harness_core::Event;
 use harness_senses::transcript::render::*;
 
 fn seg(source: CaptureSource, start_ms: u64, end_ms: u64, text: &str) -> Segment {
@@ -112,4 +113,30 @@ fn render_joins_same_source_under_20s_and_600_characters() {
     ];
     assert_eq!(turns(&forced).len(), 1);
     assert_eq!(turns(&forced)[0], 0..2);
+}
+
+#[test]
+fn the_meeting_fixture_holds_what_its_finisher_writes() {
+    use harness_senses::capture::{Finish, Finished, Finisher, TranscriptFinisher};
+    let events = harness_testkit::fixtures::senses_meeting().events;
+    let id = harness_core::CaptureId::from("cap_0001");
+    let end = events.iter().find_map(|e| match &e.event {
+        Event::CaptureEnd(end) => Some(end.clone()),
+        _ => None,
+    });
+    let (segments, gaps) = from_log(&events, &id);
+    let done = Finished {
+        capture: &id,
+        kind: &CaptureKind::Meeting,
+        end: &end.unwrap(),
+        segments: &segments,
+        gaps: &gaps,
+        language: "en",
+        notes: Some("Travel is over budget."),
+        title: Some("Weekly sync"),
+    };
+    let Ok(Finish::Turn(turn)) = TranscriptFinisher.finish(&done) else {
+        panic!("a turn")
+    };
+    assert_eq!(turn.text, harness_testkit::fixtures::MEETING_TURN_TEXT);
 }

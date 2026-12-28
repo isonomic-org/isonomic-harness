@@ -48,6 +48,7 @@
 //! | senses-picture | Pictures of a window and of a region, a click at a point of a picture, a picture the same as before, for a model that reads no images |
 //! | senses-picture-vision | The same session for a model that reads images: its reply steps say so (revision 12) |
 //! | senses-glance | The screen in the context on ask: a cut part with a hidden key, the same screen in two lines, a View's input left without it, a glance that timed out, a screen watch of five glances (revision 13) |
+//! | senses-meeting | A meeting of the microphone and a call app's sound with a lost second and a pause, stopped with notes: one capture turn whose reply only sums it up (revision 14) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -86,6 +87,7 @@ mod retry_overflow;
 mod rewind;
 mod script;
 mod senses_glance;
+mod senses_meeting;
 mod senses_picture;
 mod senses_screen;
 pub mod session_search;
@@ -176,6 +178,7 @@ pub fn all() -> Vec<Fixture> {
         senses_picture(),
         senses_picture_vision(),
         senses_glance(),
+        senses_meeting(),
     ]
 }
 
@@ -525,6 +528,18 @@ pub fn senses_glance() -> Fixture {
         events: senses_glance::record(),
     }
 }
+
+/// senses-meeting.
+pub fn senses_meeting() -> Fixture {
+    Fixture {
+        name: "senses-meeting",
+        committed: true,
+        events: senses_meeting::record(),
+    }
+}
+
+/// The text the meeting of `senses-meeting` hands its capture turn.
+pub const MEETING_TURN_TEXT: &str = senses_meeting::TURN_TEXT;
 
 /// senses-picture-vision.
 pub fn senses_picture_vision() -> Fixture {

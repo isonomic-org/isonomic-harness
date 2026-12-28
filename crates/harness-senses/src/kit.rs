@@ -3,6 +3,7 @@
 
 //! The senses as a kit: registered with the host once, like the tool kits.
 
+use crate::capture::Indicator;
 use crate::{Listener, TextSink};
 use harness_core::future::BoxFuture;
 use harness_core::{AppId, SessionClass, SessionId};
@@ -15,13 +16,28 @@ use std::sync::Arc;
 pub struct SensesKit {
     listener: Arc<dyn Listener>,
     sink: Option<Arc<dyn TextSink>>,
+    indicator: Option<Arc<dyn Indicator>>,
 }
 
 impl SensesKit {
-    /// A kit over the engine's listener, and its sink where it can type
-    /// into other apps: without one no dictation starts.
-    pub fn new(listener: Arc<dyn Listener>, sink: Option<Arc<dyn TextSink>>) -> Arc<Self> {
-        Arc::new(SensesKit { listener, sink })
+    /// A kit over the engine's listener, its sink where it can type into
+    /// other apps (without one no dictation starts), and the mark a person
+    /// sees while it listens (without one nothing listens).
+    pub fn new(
+        listener: Arc<dyn Listener>,
+        sink: Option<Arc<dyn TextSink>>,
+        indicator: Option<Arc<dyn Indicator>>,
+    ) -> Arc<Self> {
+        Arc::new(SensesKit {
+            listener,
+            sink,
+            indicator,
+        })
+    }
+
+    /// The mark a person sees while it listens.
+    pub fn indicator(&self) -> Option<&Arc<dyn Indicator>> {
+        self.indicator.as_ref()
     }
 
     /// What listens.

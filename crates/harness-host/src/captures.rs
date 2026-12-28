@@ -11,7 +11,7 @@ use crate::host::{Host, Inner, Slot};
 use crate::traits::CancelToken;
 use crate::types::*;
 use crate::user_actions::Target;
-use harness_core::capture::{CaptureKind, CaptureSource};
+use harness_core::capture::CaptureKind;
 use harness_core::future::BoxFuture;
 use harness_core::senses::errors;
 use harness_core::*;
@@ -19,16 +19,19 @@ use harness_loop::{
     CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, Input as LoopInput, Output,
 };
 use harness_policy::capture::{judge, longest, needs, CaptureRequest};
-use harness_senses::transcript::{Source, Term};
-use harness_senses::{
-    Focus, ListenSpec, Listener, SenseError, SenseResult, SensesKit, SpeechRole, TextSink,
-};
+use harness_senses::capture::{indicator_key, Indicator, IndicatorKey};
+use harness_senses::listener::partials_allowed;
+use harness_senses::{Focus, Listener, SenseError, SenseResult, SensesKit, TextSink};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 
+mod check;
+mod control;
 mod listening;
+mod start;
 mod watch;
 
+pub use control::StopInput;
 use listening::{listening, Reply};
 pub(crate) use watch::Gate;
 
@@ -39,6 +42,7 @@ const FOCUS_AT_START_MS: u64 = 2_000;
 pub(crate) struct Senses {
     listener: Arc<dyn Listener>,
     sink: Option<Arc<dyn TextSink>>,
+    indicator: Option<Arc<dyn Indicator>>,
     taken: AtomicBool,
 }
 
@@ -51,6 +55,7 @@ impl Senses {
         Some(Arc::new(Senses {
             listener: kit.listener().clone(),
             sink: kit.sink().cloned(),
+            indicator: kit.indicator().cloned(),
             taken: AtomicBool::new(false),
         }))
     }
@@ -72,6 +77,11 @@ impl Drop for Hold {
     }
 }
 
+/// No senses kit: nothing listens.
+fn off() -> SenseError {
+    unavailable("Recording is not available.")
+}
+
 fn unavailable(message: &str) -> SenseError {
     SenseError::new(errors::SENSES_UNAVAILABLE, message)
 }
@@ -86,46 +96,6 @@ fn failed(e: SenseError) -> HostError {
 fn unknown() -> HostError {
     let gone = SenseError::new(errors::CAPTURE_UNKNOWN, "No such recording is running.");
     failed(gone)
-}
-
-/// The most of the person's own words a capture takes, the most ways one
-/// may sound, and the longest of either.
-const MAX_TERMS: usize = 200;
-const MAX_SOUNDS: usize = 10;
-const MAX_TERM_CHARS: usize = 40;
-/// The longest language tag, in bytes.
-const MAX_LANGUAGE: usize = 35;
-
-/// What was asked for, within its bounds.
-fn checked(mut spec: CaptureSpec) -> Result<CaptureSpec, HostError> {
-    let long = |t: &Term| {
-        let mut all = t.sounds_like.iter().chain([&t.written]);
-        t.sounds_like.len() > MAX_SOUNDS || all.any(|w| w.chars().count() > MAX_TERM_CHARS)
-    };
-    if spec.vocabulary.len() > MAX_TERMS || spec.vocabulary.iter().any(long) {
-        let why =
-            format!("At most {MAX_TERMS} words of at most {MAX_TERM_CHARS} characters, each with at most {MAX_SOUNDS} ways it sounds.");
-        return Err(HostError::InvalidInput(why));
-    }
-    if spec
-        .language
-        .as_ref()
-        .is_some_and(|l| l.len() > MAX_LANGUAGE)
-    {
-        return Err(HostError::InvalidInput(
-            "That is not a language tag.".into(),
-        ));
-    }
-    spec.title = spec.title.map(crate::titles::titled).transpose()?;
-    Ok(spec)
-}
-
-fn heard_from(source: &CaptureSource) -> Option<Source> {
-    match source {
-        CaptureSource::Mic => Some(Source::Mic),
-        CaptureSource::System => Some(Source::System),
-        _ => None,
-    }
 }
 
 /// The app's own permission for each of `scopes` stands, without asking.
@@ -185,9 +155,16 @@ impl Inner {
             return self.start_watch(caller, slot, spec, token).await;
         }
         let senses = self.senses.as_ref();
-        let senses = senses.ok_or_else(|| failed(unavailable("Recording is not available.")))?;
-        let spec = checked(spec)?;
+        let senses = senses.ok_or_else(|| failed(off()))?;
+        let (spec, vocabulary_cut) = check::check(spec)?;
+        let mark = senses.indicator.clone();
+        let mark =
+            mark.ok_or_else(|| failed(unavailable("The recording mark cannot be shown.")))?;
+        let status = senses.listener.status();
+        start::allowed(&spec, &status).map_err(failed)?;
+        let roles = senses.listener.roles();
         let settings = &slot.cfg.preset.capture;
+        let chosen = start::role(&spec, &settings.roles, &roles).map_err(failed)?;
         let request = CaptureRequest {
             caller: &caller.scope,
             owner: &slot.app,
@@ -214,45 +191,32 @@ impl Inner {
             let why = "Another recording is running.";
             failed(SenseError::new(errors::CAPTURE_BUSY, why))
         })?;
-        let has = senses.listener.roles();
-        let served = |r: &SpeechRole| has.iter().any(|i| i.role == *r);
-        let role = match spec.role {
-            Some(role) => Some(role).filter(served),
-            None => {
-                let mut wanted = settings.roles.iter();
-                wanted.find_map(|r| SpeechRole::named(r).filter(served))
-            }
-        };
-        let role = role.ok_or_else(|| {
-            let none = "No speech model is installed for this.";
-            failed(SenseError::new(errors::SPEECH_NO_MODEL, none))
-        })?;
         if spec.kind == CaptureKind::Dictation {
             self.can_type(senses).await.map_err(failed)?;
         }
         let max_ms = longest(&spec.kind).min(settings.max_ms.unwrap_or(u64::MAX));
-        let mut listen = ListenSpec {
-            session: slot.id.clone(),
-            capture: CaptureId::from(""),
-            sources: spec.sources.iter().filter_map(heard_from).collect(),
-            role,
-            language: spec.language.clone(),
-            vocabulary: spec.vocabulary.clone(),
-            partials: has.iter().any(|r| r.role == role && r.partials),
-            echo_cancel: harness_senses::audio::echo_default(None, &spec.kind),
-            kind: spec.kind.clone(),
-            device: None,
-            start_percent: 50,
-            end_percent: 35,
-            tail_ms: (200, 600),
-            scope: harness_senses::listener::SystemScope::All,
+        let partials = {
+            let model = &slot.cfg.preset.model.id;
+            let caps = self.deps.model.caps(model);
+            let offer = harness_core::offer::offer(slot.cfg.profile.as_ref(), model, caps.tools);
+            let info = roles.iter().find(|r| r.role == chosen.role);
+            info.is_some_and(|r| partials_allowed(settings.partials, offer.partials, r))
         };
+        let role = chosen.role;
+        let (mut listen, opened) =
+            start::listen_spec(&slot.id, &spec, (chosen, partials), settings, &status);
+        let opened = harness_loop::Opened {
+            vocabulary_cut,
+            ..opened
+        };
+        let key = indicator_key(&spec.sources, false);
         // The log says that a capture started before anything listens.
         let start = CaptureInput::Start {
             spec,
             role,
             max_ms,
             by: caller.decider(),
+            opened,
         };
         if self.closed(slot) {
             return Err(failed(closed()));
@@ -267,6 +231,15 @@ impl Inner {
         });
         let (id, seq) = started.ok_or(HostError::SessionFailed)?;
         listen.capture = id.clone();
+        // Nothing listens unseen: a mark that cannot be shown ends it.
+        if let Err(e) = mark.set(&slot.id, &id, key).await {
+            let fail = CaptureInput::Fail {
+                capture: id,
+                error: e.clone().into(),
+            };
+            self.apply(slot, LoopInput::Capture(fail)).await;
+            return Err(failed(e));
+        }
         let token = CancelToken::new();
         lock(&slot.captures).insert(id.clone(), token.clone());
         // What closes or ends the session looks for its captures after it
@@ -303,9 +276,17 @@ impl Inner {
             return;
         }
         if cancel {
-            // The task drops the stream, which cancels the capture.
+            // The task drops the stream; the listener is told too, and
+            // drops what it holds.
             if let Some(token) = lock(&slot.captures).remove(&capture) {
                 token.cancel();
+                if let Some(senses) = self.senses.clone() {
+                    let id = slot.id.clone();
+                    self.deps.spawner.spawn(Box::pin(async move {
+                        let cancel = async { senses.listener.cancel(&id, &capture).await };
+                        let _ = CatchUnwind(Box::pin(cancel)).await;
+                    }));
+                }
             }
             return;
         }
@@ -335,6 +316,32 @@ impl Inner {
     }
 
     /// Nothing starts in the session any more.
+    /// Show the mark of a capture as the loop says, or take it away. A
+    /// mark that cannot be shown ends the capture: nothing listens unseen.
+    pub(crate) fn indicate(
+        self: &Arc<Self>,
+        slot: &Arc<Slot>,
+        capture: CaptureId,
+        key: Option<IndicatorKey>,
+    ) {
+        let Some(mark) = self.senses.as_ref().and_then(|s| s.indicator.clone()) else {
+            return;
+        };
+        let (me, s) = (self.clone(), slot.clone());
+        self.deps.spawner.spawn(Box::pin(async move {
+            let Some(key) = key else {
+                return mark.clear(&s.id, &capture).await;
+            };
+            if let Err(e) = mark.set(&s.id, &capture, key).await {
+                let fail = CaptureInput::Fail {
+                    capture,
+                    error: e.into(),
+                };
+                me.apply(&s, LoopInput::Capture(fail)).await;
+            }
+        }));
+    }
+
     fn closed(&self, slot: &Slot) -> bool {
         self.stopping.load(SeqCst) || slot.purged.load(SeqCst) || lock(&slot.meta).archived
     }
@@ -449,44 +456,5 @@ impl Host {
             let slot = me.load(&caller, &session).await?;
             me.start_capture(&caller, &slot, spec, user_action).await
         })
-    }
-
-    /// Stop a capture: what was already said is still written down, and a
-    /// dictation is typed where the person is now. `discard` throws it
-    /// away: nothing more is written down or typed. For those who may start
-    /// one; it needs no token, since stopping is always safe.
-    pub fn stop_capture(
-        &self,
-        caller: &Caller,
-        session: &SessionId,
-        capture: &CaptureId,
-        discard: bool,
-    ) -> BoxFuture<'_, Result<(), HostError>> {
-        let (me, caller, session) = (self.0.clone(), caller.clone(), session.clone());
-        let capture = capture.clone();
-        Box::pin(async move {
-            let slot = me.load(&caller, &session).await?;
-            if harness_policy::may_answer(&caller.scope, &slot.app).is_err() {
-                let why = "This app may not stop this recording.";
-                return Err(failed(SenseError::new(errors::CAPTURE_CALLER, why)));
-            }
-            let stop = CaptureInput::Stop { capture, discard };
-            let outs = me.apply(&slot, LoopInput::Capture(stop)).await;
-            match refused(&outs) {
-                true => Err(unknown()),
-                false => Ok(()),
-            }
-        })
-    }
-
-    /// The captures that listen, or whose text is being typed: the caller's
-    /// own app's, or every app's for the shell.
-    pub fn list_captures(&self, caller: &Caller) -> Vec<CaptureInfo> {
-        let slots: Vec<Arc<Slot>> = lock(&self.0.state).sessions.values().cloned().collect();
-        slots
-            .iter()
-            .filter(|s| caller.scope.sees(&s.app))
-            .flat_map(|s| lock(&s.lp).captures())
-            .collect()
     }
 }

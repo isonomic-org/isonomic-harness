@@ -183,6 +183,15 @@ pub enum Output {
         /// [`CaptureInput::Focused`](crate::CaptureInput::Focused).
         focus: bool,
     },
+    /// Show (`Some`) or take away the mark a person sees while a capture
+    /// runs. The host shows it before the listener starts; the loop changes
+    /// it on a pause, a resume and a wake, and takes it away at the end.
+    Indicator {
+        /// The capture.
+        capture: CaptureId,
+        /// What it says; `None` takes it away.
+        key: Option<harness_senses::capture::IndicatorKey>,
+    },
     /// Type a dictation's text there, if the person is still there: ask
     /// [`CaptureInput::Typing`](crate::CaptureInput::Typing) right before,
     /// and answer with

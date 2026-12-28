@@ -117,6 +117,15 @@ impl Listener for Ear {
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
         self.0.forget(sessions)
     }
+    fn status(&self) -> harness_senses::listener::ListenerStatus {
+        self.0.status()
+    }
+    fn pause<'a>(&'a self, s: &'a SessionId, c: &'a CaptureId) -> BoxFuture<'a, SenseResult<()>> {
+        self.0.pause(s, c)
+    }
+    fn resume<'a>(&'a self, s: &'a SessionId, c: &'a CaptureId) -> BoxFuture<'a, SenseResult<()>> {
+        self.0.resume(s, c)
+    }
 }
 
 struct Hand(Arc<ScriptedSink>, Arc<Faults>);
@@ -209,6 +218,7 @@ pub struct Bench {
     pub app: Caller,
     pub s: SessionId,
     pub faults: Arc<Faults>,
+    pub mark: Arc<harness_senses::capture::MemoryIndicator>,
 }
 
 pub fn scope(kind: ScopeKind, id: &str) -> access::Scope {
@@ -221,6 +231,10 @@ pub fn scope(kind: ScopeKind, id: &str) -> access::Scope {
 
 pub fn mic() -> access::Scope {
     scope(ScopeKind::Audio, "mic")
+}
+
+pub fn system() -> access::Scope {
+    scope(ScopeKind::Audio, "system")
 }
 
 pub fn cursor() -> access::Scope {
@@ -253,6 +267,16 @@ pub fn dictation() -> CaptureSpec {
     }
 }
 
+/// A meeting that hears the microphone and the computer.
+pub fn meeting() -> CaptureSpec {
+    CaptureSpec {
+        kind: CaptureKind::Meeting,
+        sources: vec![CaptureSource::Mic, CaptureSource::System],
+        title: Some("Weekly".into()),
+        ..dictation()
+    }
+}
+
 pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
     let ear = Arc::new(ear);
     let hand = Arc::new(ScriptedSink::new(Target::Field(Style::Sentences)));
@@ -261,11 +285,17 @@ pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
     let typing = sink.then(|| Arc::new(typing) as Arc<dyn TextSink>);
     let hears = Arc::new(Ear(ear.clone(), faults.clone()));
     let disk = faults.clone();
+    let mark = Arc::new(harness_senses::capture::MemoryIndicator::new());
+    let shows = mark.clone() as Arc<dyn harness_senses::capture::Indicator>;
     let m = MemoryHost::builder()
-        .kit(SensesKit::new(hears, typing))
+        .kit(SensesKit::new(hears, typing, Some(shows)))
         .store_over(|store| Arc::new(Disk(store, disk)))
         .build();
     let app = m.caller(&m.app_token("voice", AppKind::FirstParty));
+    if preset == "meeting" {
+        let text = "id = \"meeting\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"Help.\"\n[model]\nid = \"test:scripted\"\n[tools]\nallow = []\n[limits]\ntokens = 400000\nsteps = 48\nwall_ms = 600000\n[capture]\nkinds = [\"dictation\", \"voice_input\", \"meeting\"]\n[post_turn]\ntitle = \"off\"\n";
+        m.block_on(m.host.put_preset(&app, text.into())).unwrap();
+    }
     let made = m
         .host
         .create_session(&app, &preset.into(), Default::default());
@@ -277,6 +307,7 @@ pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
         app,
         s,
         faults,
+        mark,
     };
     b.grant(mic(), Effect::ReadsPrivateData);
     b.grant(cursor(), Effect::ModifiesData);
@@ -320,6 +351,21 @@ impl Bench {
         Some(self.m.capture_action(&self.app, &self.s, kind, &mic))
     }
 
+    /// A token for a capture of `spec`'s kind and sources.
+    pub fn token_for(&self, spec: &CaptureSpec) -> Option<UserActionToken> {
+        let (kind, sources) = (spec.kind.clone(), &spec.sources);
+        Some(self.m.capture_action(&self.app, &self.s, kind, sources))
+    }
+
+    /// Start a meeting of the microphone and the computer, with its token.
+    pub fn start_meeting(&self) -> Result<CaptureId, HostError> {
+        self.grant(system(), Effect::ReadsPrivateData);
+        let token = self.token_for(&meeting());
+        let host = &self.m.host;
+        self.m
+            .block_on(host.start_capture(&self.app, &self.s, meeting(), token))
+    }
+
     pub fn start_with(&self, token: Option<UserActionToken>) -> Result<CaptureId, HostError> {
         let host = &self.m.host;
         self.m
@@ -351,7 +397,7 @@ impl Bench {
     pub fn stop(&self, id: &CaptureId, discard: bool) -> Result<(), HostError> {
         let host = &self.m.host;
         self.m
-            .block_on(host.stop_capture(&self.app, &self.s, id, discard))
+            .block_on(host.stop_capture(&self.app, &self.s, id, stopped(discard)))
     }
 
     pub fn hear(&self, heard: Heard) {
@@ -396,4 +442,17 @@ impl Bench {
         assert_eq!(self.open(), 0);
         self.start().expect("the next capture starts");
     }
+}
+
+/// A stop that keeps the capture, or throws it away.
+pub fn stopped(discard: bool) -> StopInput {
+    StopInput {
+        notes: None,
+        discard,
+    }
+}
+
+/// A stop that throws the capture away.
+pub fn discarded() -> StopInput {
+    stopped(true)
 }

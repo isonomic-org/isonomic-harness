@@ -160,6 +160,7 @@ impl Live {
                         *text = harness_core::block::attachment_line(name, a);
                     }
                 }
+                g.frame_heard(e.turn.as_ref(), &mut content);
                 let i = self.add(Role::User, content, e.turn.clone());
                 if let Some(t) = &e.turn {
                     self.turn_user.insert(t.clone(), i);

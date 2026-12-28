@@ -4,9 +4,9 @@
 //! A listener that hears what a test tells it to.
 
 use super::{EndReason, FileAsk, FileText, Heard, InputDevice, ListenSpec, Listener};
-use super::{ListenerStatus, RoleInfo, SpeechRole};
+use super::{ListenerStatus, Permission, RoleInfo, Route, SpeechRole};
 use crate::{SenseError, SenseResult};
-use harness_core::capture::GapReason;
+use harness_core::capture::{GapReason, SystemPath};
 use harness_core::future::{ready, BoxFuture, BoxStream, Stream};
 use harness_core::senses::errors;
 use harness_core::{CallId, CaptureId, SessionId};
@@ -24,12 +24,14 @@ pub struct ScriptedListener {
     tail: Vec<Heard>,
     roles: Vec<RoleInfo>,
     inputs: Vec<InputDevice>,
-    status: ListenerStatus,
+    status: Option<ListenerStatus>,
     inner: Arc<Mutex<Inner>>,
 }
 
 #[derive(Default)]
 struct Inner {
+    /// The calls made, by name, in order.
+    calls: Vec<&'static str>,
     specs: Vec<ListenSpec>,
     refuse: Option<SenseError>,
     now: Option<(SessionId, CaptureId, Arc<Line>)>,
@@ -150,9 +152,10 @@ impl ScriptedListener {
         }
     }
 
-    /// What `status` answers.
+    /// What `status` answers; by default everything is allowed and the
+    /// computer's sound is read by a tap.
     pub fn with_status(mut self, status: ListenerStatus) -> Self {
-        self.status = status;
+        self.status = Some(status);
         self
     }
 
@@ -202,7 +205,13 @@ impl ScriptedListener {
         }
     }
 
-    /// Every spec a capture started with, in order.
+    /// The trait's calls, by name (`start`, `stop`, `cancel`, `roles`,
+    /// `pause`, `resume`, `transcribe_file`), in order.
+    pub fn calls(&self) -> Vec<&'static str> {
+        lock(&self.inner).calls.clone()
+    }
+
+    /// The specs of every start, in order.
     pub fn specs(&self) -> Vec<ListenSpec> {
         lock(&self.inner).specs.clone()
     }
@@ -217,6 +226,7 @@ impl ScriptedListener {
 impl Listener for ScriptedListener {
     fn start(&self, spec: ListenSpec) -> BoxFuture<'_, SenseResult<BoxStream<'static, Heard>>> {
         let mut inner = lock(&self.inner);
+        inner.calls.push("start");
         if inner.now.is_some() {
             let busy = SenseError::new(errors::CAPTURE_BUSY, "Another capture is listening.");
             return ready(Err(busy));
@@ -240,6 +250,7 @@ impl Listener for ScriptedListener {
     }
 
     fn stop<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
+        lock(&self.inner).calls.push("stop");
         if let Some(line) = self.line(|s, c| s == session && c == capture) {
             line.push(self.tail.iter().cloned());
             line.push([Heard::Ended(EndReason::Stopped)]);
@@ -248,6 +259,7 @@ impl Listener for ScriptedListener {
     }
 
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
+        lock(&self.inner).calls.push("cancel");
         if let Some(line) = self.line(|s, c| s == session && c == capture) {
             line.cut(EndReason::Cancelled);
         }
@@ -255,6 +267,7 @@ impl Listener for ScriptedListener {
     }
 
     fn roles(&self) -> Vec<RoleInfo> {
+        lock(&self.inner).calls.push("roles");
         self.roles.clone()
     }
 
@@ -263,7 +276,15 @@ impl Listener for ScriptedListener {
     }
 
     fn status(&self) -> ListenerStatus {
-        self.status.clone()
+        // Unless told otherwise, everything is allowed and the computer's
+        // sound is read by a tap.
+        self.status.clone().unwrap_or(ListenerStatus {
+            microphone: Permission::Granted,
+            system_audio: Some(SystemPath::Tap),
+            system_permission: Permission::Granted,
+            route: Route::Unknown,
+            call_app: None,
+        })
     }
 
     fn pause<'a>(
@@ -271,6 +292,7 @@ impl Listener for ScriptedListener {
         session: &'a SessionId,
         capture: &'a CaptureId,
     ) -> BoxFuture<'a, SenseResult<()>> {
+        lock(&self.inner).calls.push("pause");
         let found = self.line(|s, c| s == session && c == capture).is_some();
         ready(found.then_some(()).ok_or_else(not_open))
     }
@@ -280,6 +302,7 @@ impl Listener for ScriptedListener {
         session: &'a SessionId,
         capture: &'a CaptureId,
     ) -> BoxFuture<'a, SenseResult<()>> {
+        lock(&self.inner).calls.push("resume");
         let Some(line) = self.line(|s, c| s == session && c == capture) else {
             return ready(Err(not_open()));
         };
@@ -300,6 +323,7 @@ impl Listener for ScriptedListener {
             let id = (ask.session.clone(), ask.call.clone());
             {
                 let mut inner = lock(&me);
+                inner.calls.push("transcribe_file");
                 inner.asked.push(ask.clone());
                 if inner.waiting.len() >= 4 {
                     let why =

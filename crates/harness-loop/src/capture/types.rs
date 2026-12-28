@@ -5,6 +5,7 @@
 
 use harness_core::capture::*;
 use harness_core::*;
+use harness_senses::listener::ListenInfo;
 use harness_senses::transcript::Term;
 use harness_senses::{Focus, Heard, Inserted, SenseError, SpeechRole};
 
@@ -41,6 +42,8 @@ pub enum CaptureInput {
         max_ms: u64,
         /// Who started it.
         by: Decider,
+        /// What the listener opened.
+        opened: Opened,
     },
     /// It heard something.
     Heard {
@@ -55,6 +58,24 @@ pub enum CaptureInput {
         capture: CaptureId,
         /// Throw it away.
         discard: bool,
+        /// What the person typed beside it, for its finish.
+        notes: Option<String>,
+    },
+    /// The listener, the indicator or the helper broke: the capture ends
+    /// failed at once and its finish does not run.
+    Fail {
+        /// The capture.
+        capture: CaptureId,
+        /// What broke.
+        error: ErrorInfo,
+    },
+    /// Run the finish of an ended capture again: a capture turn with its
+    /// transcript, read from the log.
+    Finish {
+        /// The capture.
+        capture: CaptureId,
+        /// What the person typed beside it.
+        notes: Option<String>,
     },
     /// A permission it needs is gone.
     Revoked {
@@ -84,8 +105,10 @@ pub enum CaptureInput {
     /// End every capture of the session as interrupted: the session is
     /// archived, or the engine stops.
     Interrupt,
-    /// A screen watch is paused until this time, or resumed with `None`.
-    /// Not an event: the pauses' sum goes in its `capture.end`.
+    /// A screen watch or a meeting is paused until this time, or resumed
+    /// with `None`. A watch's pauses are not events: their sum goes in its
+    /// `capture.end`. A meeting's pause is written as a `capture.gap` when
+    /// it ends; one that reaches its time stops the meeting at its limit.
     Paused {
         /// The capture.
         capture: CaptureId,
@@ -118,6 +141,19 @@ pub enum CapturePhase {
     Transcribing,
     /// Its text is being typed.
     Inserting,
+    /// A meeting is paused.
+    Paused,
+}
+
+/// What a listener opened, as the host learnt it at the start.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Opened {
+    /// The microphone, device and system path.
+    pub info: ListenInfo,
+    /// The machine's speech model is slow.
+    pub slow: bool,
+    /// The vocabulary was cut to its limits.
+    pub vocabulary_cut: bool,
 }
 
 /// Live news of a capture. Never stored, and lost when a subscriber is
@@ -138,6 +174,10 @@ pub struct CaptureDelta {
     pub partial: Option<String>,
     /// What the capture does from now on.
     pub phase: Option<CapturePhase>,
+    /// Something is wrong with the sound of `source`.
+    pub trouble: Option<Trouble>,
+    /// How far behind the speech model is.
+    pub queued_ms: Option<u32>,
 }
 
 /// An open capture, as a list shows it.

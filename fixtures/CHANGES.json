@@ -74,6 +74,7 @@
     {"fixture": "senses-picture-vision", "digest": "28f5778166749dda", "release": "0.1.0", "reason": "computer: a picture's attachment text is escaped and starts with the line of what was read from the screen; requests frame it"},
     {"fixture": "senses-screen", "digest": "a795d38e62879448", "release": "0.1.0", "reason": "computer: the blocked key and the latched click share a reply with the call before them, and the texts are shorter, so the file stays under 20,480 bytes"},
     {"fixture": "senses-glance", "digest": "887f44d57c46bb32", "release": "0.1.0", "reason": "screen: new: the screen in the context on ask, the same screen in two lines, a skipped and a failed glance, a screen watch (schema revision 13)"},
-    {"fixture": "senses-glance", "digest": "bfa7d0122581a458", "release": "0.1.0", "reason": "screen: the App: line quotes the app's name, and the part's text is defused as framed outside content is"}
+    {"fixture": "senses-glance", "digest": "bfa7d0122581a458", "release": "0.1.0", "reason": "screen: the App: line quotes the app's name, and the part's text is defused as framed outside content is"},
+    {"fixture": "senses-meeting", "digest": "0ea9e3525731d362", "release": "0.1.0", "reason": "audio: new: a meeting of the microphone and a call app's sound with a lost and a paused gap, stopped with notes, and its capture turn (schema revision 14)"}
   ]
 }

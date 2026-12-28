@@ -45,6 +45,12 @@ pub enum Target {
         /// What it listens to.
         sources: Vec<CaptureSource>,
     },
+    /// Resuming this paused capture of the session (`Host::resume_capture`),
+    /// for [`CAPTURE_TOKEN_MS`]: listening again takes the person's hand.
+    Resume {
+        /// The capture.
+        capture: CaptureId,
+    },
     /// Deciding a pending approval as its card showed it: the digest is
     /// `harness_policy::token::approval_digest` of the request, its tool
     /// and its input. The host verifies a decision with this target; a
@@ -128,7 +134,7 @@ impl Target {
             Target::Approval(_) | Target::Question(_) | Target::Shown { .. } => {
                 Some(APPROVAL_TOKEN_MS)
             }
-            Target::Capture { .. } => Some(CAPTURE_TOKEN_MS),
+            Target::Capture { .. } | Target::Resume { .. } => Some(CAPTURE_TOKEN_MS),
             Target::Rewind { .. } | Target::RewindUndo { .. } | Target::Undo { .. } => {
                 Some(REWIND_TOKEN_MS)
             }
@@ -235,7 +241,9 @@ impl UserActions {
         live.retain(|_, b| match (b.until, now) {
             (None, _) => true,
             (Some(until), Some(now)) => until > now,
-            (Some(until), None) => until > 0 && !matches!(b.target, Target::Capture { .. }),
+            (Some(until), None) => {
+                until > 0 && !matches!(b.target, Target::Capture { .. } | Target::Resume { .. })
+            }
         });
         live.retain(|_, b| {
             self.lookup(&b.session, &b.target)

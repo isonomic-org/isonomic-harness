@@ -109,6 +109,7 @@ impl HistoryView {
                 again
             }
             Event::TurnStart(t) => {
+                self.globals.take(event);
                 if let Some(turn) = &event.turn {
                     let cont = t.cause == Cause::Continue;
                     self.newest_turn = Some((turn.clone(), cont, false));

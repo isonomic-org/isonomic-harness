@@ -377,6 +377,7 @@ impl Inner {
                 focus,
             } => self.stop_listening(slot, capture, cancel, focus),
             Output::Deliver { capture, text, at } => self.deliver(slot, capture, text, at),
+            Output::Indicator { capture, key } => self.indicate(slot, capture, key),
             Output::Report(r) => crate::wake::report(slot, r, None),
             Output::Wake { at } => crate::wake::wake(self, slot, at),
             Output::Event(_) | Output::Refused(_) | Output::Idle => {}
