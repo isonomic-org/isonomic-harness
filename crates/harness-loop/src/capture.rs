@@ -359,7 +359,7 @@ impl Session {
             _ => None,
         };
         self.emit_apart(Event::CaptureDelivered(CaptureDelivered {
-            capture: c.id,
+            capture: c.id.clone(),
             app,
             method: None,
             chars: Some(0),
@@ -367,6 +367,7 @@ impl Session {
             polish: None,
             text: None,
             error: None,
+            ..CaptureDelivered::new(c.id.clone(), DeliveryOutcome::Refused)
         }));
     }
 

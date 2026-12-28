@@ -31,14 +31,15 @@ pub(super) fn untyped(
         _ => DeliveryOutcome::Empty,
     };
     CaptureDelivered {
-        capture,
+        capture: capture.clone(),
         app,
         method: None,
         chars: (outcome != DeliveryOutcome::Unknown).then_some(0),
-        outcome,
+        outcome: outcome.clone(),
         polish: (!blank).then_some(Polish::Rules),
         text: (!blank).then_some(text),
         error: error.filter(|_| !blank),
+        ..CaptureDelivered::new(capture, outcome)
     }
 }
 

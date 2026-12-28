@@ -7,7 +7,8 @@
 //! saw. One JSON object per event: the envelope (`session`, `seq`, `at`,
 //! `turn`, `step`), then `type`, then the payload fields.
 
-use crate::capture::{CaptureDelivered, CaptureEnd, CaptureGap, CaptureStart, Transcript};
+use crate::capture::Transcript;
+use crate::capture::{CaptureDelivered, CaptureEnd, CaptureGap, CaptureRedacted, CaptureStart};
 use crate::ids::{Millis, Seq, SessionId, StepId, TurnId};
 use crate::memory::MemoryEvent;
 use crate::value::Value;
@@ -123,6 +124,9 @@ pub enum Event {
     /// Where a dictation's text went (revision 3).
     #[serde(rename = "capture.delivered")]
     CaptureDelivered(CaptureDelivered),
+    /// The person removed a dictation's text (revision 15).
+    #[serde(rename = "capture.redacted")]
+    CaptureRedacted(CaptureRedacted),
     /// A process ended with no call waiting on it (revision 5).
     #[serde(rename = "process.ended")]
     ProcessEnded(crate::process::ProcessEnded),
@@ -176,6 +180,7 @@ pub const EVENT_TYPES: &[&str] = &[
     "capture.gap",
     "capture.end",
     "capture.delivered",
+    "capture.redacted",
     "process.ended",
     "process.stopped",
     "process.typed",
@@ -215,6 +220,7 @@ impl Event {
             Event::CaptureGap(_) => "capture.gap",
             Event::CaptureEnd(_) => "capture.end",
             Event::CaptureDelivered(_) => "capture.delivered",
+            Event::CaptureRedacted(_) => "capture.redacted",
             Event::ProcessEnded(_) => "process.ended",
             Event::ProcessStopped(_) => "process.stopped",
             Event::ProcessTyped(_) => "process.typed",

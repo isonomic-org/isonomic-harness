@@ -48,6 +48,9 @@ impl Capture {
             mic_modes: std::mem::take(&mut self.mic_modes),
             mic_modes_more: self.mic_modes_more,
             languages: self.assembler.languages(),
+            ready_ms: None,
+            empty: None,
+            evidence: None,
         }
     }
 }
@@ -129,7 +132,7 @@ impl Session {
         };
         let event = match result {
             Ok(done) => CaptureDelivered {
-                capture: c.id,
+                capture: c.id.clone(),
                 app: Some(done.app),
                 method: Some(done.method),
                 chars: Some(done.chars as u64),
@@ -137,6 +140,7 @@ impl Session {
                 polish: Some(Polish::Rules),
                 text: Some(handed.text),
                 error: None,
+                ..CaptureDelivered::new(c.id.clone(), DeliveryOutcome::Ok)
             },
             Err(e) => untyped(c.id, Some(handed.app), handed.text, Some(e.into())),
         };

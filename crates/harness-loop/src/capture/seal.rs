@@ -78,6 +78,9 @@ impl Session {
                     mic_modes: Vec::new(),
                     mic_modes_more: false,
                     languages: Vec::new(),
+                    ready_ms: None,
+                    empty: None,
+                    evidence: None,
                 }),
                 true => {
                     let language = s.language.as_deref().unwrap_or_default();

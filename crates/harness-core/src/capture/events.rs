@@ -230,6 +230,16 @@ pub struct CaptureEnd {
     /// Up to five languages heard, largest share first (revision 14).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub languages: Vec<LanguageShare>,
+    /// From the start to the microphone's first frame (revision 15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_ms: Option<u64>,
+    /// Why a dictation or voice input held nothing to type (revision 15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<EmptyReason>,
+    /// The language the text rules relied on, for a dictation or voice
+    /// input (revision 15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Evidence>,
 }
 
 impl CaptureEnd {
@@ -252,6 +262,9 @@ impl CaptureEnd {
             mic_modes: Vec::new(),
             mic_modes_more: false,
             languages: Vec::new(),
+            ready_ms: None,
+            empty: None,
+            evidence: None,
         }
     }
 
@@ -263,34 +276,9 @@ impl CaptureEnd {
             || !self.languages.is_empty()
             || self.dropped.is_some_and(|d| d.is_later())
     }
-}
 
-/// `capture.delivered`: where a dictation's text went. One for each
-/// dictation that ended `stopped` or `limit`, also when nothing was typed;
-/// written when the session is next read if the engine stopped first.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct CaptureDelivered {
-    /// The capture.
-    pub capture: CaptureId,
-    /// The app in front when the person stopped, where it is known.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<AppRef>,
-    /// How the text was put there; only when it was.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<InsertMethod>,
-    /// How many characters were put there, where that is known.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chars: Option<u64>,
-    /// What became of it.
-    pub outcome: DeliveryOutcome,
-    /// How it was cleaned up; absent when there was no text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub polish: Option<Polish>,
-    /// The text, cleaned up, for the person to copy; absent when there was
-    /// none, or when it is withheld from the log.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    /// Why it was not put there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<ErrorInfo>,
+    /// Whether it holds something of revision 15.
+    pub(crate) fn is_dictation(&self) -> bool {
+        self.ready_ms.is_some() || self.empty.is_some() || self.evidence.is_some()
+    }
 }

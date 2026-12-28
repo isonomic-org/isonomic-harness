@@ -77,6 +77,35 @@ pub mod errors {
     /// Some of the text may be there. Never try again by itself: the text
     /// could be there twice.
     pub const TYPING_UNFINISHED: &str = "typing.unfinished";
+    /// The sink already inserts for another capture and its queue of 4 is
+    /// full.
+    pub const TYPING_BUSY: &str = "typing.busy";
+    /// A key chord with no modifier.
+    pub const KEY_PLAIN: &str = "key.plain";
+    /// A key chord the system or every app keeps for itself.
+    pub const KEY_RESERVED: &str = "key.reserved";
+    /// More than three keys in a chord.
+    pub const KEY_TOO_MANY: &str = "key.too_many";
+    /// Two bindings are equal, or one modifier-only binding is a prefix of
+    /// another.
+    pub const KEY_CONFLICT: &str = "key.conflict";
+    /// A key name the parser does not know.
+    pub const KEY_UNKNOWN: &str = "key.unknown";
+    /// A dictation's replacements break a limit.
+    pub const CAPTURE_REPLACEMENTS: &str = "capture.replacements";
+    /// Too many style overrides, or a style this build does not know.
+    pub const CAPTURE_STYLES: &str = "capture.styles";
+    /// A dictation's fillers or languages break a limit.
+    pub const CAPTURE_OPTIONS: &str = "capture.options";
+    /// A dictation is too old to be inserted again.
+    pub const CAPTURE_TOO_OLD: &str = "capture.too_old";
+    /// A dictation was cancelled, revoked, failed or removed.
+    pub const CAPTURE_CANCELLED: &str = "capture.cancelled";
+    /// A dictation has no text.
+    pub const CAPTURE_NOTHING: &str = "capture.nothing";
+    /// The text cannot be removed now: the store cannot rewrite, or the
+    /// session is in a turn or a capture.
+    pub const CAPTURE_NO_REDACT: &str = "capture.no_redact";
 
     /// Every code above, in the order they are listed.
     pub const ALL: &[&str] = &[
@@ -113,6 +142,19 @@ pub mod errors {
         TYPING_LINE_BREAK,
         TYPING_FAILED,
         TYPING_UNFINISHED,
+        TYPING_BUSY,
+        KEY_PLAIN,
+        KEY_RESERVED,
+        KEY_TOO_MANY,
+        KEY_CONFLICT,
+        KEY_UNKNOWN,
+        CAPTURE_REPLACEMENTS,
+        CAPTURE_STYLES,
+        CAPTURE_OPTIONS,
+        CAPTURE_TOO_OLD,
+        CAPTURE_CANCELLED,
+        CAPTURE_NOTHING,
+        CAPTURE_NO_REDACT,
     ];
 
     #[cfg(test)]
@@ -126,7 +168,7 @@ pub mod errors {
             for code in ALL {
                 assert!(seen.insert(*code), "{code} twice");
                 let (family, name) = code.split_once('.').expect(code);
-                assert!(["senses", "capture", "audio", "speech", "typing"].contains(&family));
+                assert!(["senses", "capture", "audio", "speech", "typing", "key"].contains(&family));
                 let snake = |s: &str| {
                     !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c == '_')
                 };

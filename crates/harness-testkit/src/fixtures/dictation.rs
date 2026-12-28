@@ -111,6 +111,9 @@ impl<'a> Take<'a> {
             mic_modes: Vec::new(),
             mic_modes_more: false,
             languages: Vec::new(),
+            ready_ms: None,
+            empty: None,
+            evidence: None,
         }
     }
 
@@ -127,6 +130,7 @@ impl<'a> Take<'a> {
             polish: Some(Polish::Rules),
             text: Some(text.into()),
             error: None,
+            ..CaptureDelivered::new(self.id.clone(), DeliveryOutcome::Ok)
         }
     }
 }
