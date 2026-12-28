@@ -103,3 +103,34 @@ fn continue_after_restart_adds_the_notice_once() {
     let bytes = String::from_utf8(requests[seen].request.bytes()).unwrap();
     assert_eq!(bytes.matches(RESTARTED).count(), 1);
 }
+
+// A continue refused while the continued turn runs adds no second notice.
+#[test]
+fn a_refused_continue_adds_no_second_notice() {
+    let b = bench(&[], "");
+    let s = open_turn(&b);
+    let (again, _) = restart(&b);
+    let m = &again.m;
+    m.model
+        .calls(&[("ask_user", "{\"prompt\":\"Which one?\"}")]);
+    m.block_on(m.host.continue_reply(&again.app, &s)).unwrap();
+    m.run();
+    let busy = m.block_on(m.host.continue_reply(&again.app, &s));
+    assert!(busy.is_err(), "a turn is running");
+    let seen = m.model.seen().len();
+    m.model.text("The first, then.");
+    let q = m.block_on(m.host.open_session(&again.app, &s)).unwrap();
+    let q = q.questions[0].clone();
+    let answer = harness_host::AnswerInput {
+        selected: Vec::new(),
+        text: Some("The first.".into()),
+        skipped: false,
+    };
+    let t = Some(m.answer_action(&again.app, &s, &q));
+    m.block_on(m.host.answer_question(&again.app, &s, &q, answer, t))
+        .unwrap();
+    m.run();
+    let requests = m.model.seen();
+    let bytes = String::from_utf8(requests[seen].request.bytes()).unwrap();
+    assert_eq!(bytes.matches(RESTARTED).count(), 1);
+}

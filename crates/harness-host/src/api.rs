@@ -140,14 +140,17 @@ impl Host {
                 ));
             }
             if cut == Some(true) {
+                // Refused before the notice is queued, so a retry while a
+                // turn runs does not queue it twice.
+                if lock(&slot.lp).running() {
+                    return Err(busy());
+                }
                 let notice = harness_loop::notice::Notice::plain(harness_loop::notice::RESTARTED);
                 me.feed(&slot, LoopInput::TextNotice(notice));
             }
             let outs = me.apply(&slot, LoopInput::Continue).await;
             match refused(&outs) {
-                Some(HostError::Busy) => {
-                    Err(HostError::ContinueRefused("A turn is running.".into()))
-                }
+                Some(HostError::Busy) => Err(busy()),
                 Some(e) => Err(e),
                 None => Ok(()),
             }
@@ -406,4 +409,9 @@ pub(crate) fn decide_error(e: DecideError) -> HostError {
         DecideError::NotAllowedToDecide => HostError::NotAllowedToDecide,
         DecideError::MissingUserAction => HostError::MissingUserAction,
     }
+}
+
+/// A continue refused because a turn runs.
+fn busy() -> HostError {
+    HostError::ContinueRefused("A turn is running.".into())
 }
