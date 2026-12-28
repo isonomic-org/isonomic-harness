@@ -56,6 +56,54 @@ const DOCUMENTS: &[(&str, &[&str])] = &[
     ("slides", &["pptx", "ppt", "odp"]),
 ];
 
+/// Media types by extension, pictures first.
+const MEDIA_TYPES: &[(&str, &str)] = &[
+    ("png", "image/png"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("gif", "image/gif"),
+    ("webp", "image/webp"),
+    ("bmp", "image/bmp"),
+    ("tiff", "image/tiff"),
+    ("tif", "image/tiff"),
+    ("heic", "image/heic"),
+    ("heif", "image/heif"),
+    ("pdf", "application/pdf"),
+    ("md", "text/markdown"),
+    ("txt", "text/plain"),
+    ("csv", "text/csv"),
+    ("html", "text/html"),
+    ("htm", "text/html"),
+    ("json", "application/json"),
+    ("svg", "image/svg+xml"),
+    ("zip", "application/zip"),
+    ("rtf", "application/rtf"),
+    (
+        "docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    (
+        "xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
+    (
+        "pptx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ),
+    ("odt", "application/vnd.oasis.opendocument.text"),
+    ("ods", "application/vnd.oasis.opendocument.spreadsheet"),
+    ("odp", "application/vnd.oasis.opendocument.presentation"),
+];
+
+/// The media type of an extension (`png`, `PDF`), without ASCII case;
+/// anything not in the table is `application/octet-stream`.
+pub fn media_type_of(ext: &str) -> &'static str {
+    let found = MEDIA_TYPES
+        .iter()
+        .find(|(e, _)| e.eq_ignore_ascii_case(ext));
+    found.map_or("application/octet-stream", |(_, t)| t)
+}
+
 /// The extension of a name's last segment, lower case, without the dot.
 pub fn extension(name: &str) -> Option<String> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
@@ -100,5 +148,13 @@ mod tests {
         assert_eq!(kind_of("icon.svg"), Kind::Text);
         assert_eq!(kind_of("Makefile"), Kind::Text);
         assert_eq!(kind_of(".env"), Kind::Text);
+    }
+
+    #[test]
+    fn media_types_by_extension() {
+        assert_eq!(media_type_of("JPG"), "image/jpeg");
+        assert_eq!(media_type_of("tif"), "image/tiff");
+        assert_eq!(media_type_of("pdf"), "application/pdf");
+        assert_eq!(media_type_of(""), "application/octet-stream");
     }
 }

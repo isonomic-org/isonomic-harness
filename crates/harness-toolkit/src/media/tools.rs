@@ -5,7 +5,7 @@
 //! header and lines.
 
 use super::{parse_region, ImageFacts, ImageReader, ImageSource, MediaError};
-use crate::files::kinds::{kind_of, Kind};
+use crate::files::kinds::{kind_of, media_type_of, Kind};
 use crate::files::{FileSystem, Place};
 use crate::placed::{failed, field, folder_access, resolve_in};
 use harness_core::access::{Access, PreviewItem, Subjects};
@@ -31,14 +31,6 @@ type Refused = Box<ToolDone>;
 
 fn refused(e: MediaError) -> Refused {
     Box::new(ToolDone::error(e.code, &e.message))
-}
-
-/// The media type of a picture kind.
-fn media_type(kind: &str) -> String {
-    match kind {
-        "jpg" => "image/jpeg".into(),
-        k => format!("image/{k}"),
-    }
 }
 
 /// The result's text: the header, then the lines or why there are none.
@@ -117,7 +109,7 @@ impl ImageReadTool {
         done.meta = read.blob.map(|blob| {
             let image = Value::object([
                 ("blob", Value::from(blob.as_str())),
-                ("media_type", Value::from(media_type(&facts.kind).as_str())),
+                ("media_type", Value::from(media_type_of(&facts.kind))),
                 ("width", Value::from(u64::from(facts.width))),
                 ("height", Value::from(u64::from(facts.height))),
             ]);

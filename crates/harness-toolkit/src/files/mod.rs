@@ -34,7 +34,7 @@ mod types;
 
 /// What a file name says the file is (shared with the picture tools).
 pub mod kinds {
-    pub use harness_core::kits::file_kinds::{extension, kind_of, Kind};
+    pub use harness_core::kits::file_kinds::{extension, kind_of, media_type_of, Kind};
 }
 
 pub use docs::{DocText, DocumentReader, FakeReader};

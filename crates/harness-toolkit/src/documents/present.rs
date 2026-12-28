@@ -7,7 +7,7 @@
 
 use super::ledger::{Ledger, PRESENT_A_TURN};
 use super::DocError;
-use crate::files::kinds::extension;
+use crate::files::kinds::{extension, media_type_of};
 use crate::files::{FileSystem, Place};
 use crate::placed::{field, folder_access, resolve_in};
 use harness_core::access::{Access, PreviewItem, Subjects};
@@ -24,46 +24,6 @@ use std::sync::Arc;
 const PATHS_A_CALL: usize = 8;
 /// The longest note, in characters.
 const NOTE_MAX: usize = 200;
-
-/// Media types by extension; anything else is `application/octet-stream`.
-const MEDIA_TYPES: &[(&str, &str)] = &[
-    ("pdf", "application/pdf"),
-    ("md", "text/markdown"),
-    ("txt", "text/plain"),
-    ("csv", "text/csv"),
-    ("html", "text/html"),
-    ("htm", "text/html"),
-    ("json", "application/json"),
-    ("svg", "image/svg+xml"),
-    ("png", "image/png"),
-    ("jpg", "image/jpeg"),
-    ("jpeg", "image/jpeg"),
-    ("gif", "image/gif"),
-    ("webp", "image/webp"),
-    ("zip", "application/zip"),
-    ("rtf", "application/rtf"),
-    (
-        "docx",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ),
-    (
-        "xlsx",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ),
-    (
-        "pptx",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ),
-    ("odt", "application/vnd.oasis.opendocument.text"),
-    ("ods", "application/vnd.oasis.opendocument.spreadsheet"),
-    ("odp", "application/vnd.oasis.opendocument.presentation"),
-];
-
-fn media_type(name: &str) -> &'static str {
-    let ext = extension(name).unwrap_or_default();
-    let found = MEDIA_TYPES.iter().find(|(e, _)| *e == ext);
-    found.map_or("application/octet-stream", |(_, t)| t)
-}
 
 /// Split the `paths` field into 1 to 8 distinct paths; blank lines are
 /// dropped and a repeated path counts once.
@@ -174,10 +134,11 @@ fn result(shown: &[Shown], note: Option<String>) -> ToolDone {
         }
     };
     let cards = shown.iter().map(|s| {
+        let ext = extension(&s.path).unwrap_or_default();
         Value::object([
             ("path", Value::from(s.path.as_str())),
             ("bytes", Value::from(s.bytes)),
-            ("media_type", Value::from(media_type(&s.path))),
+            ("media_type", Value::from(media_type_of(&ext))),
         ])
     });
     let mut meta = vec![("presented", Value::Array(cards.collect()))];
