@@ -54,6 +54,7 @@ pub mod secrets;
 pub mod senses;
 pub mod shell;
 pub mod skills;
+pub mod speech_text;
 pub mod text;
 pub mod value;
 
