@@ -29,6 +29,7 @@ pub mod jsonl;
 pub mod memory;
 pub mod migrate;
 pub mod model;
+pub mod notes;
 pub mod pages;
 mod probe;
 pub mod recall;

@@ -91,6 +91,18 @@ pub enum Target {
     /// Replacing the person's refused sites (`Host::set_web_deny`), for
     /// [`WEB_DENY_TOKEN_MS`].
     WebDeny,
+    /// Marking an app's instruction file, at this hash, as the person's
+    /// own (`Host::trust_instructions`), for [`WEB_DENY_TOKEN_MS`].
+    TrustNotes {
+        /// The app the folder is linked for.
+        app: AppId,
+        /// The folder's label.
+        folder: String,
+        /// The directory inside it; empty for the top.
+        dir: String,
+        /// The file's hash, as the person was shown it.
+        hash: String,
+    },
 }
 
 pub use harness_policy::token::{
@@ -110,7 +122,7 @@ impl Target {
             Target::Rewind { .. } | Target::Undo { .. } => Some(REWIND_TOKEN_MS),
             Target::ProcessInput { .. } => Some(PROCESS_INPUT_TOKEN_MS),
             Target::BrowserTakeOver { .. } | Target::BrowserShow { .. } => Some(BROWSER_TOKEN_MS),
-            Target::WebDeny => Some(WEB_DENY_TOKEN_MS),
+            Target::WebDeny | Target::TrustNotes { .. } => Some(WEB_DENY_TOKEN_MS),
             Target::Result(_) | Target::Action(_) => None,
         }
     }

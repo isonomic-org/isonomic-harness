@@ -30,6 +30,8 @@ pub struct Session {
     pub(crate) view: HistoryView,
     /// The view was dropped while the session was idle.
     pub(crate) view_idle: bool,
+    /// Instruction files the host sent for the next context record.
+    pub(crate) notes: Option<Vec<harness_core::notes::FolderNotes>>,
     /// When the last input other than a tick was taken.
     pub(crate) last_input: Millis,
     pub(crate) cfg: Config,
@@ -224,6 +226,7 @@ impl Session {
                     false => self.moved_on(),
                 }
             }
+            Input::Notes(n) => self.notes = Some(n),
             Input::Continue => self.continue_turn(),
             Input::Cancel => self.stop(TurnStop::Cancelled, None),
             Input::BudgetStop(hit) => self.stop(TurnStop::Budget, Some(hit)),

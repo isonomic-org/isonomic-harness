@@ -60,6 +60,7 @@ mod memory;
 mod memory_api;
 mod memory_tools;
 pub mod model_contract;
+mod notes;
 mod offer;
 mod past;
 mod presets;

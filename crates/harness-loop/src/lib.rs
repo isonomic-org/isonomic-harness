@@ -37,6 +37,7 @@ mod interceptors;
 mod io;
 mod machine;
 mod memory;
+mod notes;
 mod notice;
 pub mod repeat;
 pub mod repeat_text;

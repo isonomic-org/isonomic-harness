@@ -225,6 +225,7 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
             | Target::Undo { .. }
             | Target::BrowserTakeOver { .. }
             | Target::BrowserShow { .. }
+            | Target::TrustNotes { .. }
             | Target::WebDeny => {
                 let slot = st.sessions.get(s)?;
                 (!slot.failed.load(SeqCst)).then(|| Open {

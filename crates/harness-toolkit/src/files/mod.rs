@@ -21,6 +21,7 @@ pub mod lines;
 mod memory;
 pub mod near;
 pub mod notebook;
+pub mod notes;
 mod path;
 pub mod pattern;
 pub mod placeholder;

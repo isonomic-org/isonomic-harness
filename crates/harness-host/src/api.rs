@@ -86,6 +86,9 @@ impl Host {
                 ..context
             };
             let memory = me.place_memory(&slot).await;
+            if let Some(notes) = me.notes_now(&slot).await {
+                me.apply(&slot, LoopInput::Notes(notes)).await;
+            }
             // Before the offer: a first attachment brings the read tools.
             if let Some(files) = me.files() {
                 files.attached(&id, &input.content);

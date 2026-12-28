@@ -217,7 +217,14 @@ pub struct ContextSettings {
     pub language: bool,
     /// Location.
     pub location: LocationMode,
+    /// Place the linked folders' instruction files (MEM-24).
+    pub instructions: bool,
+    /// The names an instruction file may have, in order of preference.
+    pub instruction_names: Vec<String>,
 }
+
+/// The instruction file names when a preset names none.
+pub const INSTRUCTION_NAMES: [&str; 2] = ["AGENTS.override.md", "AGENTS.md"];
 
 /// How the title step runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

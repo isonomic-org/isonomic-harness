@@ -297,6 +297,8 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         date: f.context.date,
         language: f.context.language,
         location,
+        instructions: f.context.instructions,
+        instruction_names: instruction_names(c, f.context.instruction_names.as_deref()),
     };
     if !context.link && (f.context.date || f.context.language) {
         c.warn("context.link", "is off, so date and language are not added");
@@ -542,4 +544,30 @@ fn ask_settings(
         tools,
         enabled: f.enabled,
     }
+}
+
+/// `[context] instruction_names`: 1 to 4 names, each 1 to 64 bytes, no
+/// `/` or `\\`, not `.` or `..`, unique without case. The default pair
+/// when absent; a list that breaks a rule is an error.
+fn instruction_names(c: &mut Check, names: Option<&[String]>) -> Vec<String> {
+    let Some(names) = names else {
+        return crate::INSTRUCTION_NAMES.map(String::from).to_vec();
+    };
+    let path = "context.instruction_names";
+    if names.is_empty() || names.len() > 4 {
+        c.error(path, "must list 1 to 4 names");
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for n in names {
+        let bad = n.is_empty() || n.len() > 64 || n.contains(['/', '\\']) || n == "." || n == "..";
+        if bad {
+            c.error(path, format!("\"{n}\" is not a file name"));
+        }
+        let folded = n.to_lowercase();
+        if seen.contains(&folded) {
+            c.error(path, format!("\"{n}\" is listed twice"));
+        }
+        seen.push(folded);
+    }
+    names.to_vec()
 }

@@ -222,9 +222,12 @@ impl FilesKit {
             .protect
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        all.entry(session.clone())
-            .or_default()
-            .extend(names.iter().cloned());
+        let kept = all.entry(session.clone()).or_default();
+        for n in names {
+            if !kept.iter().any(|k| k.eq_ignore_ascii_case(n)) {
+                kept.push(n.clone());
+            }
+        }
     }
 
     /// The person undid a change: what the session saw of the places its

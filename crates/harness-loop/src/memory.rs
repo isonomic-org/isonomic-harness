@@ -100,7 +100,31 @@ impl Session {
             Some(m) => (Vec::new(), Some(m.policy), None),
             None => (Vec::new(), None, None),
         };
-        if text.is_empty() && refs.is_empty() && policy.is_none() {
+        let (parts, entries) = match self.notes.take() {
+            Some(now) => crate::notes::sections(&self.events, &now),
+            None => (Vec::new(), Vec::new()),
+        };
+        for part in parts {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&part);
+        }
+        let kept = match (kept, entries.is_empty()) {
+            (kept, true) => kept,
+            (kept, false) => Some(RequestContext {
+                instructions: entries,
+                ..kept.unwrap_or_else(|| RequestContext {
+                    date: String::new(),
+                    time_zone: String::new(),
+                    language: String::new(),
+                    location: None,
+                    folders: Vec::new(),
+                    instructions: Vec::new(),
+                })
+            }),
+        };
+        if text.is_empty() && refs.is_empty() && policy.is_none() && kept.is_none() {
             return;
         }
         if !refs.is_empty() {

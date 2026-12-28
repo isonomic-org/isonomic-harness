@@ -145,6 +145,7 @@ impl Session {
         Session {
             view,
             view_idle: false,
+            notes: None,
             last_input: 0,
             cfg,
             id,
