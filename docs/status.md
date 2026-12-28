@@ -77,6 +77,26 @@ Deviations:
   - Extra public items: `AttentionFeed::ready`, `MemoryHost` keeps
     `action_token(caller, session, Target)`.
   - Left out (V2 features): T-AGT-25-1 to T-AGT-31-1.
+- Review fixes (same day). Their deviations:
+  - A helper's preset is the built-in `delegate` cut by its parent's:
+    the parent's `[policy] deny` rules and `[web] deny` sites are added,
+    `[web] allow` is the parent's (or the sites both list), autonomy is
+    the stricter and `allow_outward` keeps only tools both list.
+  - Helpers' tokens and cost count toward the parent's turn limits, not
+    only its session meter: the next helper's share is cut from what the
+    turn truly has left, a helper is refused (`delegate.failed`) when
+    nothing is left, and the parent's turn ends with the budget stop
+    after the step in which the sum reached the limit. Helper steps do
+    not count toward the parent's step limit.
+  - `stop_child` for another app's session is `NotFound`, as every
+    other call (T-AGT-09-3 and rule 6.2 say `Unauthorized`).
+  - Archiving a session archives its helper sessions too, and
+    unarchiving unarchives them.
+  - A real rewind whose file walk fails part way still records the
+    rewind (what was undone so far) before it answers the error.
+  - The delegation check runs before the helper's session is stored;
+    no public call reaches its refusal today, so no test does either.
+  - Extra public item: `ToolResult::meta_str`.
 
 API changes other repositories must follow: the ask widgets are offered
 with short schemas and new descriptions (`AskSpec.offer`); `ask_user`
