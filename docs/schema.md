@@ -80,7 +80,7 @@ Ids are opaque strings. Compare them; never parse them.
 | `approval.request` | `approval`, `call?`, `summary`, `rule` (`acts_outward`, `executes_code`, `three_flag`, `autonomy`, `grant`), `effects?`, `expires_at?`, `scope? {kind, id, label}`, `preview? [{label, value}]`, `reversible?`, `remember?` (`once`, `session`, `always`), `confirm?` (`click`, `typed`), `calls?` | For a kit call, `effects` are the ones the call is judged on and `remember` is the longest answer the person may be offered. `confirm` absent is a click; `calls` lists every call of a batch, `call` first. |
 | `approval.decision` | `approval`, `decision` (`allow`, `deny`), `basis` (`user`, `ambiguous`, `timeout`, `policy`, `cancelled`), `by {scope, app?}`, `answer?`, `reason?`, `remember?` | An ambiguous answer is `deny` with basis `ambiguous`. |
 | `question` | `question`, `call?`, `prompt`, `options? [{id, label}]`, `multiple?`, `free_text?` | From the ask-user tool. |
-| `answer` | `question`, `selected?`, `text?`, `skipped?`, `by` | |
+| `answer` | `question`, `selected?`, `text?`, `skipped?`, `reason?` (`moved_on`), `by` | `reason` (revision 7): why a skipped answer has none; absent, the person chose Skip or the host closed it. |
 | `artifact` | `artifact`, `version` (from 1), `op` (`create`, `update`), `title`, `media_type`, `blob`, `bytes`, `call?` | The body lives in the blob store. |
 | `title` | `title`, `source` (`model`, `heuristic`, `user`) | Renaming is another title event. |
 | `step.end` | `outcome`, `duration_ms`, `usage?` | |

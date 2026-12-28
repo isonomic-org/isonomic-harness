@@ -148,7 +148,8 @@ fn revision_7_items_match_the_schema_and_older_readers_keep_them() {
     let check = |l: &str| schema_check::check(&schema, &serde_json::from_str(l).unwrap());
     let partial = r#"{"session":"ses_1","seq":3,"at":1,"turn":"trn_1","step":"stp_1","type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#;
     let cut = r#"{"session":"ses_1","seq":4,"at":1,"turn":"trn_1","step":"stp_1","type":"assistant","content":[{"type":"text","text":"1, 2"}],"stop":"interrupted","stream":[[0,4,3000]]}"#;
-    for l in [partial, cut] {
+    let moved_on = r#"{"session":"ses_1","seq":5,"at":1,"turn":"trn_1","step":"stp_1","type":"answer","question":"qst_1","skipped":true,"reason":"moved_on","by":{"scope":"host"}}"#;
+    for l in [partial, cut, moved_on] {
         assert_eq!(check(l), Ok(()), "{l}");
         assert_eq!(line(l).revision(), 7);
         // Written back byte for byte.
@@ -157,6 +158,9 @@ fn revision_7_items_match_the_schema_and_older_readers_keep_them() {
     // An older reader keeps the save as an unknown event, whole.
     let older = line(&partial.replacen("assistant.partial", "later.type", 1));
     assert!(matches!(older.event, Event::Unknown(_)));
+    // A skip without a reason is revision 1, as before.
+    let skipped = moved_on.replace(r#","reason":"moved_on""#, "");
+    assert_eq!(line(&skipped).revision(), 1);
 }
 
 #[test]

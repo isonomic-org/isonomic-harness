@@ -149,6 +149,19 @@ pub(crate) fn host() -> Decider {
     }
 }
 
+/// The host's answer to an open `question` that closes without the
+/// person: skipped, with `reason` when it has one.
+pub(crate) fn host_skipped(question: QuestionId, reason: Option<AnswerReason>) -> Answer {
+    Answer {
+        question,
+        selected: Vec::new(),
+        text: None,
+        skipped: true,
+        reason,
+        by: host(),
+    }
+}
+
 impl Session {
     /// The most tool calls of one step that run.
     fn step_calls(&self) -> usize {

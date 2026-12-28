@@ -129,6 +129,7 @@
         "selected": { "type": "array", "items": { "type": "string" } },
         "text": { "type": "string" },
         "skipped": { "type": "boolean" },
+        "reason": { "enum": ["moved_on"], "description": "Revision 7. Why a skipped answer has none; absent, the person chose Skip or the host closed the question." },
         "by": { "$ref": "#/$defs/decider" }
       }
     },

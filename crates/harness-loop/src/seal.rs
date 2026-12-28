@@ -7,7 +7,7 @@
 //! have taken effect, as far as the log can tell.
 
 use crate::machine::{Session, Turn};
-use crate::tools::host;
+use crate::tools::{host, host_skipped};
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -124,13 +124,7 @@ impl Session {
                 self.emit(step.clone(), Event::ApprovalDecision(d));
             }
             if let Some(question) = open.questions.remove(&call) {
-                let a = Answer {
-                    question,
-                    selected: Vec::new(),
-                    text: None,
-                    skipped: true,
-                    by: host(),
-                };
+                let a = host_skipped(question, None);
                 self.emit(step.clone(), Event::Answer(a));
             }
             let said = match asked {

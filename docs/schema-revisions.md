@@ -60,7 +60,7 @@ The approval rule `sensitive`: a file that usually holds secrets. New
 
 ## Revision 7
 
-Replies saved while they stream.
+Replies saved while they stream, and a question left for a new message.
 
 - The event `assistant.partial` (`content`): every `PARTIAL_SAVE_MS`
   (3,000 ms, by the session's clock) while a reply step streams, the
@@ -78,3 +78,8 @@ Replies saved while they stream.
   the cut request. The turn ends `interrupted` as before. The reply is
   history, cut off, not stopped by the person, and continue may extend it.
   A step with no save is sealed as before, with no `assistant`.
+- `reason?` on `answer` (`moved_on`): the person sent a new message while
+  an `ask_user` question was open, so the host closed it, `skipped`, and
+  the call's result says so (`docs/ask.md`). A skip without a reason is
+  revision 1 as before: the person chose Skip, or the host closed the
+  question on a stop or a restart.

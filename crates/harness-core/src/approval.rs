@@ -128,6 +128,9 @@ pub struct Answer {
     /// The person declined to answer.
     #[serde(default, skip_serializing_if = "is_false")]
     pub skipped: bool,
+    /// Why a skipped question has no answer (revision 7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<AnswerReason>,
     /// Who answered.
     pub by: Decider,
 }

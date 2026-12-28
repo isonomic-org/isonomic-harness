@@ -404,6 +404,7 @@ fn turning_ask_off_removes_the_ask_tools_and_ask_user_still_works() {
         selected: vec!["wed".into()],
         text: None,
         skipped: false,
+        reason: None,
         by: Decider {
             scope: DeciderScope::App,
             app: Some(AppId::from("chat")),

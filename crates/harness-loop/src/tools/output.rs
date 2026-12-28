@@ -66,7 +66,9 @@ impl Session {
         };
         let step = self.calls_mut().map(|c| c.step.clone());
         self.emit(step, Event::Answer(a.clone()));
-        let text = if a.skipped {
+        let text = if a.reason == Some(AnswerReason::MovedOn) {
+            runtime::MOVED_ON.to_string()
+        } else if a.skipped {
             "The person skipped this question.".to_string()
         } else {
             let mut parts: Vec<String> = a
@@ -83,6 +85,23 @@ impl Session {
             parts.join(", ")
         };
         self.finish(&id, ToolDone::ok(text), true);
+    }
+
+    /// The person sent a message while a question was open: the question
+    /// closes as moved on, and the turn goes on without its answer. The
+    /// message waits for its own turn.
+    pub(crate) fn moved_on(&mut self) {
+        let open: Vec<QuestionId> = self.calls_mut().map_or_else(Vec::new, |c| {
+            let states = c.calls.values().map(|x| &x.state);
+            let asked = states.filter_map(|s| match s {
+                State::Question(q, _) => Some(q.clone()),
+                _ => None,
+            });
+            asked.collect()
+        });
+        for question in open {
+            self.answer(super::host_skipped(question, Some(AnswerReason::MovedOn)));
+        }
     }
 
     pub(crate) fn decision(&mut self, d: ApprovalDecision) {

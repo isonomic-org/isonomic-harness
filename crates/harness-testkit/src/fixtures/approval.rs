@@ -279,6 +279,7 @@ pub fn record() -> Vec<SessionEvent> {
             selected: vec!["wed".into()],
             text: None,
             skipped: false,
+            reason: None,
             by: app,
         }),
     );

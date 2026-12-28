@@ -119,6 +119,7 @@ pub fn ask_user(r: &mut Recorder, s: &mut Ctx, q: &Asked, said: Said, reads: &st
             selected,
             text: text_said,
             skipped,
+            reason: None,
             by: by(DeciderScope::App, Some("chat")),
         }),
     );
