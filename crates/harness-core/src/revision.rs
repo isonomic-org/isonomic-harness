@@ -40,6 +40,7 @@ impl Revised for Event {
             Event::System(s) if s.untrusted => 10,
             Event::Forked(f) if f.reason == crate::ForkReason::Rewind => 10,
             Event::Rewound(_) => 10,
+            Event::Feedback(_) => 11,
             Event::SessionStart(p) if p.outside_frame || p.policy.is_some() => 4,
             Event::System(s) if s.memory_layout.is_some() => 9,
             Event::System(s)

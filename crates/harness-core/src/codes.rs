@@ -11,7 +11,7 @@ use crate::{components, policy_codes, runtime, senses, shell};
 /// limits, of the runtime, of the senses, of tool calls, of
 /// connection calls, of permission refusals and of the agents package, sorted, each once.
 pub fn all_codes() -> Vec<&'static str> {
-    let lists: [&[&str]; 17] = [
+    let lists: [&[&str]; 18] = [
         policy_codes::ALL,
         files_errors::ALL,
         web_errors::ALL,
@@ -29,6 +29,7 @@ pub fn all_codes() -> Vec<&'static str> {
         crate::kits::media::notify_errors::ALL,
         crate::kits::documents::documents_errors::ALL,
         crate::attach::attach_errors::ALL,
+        crate::feedback::feedback_errors::ALL,
     ];
     let mut codes: Vec<&'static str> = lists.concat();
     codes.sort_unstable();

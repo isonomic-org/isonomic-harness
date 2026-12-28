@@ -66,6 +66,6 @@
     {"fixture": "delegate-basic", "digest": "23929a6710be6895", "release": "0.1.0", "reason": "agents: new: a parent hands a search to a helper and answers from its report (schema revision 10)"},
     {"fixture": "delegate-child", "digest": "d488ba2f1170c377", "release": "0.1.0", "reason": "agents: new: the helper of delegate-basic reads two files and reports, given only its task"},
     {"fixture": "media-attach-image", "digest": "c88d76054d249a35", "release": "0.1.0", "reason": "documents and media: new: a picture sent with the text the window found in it; the request holds its one line (schema revision 11)"},
-    {"fixture": "documents-artifact", "digest": "4131de913367e6c4", "release": "0.1.0", "reason": "documents and media: new: a titled document written, then its second version; the calls' inputs are the record, so no blob is needed to rebuild a request"}
+    {"fixture": "documents-artifact", "digest": "72a79db9735576d8", "release": "0.1.0", "reason": "documents and media: new: a titled document written, then its second version, then a rating of the last reply; the calls' inputs are the record, so no blob is needed to rebuild a request"}
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/feedback.v1.json",
+  "title": "Isonomic session event, schema v1: feedback",
+  "description": "Revision 11: the event feedback, a person's judgment of one reply or a remark on the session. Never part of a model request, a summary or a search index.",
+  "$defs": {
+    "rating": { "enum": ["positive", "negative"], "description": "A person's judgment of one reply." },
+    "feedback": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "feedback" },
+        "message": { "$ref": "session-event.v1.json#/$defs/uint", "description": "The seq of the assistant message judged; absent for a remark on the session." },
+        "rating": { "$ref": "#/$defs/rating", "description": "Absent clears an earlier rating of the same message." },
+        "note": { "type": "string", "maxLength": 4096, "description": "The person's words, at most 4,096 bytes." },
+        "category": { "type": "string", "pattern": "^[a-z0-9_]{1,40}$", "description": "A label the window chose." }
+      }
+    }
+  }
+}

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! documents-artifact: a session with the documents kit and no folder
-//! writes a titled document, then a second version of it. The store's
-//! blobs are not needed to rebuild a request: the calls' inputs are the
-//! record.
+//! writes a titled document, then a second version of it; the person then
+//! rates the last reply. The store's blobs are not needed to rebuild a
+//! request: the calls' inputs are the record.
 
 use super::build::*;
 use crate::recorder::Recorder;
@@ -36,6 +36,7 @@ pub fn record() -> Vec<SessionEvent> {
             ArtifactOp::Update,
         ),
     ];
+    let mut last = 0;
     for (n, (asked, body, artifact, version, op)) in turns.into_iter().enumerate() {
         r.turn(&mut s, Cause::User, None);
         r.user(&mut s, asked);
@@ -71,9 +72,19 @@ pub fn record() -> Vec<SessionEvent> {
         r.end_step(&mut s, StepOutcome::ToolCalls);
         r.step(&mut s, Purpose::Reply, None);
         let said = format!("The plan is saved as version {version}.");
-        r.reply(&mut s, text(&said), StopReason::End, None);
+        last = r.reply(&mut s, text(&said), StopReason::End, None);
         r.end_step(&mut s, StepOutcome::Complete);
         r.end_turn(&mut s, TurnStop::Done, None);
     }
+    r.advance(5_000);
+    s.turn = None;
+    s.step = None;
+    let liked = Feedback {
+        message: Some(last),
+        rating: Some(Rating::Positive),
+        note: None,
+        category: None,
+    };
+    r.emit(&s, Event::Feedback(liked));
     r.finish()
 }

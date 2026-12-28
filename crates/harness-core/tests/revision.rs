@@ -200,6 +200,7 @@ fn f2_schema_parts_bundle_without_duplicates() {
             "process.v1.json",
             "browser.v1.json",
             "agents.v1.json",
+            "feedback.v1.json",
         ]
     );
     let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
@@ -292,7 +293,7 @@ fn f5_old_logs_decode() {
             "browser-control.jsonl" => 8,
             "memory-context.jsonl" | "memory-forget.jsonl" | "session-search-this.jsonl" => 9,
             "rewind.jsonl" | "delegate-basic.jsonl" | "delegate-child.jsonl" => 10,
-            "documents-artifact.jsonl" => 10,
+            "documents-artifact.jsonl" => 11,
             "media-attach-image.jsonl" => 11,
             _ => 1,
         };

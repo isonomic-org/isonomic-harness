@@ -1,4 +1,4 @@
-{"format":"isonomic.session-log","version":1,"revision":10}
+{"format":"isonomic.session-log","version":1,"revision":11}
 {"session":"ses_0001","seq":1,"at":1794646800000,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"profile":"standard"}
 {"session":"ses_0001","seq":2,"at":1794646800000,"type":"system","origin":"preset","text":"You are a helpful assistant. Be accurate and concise, and use Markdown when it helps."}
 {"session":"ses_0001","seq":3,"at":1794646800000,"turn":"trn_0001","type":"turn.start","cause":"user"}
@@ -27,3 +27,4 @@
 {"session":"ses_0001","seq":26,"at":1794646802890,"turn":"trn_0002","step":"stp_0004","type":"assistant","content":[{"type":"text","text":"The plan is saved as version 2."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,7,650]],"usage":{"input_tokens":276,"output_tokens":8}}
 {"session":"ses_0001","seq":27,"at":1794646802910,"turn":"trn_0002","step":"stp_0004","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":276,"output_tokens":8}}
 {"session":"ses_0001","seq":28,"at":1794646802920,"turn":"trn_0002","type":"turn.end","stop":"done","steps":2,"duration_ms":1460,"usage":{"input_tokens":544,"output_tokens":8}}
+{"session":"ses_0001","seq":29,"at":1794646807920,"type":"feedback","message":26,"rating":"positive"}

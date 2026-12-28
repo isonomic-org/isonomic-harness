@@ -324,3 +324,68 @@ fn notify_is_a_tool_only_with_a_notifier() {
     assert!(!named(&bench(&[])));
     assert!(named(&with_notifier().0));
 }
+
+/// The seq of the session's first event of a kind.
+fn seq_of(b: &Bench, s: &SessionId, kind: &str) -> Seq {
+    let log = b.m.log(s);
+    log.iter()
+        .find(|e| e.event.type_name() == kind)
+        .expect("the event")
+        .seq
+}
+
+// T-KIT-26-3
+#[test]
+fn feedback_needs_an_assistant_message() {
+    let b = bench(&[]);
+    let s = b.create("trusted");
+    b.turn(&s, "Hi", &[]);
+    let before = b.m.log(&s).len();
+    let user = seq_of(&b, &s, "user");
+    let rate =
+        b.m.host
+            .record_feedback(&b.app, &s, Some(user), Some(Rating::Positive), None, None);
+    let Err(HostError::InvalidInput(text)) = b.m.block_on(rate) else {
+        panic!("refused")
+    };
+    assert!(text.starts_with("feedback.not_assistant_message"), "{text}");
+    assert_eq!(b.m.log(&s).len(), before);
+}
+
+#[test]
+fn feedback_is_kept_and_the_latest_holds() {
+    let b = bench(&[]);
+    let s = b.create("trusted");
+    b.turn(&s, "Hi", &[]);
+    let reply = seq_of(&b, &s, "assistant");
+    let host = &b.m.host;
+    let blank = host.record_feedback(&b.app, &s, Some(reply), None, Some("  ".into()), None);
+    let Err(HostError::InvalidInput(text)) = b.m.block_on(blank) else {
+        panic!("refused")
+    };
+    assert!(text.starts_with("feedback.note_blank"), "{text}");
+    for rating in [Rating::Positive, Rating::Negative] {
+        let rate = host.record_feedback(&b.app, &s, Some(reply), Some(rating), None, None);
+        assert!(b.m.block_on(rate).unwrap() > reply);
+    }
+    let remark = host.record_feedback(
+        &b.app,
+        &s,
+        None,
+        None,
+        Some("slow today".into()),
+        Some("speed".into()),
+    );
+    b.m.block_on(remark).unwrap();
+    let now = b.m.block_on(host.list_feedback(&b.app, &s)).unwrap();
+    assert_eq!(now.messages[&reply].rating, Some(Rating::Negative));
+    assert_eq!(
+        now.session.and_then(|f| f.category).as_deref(),
+        Some("speed")
+    );
+    // The next request holds none of it.
+    b.turn(&s, "Again", &[]);
+    let reqs = b.m.model.requests.lock().unwrap();
+    let last = serde_json::to_string(&reqs.last().unwrap().messages).unwrap();
+    assert!(!last.contains("slow today"));
+}

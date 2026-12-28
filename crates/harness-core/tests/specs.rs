@@ -362,7 +362,7 @@ fn every_error_code_has_a_snapshot_line() {
 fn every_errors_module_lists_each_of_its_codes_once() {
     use harness_core::kits::{connection_errors, files_errors, tool_errors, web_errors};
     use harness_core::{components, policy_codes, runtime, senses, shell};
-    let lists: [&[&str]; 17] = [
+    let lists: [&[&str]; 18] = [
         policy_codes::ALL,
         files_errors::ALL,
         web_errors::ALL,
@@ -380,6 +380,7 @@ fn every_errors_module_lists_each_of_its_codes_once() {
         harness_core::kits::notify_errors::ALL,
         harness_core::kits::documents_errors::ALL,
         harness_core::attach::attach_errors::ALL,
+        harness_core::feedback::feedback_errors::ALL,
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");
@@ -396,4 +397,5 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(connection_errors::ALL.len(), 6);
     assert_eq!(harness_core::kits::media_errors::ALL.len(), 4);
     assert_eq!(harness_core::kits::documents_errors::ALL.len(), 14);
+    assert_eq!(harness_core::feedback::feedback_errors::ALL.len(), 3);
 }

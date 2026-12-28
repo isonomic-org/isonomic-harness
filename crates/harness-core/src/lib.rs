@@ -29,6 +29,7 @@ pub mod display;
 pub mod error;
 pub mod event;
 pub mod fault;
+pub mod feedback;
 pub mod frame;
 pub mod future;
 pub mod hash;
@@ -63,6 +64,7 @@ pub use codes::all_codes;
 pub use control::BrowserControl;
 pub use error::{Error, ErrorInfo};
 pub use event::*;
+pub use feedback::{Feedback, FeedbackNow, Rating};
 pub use ids::*;
 pub use live::{DeltaKind, LiveDelta, LiveOutput};
 pub use memory::MemoryEvent;
@@ -120,6 +122,10 @@ pub const SCHEMA_PARTS: &[(&str, &str)] = &[
     ("process.v1.json", include_str!("../schema/process.v1.json")),
     ("browser.v1.json", include_str!("../schema/browser.v1.json")),
     ("agents.v1.json", include_str!("../schema/agents.v1.json")),
+    (
+        "feedback.v1.json",
+        include_str!("../schema/feedback.v1.json"),
+    ),
 ];
 
 /// The first line of every JSONL session-log generation.

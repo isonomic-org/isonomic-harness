@@ -379,11 +379,11 @@
       "sessions": 1
     },
     {
-      "bytes": 7227,
+      "bytes": 7329,
       "committed": true,
-      "events": 28,
+      "events": 29,
       "file": "documents-artifact.jsonl",
-      "fnv1a64": "4131de913367e6c4",
+      "fnv1a64": "72a79db9735576d8",
       "name": "documents-artifact",
       "sessions": 1
     }

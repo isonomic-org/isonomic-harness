@@ -136,6 +136,10 @@ pub enum Event {
     /// A rewind, or the undoing of one (revision 10).
     #[serde(rename = "session.rewind")]
     Rewound(crate::rewind::Rewound),
+    /// A person's judgment of a reply, or a remark on the session
+    /// (revision 11). Never part of a model request.
+    #[serde(rename = "feedback")]
+    Feedback(crate::feedback::Feedback),
     /// An event type from a newer schema revision. Render it generically.
     #[serde(untagged)]
     Unknown(UnknownEvent),
@@ -174,6 +178,7 @@ pub const EVENT_TYPES: &[&str] = &[
     "assistant.partial",
     "browser.person_control",
     "session.rewind",
+    "feedback",
 ];
 
 impl Event {
@@ -211,6 +216,7 @@ impl Event {
             Event::AssistantPartial(_) => "assistant.partial",
             Event::BrowserControl(_) => "browser.person_control",
             Event::Rewound(_) => "session.rewind",
+            Event::Feedback(_) => "feedback",
             Event::Unknown(u) => &u.kind.0,
         }
     }

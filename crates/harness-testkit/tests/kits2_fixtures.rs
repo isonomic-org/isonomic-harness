@@ -68,3 +68,43 @@ fn artifact_session_replays_from_the_log() {
         .collect();
     assert_eq!(ops, ["Create 1", "Update 2"]);
 }
+
+// T-KIT-26-2
+#[test]
+fn feedback_events_do_not_change_requests() {
+    let plain = fixtures::chat_basic().events;
+    let first_end = plain
+        .iter()
+        .position(|e| matches!(e.event, Event::TurnEnd(_)))
+        .expect("a first turn");
+    let reply = plain[..first_end]
+        .iter()
+        .rev()
+        .find(|e| matches!(e.event, Event::Assistant(_)))
+        .expect("a reply")
+        .seq;
+    let notes = [
+        (Some(reply), Some(Rating::Positive), None),
+        (Some(reply), Some(Rating::Negative), Some("too long")),
+        (None, None, Some("slow today")),
+    ];
+    let mut rated = plain[..=first_end].to_vec();
+    for (message, rating, note) in notes {
+        let mut e = plain[first_end].clone();
+        e.turn = None;
+        e.step = None;
+        e.event = Event::Feedback(Feedback {
+            message,
+            rating,
+            note: note.map(str::to_owned),
+            category: None,
+        });
+        rated.push(e);
+    }
+    rated.extend_from_slice(&plain[first_end + 1..]);
+    let (a, b) = (requests(&plain), requests(&rated));
+    assert_eq!(a.len(), b.len());
+    assert!(a.len() > 1);
+    assert_eq!(a, b);
+    assert!(!b.iter().any(|r| r.contains("slow today")));
+}

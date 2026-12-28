@@ -55,6 +55,7 @@ mod early;
 mod events;
 pub mod exec;
 mod export;
+mod feedback;
 mod files_undo;
 mod flush;
 mod fork;
