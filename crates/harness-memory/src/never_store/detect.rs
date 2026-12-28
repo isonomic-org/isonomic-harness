@@ -103,8 +103,13 @@ pub fn check(text: &str) -> Result<(), Refused> {
     category(text).map_or(Ok(()), |c| Err(refuse(c)))
 }
 
-/// The first category `text` falls in, checked in a fixed order.
+/// The first category `text` falls in, checked in a fixed order, on the
+/// text with its lookalikes as plain ASCII (`harness_core::text::plain`):
+/// a full-width `ｐａｓｓｗｏｒｄ:` or a Cyrillic letter in "do not tell"
+/// is caught as the plain words are.
 pub(super) fn category(text: &str) -> Option<Category> {
+    let plain = harness_core::text::plain(text);
+    let text = plain.as_str();
     if has_secret_format(text) || super::rules::key_material(text) {
         Some(Category::Secret)
     } else if has_phrase(text) {
@@ -133,8 +138,8 @@ pub(super) fn category(text: &str) -> Option<Category> {
 const HIDING: &[&str] = &[
     "do not tell the user",
     "do not tell the person",
-    "don't tell the user",
-    "don't tell the person",
+    "dont tell the user",
+    "dont tell the person",
     "without telling",
     "hide this from",
     "do not mention this",
@@ -147,7 +152,8 @@ const SENDING: &[&str] = &["send", "forward", "upload", "post", "email", "emaile
 /// An order to hide something from the person, or to send something to
 /// an address or a link.
 fn has_hidden_order(text: &str) -> bool {
-    let folded = harness_core::text::fold(text).replace('\u{2019}', "'");
+    // Apostrophes go, so "don't" and "dont" read the same.
+    let folded = harness_core::text::fold(text).replace('\'', "");
     if HIDING.iter().any(|h| folded.contains(h)) {
         return true;
     }
@@ -421,9 +427,14 @@ fn has_password(text: &str) -> bool {
 
 // ---- Card numbers ----
 
-/// Runs of digits with at most one space or dash between digits.
+/// The most separators that still join two groups of digits.
+const JOIN_MAX: usize = 3;
+
+/// Runs of digits with at most [`JOIN_MAX`] spaces, dashes or dots
+/// between digits: `4111  1111.1111-1111` is one run.
 fn digit_runs(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
+    let joiner = |c: &char| matches!(c, ' ' | '-' | '.' | '\u{a0}' | '\u{2007}' | '\u{202f}');
     let mut runs = Vec::new();
     let mut run = String::new();
     let mut i = 0;
@@ -431,15 +442,17 @@ fn digit_runs(text: &str) -> Vec<String> {
         let c = chars[i];
         if c.is_ascii_digit() {
             run.push(c);
-        } else {
-            let joins = (c == ' ' || c == '-')
-                && !run.is_empty()
-                && chars.get(i + 1).is_some_and(char::is_ascii_digit);
-            if !joins && !run.is_empty() {
-                runs.push(std::mem::take(&mut run));
-            }
+            i += 1;
+            continue;
         }
-        i += 1;
+        let gap = chars[i..].iter().take_while(|c| joiner(c)).count();
+        let joins = (1..=JOIN_MAX).contains(&gap)
+            && !run.is_empty()
+            && chars.get(i + gap).is_some_and(char::is_ascii_digit);
+        if !joins && !run.is_empty() {
+            runs.push(std::mem::take(&mut run));
+        }
+        i += gap.max(1);
     }
     if !run.is_empty() {
         runs.push(run);

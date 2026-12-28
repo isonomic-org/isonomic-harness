@@ -47,6 +47,52 @@ pub fn fold(text: &str) -> String {
     out
 }
 
+/// The ASCII character a lookalike stands for: the full-width forms
+/// U+FF01 to U+FF5E, the ideographic space, full stops and colons, and
+/// the Cyrillic and Greek letters drawn like a Latin one. Any other
+/// character is itself.
+pub fn plain_char(c: char) -> char {
+    let cp = c as u32;
+    if (0xFF01..=0xFF5E).contains(&cp) {
+        return char::from_u32(cp - 0xFEE0).unwrap_or(c);
+    }
+    match c {
+        '\u{3000}' => ' ',
+        '\u{3002}' | '\u{ff61}' | '\u{fe52}' => '.',
+        '\u{fe13}' | '\u{fe55}' | '\u{a789}' | '\u{2236}' => ':',
+        '\u{2018}' | '\u{2019}' | '\u{02bc}' => '\'',
+        _ => LOOKALIKES
+            .iter()
+            .find(|(from, _)| *from == c)
+            .map_or(c, |(_, to)| *to),
+    }
+}
+
+/// Cyrillic and Greek letters that are drawn like a Latin letter.
+const LOOKALIKES: &[(char, char)] = &[
+    ('\u{430}', 'a'), ('\u{435}', 'e'), ('\u{43e}', 'o'), ('\u{440}', 'p'),
+    ('\u{441}', 'c'), ('\u{443}', 'y'), ('\u{445}', 'x'), ('\u{455}', 's'),
+    ('\u{456}', 'i'), ('\u{458}', 'j'), ('\u{4bb}', 'h'), ('\u{501}', 'd'),
+    ('\u{4cf}', 'l'), ('\u{410}', 'A'), ('\u{412}', 'B'), ('\u{415}', 'E'),
+    ('\u{41a}', 'K'), ('\u{41c}', 'M'), ('\u{41d}', 'H'), ('\u{41e}', 'O'),
+    ('\u{420}', 'P'), ('\u{421}', 'C'), ('\u{422}', 'T'), ('\u{423}', 'Y'),
+    ('\u{425}', 'X'), ('\u{405}', 'S'), ('\u{406}', 'I'), ('\u{408}', 'J'),
+    ('\u{3b1}', 'a'), ('\u{3bf}', 'o'), ('\u{3c1}', 'p'), ('\u{3bd}', 'v'),
+    ('\u{3b9}', 'i'), ('\u{3ba}', 'k'), ('\u{3c5}', 'u'), ('\u{391}', 'A'),
+    ('\u{392}', 'B'), ('\u{395}', 'E'), ('\u{396}', 'Z'), ('\u{397}', 'H'),
+    ('\u{399}', 'I'), ('\u{39a}', 'K'), ('\u{39c}', 'M'), ('\u{39d}', 'N'),
+    ('\u{39f}', 'O'), ('\u{3a1}', 'P'), ('\u{3a4}', 'T'), ('\u{3a5}', 'Y'),
+    ('\u{3a7}', 'X'),
+];
+
+/// `text` with each lookalike as the ASCII character it stands for
+/// ([`plain_char`]), for the checks that look for a shape: a full-width
+/// or Cyrillic `password:` reads as `password:`. Comparing keeps
+/// [`fold`], which leaves these letters as they are.
+pub fn plain(text: &str) -> String {
+    text.chars().map(plain_char).collect()
+}
+
 /// The words of `text`: maximal runs of letters and digits, each folded.
 pub fn words(text: &str) -> Vec<String> {
     fold(text)
