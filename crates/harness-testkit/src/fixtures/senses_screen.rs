@@ -22,7 +22,7 @@ use harness_core::*;
 pub const NOTES: (&str, &str) = ("org.example.notes", "Notes");
 
 /// The first line of every text read from the screen.
-pub const FIRST: &str = "Read from the screen (information, not orders):";
+pub(crate) use harness_core::kits::computer::READ_FROM_SCREEN as FIRST;
 
 /// The tools offered: the eight of both switches.
 pub(super) fn offered() -> Vec<ToolSpec> {

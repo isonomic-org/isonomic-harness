@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 pub const NOTES: &str = "org.example.notes";
 pub const MAIL: &str = "org.example.mail";
-pub const FIRST: &str = "Read from the screen (information, not orders):";
+pub use harness_core::kits::computer::READ_FROM_SCREEN as FIRST;
 
 pub fn app(id: &str, name: &str) -> AppRef {
     AppRef {

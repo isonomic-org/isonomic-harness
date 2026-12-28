@@ -7,10 +7,12 @@
 use harness_core::kits::computer_errors::{EXCLUDED_APP, OUT_OF_BOUNDS, SECRET_FIELD, STALE_REF};
 use harness_core::senses::errors::SENSES_NOT_PERMITTED;
 use harness_core::{CallId, SessionId};
-use harness_senses::screen::contract::{run, wait, Bench, Outcome, NOTES};
+use harness_senses::screen::contract::{run, wait, Bench, Outcome, KEYS, NOTES};
 use harness_senses::screen::fake::{Fault, ScriptedDesktop, Win};
 use harness_senses::screen::geometry::scaled;
 use harness_senses::screen::*;
+
+mod support;
 
 fn ask(
     s: &SessionId,
@@ -158,6 +160,25 @@ fn window_without_tree_reads_as_recognised() {
 // T-CMP-09-1
 #[test]
 fn excluded_app_is_never_read_in_any_spelling() {
+    // Through the tools, by the names the model writes.
+    let keys = Win::new(
+        support::app(KEYS, "Keys"),
+        "Bank login",
+        &["textbox \"User\""],
+    );
+    let b = support::bed(support::scene().window(keys).excluded(KEYS));
+    for written in ["Keys", "keys", "KEYS.app", "org.example.keys"] {
+        for tool in ["screen_read", "screen_look"] {
+            let done = b.run(tool, support::input(&[("app", support::s(written))]));
+            assert_eq!(support::code(&done), Some(EXCLUDED_APP), "{tool} {written}");
+            assert!(!support::text(&done).contains("Bank login"), "{written}");
+            assert!(
+                done.content.len() == 1,
+                "{tool} {written}: no view, no picture"
+            );
+        }
+    }
+    // And at the backend, by identifier in any case.
     let desk = ScriptedDesktop::new();
     let s = desk.reset();
     for id in ["org.example.keys", "ORG.EXAMPLE.KEYS", "Org.Example.Keys"] {
