@@ -200,6 +200,8 @@ impl Session {
                 estimate,
                 text_watch: Default::default(),
                 saved: (self.now, (0, 0)),
+                texted: Vec::new(),
+                live: Vec::new(),
             });
         }
     }
@@ -319,10 +321,16 @@ impl Session {
             ModelEvent::Text(text) => {
                 let i = append(&mut step.blocks, &text, false);
                 step.stream.push(chunk(i, &text, now, step.started));
+                let mut text = text;
                 if step.purpose == Purpose::Reply {
                     if let Some(keep) = step.text_watch.push(&text) {
                         return self.repeated_text(keep);
                     }
+                    // A call written as text is not shown while it streams.
+                    let Some(shown) = crate::calls::text::live(step, i) else {
+                        return;
+                    };
+                    text = shown;
                 }
                 let d = LiveDelta {
                     session,
@@ -389,6 +397,8 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         estimate: step.estimate,
         text_watch: Default::default(),
         saved: (step.saved.0, (0, 0)),
+        texted: Vec::new(),
+        live: Vec::new(),
     }
 }
 

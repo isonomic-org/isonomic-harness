@@ -14,6 +14,7 @@
 
 mod drive;
 mod normalise;
+mod written;
 
 pub use drive::{rerun, ReplayTool};
 pub use normalise::{first_difference, normalise};
@@ -140,6 +141,8 @@ struct Open {
     tool: String,
     replayed: bool,
     done: Option<ToolDone>,
+    /// The call as reply text, should its result say it was written so.
+    written: Option<written::Written>,
 }
 
 /// The script of a log, read once in order. Each `session.start` is a
@@ -151,12 +154,18 @@ struct Open {
 /// or a stop hangs instead), or a reply's text cut as its stream was, its
 /// calls, and `done` with the logged stop and usage. Each result of an
 /// engine call whose input parsed is kept in call order, unless the loop
-/// itself gave it (a refused input, an unknown tool, a denial).
+/// itself gave it (a refused input, an unknown tool, a denial). A call
+/// whose result says it was written as reply text goes back into the
+/// reply's text.
 pub fn derive(events: &[SessionEvent]) -> Result<Script, DeriveError> {
     let mut d = Deriving::default();
     for (n, e) in events.iter().enumerate() {
         d.event(n + 2, e)?;
     }
+    let with_result = d.calls.iter_mut().filter(|c| c.done.is_some());
+    let as_text = with_result.filter_map(|c| c.written.take());
+    let names: Vec<String> = d.script.specs.iter().map(|s| s.name.clone()).collect();
+    written::restore(&mut d.script.replies, as_text.collect(), &names);
     let results = d.calls.into_iter().filter(|c| c.replayed);
     d.script.results = results.filter_map(|c| Some((c.tool, c.done?))).collect();
     Ok(d.script)
@@ -342,10 +351,17 @@ impl Deriving {
             tool: c.tool.clone(),
             input,
         };
-        if let Some(reply) = self.reply_of(e) {
+        let mut written = None;
+        let reply = e
+            .step
+            .clone()
+            .and_then(|st| self.open.get(&(e.session.clone(), st)));
+        if let Some(r) = reply.copied() {
+            let reply = &mut self.script.replies[r].1;
             // Calls go before the reply's last event, its `Done`.
             let at = reply.len().saturating_sub(1);
             reply.insert(at, Ok(call));
+            written = Some(written::Written::new(r, at, c));
         }
         // A tool runs only for an engine call whose input parsed.
         let replayed = c.kind == ToolKind::Engine && c.input_raw.is_none();
@@ -355,6 +371,7 @@ impl Deriving {
             tool: c.tool.clone(),
             replayed,
             done: None,
+            written,
         });
     }
 
@@ -375,6 +392,10 @@ impl Deriving {
             runtime::errors::TOOL_TOO_MANY,
             runtime::errors::TOOL_CUT_OFF,
         ];
+        let repaired = r.meta.as_ref().and_then(|m| m.get("repaired"));
+        if repaired.and_then(Value::as_str) != Some(harness_tools::repair::REPAIRED) {
+            open.written = None;
+        }
         let code = r.error.as_ref().map(|e| e.code.as_str());
         if r.outcome == ToolOutcome::Denied || code.is_some_and(|c| by_loop.contains(&c)) {
             open.replayed = false;

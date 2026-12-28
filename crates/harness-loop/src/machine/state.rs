@@ -115,6 +115,11 @@ pub(crate) struct Step {
     /// When the reply was last saved (`assistant.partial`), and what of
     /// it: its save mark (`harness_core::reply_mark`).
     pub(crate) saved: (Millis, (usize, usize)),
+    /// One per call taken from the text, the last of `calls`: a quote of
+    /// one that could not be read (`calls/text.rs`).
+    pub(crate) texted: Vec<Option<String>>,
+    /// What of each block was shown live so far.
+    pub(crate) live: Vec<harness_tools::LiveText>,
 }
 
 impl Session {
