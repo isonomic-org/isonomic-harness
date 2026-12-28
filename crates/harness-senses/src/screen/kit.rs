@@ -211,6 +211,7 @@ impl Kit for ComputerKit {
     fn heard(&self, session: &SessionId, _content: &[Block]) {
         self.core.desks.with(session, |d| {
             d.actions = 0;
+            d.points = 0;
             d.latched = false;
             d.last_acted = None;
         });

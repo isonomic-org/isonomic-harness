@@ -31,6 +31,8 @@ pub struct Win {
     pub private: bool,
     /// Native pixels, for pictures.
     pub native: (u32, u32),
+    /// The selected text of its focused element.
+    pub selection: Option<String>,
 }
 
 impl Win {
@@ -45,6 +47,7 @@ impl Win {
             no_tree: None,
             private: false,
             native: (1600, 1200),
+            selection: None,
         }
     }
 }
@@ -79,6 +82,14 @@ pub enum Fault {
     ReadsExcluded,
     /// A concealed clipboard entry is returned.
     LeaksClip,
+    /// A glance keeps the refs of its lines.
+    GlanceKeepsRefs,
+    /// A watch glances on a timer, with no event.
+    GlancesWithoutEvents,
+    /// A pause keeps the ring, and a paused watch still recalls.
+    PauseKeepsRing,
+    /// A watch starts though its mark cannot be shown.
+    WatchWithoutMark,
 }
 
 /// One thing sent to an app.
@@ -121,7 +132,7 @@ pub(crate) struct Scene {
     pub wins: Vec<Held>,
     pub front: String,
     pub installed: Vec<AppRef>,
-    pub excluded: Vec<String>,
+    pub excluded: Vec<crate::watch::Exclusion>,
     pub protected: Vec<String>,
     pub code: Vec<String>,
     pub effects: Vec<(String, String, ScreenAction, Effect)>,
@@ -163,6 +174,7 @@ pub(crate) struct Scene {
     pub marks: Vec<String>,
     pub front_step_at: Option<u64>,
     pub resets: u64,
+    pub watch: super::watch::Watching,
 }
 
 impl Scene {

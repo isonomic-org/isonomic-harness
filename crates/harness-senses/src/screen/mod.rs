@@ -19,16 +19,22 @@ pub mod keys;
 mod kit;
 pub mod lines;
 pub mod lists;
+mod picture;
 mod state;
 pub mod steps;
 pub mod tools;
 
 pub use kit::{ComputerKit, ComputerSettings};
+pub use picture::{Picture, PictureAsk, Recognised, Region};
 
-use crate::SenseResult;
+use crate::watch::WatchState;
+use crate::watch::{Glance, GlanceAsk, Indicators, Overlay, ShareState, WatchEnd, WatchSink};
+use crate::{SenseError, SenseResult};
 pub use harness_core::capture::AppRef;
 use harness_core::future::BoxFuture;
+use harness_core::senses::errors::SENSES_UNAVAILABLE;
 use harness_core::{BlobId, CallId, CaptureId, Millis, SessionId};
+use std::sync::Arc;
 
 /// Where a view's lines came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +68,9 @@ pub struct ScreenView {
     pub skipped: Vec<String>,
     /// The window's size in points.
     pub size: (u32, u32),
+    /// For recognised text: whether the product's own overlays were left
+    /// out of the capture (rule LIV-17.4).
+    pub overlay: Overlay,
 }
 
 /// What `screen_act` can do.
@@ -240,6 +249,9 @@ pub enum Permit {
     Denied,
     /// Not known: the helper is absent.
     Unknown,
+    /// Given in the system's settings, and not yet in effect for the
+    /// running helper: it must be restarted.
+    Restart,
 }
 
 /// The permissions the screen needs.
@@ -294,91 +306,6 @@ pub struct AppWindows {
     pub windows: Vec<WindowInfo>,
 }
 
-/// A region of a picture, in that picture's pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Region {
-    /// Left edge.
-    pub x: u32,
-    /// Top edge.
-    pub y: u32,
-    /// Width.
-    pub w: u32,
-    /// Height.
-    pub h: u32,
-}
-
-/// What to take a picture of.
-#[non_exhaustive]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PictureAsk {
-    /// The app's identifier; `None` for the app in use; `"screen"` for
-    /// the main display.
-    pub app: Option<String>,
-    /// A region of the window: the region and the size of the full
-    /// picture it was given in.
-    pub region: Option<(Region, (u32, u32))>,
-    /// The longest edge of the stored picture, in pixels.
-    pub long_edge: u32,
-}
-
-impl PictureAsk {
-    /// A picture of a whole window.
-    pub fn window(app: Option<String>, long_edge: u32) -> Self {
-        Self {
-            app,
-            region: None,
-            long_edge,
-        }
-    }
-
-    /// A picture of `region` of a window whose full picture is `of`.
-    pub fn region(app: String, region: Region, of: (u32, u32), long_edge: u32) -> Self {
-        Self {
-            app: Some(app),
-            region: Some((region, of)),
-            long_edge,
-        }
-    }
-}
-
-/// One recognised text box, in the stored picture's pixels (its centre).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Recognised {
-    /// What was read.
-    pub text: String,
-    /// Across.
-    pub x: u32,
-    /// Down.
-    pub y: u32,
-}
-
-/// A stored picture. The harness never holds its bytes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Picture {
-    /// The stored JPEG.
-    pub blob: BlobId,
-    /// Its size in bytes.
-    pub bytes: u64,
-    /// A hash of the stored bytes, for "same as before".
-    pub hash: u64,
-    /// Width in pixels.
-    pub width: u32,
-    /// Height in pixels.
-    pub height: u32,
-    /// Stored pixels per native pixel, at most 1 for a whole window.
-    pub scale: f64,
-    /// The app.
-    pub app: AppRef,
-    /// The window's title.
-    pub window: String,
-    /// The window's size in points when the picture was taken.
-    pub window_size: (u32, u32),
-    /// Recognised text in reading order; `None` when recognition failed.
-    pub lines: Option<Vec<Recognised>>,
-    /// Windows left out of a display picture: "Keys (excluded)".
-    pub left_out: Vec<String>,
-}
-
 /// What to wait for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WaitAsk {
@@ -419,23 +346,6 @@ pub struct Pointed {
     pub label: String,
     /// False: off screen or covered.
     pub shown: bool,
-}
-
-/// The window in use, in brief, for the context.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Glance {
-    /// The app.
-    pub app: AppRef,
-    /// The window's title.
-    pub window: String,
-    /// The selected text, if any.
-    pub selection: Option<String>,
-    /// Where the lines came from.
-    pub source: ViewSource,
-    /// The lines.
-    pub text: String,
-    /// When it was taken.
-    pub at: Millis,
 }
 
 /// A screen the harness can read and act on: the person's desktop through
@@ -502,19 +412,80 @@ pub trait Desktop: Send + Sync {
     fn clip_write<'a>(&'a self, s: &'a SessionId, text: &'a str) -> BoxFuture<'a, SenseResult<()>>;
     /// Put back the entry kept by `clip_write`. False when none is kept.
     fn clip_restore<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, SenseResult<bool>>;
-    /// The window the person was last using, in brief, for the context.
-    fn glance<'a>(&'a self, s: &'a SessionId, cap: usize) -> BoxFuture<'a, SenseResult<Glance>>;
-    /// Keep a short buffer of glances for `s` until `unwatch`.
-    fn watch<'a>(&'a self, s: &'a SessionId, c: &'a CaptureId) -> BoxFuture<'a, SenseResult<()>>;
-    /// Stop keeping glances for `s`.
-    fn unwatch<'a>(&'a self, s: &'a SessionId, c: &'a CaptureId) -> BoxFuture<'a, ()>;
-    /// The glance nearest to `minutes` ago, if a watch holds one.
-    fn recall<'a>(&'a self, s: &'a SessionId, minutes: u32) -> BoxFuture<'a, SenseResult<Glance>>;
+    /// The window the person was last using that is not this product's,
+    /// as brief text without refs, within the budgets of rule LIV-02. An
+    /// excluded or private window answers `excluded` with no text. With
+    /// `ask.reuse_ms`, a kept glance of the window in front that young.
+    fn glance<'a>(&'a self, s: &'a SessionId, ask: GlanceAsk)
+        -> BoxFuture<'a, SenseResult<Glance>>;
+    /// Start a watch of the screen for `s`: report focus and text changes,
+    /// keep the ring, show the eye mark. Fails when the mark cannot be
+    /// shown. `sink` hears of a watch that ends by itself.
+    fn watch<'a>(
+        &'a self,
+        s: &'a SessionId,
+        c: &'a CaptureId,
+        sink: Arc<dyn WatchSink>,
+    ) -> BoxFuture<'a, SenseResult<()>>;
+    /// Stop the watch of `s` and drop its ring; what it counted.
+    fn unwatch<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, SenseResult<WatchEnd>>;
+    /// Pause the watch of `s` until `until`: no glance, the ring dropped.
+    fn pause_watch<'a>(
+        &'a self,
+        s: &'a SessionId,
+        until: Millis,
+    ) -> BoxFuture<'a, SenseResult<()>> {
+        let _ = (s, until);
+        unavailable()
+    }
+    /// End a pause early.
+    fn resume_watch<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, SenseResult<()>> {
+        let _ = s;
+        unavailable()
+    }
+    /// Whether the watch of `s` runs.
+    fn watch_state<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, WatchState> {
+        let _ = s;
+        Box::pin(std::future::ready(WatchState::Off))
+    }
+    /// The kept glance nearest to `minutes` ago (1 to 10), of `app` when
+    /// named; `computer.no_watch` when no watch of `s` runs.
+    fn recall<'a>(
+        &'a self,
+        s: &'a SessionId,
+        minutes: u8,
+        app: Option<&'a str>,
+    ) -> BoxFuture<'a, SenseResult<Glance>>;
+    /// The person's list of windows never read, as entries.
+    fn exclusions(&self) -> BoxFuture<'_, SenseResult<Vec<String>>> {
+        unavailable()
+    }
+    /// Replace the person's list; glances it covers leave every ring.
+    fn set_exclusions(&self, entries: Vec<String>) -> BoxFuture<'_, SenseResult<()>> {
+        let _ = entries;
+        unavailable()
+    }
+    /// What the helper shows the person now.
+    fn indicators(&self) -> BoxFuture<'_, SenseResult<Indicators>> {
+        unavailable()
+    }
+    /// Whether the overlays show when the person shares the screen.
+    fn set_share_visible(&self, visible: bool) -> BoxFuture<'_, SenseResult<ShareState>> {
+        let _ = visible;
+        unavailable()
+    }
     /// Drop everything kept for these sessions: states, targets, pictures'
-    /// coordinate spaces, the kept clipboard entry.
+    /// coordinate spaces, the kept clipboard entry, a held glance; end
+    /// their watches and drop their rings.
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()>;
     /// "host" or "cell", for the result's meta.
     fn backend(&self) -> &'static str {
         "host"
     }
+}
+
+/// A screen call an older backend does not offer.
+fn unavailable<'a, T: Send + 'a>() -> BoxFuture<'a, SenseResult<T>> {
+    let e = SenseError::new(SENSES_UNAVAILABLE, "The screen helper does not offer this.");
+    Box::pin(std::future::ready(Err(e)))
 }

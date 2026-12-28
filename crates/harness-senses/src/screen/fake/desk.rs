@@ -10,13 +10,15 @@ use super::ScriptedDesktop;
 use crate::screen::geometry::{inside, scaled};
 use crate::screen::lines::format_line;
 use crate::screen::*;
+use crate::watch::*;
 use crate::SenseResult;
 use harness_core::future::{ready, BoxFuture};
-use harness_core::kits::computer_errors::{NO_WATCH, SECRET_CLIP};
+use harness_core::kits::computer_errors::SECRET_CLIP;
 use harness_core::senses::errors::SENSES_UNAVAILABLE;
-use harness_core::{BlobId, CallId, CaptureId, SessionId};
+use harness_core::{BlobId, CallId, CaptureId, Millis, SessionId};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
 fn bump(s: &mut Scene, method: &'static str) {
@@ -166,6 +168,7 @@ impl ScriptedDesktop {
             window_size: size,
             lines,
             left_out,
+            overlay: crate::watch::Overlay::NotTaken,
         })
     }
 
@@ -417,27 +420,66 @@ impl Desktop for ScriptedDesktop {
         ready(Ok(found))
     }
 
-    fn glance<'a>(&'a self, _: &'a SessionId, _: usize) -> BoxFuture<'a, SenseResult<Glance>> {
-        ready(Err(refuse(
-            SENSES_UNAVAILABLE,
-            "The screen watch is not built.",
-        )))
+    fn glance<'a>(
+        &'a self,
+        s: &'a SessionId,
+        ask: GlanceAsk,
+    ) -> BoxFuture<'a, SenseResult<Glance>> {
+        self.glance_for(s, ask)
     }
 
-    fn watch<'a>(&'a self, _: &'a SessionId, _: &'a CaptureId) -> BoxFuture<'a, SenseResult<()>> {
-        ready(Err(refuse(
-            SENSES_UNAVAILABLE,
-            "The screen watch is not built.",
-        )))
+    fn watch<'a>(
+        &'a self,
+        s: &'a SessionId,
+        c: &'a CaptureId,
+        sink: Arc<dyn WatchSink>,
+    ) -> BoxFuture<'a, SenseResult<()>> {
+        ready(self.start_watch(s, c, sink))
     }
 
-    fn unwatch<'a>(&'a self, _: &'a SessionId, _: &'a CaptureId) -> BoxFuture<'a, ()> {
-        ready(())
+    fn unwatch<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, SenseResult<WatchEnd>> {
+        ready(self.stop_watch(s))
     }
 
-    fn recall<'a>(&'a self, _: &'a SessionId, _: u32) -> BoxFuture<'a, SenseResult<Glance>> {
-        let m = "No screen watch is running, so the past screen is not known.";
-        ready(Err(refuse(NO_WATCH, m)))
+    fn pause_watch<'a>(
+        &'a self,
+        s: &'a SessionId,
+        until: Millis,
+    ) -> BoxFuture<'a, SenseResult<()>> {
+        ready(self.pause(s, Some(until)))
+    }
+
+    fn resume_watch<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, SenseResult<()>> {
+        ready(self.pause(s, None))
+    }
+
+    fn watch_state<'a>(&'a self, s: &'a SessionId) -> BoxFuture<'a, WatchState> {
+        ready(self.state_of(s))
+    }
+
+    fn recall<'a>(
+        &'a self,
+        s: &'a SessionId,
+        minutes: u8,
+        app: Option<&'a str>,
+    ) -> BoxFuture<'a, SenseResult<Glance>> {
+        ready(self.recall_now(s, minutes, app))
+    }
+
+    fn exclusions(&self) -> BoxFuture<'_, SenseResult<Vec<String>>> {
+        ready(Ok(self.entries()))
+    }
+
+    fn set_exclusions(&self, entries: Vec<String>) -> BoxFuture<'_, SenseResult<()>> {
+        ready(self.replace_entries(entries))
+    }
+
+    fn indicators(&self) -> BoxFuture<'_, SenseResult<Indicators>> {
+        ready(Ok(self.shown()))
+    }
+
+    fn set_share_visible(&self, visible: bool) -> BoxFuture<'_, SenseResult<ShareState>> {
+        ready(Ok(self.share(visible)))
     }
 
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
@@ -446,6 +488,7 @@ impl Desktop for ScriptedDesktop {
         s.snaps.retain(|(id, _), _| !sessions.contains(id));
         s.kept_clip.retain(|id, _| !sessions.contains(id));
         s.blobs.retain(|id, _| !sessions.contains(id));
+        super::watch::forget(&mut s, sessions);
         ready(())
     }
 

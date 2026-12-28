@@ -18,10 +18,34 @@ use harness_tools::{results::fit, ToolCtx, ToolDone};
 /// The line before the first text that came from the screen (rule 27.1).
 pub(crate) use harness_core::kits::computer::READ_FROM_SCREEN as FIRST;
 
-/// A body that came from the screen or the clipboard, after its first line.
-/// The one place every such text passes through.
-pub(crate) fn screen_text(body: &str) -> String {
-    format!("{FIRST}\n{body}")
+/// A body that came from the screen or the clipboard, after its first line,
+/// with its secrets hidden (rule LIV-07), and how many were. The one place
+/// every such text passes through.
+pub(crate) fn screen_text(body: &str) -> (String, u32) {
+    let (body, hidden) = crate::watch::redact(body);
+    (format!("{FIRST}\n{body}"), hidden)
+}
+
+/// The meta keys of hidden values and of the product's own overlays, when
+/// there is something to say.
+pub(crate) fn safety_keys(
+    hidden: u32,
+    overlay: &crate::watch::Overlay,
+) -> Vec<(&'static str, Value)> {
+    use crate::watch::Overlay;
+    let mut keys = Vec::new();
+    if hidden > 0 {
+        keys.push(("redacted", Value::from(u64::from(hidden))));
+    }
+    match overlay {
+        Overlay::NotTaken => {}
+        Overlay::Excluded => keys.push(("overlay", Value::from("excluded"))),
+        Overlay::NotExcluded(why) => {
+            keys.push(("overlay", Value::from("not_excluded")));
+            keys.push(("overlay_reason", Value::from(why.as_str())));
+        }
+    }
+    keys
 }
 
 /// A call refused before it ran: its result.
