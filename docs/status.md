@@ -40,6 +40,8 @@ Deviations:
   `tool.timeout`, worker killed through `Kit::stop`).
 - `notify`'s default title and the host notice heading are the app id:
   neither `ToolCtx` nor the host holds a session title or display name.
+- `notify` is refused in plan mode, like `artifact_write` (both are in
+  `QUIET_CHANGES`); the plan allows it at every level and in any flags.
 - The `notify` spec is pinned at 321 bytes in a toolkit test, not in the
   core spec snapshot (it is a session tool, not a kit spec).
 - `record_feedback` returns seq 0 when it is held behind an open step.
