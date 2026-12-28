@@ -64,6 +64,7 @@ fn delegate_task_is_admitted_without_a_grant() {
     );
 }
 
+// T-AGT-14-2
 #[test]
 fn ask_user_spec_declares_string_list_options() {
     let schema = ask_user_spec().input_schema;

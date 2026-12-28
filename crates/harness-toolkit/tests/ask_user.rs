@@ -52,6 +52,7 @@ fn error_of(out: ToolOutput) -> (String, String) {
     (d.error.map(|e| e.code).unwrap_or_default(), text.collect())
 }
 
+// T-AGT-14-1
 #[test]
 fn ask_user_option_count_is_two_to_five() {
     let names = ["a.md", "b.md", "c.md", "d.md", "e.md", "f.md"];
