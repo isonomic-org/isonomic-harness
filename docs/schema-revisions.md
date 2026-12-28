@@ -60,7 +60,7 @@ The approval rule `sensitive`: a file that usually holds secrets. New
 
 ## Revision 7
 
-Replies saved while they stream, and a question left for a new message.
+Replies saved while they stream.
 
 - The event `assistant.partial` (`content`): every `PARTIAL_SAVE_MS`
   (3,000 ms, by the session's clock) while a reply step streams, the
