@@ -116,6 +116,9 @@ impl Speaker for ScriptedSpeaker {
     ) -> BoxFuture<'a, SenseResult<BoxStream<'static, Spoken>>> {
         let mut inner = lock(&self.inner);
         inner.calls.push("speak");
+        if let Err(e) = super::validate(spec.clone(), &self.voices) {
+            return ready(Err(e));
+        }
         inner.playing.retain(|(_, f)| !f.ended());
         let queued = inner.playing.iter().filter(|(s, _)| *s == spec.session);
         if queued.count() >= QUEUE_MAX {

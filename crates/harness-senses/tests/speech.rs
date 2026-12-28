@@ -4,9 +4,11 @@
 //! The speech kit: `audio_transcribe` over a scripted listener, `speak`
 //! over a scripted speaker, and the speaker contract.
 
+mod fails;
+use fails::failure;
 use harness_core::access::{Access, Scope};
 use harness_core::capture::{CaptureKind, EchoCancel};
-use harness_core::contract::{wait, with_wait_limit};
+use harness_core::contract::wait;
 use harness_core::future::{ready, BoxFuture, BoxStream, Stream};
 use harness_core::senses::errors;
 use harness_core::*;
@@ -16,11 +18,9 @@ use harness_senses::speech::*;
 use harness_senses::transcript::Source;
 use harness_senses::*;
 use harness_tools::{Kit, Tool, ToolCtx, ToolDone, ToolOutput};
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
-use std::time::Duration;
 
 /// Paths under the folder `Notes`; anything else is outside.
 struct Notes;
@@ -462,9 +462,7 @@ impl speaking::Bench for ChattyBench {
 // T-AUD-30-3
 #[test]
 fn canary_sound_after_stop_fails_contract() {
-    let run = || with_wait_limit(Duration::from_millis(50), || speaking::run(&ChattyBench));
-    let payload = catch_unwind(AssertUnwindSafe(run)).expect_err("the suite must fail");
-    let why = *payload.downcast::<String>().expect("a text");
+    let why = failure(|| speaking::run(&ChattyBench));
     assert!(why.contains("item after Ended"), "{why}");
 }
 

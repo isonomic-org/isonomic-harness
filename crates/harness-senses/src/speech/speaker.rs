@@ -75,8 +75,9 @@ pub trait Speaker: Send + Sync {
     fn voices(&self) -> BoxFuture<'_, Vec<Voice>>;
 
     /// Queue an utterance. Resolves when it is queued. One plays at a
-    /// time; a session may have 3 queued or playing (`speech.busy`).
-    /// Dropping the stream does not stop the sound.
+    /// time; a session may have 3 queued or playing (`speech.busy`). A
+    /// voice it does not have is `speech.no_voice`. Dropping the stream
+    /// does not stop the sound.
     fn speak<'a>(
         &'a self,
         spec: &'a SpeakSpec,

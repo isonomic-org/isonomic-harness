@@ -47,7 +47,24 @@ impl Bench for Scripted {
 }
 
 /// How many cases the suite has.
-pub const CASES: usize = 5;
+pub const CASES: usize = 8;
+
+/// The cases, by name, in the order they run.
+const NAMES: [&str; CASES] = [
+    "ended_is_last_and_single",
+    "runs_to_done",
+    "stop_ends_within_200ms",
+    "remaining_never_grows_after_synthesis",
+    "unknown_voice_is_refused",
+    "fourth_utterance_is_busy",
+    "forget_ends_stream",
+    "dropping_the_stream_keeps_the_sound",
+];
+
+/// The cases' names, in the order they run.
+pub fn names() -> Vec<&'static str> {
+    NAMES.to_vec()
+}
 
 /// Run the suite; panics at the first case that fails.
 pub fn run(bench: &impl Bench) {
@@ -59,11 +76,14 @@ pub fn run(bench: &impl Bench) {
 /// Run every case and count them.
 pub fn tally(bench: &impl Bench) -> Tally {
     let mut t = Tally::new();
-    t.case("an_utterance_plays_to_one_end", || done(bench));
-    t.case("stop_ends_it_stopped", || stopped(bench));
-    t.case("forget_ends_the_sessions_sound", || forgotten(bench));
-    t.case("a_session_queues_at_most_three", || busy(bench));
-    t.case("a_dropped_stream_is_not_a_stop", || dropped(bench));
+    t.case(NAMES[0], || single(bench));
+    t.case(NAMES[1], || done(bench));
+    t.case(NAMES[2], || stopped(bench));
+    t.case(NAMES[3], || remaining(bench));
+    t.case(NAMES[4], || unknown(bench));
+    t.case(NAMES[5], || busy(bench));
+    t.case(NAMES[6], || forgotten(bench));
+    t.case(NAMES[7], || dropped(bench));
     t
 }
 
@@ -92,25 +112,65 @@ fn started<B: Bench>(b: &B, sound: &mut Sound) {
     }
 }
 
-/// The rest: how it ended. `Remaining` never grows and nothing follows
-/// `Ended`.
-fn end<B: Bench>(b: &B, sound: &mut Sound) -> SpokenEnd {
-    let mut left = u32::MAX;
+/// The rest: how it ended, and each `Remaining`. `Remaining` never
+/// grows and nothing follows `Ended`.
+fn end_with<B: Bench>(b: &B, sound: &mut Sound) -> (SpokenEnd, Vec<u32>) {
+    let mut left = Vec::new();
     loop {
         match b.wait(Box::pin(next(sound))) {
             Some(Spoken::Remaining { ms }) => {
-                assert!(ms <= left, "`Remaining` grew from {left} to {ms}");
-                left = ms;
+                let last = left.last().copied().unwrap_or(u32::MAX);
+                assert!(ms <= last, "`Remaining` grew from {last} to {ms}");
+                left.push(ms);
             }
             Some(Spoken::Ended(how)) => {
                 let after = b.wait(Box::pin(next(sound)));
                 assert!(after.is_none(), "item after Ended: {after:?}");
-                return how;
+                return (how, left);
             }
             Some(Spoken::Started) => panic!("a second `Started`"),
-            None => panic!("the stream ended without `Ended`"),
+            None => panic!("missing Ended"),
         }
     }
+}
+
+fn end<B: Bench>(b: &B, sound: &mut Sound) -> SpokenEnd {
+    end_with(b, sound).0
+}
+
+fn single(b: &impl Bench) {
+    let s = b.speaker();
+    let mut sound = speak(b, &s, &spec("ses_a", 1));
+    started(b, &mut sound);
+    b.wait(s.stop(&SessionId::from("ses_a")));
+    b.wait(s.stop(&SessionId::from("ses_a")));
+    b.wait(s.forget(&[SessionId::from("ses_a")]));
+    end(b, &mut sound);
+}
+
+fn remaining(b: &impl Bench) {
+    let s = b.speaker();
+    let mut sound = speak(b, &s, &spec("ses_a", 1));
+    started(b, &mut sound);
+    b.play(&s);
+    let (how, left) = end_with(b, &mut sound);
+    assert_eq!(how, SpokenEnd::Done);
+    assert!(!left.is_empty(), "no `Remaining` while it played");
+}
+
+fn unknown(b: &impl Bench) {
+    let s = b.speaker();
+    let voices = b.wait(s.voices());
+    assert!(!voices.is_empty(), "the bench's speaker has a voice");
+    let spec = SpeakSpec {
+        voice: Some("no-such-voice".into()),
+        ..spec("ses_a", 1)
+    };
+    match b.wait(s.speak(&spec)) {
+        Err(e) => assert_eq!(e.code, errors::SPEECH_NO_VOICE),
+        Ok(_) => panic!("an unknown voice is speech.no_voice"),
+    }
+    assert_eq!(b.wait(s.busy()), None, "nothing plays");
 }
 
 fn done(b: &impl Bench) {
@@ -126,8 +186,11 @@ fn stopped(b: &impl Bench) {
     let s = b.speaker();
     let mut sound = speak(b, &s, &spec("ses_a", 1));
     started(b, &mut sound);
+    let since = std::time::Instant::now();
     b.wait(s.stop(&SessionId::from("ses_a")));
     assert_eq!(end(b, &mut sound), SpokenEnd::Stopped);
+    let took = since.elapsed().as_millis();
+    assert!(took <= 200, "a stop took {took} ms");
     assert_eq!(b.wait(s.busy()), None, "quiet once stopped");
 }
 
