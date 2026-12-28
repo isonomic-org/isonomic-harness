@@ -202,11 +202,11 @@ impl Bench {
 
     /// The tools the last reply step offered, by name.
     pub fn offered(&self, s: &SessionId) -> Vec<String> {
-        let starts = self.m.log(s).into_iter().filter_map(|e| match e.event {
+        let mut starts = self.m.log(s).into_iter().filter_map(|e| match e.event {
             Event::StepStart(ss) if ss.purpose == Purpose::Reply => ss.tools,
             _ => None,
         });
-        let tools = starts.last().unwrap_or_default();
+        let tools = starts.next_back().unwrap_or_default();
         tools.into_iter().map(|t| t.name).collect()
     }
 
