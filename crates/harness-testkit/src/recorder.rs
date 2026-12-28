@@ -201,6 +201,38 @@ impl Recorder {
         );
     }
 
+    /// `system(context)` with the screen (revision 13): the date line,
+    /// then `part` (the screen part, or the line of a failed glance), and
+    /// the record's screen fields from `screen`, its note's text left out.
+    pub fn context_screen(&mut self, cx: &mut Ctx, screen: RequestContext, part: Option<&str>) {
+        let (date, long) = civil_date(self.now);
+        let mut text = format!("Current date: {long} (America/New_York). Language: en.");
+        if let Some(part) = part {
+            text.push('\n');
+            text.push_str(part);
+        }
+        let mut context = RequestContext {
+            date,
+            time_zone: "America/New_York".into(),
+            language: "en".into(),
+            ..screen
+        };
+        if let Some(note) = context.screen.as_deref_mut() {
+            note.text = String::new();
+        }
+        cx.history_bytes += text.len() as u64;
+        let system = System {
+            untrusted: false,
+            memory_layout: None,
+            origin: SystemOrigin::Context,
+            memory: Vec::new(),
+            memory_policy: None,
+            text,
+            context: Some(context),
+        };
+        self.emit(cx, Event::System(system));
+    }
+
     /// `step.start`.
     pub fn step(&mut self, cx: &mut Ctx, purpose: Purpose, tools: Option<Vec<ToolSpec>>) {
         self.step_with(cx, purpose, tools, Reasoning::Off);

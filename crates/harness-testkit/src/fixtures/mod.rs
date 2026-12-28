@@ -47,6 +47,7 @@
 //! | senses-screen | The computer kit: a read, a click and a batch each allowed, a blocked key refused unasked, a wait, a denial, a stop by the person and the latch (revision 4: framed) |
 //! | senses-picture | Pictures of a window and of a region, a click at a point of a picture, a picture the same as before, for a model that reads no images |
 //! | senses-picture-vision | The same session for a model that reads images: its reply steps say so (revision 12) |
+//! | senses-glance | The screen in the context on ask: a cut part with a hidden key, the same screen in two lines, a View's input left without it, a glance that timed out, a screen watch of five glances (revision 13) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -84,6 +85,7 @@ mod reply_cut;
 mod retry_overflow;
 mod rewind;
 mod script;
+mod senses_glance;
 mod senses_picture;
 mod senses_screen;
 pub mod session_search;
@@ -173,6 +175,7 @@ pub fn all() -> Vec<Fixture> {
         senses_screen(),
         senses_picture(),
         senses_picture_vision(),
+        senses_glance(),
     ]
 }
 
@@ -511,6 +514,15 @@ pub fn senses_picture() -> Fixture {
         name: "senses-picture",
         committed: true,
         events: senses_picture::record(false),
+    }
+}
+
+/// senses-glance.
+pub fn senses_glance() -> Fixture {
+    Fixture {
+        name: "senses-glance",
+        committed: true,
+        events: senses_glance::record(),
     }
 }
 

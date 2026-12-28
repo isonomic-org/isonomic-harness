@@ -413,10 +413,19 @@
       "fnv1a64": "28f5778166749dda",
       "name": "senses-picture-vision",
       "sessions": 1
+    },
+    {
+      "bytes": 7160,
+      "committed": true,
+      "events": 32,
+      "file": "senses-glance.jsonl",
+      "fnv1a64": "887f44d57c46bb32",
+      "name": "senses-glance",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 12,
+  "revision": 13,
   "version": 1
 }
