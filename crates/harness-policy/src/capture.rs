@@ -15,11 +15,14 @@ use harness_core::{AppId, SessionClass};
 pub const SPEECH_MAX_MS: u64 = 20 * 60_000;
 /// The longest a meeting may run: 4 hours.
 pub const MEETING_MAX_MS: u64 = 4 * 3_600_000;
+/// The longest a screen watch may run: 12 hours.
+pub const SCREEN_WATCH_MAX_MS: u64 = 12 * 3_600_000;
 
 /// The longest a capture of this kind may run.
 pub fn longest(kind: &CaptureKind) -> u64 {
     match kind {
         CaptureKind::Meeting => MEETING_MAX_MS,
+        CaptureKind::ScreenWatch => SCREEN_WATCH_MAX_MS,
         _ => SPEECH_MAX_MS,
     }
 }
@@ -82,6 +85,9 @@ impl CaptureRefusal {
             CaptureRefusal::NotGranted(ScopeKind::Typing, _) => {
                 "The app has no permission to type into other apps."
             }
+            CaptureRefusal::NotGranted(ScopeKind::Screen, _) => {
+                "The app has no permission to read the screen."
+            }
             CaptureRefusal::NotGranted(_, "system") => {
                 "The app has no permission to record the computer's sound."
             }
@@ -103,18 +109,20 @@ pub fn needs(
     heard.into_iter().chain(typing)
 }
 
-/// The scope of one source of sound; `None` for anything else.
+/// The scope of one source: the microphone, the computer's sound, or the
+/// screen's apps; `None` for anything else.
 pub fn source_scope(source: &CaptureSource) -> Option<(ScopeKind, &'static str)> {
     match source {
         CaptureSource::Mic => Some((ScopeKind::Audio, "mic")),
         CaptureSource::System => Some((ScopeKind::Audio, "system")),
+        CaptureSource::Screen => Some((ScopeKind::Screen, "apps")),
         _ => None,
     }
 }
 
 /// The kind may listen to these: the microphone alone for a dictation or a
 /// spoken message; the computer's sound, alone or with the microphone, for
-/// a meeting.
+/// a meeting; the screen alone for a screen watch.
 fn go_together(kind: &CaptureKind, sources: &[CaptureSource]) -> bool {
     use CaptureSource::{Mic, System};
     match kind {
@@ -122,6 +130,7 @@ fn go_together(kind: &CaptureKind, sources: &[CaptureSource]) -> bool {
         CaptureKind::Meeting => {
             sources == [System] || sources == [Mic, System] || sources == [System, Mic]
         }
+        CaptureKind::ScreenWatch => sources == [CaptureSource::Screen],
         _ => false,
     }
 }
