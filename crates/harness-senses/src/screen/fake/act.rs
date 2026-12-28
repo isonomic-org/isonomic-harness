@@ -69,6 +69,21 @@ fn element(s: &Scene, ask: &ScreenAsk, r: &str, keep: bool) -> SenseResult<(Foun
     }
 }
 
+/// The window of a step with no element is the one its state read. A
+/// later step of a batch has nothing to find again: the window is the one
+/// the batch began in (rule 30.5).
+fn same_window(s: &Scene, ask: &ScreenAsk) -> SenseResult<()> {
+    let snap = s
+        .snaps
+        .get(&(ask.session.clone(), ask.state))
+        .ok_or_else(stale)?;
+    let later = ask.batch.is_some_and(|(n, _)| n > 1);
+    match win(s, &snap.app) {
+        Some(h) if h.version == snap.version || later => Ok(()),
+        _ => Err(stale()),
+    }
+}
+
 fn app_of(s: &Scene, ask: &ScreenAsk) -> SenseResult<AppRef> {
     if let Some(a) = &ask.app {
         return Ok(a.clone());
@@ -118,13 +133,7 @@ impl ScriptedDesktop {
         if let Some(Spot::Element(r)) = &ask.spot {
             found = element(&s, ask, r, keep)?.0;
         } else if !on_app && !keep {
-            let snap = s
-                .snaps
-                .get(&(ask.session.clone(), ask.state))
-                .ok_or_else(stale)?;
-            if win(&s, &snap.app).is_none_or(|h| h.version != snap.version) {
-                return Err(stale());
-            }
+            same_window(&s, ask)?;
         }
         let writes = matches!(ask.action, ScreenAction::Type | ScreenAction::Set);
         if found.is_none() && writes && ask.spot.is_none() {
@@ -292,13 +301,7 @@ impl ScriptedDesktop {
                 notes.push(Note::Refound);
             }
         } else if ask.state != 0 {
-            let snap = s
-                .snaps
-                .get(&(ask.session.clone(), ask.state))
-                .ok_or_else(stale)?;
-            if win(&s, &snap.app).is_none_or(|h| h.version != snap.version) {
-                return Err(stale());
-            }
+            same_window(&s, ask)?;
         }
         if found.is_none()
             && matches!(ask.action, ScreenAction::Type | ScreenAction::Set)
