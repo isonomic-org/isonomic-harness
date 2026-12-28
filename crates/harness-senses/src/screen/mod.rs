@@ -11,22 +11,19 @@
 //! [`fake::ScriptedDesktop`] is the in-memory backend, and [`contract`]
 //! the suite every backend passes.
 
-// The helpers the kit's tools share are used once the tools land.
-#![allow(dead_code)]
-
 pub mod contract;
 pub mod diff;
 pub mod fake;
 pub mod geometry;
 pub mod keys;
-// mod kit;
+mod kit;
 pub mod lines;
 pub mod lists;
-// mod state;
+mod state;
 pub mod steps;
-// pub mod tools;
+pub mod tools;
 
-// pub use kit::{ComputerKit, ComputerSettings};
+pub use kit::{ComputerKit, ComputerSettings};
 
 use crate::SenseResult;
 pub use harness_core::capture::AppRef;
