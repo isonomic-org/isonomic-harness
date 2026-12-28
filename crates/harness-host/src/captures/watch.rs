@@ -210,8 +210,7 @@ impl Inner {
         let Some(since) = lock(&screen.watches).get(&slot.id).map(|w| w.revoked) else {
             return true;
         };
-        let now = revokes(self, slot, &ScopeKind::Screen, "apps");
-        now == since && granted(self, slot, &ScopeKind::Screen, "apps")
+        super::grants::stands(self, slot, &ScopeKind::Screen, "apps", since)
     }
 
     /// The session's watch goes on only while it stands: once the host

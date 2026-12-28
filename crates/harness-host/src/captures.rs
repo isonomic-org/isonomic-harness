@@ -18,23 +18,25 @@ use harness_core::*;
 use harness_loop::{
     CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, Input as LoopInput, Output,
 };
-use harness_policy::capture::{judge, longest, needs, CaptureRequest};
+use harness_policy::capture::{judge, longest, CaptureRequest};
 use harness_senses::capture::{indicator_key, Indicator, IndicatorKey};
 use harness_senses::listener::partials_allowed;
 use harness_senses::{Focus, Hearing, HearingHold, Listener, SenseError, SenseResult};
 use harness_senses::{SensesKit, TextSink};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex};
 
 mod check;
 mod control;
+mod grants;
 mod listening;
 mod orphans;
 mod start;
 mod watch;
 
 pub use control::StopInput;
+pub(crate) use grants::{granted, revokes};
 use listening::{listening, Reply};
 pub(crate) use orphans::sealed;
 pub(crate) use watch::Gate;
@@ -50,6 +52,8 @@ pub(crate) struct Senses {
     hearing: Hearing,
     /// Captures a restart left with the listener or the mark.
     orphans: Mutex<BTreeSet<(SessionId, CaptureId)>>,
+    /// How often each scope a capture needs was revoked when it started.
+    counted: Mutex<BTreeMap<(SessionId, CaptureId), grants::Counted>>,
 }
 
 impl Senses {
@@ -64,6 +68,7 @@ impl Senses {
             indicator: kit.indicator().cloned(),
             hearing: kit.hearing().clone(),
             orphans: Mutex::default(),
+            counted: Mutex::default(),
         }))
     }
 
@@ -108,32 +113,6 @@ fn failed(e: SenseError) -> HostError {
 fn unknown() -> HostError {
     let gone = SenseError::new(errors::CAPTURE_UNKNOWN, "No such recording is running.");
     failed(gone)
-}
-
-/// The app's own permission for each of `scopes` stands, without asking.
-pub(crate) fn granted(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> bool {
-    let Some(grants) = &inner.deps.grants else {
-        return false;
-    };
-    let Some(effect) = access::grant_effect(Some(kind), &[]) else {
-        return false;
-    };
-    grants.check(&slot.app, &slot.id, &effect, &scope_of(kind, id)) == access::GrantAnswer::Allow
-}
-
-/// How often the app's grant on the scope was revoked, as the engine
-/// counts; 0 with no grants.
-pub(crate) fn revokes(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> u64 {
-    let grants = inner.deps.grants.as_ref();
-    grants.map_or(0, |g| g.revoked(&slot.app, &scope_of(kind, id)))
-}
-
-fn scope_of(kind: &ScopeKind, id: &str) -> access::Scope {
-    access::Scope {
-        kind: kind.clone(),
-        id: id.into(),
-        label: id.into(),
-    }
 }
 
 impl Inner {
@@ -193,6 +172,8 @@ impl Inner {
             let scopes = &self.deps.scopes;
             token.is_some_and(|t| scopes.verify_action(caller, &t, &slot.id, &target))
         };
+        // Read before the grants are: a revoke from here on ends it.
+        let counted = grants::count(self, slot, &spec.kind, &spec.sources);
         let grant = |kind: &ScopeKind, id: &str| granted(self, slot, kind, id);
         let busy = senses.hearing();
         judge(&request, grant, busy, person).map_err(|why| match why.code() {
@@ -243,6 +224,7 @@ impl Inner {
         });
         let (id, seq) = started.ok_or(HostError::SessionFailed)?;
         listen.capture = id.clone();
+        lock(&senses.counted).insert((slot.id.clone(), id.clone()), counted);
         // Nothing listens unseen: a mark that cannot be shown ends it.
         if let Err(e) = mark.set(&slot.id, &id, key).await {
             let fail = CaptureInput::Fail {
@@ -408,6 +390,7 @@ impl Inner {
     /// the capture ends; then the longest times.
     pub(crate) fn tick_captures(self: &Arc<Self>, slot: &Arc<Slot>) {
         let open = lock(&slot.lp).captures();
+        self.forget_counts(slot, &open);
         if open.is_empty() {
             return;
         }
@@ -425,11 +408,6 @@ impl Inner {
     fn capture_of(&self, slot: &Slot, id: &CaptureId) -> Option<CaptureInfo> {
         let open = lock(&slot.lp).captures();
         open.into_iter().find(|c| &c.capture == id)
-    }
-
-    fn may_go_on(&self, slot: &Slot, c: &CaptureInfo) -> bool {
-        let screen = c.kind != CaptureKind::ScreenWatch || self.watch_stands(slot);
-        screen && needs(&c.kind, &c.sources).all(|(kind, id)| granted(self, slot, &kind, id))
     }
 
     /// End every capture of the session: it is archived, or the engine

@@ -145,3 +145,17 @@ fn cancelled_capture_leaves_only_the_log() {
     assert_eq!(kept.unwrap(), 0, "no blob was written");
     assert_eq!(b.ear.busy(), None);
 }
+
+// A grant revoked and issued again between two ticks still ends the
+// capture, as it ends a screen watch.
+#[test]
+fn a_grant_revoked_and_issued_again_ends_the_capture() {
+    let b = bench();
+    b.start().unwrap();
+    b.m.grants.revoke(&"voice".into(), &mic());
+    b.grant(mic(), Effect::ReadsPrivateData);
+    b.hear(final_(0, 900, "after the revoke"));
+    assert_eq!(b.ends()[0].reason, CaptureStop::Revoked);
+    let log = b.m.log(&b.s);
+    assert!(!log.iter().any(|e| matches!(e.event, Event::Transcript(_))));
+}
