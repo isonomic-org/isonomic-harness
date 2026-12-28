@@ -101,6 +101,9 @@ pub enum CaptureInput {
         reason: CaptureStop,
         /// The glances the desktop took.
         glances: u32,
+        /// The time the desktop paused it, its own pauses (a locked
+        /// screen) included.
+        paused_ms: u64,
         /// What failed, for `failed` and `revoked`.
         error: Option<ErrorInfo>,
     },

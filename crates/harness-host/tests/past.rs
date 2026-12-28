@@ -113,6 +113,7 @@ fn view_cannot_search_first_party_sessions() {
         content: vec![Block::text("Find it.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     b.m.block_on(b.m.host.send(&view, &s, message)).unwrap();
     let r =
@@ -146,6 +147,7 @@ fn app_caller_searches_only_its_own_sessions() {
         content: vec![Block::text("The invoice is late.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     b.m.block_on(b.m.host.send(&other, &s2, input)).unwrap();
     let page =

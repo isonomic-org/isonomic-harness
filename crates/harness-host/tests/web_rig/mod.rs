@@ -122,6 +122,7 @@ impl Rig {
             content: vec![Block::text(says)],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         self.m
             .block_on(self.m.host.send(&self.app, s, input))

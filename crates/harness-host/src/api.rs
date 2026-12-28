@@ -73,10 +73,13 @@ impl Host {
                 .deps
                 .locale
                 .context(&slot.app, &id, me.now(), slot.location_opt_in);
-            let context = RequestContext {
+            let mut context = RequestContext {
                 folders: me.folders(&slot),
                 ..context
             };
+            // The screen of the moment it was sent: a queued input keeps it.
+            me.screen_for_send(&caller, &slot, input.screen, &mut context)
+                .await;
             let memory = me.place_memory(&slot).await;
             if let Some(notes) = me.notes_now(&slot).await {
                 me.apply(&slot, LoopInput::Notes(notes)).await;

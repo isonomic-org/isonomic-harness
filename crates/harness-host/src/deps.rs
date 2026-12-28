@@ -77,6 +77,10 @@ pub struct Deps {
     /// host's own notices (`docs/kits-documents.md`). `None` offers no
     /// `notify` and posts nothing.
     pub notifier: Option<Arc<dyn harness_toolkit::notify::Notifier>>,
+    /// The screen the host glances at for a turn's context and watches
+    /// (`docs/kits-senses.md`). `None`: the computer kit's desktop, if one
+    /// is registered; with neither, every screen call is `unavailable`.
+    pub desktop: Option<Arc<dyn harness_senses::screen::Desktop>>,
 }
 
 impl Deps {
@@ -114,6 +118,7 @@ impl Deps {
             presets: Arc::new(crate::presets::MemoryPresets::default()),
             exec: None,
             notifier: None,
+            desktop: None,
         }
     }
 }

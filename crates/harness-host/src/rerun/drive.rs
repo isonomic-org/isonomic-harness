@@ -176,6 +176,7 @@ impl Driver {
                     content,
                     client_ref: None,
                     user_action: None,
+                    screen: false,
                 };
                 let sent = host.send(&caller, &id, input);
                 self.mh.block_on(sent).map_err(|e| fail("send", e))?;

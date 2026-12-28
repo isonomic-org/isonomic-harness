@@ -183,6 +183,7 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         presets: Arc::new(MemoryPresets::default()),
         exec: None,
         notifier: None,
+        desktop: None,
     };
     let mut cfg = memory_config();
     cfg.watchdog_ms = 1_000_000;
@@ -194,6 +195,7 @@ fn text(t: &str) -> Input {
         content: vec![Block::text(t)],
         client_ref: None,
         user_action: None,
+        screen: false,
     }
 }
 

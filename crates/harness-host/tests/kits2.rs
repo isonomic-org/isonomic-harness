@@ -31,6 +31,7 @@ fn message(b: &Bench, s: &SessionId, files: &[(&str, &str, u64)]) -> Input {
         content,
         client_ref: None,
         user_action: None,
+        screen: false,
     }
 }
 

@@ -80,6 +80,7 @@ fn start() -> Rig {
         notifier: None,
         kits: Vec::new(),
         results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
+        desktop: None,
     };
     Rig {
         host: Host::new(deps, memory_config()),

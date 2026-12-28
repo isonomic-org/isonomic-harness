@@ -27,6 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 
 mod listening;
+mod watch;
 use listening::{listening, Reply};
 
 /// How long a start waits to learn what has the keyboard.
@@ -126,7 +127,7 @@ fn heard_from(source: &CaptureSource) -> Option<Source> {
 }
 
 /// The app's own permission for each of `scopes` stands, without asking.
-fn granted(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> bool {
+pub(crate) fn granted(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> bool {
     let Some(grants) = &inner.deps.grants else {
         return false;
     };
@@ -168,6 +169,9 @@ impl Inner {
         spec: CaptureSpec,
         token: Option<UserActionToken>,
     ) -> Result<CaptureId, HostError> {
+        if spec.kind == CaptureKind::ScreenWatch {
+            return self.start_watch(caller, slot, spec, token).await;
+        }
         let senses = self.senses.as_ref();
         let senses = senses.ok_or_else(|| failed(unavailable("Recording is not available.")))?;
         let spec = checked(spec)?;
@@ -277,6 +281,9 @@ impl Inner {
         cancel: bool,
         focus: bool,
     ) {
+        if self.let_go_watch(slot, &capture, cancel) {
+            return;
+        }
         if cancel {
             // The task drops the stream, which cancels the capture.
             if let Some(token) = lock(&slot.captures).remove(&capture) {

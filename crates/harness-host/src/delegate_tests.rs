@@ -72,6 +72,7 @@ fn child_usage_counts_against_the_parent_and_the_app() {
         content: vec![Block::text("Where is the port?")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     m.run();
@@ -119,6 +120,7 @@ fn helpers_count_toward_the_parents_turn_limit() {
         content: vec![Block::text("Look at six things.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     m.run();

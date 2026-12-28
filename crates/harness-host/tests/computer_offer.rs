@@ -94,6 +94,7 @@ fn view_sessions_are_offered_no_computer_tool() {
                 content: vec![Block::text("Hi.")],
                 client_ref: None,
                 user_action: None,
+                screen: false,
             };
             let _ = b.m.block_on(b.m.host.send(&v, &s, input));
             assert!(b.computer(&s).is_empty());

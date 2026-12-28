@@ -290,6 +290,7 @@ fn a_view_never_reads_the_users_memory() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     b.m.block_on(b.m.host.send(&v, &s, input)).unwrap();
     let reqs = b.m.model.requests.lock().unwrap();

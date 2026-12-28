@@ -56,6 +56,7 @@ pub fn say(t: &str) -> Input {
         content: vec![Block::text(t)],
         client_ref: None,
         user_action: None,
+        screen: false,
     }
 }
 

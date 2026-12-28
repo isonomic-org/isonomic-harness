@@ -88,6 +88,7 @@ fn call_it(m: &MemoryHost, a: &Caller) -> SessionId {
         content: vec![Block::text("Write it down.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(a, &s, input)).unwrap();
     s

@@ -130,8 +130,9 @@ impl Session {
                 capture,
                 reason,
                 glances,
+                paused_ms,
                 error,
-            } => return self.watched(&capture, reason, glances, error),
+            } => return self.watched(&capture, reason, (glances, paused_ms), error),
             CaptureInput::Heard { ref capture, .. }
             | CaptureInput::Stop { ref capture, .. }
             | CaptureInput::Revoked { ref capture }

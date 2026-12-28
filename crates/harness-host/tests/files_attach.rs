@@ -43,6 +43,7 @@ fn with_report(b: &Bench, s: &SessionId, text: &str) -> Input {
         ],
         client_ref: None,
         user_action: None,
+        screen: false,
     }
 }
 

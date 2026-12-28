@@ -128,6 +128,8 @@ pub(crate) struct Inner {
     pub(crate) recall: Option<Arc<crate::recall::Recall>>,
     /// Hearing and typing, when one of the kits is the senses kit.
     pub(crate) senses: Option<Arc<crate::captures::Senses>>,
+    /// The screen, for a turn's context and the screen watch.
+    pub(crate) screen: Option<Arc<crate::screen::Screen>>,
     /// The engine stops: no capture starts any more.
     pub(crate) stopping: AtomicBool,
     /// Live output of commands, for the person's view.
@@ -179,6 +181,7 @@ impl Host {
                 );
             }
         }
+        let screen = crate::screen::Screen::find(deps.desktop.as_ref(), &kits);
         let inner = Arc::new_cyclic(|me| Inner {
             deps,
             cfg,
@@ -213,6 +216,7 @@ impl Host {
             minted: Mutex::new(None),
             recall: crate::recall::Recall::find(&kits),
             senses: crate::captures::Senses::find(&kits),
+            screen,
             stopping: AtomicBool::new(false),
             live: Arc::default(),
             notes: Default::default(),

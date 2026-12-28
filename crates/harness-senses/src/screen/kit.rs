@@ -76,6 +76,11 @@ impl ComputerKit {
         })
     }
 
+    /// The desktop the kit's tools use.
+    pub fn desktop(&self) -> &Arc<dyn Desktop> {
+        &self.core.desktop
+    }
+
     /// The helper reported a permission change, started or died: the next
     /// turn is offered the tools again from `Desktop::status`.
     pub fn changed(&self) {

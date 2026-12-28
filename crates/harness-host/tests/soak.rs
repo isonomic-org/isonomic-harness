@@ -79,6 +79,7 @@ fn soak_500_steps_under_the_fault_mix() {
             content: vec![Block::text(format!("Go {sends}."))],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         m.block_on(m.host.send(&a, &s, input)).unwrap();
         for _ in 0..40 {

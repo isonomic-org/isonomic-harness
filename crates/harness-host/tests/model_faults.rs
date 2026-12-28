@@ -37,6 +37,7 @@ fn turn_now(faults: &[ModelFault], after: &[&str]) -> (MemoryHost, SessionId) {
         content: vec![Block::text("hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     (m, s)

@@ -54,6 +54,7 @@ fn a_session_with_calls_written_as_text_re_runs_from_its_log() {
         content: vec![Block::text("What time is it?")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     m.run();

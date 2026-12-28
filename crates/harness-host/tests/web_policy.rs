@@ -144,6 +144,7 @@ fn chosen_by_survives_a_reload() {
         content: vec![Block::text("Once more.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     after.block_on(after.host.send(&app, &s, input)).unwrap();
     let again: Vec<ToolResult> = after

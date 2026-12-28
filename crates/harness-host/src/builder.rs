@@ -45,6 +45,7 @@ pub struct MemoryHostBuilder {
     results: Option<Arc<dyn ResultStore>>,
     device: DeviceServices,
     notifier: Option<Arc<dyn harness_toolkit::notify::Notifier>>,
+    desktop: Option<Arc<dyn harness_senses::screen::Desktop>>,
 }
 
 impl MemoryHost {
@@ -65,6 +66,7 @@ impl MemoryHost {
             results: None,
             device: DeviceServices::default(),
             notifier: None,
+            desktop: None,
         }
     }
 
@@ -184,6 +186,12 @@ impl MemoryHostBuilder {
         converter: Arc<dyn harness_toolkit::documents::DocumentConverter>,
     ) -> Self {
         self.device.documents = Some(converter);
+        self
+    }
+
+    /// The screen the host glances at and watches (`Deps::desktop`).
+    pub fn desktop(mut self, desktop: Arc<dyn harness_senses::screen::Desktop>) -> Self {
+        self.desktop = Some(desktop);
         self
     }
 
@@ -330,6 +338,7 @@ impl MemoryHostBuilder {
             web: Default::default(),
             exec: None,
             notifier: self.notifier,
+            desktop: self.desktop,
         };
         let host = Host::new(deps, cfg);
         watch_open(&scopes, &host);

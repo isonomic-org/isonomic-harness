@@ -63,6 +63,7 @@ fn another_app_cannot_list_or_stop() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     let any = b.m.block_on(b.m.host.send(&b.b, &s, input)).unwrap_err();
     let listed = b.m.block_on(b.m.host.processes(&b.b, &s));

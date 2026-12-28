@@ -184,6 +184,7 @@ fn watch_ends_with_limit_at_twelve_hours() {
         capture: id.clone(),
         reason: CaptureStop::Stopped,
         glances: 4,
+        paused_ms: 0,
         error: None,
     };
     d.send(Input::Capture(watched));
@@ -225,6 +226,7 @@ fn pauses_hold_the_limit_back_and_are_summed() {
         capture: id.clone(),
         reason: CaptureStop::Stopped,
         glances: 0,
+        paused_ms: 0,
         error: None,
     };
     d.send(Input::Capture(watched));

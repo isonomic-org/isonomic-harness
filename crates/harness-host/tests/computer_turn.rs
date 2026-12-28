@@ -95,6 +95,7 @@ fn no_action_without_a_verified_allow() {
                 content: vec![Block::text(t)],
                 client_ref: None,
                 user_action: None,
+                screen: false,
             };
             match rng.below(7) {
                 0 => b.m.model.calls(&[("screen_read", "{}")]),

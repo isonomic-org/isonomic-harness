@@ -120,6 +120,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
         web: Default::default(),
         exec: None,
         notifier: None,
+        desktop: None,
     };
     let host = Host::new(deps, memory_config());
     let app = Caller::app("chat", AppKind::FirstParty);
@@ -135,6 +136,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();

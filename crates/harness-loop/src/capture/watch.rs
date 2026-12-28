@@ -79,12 +79,13 @@ impl Session {
     }
 
     /// The desktop ended the watch: write its `capture.end` with what it
-    /// counted. A watch the loop stopped ends with the stop's reason.
+    /// counted (the longer of the two sums of pauses). A watch the loop
+    /// stopped ends with the stop's reason.
     pub(super) fn watched(
         &mut self,
         capture: &CaptureId,
         reason: CaptureStop,
-        glances: u32,
+        (glances, paused_ms): (u32, u64),
         error: Option<ErrorInfo>,
     ) {
         let now = self.now;
@@ -102,6 +103,7 @@ impl Session {
         };
         if let Some(run) = c.watch.as_mut() {
             run.settle(now, true);
+            run.paused_ms = run.paused_ms.max(paused_ms);
             run.glances = glances;
         }
         self.end(i, why, error);

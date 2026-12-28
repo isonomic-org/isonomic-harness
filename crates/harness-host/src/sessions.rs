@@ -371,6 +371,8 @@ impl Host {
             }
             if archived {
                 me.stop_helpers(&id).await;
+                me.end_watch(&slot, harness_core::capture::CaptureStop::Cancelled)
+                    .await;
                 me.interrupt_captures(&slot).await;
                 me.end_processes(std::slice::from_ref(&id)).await;
             }

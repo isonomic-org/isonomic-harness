@@ -173,6 +173,9 @@ impl Inner {
     async fn delete_stored(&self, ids: &[SessionId]) -> Result<(u64, u64), HostError> {
         // The sessions' processes end before anything of theirs is deleted.
         self.end_processes(ids).await;
+        if let Some(screen) = self.screen.as_ref().filter(|s| s.apart) {
+            screen.desktop.forget(ids).await;
+        }
         let kept = self.forget_in_kits(ids).await;
         kept.map_err(StoreError::Backend)?;
         let blobs = self.deps.blobs.delete_for(ids).await?;
@@ -193,6 +196,9 @@ impl Inner {
             if lock(&slot.lp).running() {
                 self.apply(&slot, LoopInput::Cancel).await;
             }
+            // A screen watch ends first, and the log says so.
+            self.end_watch(&slot, harness_core::capture::CaptureStop::Cancelled)
+                .await;
             pass.mark(&slot);
             stopped.push(slot);
         }
