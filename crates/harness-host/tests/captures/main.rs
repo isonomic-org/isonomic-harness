@@ -269,7 +269,8 @@ fn it_ends_at_its_longest_time_and_is_typed() {
     let b = bench();
     b.start().unwrap();
     b.hear(final_(0, 1_900, "a long story"));
-    b.m.advance(20 * 60_000 - 1);
+    // A dictation runs five minutes unless its preset says otherwise.
+    b.m.advance(harness_policy::capture::DICTATION_DEFAULT_MS - 1);
     assert!(b.ends().is_empty());
     b.m.advance(1_000);
     assert_eq!(b.ends()[0].reason, CaptureStop::Limit);

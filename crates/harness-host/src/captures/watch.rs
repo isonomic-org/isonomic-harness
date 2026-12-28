@@ -86,6 +86,7 @@ impl Inner {
             allowed: &settings.kinds,
             kind: &spec.kind,
             sources: &spec.sources,
+            delivers: false,
         };
         let target = Target::Capture {
             kind: spec.kind.clone(),

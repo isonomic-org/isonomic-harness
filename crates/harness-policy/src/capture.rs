@@ -13,17 +13,31 @@ use harness_core::{AppId, SessionClass};
 
 /// The longest a dictation or a spoken message may run: 20 minutes.
 pub const SPEECH_MAX_MS: u64 = 20 * 60_000;
+/// The longest a spoken message may run: 2 minutes.
+pub const VOICE_INPUT_MAX_MS: u64 = 2 * 60_000;
+/// How long a dictation may run when the preset says nothing: 5 minutes.
+pub const DICTATION_DEFAULT_MS: u64 = 5 * 60_000;
 /// The longest a meeting may run: 4 hours.
 pub const MEETING_MAX_MS: u64 = 4 * 3_600_000;
 /// The longest a screen watch may run: 12 hours.
 pub const SCREEN_WATCH_MAX_MS: u64 = 12 * 3_600_000;
 
-/// The longest a capture of this kind may run.
+/// The longest a capture of this kind may run: no preset may ask more.
 pub fn longest(kind: &CaptureKind) -> u64 {
     match kind {
         CaptureKind::Meeting => MEETING_MAX_MS,
         CaptureKind::ScreenWatch => SCREEN_WATCH_MAX_MS,
+        CaptureKind::VoiceInput => VOICE_INPUT_MAX_MS,
         _ => SPEECH_MAX_MS,
+    }
+}
+
+/// How long a capture of this kind runs when the preset names no
+/// `max_ms`.
+pub fn default_ms(kind: &CaptureKind) -> u64 {
+    match kind {
+        CaptureKind::Dictation => DICTATION_DEFAULT_MS,
+        other => longest(other),
     }
 }
 
@@ -42,6 +56,9 @@ pub struct CaptureRequest<'a> {
     pub kind: &'a CaptureKind,
     /// What it listens to.
     pub sources: &'a [CaptureSource],
+    /// Its text is typed into the person's app: a dictation whose preset
+    /// delivers by typing. It then needs the typing grant too.
+    pub delivers: bool,
 }
 
 /// Why a capture may not start.
@@ -99,12 +116,12 @@ impl CaptureRefusal {
 }
 
 /// The permissions a capture needs, as scope kinds and ids: read for each
-/// source, and write for typing when it is a dictation.
+/// source, and write for typing when its text is typed (`delivers`).
 pub fn needs(
-    kind: &CaptureKind,
     sources: &[CaptureSource],
+    delivers: bool,
 ) -> impl Iterator<Item = (ScopeKind, &'static str)> {
-    let typing = (*kind == CaptureKind::Dictation).then_some((ScopeKind::Typing, "cursor"));
+    let typing = delivers.then_some((ScopeKind::Typing, "cursor"));
     let heard: Vec<_> = sources.iter().filter_map(source_scope).collect();
     heard.into_iter().chain(typing)
 }
@@ -154,7 +171,7 @@ pub fn judge(
     if !r.allowed.contains(r.kind) || !go_together(r.kind, r.sources) {
         return Err(CaptureRefusal::Preset);
     }
-    for (kind, id) in needs(r.kind, r.sources) {
+    for (kind, id) in needs(r.sources, r.delivers) {
         if !granted(&kind, id) {
             return Err(CaptureRefusal::NotGranted(kind, id));
         }
@@ -206,6 +223,7 @@ mod tests {
             allowed: &[CaptureKind::Dictation, CaptureKind::Meeting],
             kind: &c.kind,
             sources: &c.sources,
+            delivers: c.kind == CaptureKind::Dictation,
         };
         let verdict = judge(
             &r,

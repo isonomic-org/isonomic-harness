@@ -18,7 +18,7 @@ use harness_core::*;
 use harness_loop::{
     CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, Input as LoopInput, Output,
 };
-use harness_policy::capture::{judge, longest, CaptureRequest};
+use harness_policy::capture::{default_ms, judge, longest, CaptureRequest};
 use harness_senses::capture::{indicator_key, Indicator, IndicatorKey};
 use harness_senses::listener::partials_allowed;
 use harness_senses::{Focus, Hearing, HearingHold, Listener, SenseError, SenseResult};
@@ -167,6 +167,7 @@ impl Inner {
             allowed: &settings.kinds,
             kind: &spec.kind,
             sources: &spec.sources,
+            delivers: grants::delivers(&spec.kind, settings),
         };
         let target = Target::Capture {
             kind: spec.kind.clone(),
@@ -191,7 +192,7 @@ impl Inner {
         if spec.kind == CaptureKind::Dictation {
             self.can_type(senses).await.map_err(failed)?;
         }
-        let max_ms = longest(&spec.kind).min(settings.max_ms.unwrap_or(u64::MAX));
+        let max_ms = longest(&spec.kind).min(settings.max_ms.unwrap_or(default_ms(&spec.kind)));
         let partials = {
             let model = &slot.cfg.preset.model.id;
             let caps = self.deps.model.caps(model);

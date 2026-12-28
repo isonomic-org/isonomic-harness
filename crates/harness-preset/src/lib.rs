@@ -18,6 +18,7 @@ mod file;
 mod validate;
 
 pub use builtin::{builtin, builtins, BUILTIN_IDS};
+pub use captures::{CaptureSettings, CaptureTarget, Delivery, PolishMode, SCREEN_WATCH_MAX_S};
 pub use delegate::DelegateSettings;
 pub use file::WebTable;
 
@@ -164,55 +165,6 @@ pub struct MemorySettings {
     /// them by default. Empty when memory is off.
     pub tools: Vec<String>,
 }
-
-/// What the preset's sessions may record (`docs/captures.md`): nothing by
-/// default.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CaptureSettings {
-    /// `[capture] kinds`: `dictation`, `voice_input`, `meeting`,
-    /// `screen_watch`.
-    pub kinds: Vec<harness_core::capture::CaptureKind>,
-    /// `[capture] roles`: the speech models to use, best first; the first
-    /// one the machine has is taken.
-    pub roles: Vec<String>,
-    /// `[capture] max_ms`: a shorter longest time than the kind's own
-    /// (`harness_policy::capture::longest`).
-    pub max_ms: Option<u64>,
-    /// `[capture] screen_watch_max`: the longest screen watch, in seconds,
-    /// from 60 to [`SCREEN_WATCH_MAX_S`].
-    pub screen_watch_max: u32,
-    /// `[capture] partials`: ask for live partial text where allowed.
-    pub partials: bool,
-    /// `[capture] avoid_bluetooth_input`: a meeting prefers a wired
-    /// microphone.
-    pub avoid_bluetooth_input: bool,
-    /// `[capture] echo_cancel`: echo handling when a capture asks none;
-    /// `None` for the kind's own.
-    pub echo_cancel: Option<harness_core::capture::EchoCancel>,
-    /// `[capture] vad_start`: speech starts at this probability, percent.
-    pub vad_start: u8,
-    /// `[capture] vad_end`: silence is under this probability, percent.
-    pub vad_end: u8,
-}
-
-impl Default for CaptureSettings {
-    fn default() -> Self {
-        CaptureSettings {
-            kinds: Vec::new(),
-            roles: Vec::new(),
-            max_ms: None,
-            screen_watch_max: SCREEN_WATCH_MAX_S,
-            partials: true,
-            avoid_bluetooth_input: true,
-            echo_cancel: None,
-            vad_start: 50,
-            vad_end: 35,
-        }
-    }
-}
-
-/// The longest screen watch, in seconds: twelve hours.
-pub const SCREEN_WATCH_MAX_S: u32 = 43_200;
 
 /// The policy profile.
 #[derive(Clone, Debug, PartialEq, Eq)]

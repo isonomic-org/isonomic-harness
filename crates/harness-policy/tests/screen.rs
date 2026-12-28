@@ -80,6 +80,7 @@ fn watch(token: bool, granted: bool, kind: CaptureKind) -> (Result<(), CaptureRe
         allowed: &[CaptureKind::ScreenWatch, kind.clone()],
         kind: &kind,
         sources: &[CaptureSource::Screen],
+        delivers: false,
     };
     let seen = Cell::new(None);
     let v = judge(
@@ -138,6 +139,7 @@ fn a_screen_watch_watches_the_screen_alone() {
             allowed: &[CaptureKind::ScreenWatch],
             kind: &CaptureKind::ScreenWatch,
             sources: &sources,
+            delivers: false,
         };
         let v = judge(&r, |_, _| true, false, || true);
         assert_eq!(v, Err(CaptureRefusal::Preset), "{sources:?}");
