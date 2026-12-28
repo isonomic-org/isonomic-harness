@@ -3,7 +3,7 @@
 
 //! Neutralising and cutting an instruction file's text (MEM-25, MEM-26).
 
-use harness_core::text::shows;
+use harness_core::text::{plain, shows};
 
 /// The line prefixes [`neutralise`] quotes: the harness's own headings
 /// and notices, which a file must not imitate.
@@ -18,20 +18,24 @@ pub const HEADINGS: &[&str] = &[
     "(notes in",
     "(more notes",
     "[Notice]",
+    "The person changed what you remember",
 ];
 
 /// The notice line stays within this many bytes.
 const NOTICE_MAX: usize = 120;
 
 /// Line feeds only, no character that does not show, imitated headings
-/// quoted with `> `. Nothing else is interpreted.
+/// quoted with `> `: a line whose lookalikes read as ASCII
+/// ([`plain`]) starts, after any white space, with one of [`HEADINGS`].
+/// Nothing else is interpreted.
 pub fn neutralise(text: &str) -> String {
     let unified = text.replace("\r\n", "\n").replace('\r', "\n");
     let visible: String = unified.chars().filter(|&c| shows(c)).collect();
     let lines: Vec<String> = visible
         .split('\n')
         .map(|line| {
-            let bare = line.trim_start_matches([' ', '\t']);
+            let read = plain(line);
+            let bare = read.trim_start_matches(char::is_whitespace);
             if HEADINGS.iter().any(|h| bare.starts_with(h)) {
                 format!("> {line}")
             } else {
