@@ -6,6 +6,9 @@
 
 use harness_core::*;
 use harness_host::*;
+use harness_toolkit::files::MemoryFs;
+use harness_toolkit::{FilesKit, Standing};
+use std::sync::Arc;
 
 fn say(t: &str) -> Input {
     Input {
@@ -99,13 +102,29 @@ fn keep_planning_returns_the_persons_words() {
 // T-AGT-17-2
 #[test]
 fn approved_plan_turns_plan_mode_off_from_the_next_step() {
-    let m = MemoryHost::new();
+    // Design is linked and may be changed without asking, so the write
+    // after the review runs under the normal policy.
+    let fs = Arc::new(MemoryFs::new());
+    fs.link("chat", "f1", "Design", false);
+    let m = MemoryHost::builder().kit(FilesKit::new(fs.clone())).build();
+    m.grants.issue(Standing {
+        app: AppId::from("chat"),
+        effect: Effect::ModifiesData,
+        scope: access::Scope {
+            kind: ScopeKind::Folder,
+            id: "f1".into(),
+            label: "Design".into(),
+        },
+        ask_first: false,
+    });
     let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
     let s = planning(&m, &a);
     m.model
         .calls(&[("plan", r#"{"steps":["Read","Edit a.txt"]}"#)]);
     m.block_on(m.host.send(&a, &s, say("Plan it."))).unwrap();
-    m.model.text("Carrying it out.");
+    m.model
+        .calls(&[("write_file", r#"{"path":"Design/a.txt","text":"x"}"#)]);
+    m.model.text("Carried it out.");
     let approve = AnswerInput {
         selected: vec!["1".into()],
         text: None,
@@ -132,4 +151,8 @@ fn approved_plan_turns_plan_mode_off_from_the_next_step() {
         _ => None,
     });
     assert_eq!((before, after), (Some(Mode::Plan), Some(Mode::Normal)));
+    m.run();
+    let write = results(&m, &s).pop().expect("the write's result");
+    assert_eq!(write.error, None, "the write runs: {write:?}");
+    assert_eq!(fs.get("f1", "a.txt").as_deref(), Some("x"));
 }
