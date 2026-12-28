@@ -40,6 +40,7 @@ file or `MANIFEST.json` differs from the generator.
 | `memory-forget` | 2 | An earlier session saves two entries; the next places them, a search lists them as references, and one is forgotten |
 | `session-search-this` | 1 | Eight turns: a word in turn 2, a summary compaction in turn 7, and in turn 8 `session_search` with `session: "this"` reads that word back from the log |
 | `lists` | 1 | On the built-in `test` preset: `todo` adds two items, starts the first and checks it off; `plan` records two steps, and a plan with no steps is refused, so the recorded plan stays |
+| `rewind` | 2 | Header revision 10: a second turn writes `Design/b.txt` (result meta `pre_image`, `created`, `added`); then the person rewinds to before that turn in mode `both`: a fork with reason `rewind` whose `session.rewind` names the call put back |
 
 `display` and `asks` each hold a turn over the per-turn limits (four
 widgets shown; four asks answered), as a host before those limits

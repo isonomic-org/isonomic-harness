@@ -99,6 +99,8 @@ pub fn loop_run(turns: usize) -> (f64, usize, usize) {
     };
     let cfg = Config::new(preset.clone(), Some(Profile::Standard), vec![now_tool]);
     let start = SessionStart {
+        depth: 0,
+        flags: None,
         memory_off: false,
         outside_frame: false,
         policy: None,

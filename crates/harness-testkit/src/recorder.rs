@@ -128,6 +128,7 @@ impl Recorder {
         self.emit(
             cx,
             Event::System(System {
+                untrusted: false,
                 memory_layout: None,
                 origin: SystemOrigin::Preset,
                 memory: Vec::new(),
@@ -179,6 +180,7 @@ impl Recorder {
         self.emit(
             cx,
             Event::System(System {
+                untrusted: false,
                 memory_layout: None,
                 origin: SystemOrigin::Context,
                 memory: Vec::new(),

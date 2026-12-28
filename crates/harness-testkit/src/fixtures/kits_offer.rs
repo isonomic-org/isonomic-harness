@@ -84,6 +84,8 @@ pub fn record() -> Vec<SessionEvent> {
     let mut r = Recorder::new();
     for (profile, model, grants) in cases() {
         let start = SessionStart {
+            depth: 0,
+            flags: None,
             memory_off: false,
             outside_frame: false,
             policy: None,

@@ -23,6 +23,8 @@ fn session(sizes: &[usize]) -> (Recorder, Ctx) {
     let mut r = Recorder::new();
     let mut cx = r.session(
         SessionStart {
+            depth: 0,
+            flags: None,
             memory_off: false,
             outside_frame: false,
             policy: None,

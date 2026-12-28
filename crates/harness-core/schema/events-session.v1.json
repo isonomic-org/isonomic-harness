@@ -45,6 +45,8 @@
         },
         "outside_frame": { "type": "boolean", "description": "Requests frame outside content. Left out when false. Revision 4." },
         "memory_off": { "type": "boolean", "description": "Created with memory off. Left out when false. Revision 9." },
+        "flags": { "type": "object", "description": "The policy flags the session starts with; absent: both clear. Revision 10.", "properties": { "private": { "type": "boolean" }, "untrusted": { "type": "boolean" } } },
+        "depth": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Delegations between this session and its root; absent: 0. Revision 10." },
         "policy": {
           "type": "object",
           "description": "The preset's policy at creation. Revision 4.",
@@ -85,7 +87,8 @@
         "status": { "enum": ["active", "awaiting_client", "failed"] },
         "reason": { "type": "string" },
         "calls": { "$ref": "session-event.v1.json#/$defs/ids" },
-        "deadline": { "$ref": "session-event.v1.json#/$defs/millis" }
+        "deadline": { "$ref": "session-event.v1.json#/$defs/millis" },
+        "mode": { "$ref": "agents.v1.json#/$defs/mode", "description": "The session's mode from the next step on. Revision 10." }
       }
     },
     "forked": {
@@ -96,7 +99,7 @@
         "from": { "$ref": "session-event.v1.json#/$defs/id" },
         "at_seq": { "$ref": "session-event.v1.json#/$defs/uint" },
         "after_turn": { "$ref": "session-event.v1.json#/$defs/id" },
-        "reason": { "enum": ["edit", "regenerate", "branch"] }
+        "reason": { "enum": ["edit", "regenerate", "branch", "rewind"] }
       }
     },
     "system": {
@@ -106,6 +109,7 @@
         "type": { "const": "system" },
         "origin": { "enum": ["preset", "context", "notice"] },
         "text": { "$ref": "session-event.v1.json#/$defs/text" },
+        "untrusted": { "type": "boolean", "description": "The notice quotes outside content; it sets the untrusted flag. Revision 10." },
         "context": {
           "type": "object",
           "required": ["date", "time_zone", "language"],

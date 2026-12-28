@@ -19,6 +19,8 @@ pub(crate) fn from_event(flags: &mut Flags, event: &Event) {
     // Instruction files placed: private, and from outside unless the
     // person marked them as their own (MEM-27.3).
     if let Event::System(s) = event {
+        // A notice that quotes outside content (revision 10).
+        flags.untrusted |= s.untrusted;
         for e in s.context.iter().flat_map(|c| &c.instructions) {
             flags.private |= e.shown > 0;
             flags.untrusted |= e.untrusted();

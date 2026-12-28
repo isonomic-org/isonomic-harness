@@ -332,10 +332,19 @@
       "fnv1a64": "b099d6d08de88bfc",
       "name": "lists",
       "sessions": 1
+    },
+    {
+      "bytes": 5046,
+      "committed": true,
+      "events": 25,
+      "file": "rewind.jsonl",
+      "fnv1a64": "fabe29de16048ada",
+      "name": "rewind",
+      "sessions": 2
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 9,
+  "revision": 10,
   "version": 1
 }

@@ -33,7 +33,12 @@ impl Revised for Event {
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
             Event::ApprovalRequest(p) => p.revision(),
+            Event::SessionStart(p) if p.flags.is_some() || p.depth > 0 => 10,
             Event::SessionStart(p) if p.memory_off => 9,
+            Event::SessionStatus(p) if p.mode.is_some() => 10,
+            Event::System(s) if s.untrusted => 10,
+            Event::Forked(f) if f.reason == crate::ForkReason::Rewind => 10,
+            Event::Rewound(_) => 10,
             Event::SessionStart(p) if p.outside_frame || p.policy.is_some() => 4,
             Event::System(s) if s.memory_layout.is_some() => 9,
             Event::System(s)
@@ -111,6 +116,7 @@ impl Revised for ScopeKind {
             ScopeKind::Audio | ScopeKind::Typing => 3,
             ScopeKind::Screen | ScopeKind::App | ScopeKind::Store => 4,
             ScopeKind::Memory => 9,
+            ScopeKind::Session => 10,
             _ => 1,
         }
     }

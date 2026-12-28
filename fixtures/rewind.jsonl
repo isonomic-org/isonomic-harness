@@ -1,0 +1,26 @@
+{"format":"isonomic.session-log","version":1,"revision":10}
+{"session":"ses_0001","seq":1,"at":1794646800000,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"test","version":1},"profile":"standard"}
+{"session":"ses_0001","seq":2,"at":1794646800000,"type":"system","origin":"preset","text":"You are a test assistant."}
+{"session":"ses_0001","seq":3,"at":1794646830000,"turn":"trn_0001","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":4,"at":1794646830000,"turn":"trn_0001","type":"user","content":[{"type":"text","text":"What is in the Design folder?"}]}
+{"session":"ses_0001","seq":5,"at":1794646830150,"turn":"trn_0001","type":"system","origin":"context","text":"Current date: Saturday, 14 November 2026 (America/New_York). Language: en.","context":{"date":"2026-11-14","time_zone":"America/New_York","language":"en"}}
+{"session":"ses_0001","seq":6,"at":1794646830150,"turn":"trn_0001","step":"stp_0001","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":7,"at":1794646830800,"turn":"trn_0001","step":"stp_0001","type":"assistant","content":[{"type":"text","text":"It holds a.txt."}],"stop":"end","stream":[[0,12,450],[0,3,550]],"usage":{"input_tokens":60,"output_tokens":6}}
+{"session":"ses_0001","seq":8,"at":1794646830820,"turn":"trn_0001","step":"stp_0001","type":"step.end","outcome":"complete","duration_ms":670,"usage":{"input_tokens":60,"output_tokens":6}}
+{"session":"ses_0001","seq":9,"at":1794646830830,"turn":"trn_0001","type":"turn.end","stop":"done","steps":1,"duration_ms":830,"usage":{"input_tokens":60,"output_tokens":6}}
+{"session":"ses_0001","seq":10,"at":1794646830830,"turn":"trn_0001","type":"title","title":"What is in the Design folder","source":"heuristic"}
+{"session":"ses_0001","seq":11,"at":1794646860830,"turn":"trn_0002","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":12,"at":1794646860830,"turn":"trn_0002","type":"user","content":[{"type":"text","text":"Write b.txt with the word new."}]}
+{"session":"ses_0001","seq":13,"at":1794646860980,"turn":"trn_0002","type":"system","origin":"context","text":"Current date: Saturday, 14 November 2026 (America/New_York). Language: en.","context":{"date":"2026-11-14","time_zone":"America/New_York","language":"en"}}
+{"session":"ses_0001","seq":14,"at":1794646860980,"turn":"trn_0002","step":"stp_0002","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"},"tools":[{"name":"write_file","description":"Write a file.","input_schema":{"properties":{"path":{"type":"string"}},"required":["path"],"type":"object"},"kind":"engine","effects":["modifies_data"],"concurrency":"serial","scope":"folder"}]}
+{"session":"ses_0001","seq":15,"at":1794646861430,"turn":"trn_0002","step":"stp_0002","type":"assistant","content":[],"stop":"tool_use","stream":[],"usage":{"input_tokens":80,"output_tokens":12}}
+{"session":"ses_0001","seq":16,"at":1794646861430,"turn":"trn_0002","step":"stp_0002","type":"tool.call","call":"cal_0001","tool":"write_file","kind":"engine","input":{"path":"Design/b.txt","text":"new"},"effects":["modifies_data"]}
+{"session":"ses_0001","seq":17,"at":1794646861433,"turn":"trn_0002","step":"stp_0002","type":"tool.result","call":"cal_0001","outcome":"ok","content":[{"type":"text","text":"Wrote Design/b.txt."}],"duration_ms":3,"meta":{"added":1,"created":true,"path":"Design/b.txt","pre_image":"chg_0001"}}
+{"session":"ses_0001","seq":18,"at":1794646861453,"turn":"trn_0002","step":"stp_0002","type":"step.end","outcome":"tool_calls","duration_ms":473,"usage":{"input_tokens":80,"output_tokens":12}}
+{"session":"ses_0001","seq":19,"at":1794646861453,"turn":"trn_0002","step":"stp_0003","type":"step.start","purpose":"reply","model":"test:scripted","params":{"max_output_tokens":256,"reasoning":"off"}}
+{"session":"ses_0001","seq":20,"at":1794646862003,"turn":"trn_0002","step":"stp_0003","type":"assistant","content":[{"type":"text","text":"Done."}],"stop":"end","stream":[[0,5,450]],"usage":{"input_tokens":100,"output_tokens":2}}
+{"session":"ses_0001","seq":21,"at":1794646862023,"turn":"trn_0002","step":"stp_0003","type":"step.end","outcome":"complete","duration_ms":570,"usage":{"input_tokens":100,"output_tokens":2}}
+{"session":"ses_0001","seq":22,"at":1794646862033,"turn":"trn_0002","type":"turn.end","stop":"done","steps":2,"duration_ms":1203,"usage":{"input_tokens":180,"output_tokens":14}}
+{"session":"ses_0002","seq":1,"at":1794646922033,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"test","version":1},"profile":"standard"}
+{"session":"ses_0002","seq":2,"at":1794646922033,"type":"forked","from":"ses_0001","at_seq":10,"after_turn":"trn_0001","reason":"rewind"}
+{"session":"ses_0002","seq":3,"at":1794646922033,"type":"session.rewind","rewind":"rwd_0001","before":"trn_0002","what":"both","from":"ses_0001","undone":["cal_0001"],"by":{"scope":"shell"}}

@@ -300,3 +300,16 @@ fn left_out_set_is_filtered_candidates_minus_admitted() {
 
 #[path = "offer_tests/bytes.rs"]
 mod bytes_tests;
+
+#[test]
+fn the_agent_rows_follow_the_profile() {
+    let row = |p: Option<Profile>| {
+        let o = offer(p.as_ref(), "local:default", true);
+        (o.helpers, o.helper_wall_ms, o.open_items_chars)
+    };
+    assert_eq!(row(Some(Profile::Intel)), (1, 1_800_000, 400));
+    assert_eq!(row(Some(Profile::Standard)), (2, 600_000, 1000));
+    assert_eq!(row(Some(Profile::High)), (2, 600_000, 1000));
+    assert_eq!(row(Some(Profile::Low)), (0, 0, 0));
+    assert_eq!(row(None), (0, 0, 0));
+}

@@ -24,6 +24,7 @@ fn user(session: &SessionId, seq: Seq, text: &str) -> SessionEvent {
 fn status(session: &SessionId, seq: Seq) -> SessionEvent {
     SessionEvent {
         event: Event::SessionStatus(SessionStatus {
+            mode: None,
             status: Status::Active,
             reason: None,
             calls: Vec::new(),

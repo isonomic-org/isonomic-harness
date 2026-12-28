@@ -408,6 +408,7 @@ mod tests {
             turn: None,
             step: None,
             event: Event::SessionStatus(SessionStatus {
+                mode: None,
                 status: Status::Active,
                 reason: None,
                 calls: Vec::new(),

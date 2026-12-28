@@ -23,6 +23,7 @@ impl Session {
         self.emit(
             None,
             Event::SessionStatus(SessionStatus {
+                mode: None,
                 status: Status::AwaitingClient,
                 reason: Some("The app that runs these tools is not connected.".into()),
                 calls: open,
@@ -71,6 +72,7 @@ impl Session {
             }
             let reason = shown.reason.clone();
             let status = SessionStatus {
+                mode: None,
                 status: Status::AwaitingClient,
                 reason,
                 calls: open,
@@ -82,6 +84,7 @@ impl Session {
         self.emit(
             None,
             Event::SessionStatus(SessionStatus {
+                mode: None,
                 status: Status::Active,
                 reason: None,
                 calls: Vec::new(),
@@ -106,6 +109,7 @@ impl Session {
         self.emit(
             None,
             Event::SessionStatus(SessionStatus {
+                mode: None,
                 status: Status::Active,
                 reason: None,
                 calls: Vec::new(),

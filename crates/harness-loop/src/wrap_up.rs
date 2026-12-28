@@ -39,6 +39,7 @@ impl Session {
         self.emit(
             None,
             Event::System(System {
+                untrusted: false,
                 memory_layout: None,
                 origin: SystemOrigin::Notice,
                 memory: Vec::new(),

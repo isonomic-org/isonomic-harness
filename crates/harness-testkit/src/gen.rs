@@ -183,6 +183,7 @@ impl Gen {
         };
         let policy = (!memory.is_empty()).then_some(MemoryPolicy::Used);
         let ev = Event::System(System {
+            untrusted: false,
             memory_layout: None,
             origin: SystemOrigin::Context,
             text,

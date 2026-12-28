@@ -114,6 +114,10 @@ pub enum Input {
     /// when no step is open; otherwise held and written, in arrival
     /// order, directly before the next `step.start`. Never starts a turn.
     Notice(Event),
+    /// A text notice ([`Notice`](crate::notice::Notice)) to place before
+    /// the next reply step of an open turn, or of the next turn. Never
+    /// starts a turn.
+    TextNotice(crate::notice::Notice),
 }
 
 /// One output of the loop.

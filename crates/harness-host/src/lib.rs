@@ -55,6 +55,7 @@ mod host;
 mod inner_tests;
 mod kits;
 mod kitset;
+mod listing;
 mod memories;
 mod memory;
 mod memory_api;

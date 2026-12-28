@@ -167,6 +167,9 @@ impl Session {
         let id = StepId::new(self.next_id("stp"));
         let purpose = start.purpose.clone();
         self.write_notices();
+        if purpose == Purpose::Reply {
+            self.flush_notices();
+        }
         self.emit(Some(id.clone()), Event::StepStart(start.clone()));
         if purpose != Purpose::Title {
             self.report_step(&id, &start);

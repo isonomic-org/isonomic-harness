@@ -58,6 +58,7 @@
     {"fixture": "memory-context", "digest": "c90a7ee832e48928", "release": "0.1.0", "reason": "memory: new: a block laid out by memory_layout (schema revision 9), placed once; a later save adds none"},
     {"fixture": "memory-forget", "digest": "e15f7743920193ed", "release": "0.1.0", "reason": "memory: new: a block and a search result by reference, then a forget"},
     {"fixture": "session-search-this", "digest": "892fe4811e4fd6be", "release": "0.1.0", "reason": "memory: new: session_search reads back a word a summary compaction removed"},
-    {"fixture": "lists", "digest": "b099d6d08de88bfc", "release": "0.1.0", "reason": "agents: new: a to-do list added to, started and checked off, a plan recorded and an empty one refused"}
+    {"fixture": "lists", "digest": "b099d6d08de88bfc", "release": "0.1.0", "reason": "agents: new: a to-do list added to, started and checked off, a plan recorded and an empty one refused"},
+    {"fixture": "rewind", "digest": "fabe29de16048ada", "release": "0.1.0", "reason": "agents: new: a rewind to before a turn that wrote a file, the fork and its session.rewind (schema revision 10)"}
   ]
 }

@@ -169,6 +169,7 @@ impl Session {
             compact_mark: false,
             captures: Vec::new(),
             notices: Vec::new(),
+            queued: VecDeque::new(),
             findings: Vec::new(),
         }
     }

@@ -48,6 +48,7 @@ pub fn record() -> Vec<SessionEvent> {
     r.emit(
         &s,
         Event::SessionStatus(SessionStatus {
+            mode: None,
             status: Status::AwaitingClient,
             reason: Some("The app that runs insert_block is not connected.".into()),
             calls: vec![CallId::from("cal_0001")],
@@ -78,6 +79,7 @@ pub fn record() -> Vec<SessionEvent> {
     r.emit(
         &s,
         Event::SessionStatus(SessionStatus {
+            mode: None,
             status: Status::Active,
             reason: Some("The app reconnected.".into()),
             calls: vec![],

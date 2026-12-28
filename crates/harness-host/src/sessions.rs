@@ -22,32 +22,6 @@ use std::sync::{Arc, Mutex};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
-pub(crate) fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
-    SessionSummary {
-        id: m.id.clone(),
-        app: m.app.clone(),
-        class: m.class.clone(),
-        preset: m.preset.clone(),
-        title: m.title.clone(),
-        status: m.status.clone(),
-        archived: m.archived,
-        forked_from: m.forked_from.clone(),
-        created_at: m.created_at,
-        updated_at: m.updated_at,
-        last_seq,
-        model: m.model.clone(),
-    }
-}
-
-fn last_seq(slot: &Slot) -> Seq {
-    let lp = lock(&slot.lp);
-    lp.events()
-        .iter()
-        .rev()
-        .find(|e| e.session == slot.id)
-        .map_or(0, |e| e.seq)
-}
-
 impl Inner {
     pub(crate) fn new_slot(
         &self,
@@ -261,6 +235,8 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
+                depth: 0,
+                flags: None,
                 memory_off: opts.memory == Some(false),
                 outside_frame: me.cfg.start_fields,
                 policy: me
@@ -316,49 +292,6 @@ impl Host {
         })
     }
 
-    /// Registry rows the caller may see.
-    pub fn list_sessions(
-        &self,
-        caller: &Caller,
-        filter: SessionFilter,
-    ) -> Fut<'_, Page<SessionSummary>> {
-        let (me, caller) = (self.0.clone(), caller.clone());
-        Box::pin(async move {
-            let owner = caller.scope.app().cloned();
-            let mut metas = harness_log::all_meta(&*me.deps.store, owner.as_ref()).await?;
-            metas.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
-            let text = filter.text.as_ref().map(|t| t.to_lowercase());
-            let rows: Vec<SessionMeta> = metas
-                .into_iter()
-                .filter(|m| filter.archived.is_none_or(|a| a == m.archived))
-                .filter(|m| filter.preset.as_ref().is_none_or(|p| p == &m.preset.id))
-                .filter(|m| {
-                    text.as_ref()
-                        .is_none_or(|t| m.title.as_deref().unwrap_or("").to_lowercase().contains(t))
-                })
-                .collect();
-            let start: usize = filter
-                .cursor
-                .as_deref()
-                .and_then(|c| c.parse().ok())
-                .unwrap_or(0);
-            let limit = if filter.limit == 0 {
-                50
-            } else {
-                filter.limit as usize
-            };
-            let items = rows
-                .iter()
-                .skip(start)
-                .take(limit)
-                .map(|m| summary(m, me.slot(&m.id).map_or(0, |s| last_seq(&s))))
-                .collect();
-            let end = start.saturating_add(limit);
-            let next = (end < rows.len()).then(|| end.to_string());
-            Ok(Page { items, next })
-        })
-    }
-
     /// A session's summary and what is pending.
     pub fn open_session(&self, caller: &Caller, id: &SessionId) -> Fut<'_, SessionSnapshot> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
@@ -408,7 +341,7 @@ impl Host {
                 Vec::new()
             };
             Ok(SessionSnapshot {
-                summary: summary(&meta, seq),
+                summary: crate::listing::summary(&meta, seq),
                 turn_open,
                 approvals,
                 questions,

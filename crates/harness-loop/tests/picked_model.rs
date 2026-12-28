@@ -13,6 +13,8 @@ const PICKED: &str = "local:picked";
 
 fn start(model: Option<&str>) -> SessionStart {
     SessionStart {
+        depth: 0,
+        flags: None,
         memory_off: false,
         outside_frame: false,
         policy: None,

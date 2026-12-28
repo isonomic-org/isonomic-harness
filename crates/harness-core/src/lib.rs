@@ -44,6 +44,7 @@ pub mod policy_codes;
 pub mod privacy;
 pub mod process;
 mod revision;
+pub mod rewind;
 pub mod runtime;
 pub mod safe;
 pub mod search;
@@ -65,6 +66,7 @@ pub use ids::*;
 pub use live::{DeltaKind, LiveDelta, LiveOutput};
 pub use memory::MemoryEvent;
 pub use revision::Revised;
+pub use rewind::{RewindWhat, Rewound};
 pub use value::{Number, Value};
 
 use serde::{Deserialize, Serialize};
@@ -76,12 +78,12 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// The schema revision within [`SCHEMA_VERSION`] this build writes and
 /// reads. Revisions are additive: new event types, new optional fields and
 /// new enum values. Readers accept every revision of their version and
-/// render what they don't know generically. Revisions 2 to 9 add the
+/// render what they don't know generically. Revisions 2 to 10 add the
 /// items `docs/schema-revisions.md` lists under their names. A log
 /// file's header names the lowest revision that covers its events
 /// ([`LogHeader::for_events`]), so a file with no later item still
 /// says 1.
-pub const SCHEMA_REVISION: u32 = 9;
+pub const SCHEMA_REVISION: u32 = 10;
 
 /// The `format` value of a JSONL session-log header line.
 pub const LOG_FORMAT: &str = "isonomic.session-log";
@@ -116,6 +118,7 @@ pub const SCHEMA_PARTS: &[(&str, &str)] = &[
     ("capture.v1.json", include_str!("../schema/capture.v1.json")),
     ("process.v1.json", include_str!("../schema/process.v1.json")),
     ("browser.v1.json", include_str!("../schema/browser.v1.json")),
+    ("agents.v1.json", include_str!("../schema/agents.v1.json")),
 ];
 
 /// The first line of every JSONL session-log generation.

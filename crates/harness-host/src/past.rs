@@ -123,7 +123,7 @@ impl Host {
                     continue;
                 };
                 items.push(SessionFound {
-                    summary: crate::sessions::summary(&meta, 0),
+                    summary: crate::listing::summary(&meta, 0),
                     seq: hit.seq,
                     speaker: hit.speaker,
                     passage: hit.passage,
