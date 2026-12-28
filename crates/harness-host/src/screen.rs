@@ -159,6 +159,7 @@ impl Inner {
         flagged: bool,
         context: &mut RequestContext,
     ) {
+        self.watch_granted(slot).await;
         if !flagged && slot.cfg.preset.context.screen != ScreenMode::Watch {
             return;
         }
@@ -251,6 +252,7 @@ impl Host {
             if !owner(&caller, &slot) {
                 return Err(HostError::Unauthorized);
             }
+            me.watch_granted(&slot).await;
             let not = |reason: String| GlancePreview {
                 reason: Some(reason),
                 ..GlancePreview::default()

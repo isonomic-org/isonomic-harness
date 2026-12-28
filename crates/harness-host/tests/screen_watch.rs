@@ -183,3 +183,33 @@ fn watch_mode_uses_only_the_hosts_own_watch() {
     send(&b, &s, false);
     assert!(last_context(&b, &s).screen.is_none());
 }
+
+#[test]
+fn switch_off_ends_the_watch_as_revoked_at_the_next_turn() {
+    // T-LIV-15-5
+    let b = screen_bench();
+    let s = b.create("watch");
+    watch(&b, &s).unwrap();
+    b.desk
+        .show(app(NOTES, "Notes"), "notes.txt", &["text \"plan\""]);
+    b.desk.advance(1_000);
+    assert_eq!(b.desk.ring_len(&s), 1);
+    b.switch(Switch::Screen, false);
+    send(&b, &s, false);
+    assert_eq!(ends(&b, &s)[0].reason, CaptureStop::Revoked);
+    assert_eq!(desk_state(&b, &s), WatchState::Off);
+    assert_eq!(b.desk.ring_len(&s), 0);
+    assert!(last_context(&b, &s).screen.is_none());
+}
+
+#[test]
+fn switch_off_ends_the_watch_as_revoked_at_the_next_tick() {
+    // T-LIV-15-6
+    let b = screen_bench();
+    let s = b.create("on_ask");
+    watch(&b, &s).unwrap();
+    b.switch(Switch::Screen, false);
+    b.m.advance(1_000);
+    assert_eq!(ends(&b, &s)[0].reason, CaptureStop::Revoked);
+    assert_eq!(desk_state(&b, &s), WatchState::Off);
+}

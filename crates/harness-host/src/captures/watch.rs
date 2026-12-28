@@ -210,6 +210,17 @@ impl Inner {
         }
     }
 
+    /// The session's watch goes on only while its screen grant stands:
+    /// once the host sees it withdrawn the watch ends as `revoked`, at the
+    /// desktop first, which drops its ring.
+    pub(crate) async fn watch_granted(self: &Arc<Self>, slot: &Arc<Slot>) {
+        let Some(screen) = &self.screen else { return };
+        let watching = lock(&screen.watches).contains_key(&slot.id);
+        if watching && !granted(self, slot, &ScopeKind::Screen, "apps") {
+            self.end_watch(slot, CaptureStop::Revoked).await;
+        }
+    }
+
     /// A load sealed the session's open watch: the desktop, which may have
     /// outlived the host, stops it too and drops its ring.
     pub(crate) async fn unwatch_sealed(&self, slot: &Slot) {
