@@ -15,8 +15,6 @@ use harness_core::capture::*;
 use harness_core::senses::errors;
 use harness_core::*;
 use harness_host::*;
-use harness_senses::dictate::Style;
-use harness_senses::sink::Target;
 use harness_senses::transcript::{Source, Term};
 use harness_senses::{Heard, Listener, ScriptedListener, SenseError, SpeechRole};
 
@@ -47,10 +45,11 @@ fn a_dictation_is_typed_where_the_person_is() {
         ]
     );
     let done = &b.delivered()[0];
-    assert_eq!(done.outcome, DeliveryOutcome::Ok);
-    assert_eq!(done.method, Some(InsertMethod::Paste));
-    assert_eq!(done.text.as_deref(), Some(b.hand.text().as_str()));
-    assert!(b.hand.text().starts_with("Hello Maya"), "{}", b.hand.text());
+    assert_eq!(done.outcome, DeliveryOutcome::Inserted);
+    assert!(done.method.is_some());
+    assert_eq!(done.text.as_deref(), Some(b.typed().as_str()));
+    assert!(b.typed().starts_with("Hello Maya"), "{}", b.typed());
+    assert_eq!(b.hand.inserts().len(), 1);
     let audit = b.m.host.activity(&b.m.caller(&b.m.shell_token()), None);
     let audit = format!("{:?}", b.m.block_on(audit).unwrap());
     assert!(audit.contains("capture.start") && audit.contains("capture.end"));
@@ -94,7 +93,6 @@ fn only_a_person_starts_one_and_only_the_one_asked_for() {
     assert_eq!(b.start_with(Some(token)), Err(HostError::MissingUserAction));
     assert_eq!(b.ear.specs().len(), 1);
     // A refusal for another reason leaves the token good.
-    b.hand.go_to(Target::Field(Style::Chat));
     b.m.grants.revoke(&"voice".into(), &mic());
     let token = b.token();
     assert_eq!(
@@ -128,12 +126,9 @@ fn every_reason_not_to_start_leaves_no_trace() {
     };
     let started = host.start_capture(&b.app, &b.s, wide, b.token());
     assert_eq!(code(b.m.block_on(started)), errors::SPEECH_NO_MODEL);
-    b.hand.go_to(Target::Secure);
+    b.secure(true);
     assert_eq!(code(b.start()), errors::TYPING_SECURE_FIELD);
-    b.hand.set_unavailable(true);
-    assert_eq!(code(b.start()), errors::SENSES_UNAVAILABLE);
-    b.hand.set_unavailable(false);
-    b.hand.go_to(Target::Field(Style::Sentences));
+    b.secure(false);
     b.m.grants.revoke(&"voice".into(), &cursor());
     assert_eq!(code(b.start()), errors::CAPTURE_NOT_GRANTED);
     b.grant(cursor(), Effect::ModifiesData);
@@ -182,8 +177,17 @@ fn what_is_asked_for_is_checked_and_tidied() {
 
 #[test]
 fn a_host_that_cannot_hear_or_type_says_so() {
+    // With nothing that types, a dictation keeps its text.
     let b = bench_with(ScriptedListener::new(Vec::new()), false, "dictation");
-    assert_eq!(code(b.start()), errors::SENSES_UNAVAILABLE);
+    let id = b.start().unwrap();
+    b.hear(final_(200, 1_800, "the plan"));
+    b.m.advance(3_000);
+    b.stop(&id, false).unwrap();
+    let done = &b.delivered()[0];
+    assert_eq!(done.outcome, DeliveryOutcome::Kept);
+    let why = &done.error.as_ref().unwrap().code;
+    assert_eq!(why, errors::SENSES_UNAVAILABLE);
+    assert_eq!(done.text.as_deref(), Some("The plan."));
     let chat = bench_with(ScriptedListener::new(Vec::new()), true, "chat");
     assert_eq!(code(chat.start()), errors::CAPTURE_PRESET);
     let m = MemoryHost::new();
@@ -225,7 +229,7 @@ fn escape_and_a_tap_type_nothing() {
     assert_eq!(ends.len(), 2);
     assert!(ends.iter().all(|e| e.reason == CaptureStop::Cancelled));
     assert!(b.delivered().is_empty());
-    assert_eq!(b.hand.text(), "");
+    assert_eq!(b.typed(), "");
     b.free();
 }
 
@@ -235,14 +239,14 @@ fn text_goes_where_the_person_stopped_or_nowhere() {
     let id = b.start().unwrap();
     b.hear(final_(0, 1_900, "the plan"));
     b.m.advance(2_000);
-    b.hand.go_to(Target::Secure);
+    b.secure(true);
     b.stop(&id, false).unwrap();
     let done = &b.delivered()[0];
     assert_eq!(done.outcome, DeliveryOutcome::Refused);
     let why = &done.error.as_ref().unwrap().code;
     assert_eq!(why, errors::TYPING_SECURE_FIELD);
     assert!(done.text.is_some());
-    assert_eq!(b.hand.text(), "");
+    assert_eq!(b.typed(), "");
 }
 
 #[test]
@@ -269,12 +273,22 @@ fn it_ends_at_its_longest_time_and_is_typed() {
     let b = bench();
     b.start().unwrap();
     b.hear(final_(0, 1_900, "a long story"));
-    // A dictation runs five minutes unless its preset says otherwise.
-    b.m.advance(harness_policy::capture::DICTATION_DEFAULT_MS - 1);
+    // A dictation runs five minutes unless its preset says otherwise,
+    // while it hears something at least every 30 seconds.
+    let mut left = harness_policy::capture::DICTATION_DEFAULT_MS - 1;
+    while left > 0 {
+        let step = left.min(20_000);
+        b.m.advance(step);
+        b.hear(Heard::Level {
+            source: Source::Mic,
+            level: 40,
+        });
+        left -= step;
+    }
     assert!(b.ends().is_empty());
     b.m.advance(1_000);
     assert_eq!(b.ends()[0].reason, CaptureStop::Limit);
-    assert_eq!(b.delivered()[0].outcome, DeliveryOutcome::Ok);
+    assert_eq!(b.delivered()[0].outcome, DeliveryOutcome::Inserted);
     b.free();
 }
 
@@ -365,7 +379,8 @@ fn levels_reach_a_subscriber_and_never_the_log() {
             None => panic!("the subscription ended"),
         }
     }
-    assert_eq!(phases, 1);
+    // Starting, then listening once the microphone is ready.
+    assert_eq!(phases, 2);
 }
 
 #[test]

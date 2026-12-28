@@ -103,5 +103,6 @@ impl Inner {
             *s == slot.id && !open.iter().any(|o| o.capture == *c)
         };
         lock(&senses.counted).retain(|key, _| !gone(key));
+        lock(&senses.aims).retain(|key, _| !gone(key));
     }
 }

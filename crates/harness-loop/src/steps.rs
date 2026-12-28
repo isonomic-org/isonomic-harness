@@ -144,8 +144,9 @@ impl Session {
     pub(crate) fn reply_start(&self) -> StepStart {
         let last = self.view.last_tools().map(<[ToolSpec]>::to_vec);
         let offered = &self.offered_tools();
-        // A helper's grace step offers no tool.
-        let offered = match self.wrapping_up() && self.helper() {
+        // A helper's grace step, and a dictation's clean-up, offer no tool.
+        let cleanup = self.cleanup.as_ref().and_then(|c| self.cleanup_tokens(c));
+        let offered = match (self.wrapping_up() && self.helper()) || cleanup.is_some() {
             true => &Vec::new(),
             false => offered,
         };
@@ -157,6 +158,10 @@ impl Session {
         let mut params = self.cfg.preset.model.params();
         if !self.cfg.reasons {
             params.reasoning = Reasoning::Off;
+        }
+        if let Some(most) = cleanup {
+            params.reasoning = Reasoning::Off;
+            params.max_output_tokens = params.max_output_tokens.min(most);
         }
         if self.wrapping_up() {
             params.reasoning = Reasoning::Off;

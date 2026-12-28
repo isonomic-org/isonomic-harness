@@ -52,6 +52,8 @@ pub struct Session {
     /// A claim is running, and one asked for meanwhile is to follow it.
     pub(crate) claiming: bool,
     pub(crate) claim_again: bool,
+    /// The dictation whose clean-up turn runs now.
+    pub(crate) cleanup: Option<CaptureId>,
     pub(crate) titled: bool,
     pub(crate) failed: bool,
     pub(crate) client: ClientCalls,
@@ -394,7 +396,14 @@ impl Session {
             error,
             budget,
         };
+        let turn = t.id.clone();
         self.emit(None, Event::TurnEnd(end));
+        if let Some(capture) = self.cleanup.take() {
+            let reply = (stop == TurnStop::Done).then(|| self.reply_text(&turn));
+            self.turn = None;
+            self.cleanup_ended(&capture, reply);
+            return self.claim();
+        }
         if stop == TurnStop::Done && !self.titled {
             self.titled = true;
             match self.cfg.preset.title_path(self.cfg.profile.as_ref()) {
@@ -419,6 +428,19 @@ impl Session {
         }
         self.turn = None;
         self.claim();
+    }
+
+    /// The text of a turn's replies.
+    fn reply_text(&self, turn: &TurnId) -> String {
+        let texts = self.events.iter().filter(|e| e.turn.as_ref() == Some(turn));
+        let texts = texts.filter_map(|e| match &e.event {
+            Event::Assistant(a) => Some(a.content.iter().filter_map(|b| match b {
+                Block::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })),
+            _ => None,
+        });
+        texts.flatten().collect::<Vec<_>>().join("")
     }
 
     pub(crate) fn heuristic_title(&mut self) {

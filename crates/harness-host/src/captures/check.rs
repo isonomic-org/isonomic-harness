@@ -104,6 +104,7 @@ mod tests {
             language: None,
             vocabulary: Vec::new(),
             title: None,
+            dictation: None,
         }
     }
 

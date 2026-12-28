@@ -75,7 +75,7 @@ fn second_worker_failure_ends_capture_failed() {
         .delivered()
         .iter()
         .all(|d| d.outcome != DeliveryOutcome::Ok));
-    assert!(b.hand.text().is_empty(), "nothing is typed");
+    assert!(b.typed().is_empty(), "nothing is typed");
 }
 
 // T-AUD-23-1

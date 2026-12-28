@@ -180,7 +180,7 @@ pub enum Output {
         /// Drop what is not yet written down; the capture has ended.
         cancel: bool,
         /// Then read where text would go now, for
-        /// [`CaptureInput::Focused`](crate::CaptureInput::Focused).
+        /// [`CaptureInput::Target`](crate::CaptureInput::Target).
         focus: bool,
     },
     /// Show (`Some`) or take away the mark a person sees while a capture
@@ -192,17 +192,30 @@ pub enum Output {
         /// What it says; `None` takes it away.
         key: Option<harness_senses::capture::IndicatorKey>,
     },
-    /// Type a dictation's text there, if the person is still there: ask
-    /// [`CaptureInput::Typing`](crate::CaptureInput::Typing) right before,
-    /// and answer with
-    /// [`CaptureInput::Delivered`](crate::CaptureInput::Delivered).
+    /// Insert a dictation's text (before `fit`) at the target, then
+    /// answer [`CaptureInput::Delivered`](crate::CaptureInput::Delivered)
+    /// with the same `generation`.
     Deliver {
         /// The capture.
         capture: CaptureId,
-        /// The text, cleaned up for the app.
+        /// The finish's generation: a cancel makes it stale.
+        generation: u32,
+        /// The text, cleaned up.
         text: String,
-        /// Where.
-        at: harness_senses::Focus,
+        /// The style it was cleaned up for.
+        style: harness_core::capture::Style,
+        /// The language evidence, for `fit`.
+        evidence: harness_core::capture::Evidence,
+    },
+    /// Put a dictation's text on the clipboard, then answer
+    /// [`CaptureInput::Delivered`](crate::CaptureInput::Delivered).
+    Copy {
+        /// The capture.
+        capture: CaptureId,
+        /// The finish's generation.
+        generation: u32,
+        /// The text, cleaned up.
+        text: String,
     },
     /// Live information for the host. Never stored, never replayed.
     Report(crate::Report),

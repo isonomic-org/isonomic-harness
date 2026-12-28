@@ -149,6 +149,7 @@ fn watch(d: &mut Driver, max_ms: u64) -> CaptureId {
         language: None,
         vocabulary: Vec::new(),
         title: None,
+        dictation: None,
     };
     let by = Decider {
         scope: DeciderScope::Shell,

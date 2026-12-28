@@ -36,6 +36,10 @@ impl Session {
             // and partials do not show.
             Heard::Level { .. } | Heard::Partial { .. } if paused => {}
             Heard::Level { source, level } => {
+                // A dictation's silence limit counts from its last sound.
+                if c.speech() && level >= harness_senses::dictation::QUIET_LEVEL {
+                    c.heard_at = c.awake(now);
+                }
                 self.live(id, Some(source.into()), |d| d.level = Some(level.min(100)));
             }
             Heard::Partial { source, text } => {
@@ -47,6 +51,20 @@ impl Session {
             }
             Heard::Trouble { source, kind } => {
                 self.live(id, Some(source.into()), |d| d.trouble = Some(kind));
+            }
+            // The microphone's first sound: a dictation listens from here,
+            // and its cap and silence count from here (rules DIC-06, 12).
+            // One after the stop changes nothing.
+            Heard::Ready { at_ms, .. } if c.speech() && c.ready_ms.is_none() && c.hears() => {
+                c.ready_ms = Some(at_ms);
+                c.heard_at = c.awake(now);
+                let phase = match c.locked {
+                    true => super::CapturePhase::Locked,
+                    false => super::CapturePhase::Listening,
+                };
+                if c.state == super::State::Listening {
+                    self.phase(id, phase);
+                }
             }
             Heard::Ready { .. } => {}
             Heard::Lost { source, at_ms, ms } => {

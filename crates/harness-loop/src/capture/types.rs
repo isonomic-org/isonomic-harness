@@ -7,9 +7,10 @@ use harness_core::capture::*;
 use harness_core::*;
 use harness_senses::listener::ListenInfo;
 use harness_senses::transcript::Term;
-use harness_senses::{Focus, Heard, Inserted, SenseError, SpeechRole};
+use harness_senses::{Heard, SpeechRole};
 
-/// A capture as it is asked for.
+/// A capture as it is asked for. The default is a dictation from the
+/// microphone, with nothing else said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaptureSpec {
     /// What it is for.
@@ -27,6 +28,61 @@ pub struct CaptureSpec {
     pub vocabulary: Vec<Term>,
     /// A meeting's title.
     pub title: Option<String>,
+    /// A dictation's or a spoken message's text settings, as the app keeps
+    /// them; `None` for the defaults.
+    pub dictation: Option<DictationSpec>,
+}
+
+impl Default for CaptureSpec {
+    fn default() -> Self {
+        CaptureSpec {
+            kind: CaptureKind::Dictation,
+            sources: vec![CaptureSource::Mic],
+            role: None,
+            language: None,
+            vocabulary: Vec::new(),
+            title: None,
+            dictation: None,
+        }
+    }
+}
+
+/// Where a dictation's text is aimed, as far as the loop may know it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// The app; `None`: no focus could be read.
+    pub app: Option<AppRef>,
+    /// The field's role.
+    pub field: Option<String>,
+    /// The style for that app.
+    pub style: Style,
+    /// A refusal already known from the focus (`typing.secure_field`,
+    /// `typing.protected_app`, `typing.no_field`, `senses.not_permitted`,
+    /// or the code of a focus read that failed).
+    pub refuses: Option<&'static str>,
+}
+
+/// What the host's delivery did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeliveryReport {
+    /// The outcome.
+    pub outcome: DeliveryOutcome,
+    /// The app at delivery (for a redelivery: the new place).
+    pub app: Option<AppRef>,
+    /// The field's role at delivery.
+    pub field: Option<String>,
+    /// The method, from the sink's answer.
+    pub method: Option<InsertMethod>,
+    /// Characters that reached the field.
+    pub chars: u32,
+    /// What became of the clipboard, for a paste.
+    pub clipboard: Option<ClipboardEnd>,
+    /// The text after `fit` and `deliverable`, as typed or kept.
+    pub text: String,
+    /// The refusal or failure.
+    pub error: Option<ErrorInfo>,
+    /// True when this answers a redelivery.
+    pub redelivery: bool,
 }
 
 /// One input about a capture. The host has checked who asks.
@@ -82,25 +138,35 @@ pub enum CaptureInput {
         /// The capture.
         capture: CaptureId,
     },
-    /// Where the text would go, read as the person stopped.
-    Focused {
+    /// The focus the text is for, read by the host. It may arrive at the
+    /// start and again at the stop; the preset's `target` says which one
+    /// counts.
+    Target {
         /// The capture.
         capture: CaptureId,
-        /// The place, or why there is none.
-        at: Result<Focus, SenseError>,
+        /// Where.
+        target: Target,
     },
-    /// The text is typed from here on. Asked right before: refused when the
-    /// person threw it away meanwhile, and then nothing may be typed.
-    Typing {
+    /// The key locked the capture hands-free.
+    Locked {
         /// The capture.
         capture: CaptureId,
     },
-    /// What became of [`Output::Deliver`].
+    /// The host finished [`Output::Deliver`](crate::Output::Deliver) or
+    /// [`Output::Copy`](crate::Output::Copy), or a redelivery.
     Delivered {
         /// The capture.
         capture: CaptureId,
+        /// The generation the output carried; a redelivery's is 0.
+        generation: u32,
         /// How it went.
-        result: Result<Inserted, SenseError>,
+        report: DeliveryReport,
+    },
+    /// The person removed this capture's text: `capture.redacted` is
+    /// written; the host then writes the log over.
+    Redact {
+        /// The capture.
+        capture: CaptureId,
     },
     /// End every capture of the session as interrupted: the session is
     /// archived, or the engine stops.
@@ -135,12 +201,20 @@ pub enum CaptureInput {
 /// What a capture is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapturePhase {
+    /// It waits for the microphone's first sound.
+    Starting,
     /// It listens.
     Listening,
+    /// It listens hands-free.
+    Locked,
     /// It was stopped; the rest is being written down.
     Transcribing,
+    /// A model cleans up its text.
+    Polishing,
     /// Its text is being typed.
     Inserting,
+    /// Its text is typed, kept or copied.
+    Done,
     /// A meeting is paused.
     Paused,
 }
@@ -178,6 +252,10 @@ pub struct CaptureDelta {
     pub trouble: Option<Trouble>,
     /// How far behind the speech model is.
     pub queued_ms: Option<u32>,
+    /// Seconds left before a dictation's cap, in its last 30 seconds.
+    pub remaining_s: Option<u16>,
+    /// A notice for the person, by code (rule DIC-08.2).
+    pub notice: Option<String>,
 }
 
 /// An open capture, as a list shows it.

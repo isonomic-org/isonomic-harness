@@ -91,6 +91,9 @@ pub struct Limits {
 
 /// A meeting with no speech this long ends.
 pub const MEETING_SILENCE_MS: u64 = 900_000;
+/// A dictation or a spoken message with no sound this long stops (rule
+/// DIC-12.5).
+pub const SPEECH_SILENCE_MS: u64 = 30_000;
 /// A pause, or a sleep, this long ends a meeting.
 pub const PAUSE_MAX_MS: u64 = 1_800_000;
 
@@ -100,7 +103,11 @@ impl Limits {
     pub fn of(kind: &CaptureKind, longest: u64, preset_max_ms: Option<u64>) -> Limits {
         Limits {
             max_ms: longest.min(preset_max_ms.unwrap_or(u64::MAX)),
-            silence_ms: (*kind == CaptureKind::Meeting).then_some(MEETING_SILENCE_MS),
+            silence_ms: match kind {
+                CaptureKind::Meeting => Some(MEETING_SILENCE_MS),
+                CaptureKind::Dictation | CaptureKind::VoiceInput => Some(SPEECH_SILENCE_MS),
+                _ => None,
+            },
             pause_max_ms: PAUSE_MAX_MS,
             sleep_max_ms: PAUSE_MAX_MS,
         }
@@ -135,6 +142,7 @@ mod tests {
         assert_eq!(meeting.max_ms, 14_400_000);
         assert_eq!(meeting.silence_ms, Some(MEETING_SILENCE_MS));
         let dictation = Limits::of(&CaptureKind::Dictation, 1_200_000, Some(60_000));
-        assert_eq!((dictation.max_ms, dictation.silence_ms), (60_000, None));
+        let silence = Some(SPEECH_SILENCE_MS);
+        assert_eq!((dictation.max_ms, dictation.silence_ms), (60_000, silence));
     }
 }

@@ -350,6 +350,7 @@ impl Inner {
                 | Output::RunTool { .. }
                 | Output::Resolve { .. }
                 | Output::Deliver { .. }
+                | Output::Copy { .. }
         );
         if starts && slot.failed.load(SeqCst) {
             return;
@@ -376,7 +377,18 @@ impl Inner {
                 cancel,
                 focus,
             } => self.stop_listening(slot, capture, cancel, focus),
-            Output::Deliver { capture, text, at } => self.deliver(slot, capture, text, at),
+            Output::Deliver {
+                capture,
+                generation,
+                text,
+                style,
+                evidence,
+            } => self.deliver(slot, capture, generation, (text, style, evidence)),
+            Output::Copy {
+                capture,
+                generation,
+                text,
+            } => self.copy(slot, capture, generation, text),
             Output::Indicator { capture, key } => self.indicate(slot, capture, key),
             Output::Report(r) => crate::wake::report(slot, r, None),
             Output::Wake { at } => crate::wake::wake(self, slot, at),

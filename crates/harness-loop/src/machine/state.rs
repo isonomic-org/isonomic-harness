@@ -160,6 +160,7 @@ impl Session {
             inbox: VecDeque::new(),
             claiming: false,
             claim_again: false,
+            cleanup: None,
             titled: false,
             failed: false,
             client: ClientCalls::new(),

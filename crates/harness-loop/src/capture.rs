@@ -6,29 +6,32 @@
 //! it runs beside one, and neither waits for the other.
 //!
 //! A capture is *listening*, then *draining* once it was stopped (what was
-//! already said is still written down), then *ended*. A dictation goes on:
-//! its text is cleaned up for the app the person was in when they stopped,
-//! *finishing* while it is typed there, and done once the log says what
-//! became of it.
+//! already said is still written down), then *ended*. A dictation goes on,
+//! *finishing*: its text is shaped for the app it is for, cleaned up by a
+//! model when the preset asks, and inserted or copied by the host; it is
+//! done once the log says what became of it (`capture/dictation.rs`).
 
 use crate::machine::Session;
 use crate::{Output, Refusal};
 use harness_core::capture::*;
 use harness_core::*;
 use harness_senses::capture::{indicator_key, GapMerger, Limits};
-use harness_senses::dictate::{self, Style};
 use harness_senses::transcript::{Assembler, Segment};
-use harness_senses::{Focus, SenseError, SpeechRole};
+use harness_senses::SpeechRole;
 
 mod delivered;
+mod dictation;
 mod end;
 mod finish;
 mod hear;
 mod seal;
+mod text;
 mod types;
 mod watch;
 
-use delivered::{interrupted, untyped};
+use delivered::interrupted;
+pub use delivered::outcome_of;
+use dictation::Finish;
 pub(crate) use finish::{standard, Mark};
 
 pub use types::*;
@@ -42,9 +45,10 @@ pub const TAP_MS: Millis = 300;
 /// so a listener that missed the stop is let go too; and speech that began
 /// after the stop is never written, however long the drain runs.
 pub const DRAIN_WAIT_MS: std::ops::RangeInclusive<Millis> = 120_000..=1_200_000;
-/// How long the answer to "where would text go" is waited for.
+/// How long a dictation that ended waits for its target.
 pub const FOCUS_WAIT_MS: Millis = 5_000;
-/// How long typing may take before it counts as broken off.
+/// How long the host may take to insert or copy a dictation's text before
+/// it counts as broken off.
 pub const TYPING_WAIT_MS: Millis = 30_000;
 /// The longest tail a listener keeps after a dictation's stop.
 const TAIL_MS: u64 = 600;
@@ -55,20 +59,8 @@ const MIC_MODES_MAX: usize = 16;
 enum State {
     Listening,
     Draining,
-    /// `capture.end` is written, at this time; the text waits to know
-    /// where it goes.
-    Ended(Millis),
-    /// The text was handed over to be typed, at this time.
-    Finishing(Millis, Handed),
-}
-
-/// What was handed over to be typed.
-#[derive(Debug, PartialEq)]
-struct Handed {
-    app: AppRef,
-    text: String,
-    /// The typing has begun: from now on part of it may be there.
-    typing: bool,
+    /// A dictation's `capture.end` is written; its text is being finished.
+    Finishing(Box<Finish>),
 }
 
 /// An open capture.
@@ -100,7 +92,21 @@ pub(crate) struct Capture {
     slept_until: u64,
     /// Capture time, pauses and sleep left out, of the last final.
     heard_at: u64,
-    focus: Option<Result<Focus, SenseError>>,
+    /// The targets the host read, at the start and at the stop.
+    targets: Vec<Target>,
+    /// Capture time of the microphone's first sound, for a dictation or a
+    /// spoken message.
+    ready_ms: Option<u64>,
+    /// The last countdown value sent.
+    countdown: Option<u16>,
+    /// Locked hands-free.
+    locked: bool,
+    /// The person's terms, as written.
+    vocabulary: Vec<String>,
+    /// The app's dictation settings.
+    dictation: DictationSpec,
+    /// Its `capture.end.lost_ms`.
+    lost_ms: Option<u64>,
     /// Pauses, and a screen watch's glances.
     pause: watch::Run,
 }
@@ -138,10 +144,10 @@ impl Capture {
             .saturating_sub(self.slept_ms)
     }
 
-    fn text(&self, style: Style) -> String {
-        let heard_in = self.said.iter().find_map(|s| s.language.as_deref());
-        let language = self.language.as_deref().or(heard_in).unwrap_or_default();
-        dictate::polish(&dictate::join(&self.said), style, language)
+    /// A dictation or a spoken message: it starts when the microphone's
+    /// first sound arrives, and runs to its cap from there.
+    fn speech(&self) -> bool {
+        matches!(self.kind, CaptureKind::Dictation | CaptureKind::VoiceInput)
     }
 }
 
@@ -157,13 +163,15 @@ impl Session {
             started_at: c.started,
             paused_until: c.pause.paused_until(now),
             segments: c.segments,
-            phase: match c.state {
+            phase: match &c.state {
                 State::Listening if c.paused(now) && c.kind != CaptureKind::ScreenWatch => {
                     CapturePhase::Paused
                 }
+                State::Listening if c.speech() && c.ready_ms.is_none() => CapturePhase::Starting,
+                State::Listening if c.locked => CapturePhase::Locked,
                 State::Listening => CapturePhase::Listening,
                 State::Draining => CapturePhase::Transcribing,
-                State::Ended(_) | State::Finishing(..) => CapturePhase::Inserting,
+                State::Finishing(f) => f.phase(),
             },
         };
         self.captures.iter().map(info).collect()
@@ -188,18 +196,25 @@ impl Session {
                 error,
             } => return self.watched(&capture, reason, (glances, paused_ms), error),
             CaptureInput::Finish { capture, notes } => return self.finish_again(&capture, notes),
+            CaptureInput::Redact { capture } => return self.redact(&capture),
             CaptureInput::Heard { ref capture, .. }
             | CaptureInput::Stop { ref capture, .. }
             | CaptureInput::Revoked { ref capture }
             | CaptureInput::Fail { ref capture, .. }
-            | CaptureInput::Focused { ref capture, .. }
-            | CaptureInput::Typing { ref capture }
+            | CaptureInput::Target { ref capture, .. }
+            | CaptureInput::Locked { ref capture }
             | CaptureInput::Delivered { ref capture, .. } => (capture.clone(), input),
         };
         let Some(i) = self.captures.iter().position(|c| c.id == id) else {
+            if let CaptureInput::Delivered { report, .. } = input {
+                if report.redelivery && self.redelivered(&id, report) {
+                    return;
+                }
+            }
             return self.out.push(Output::Refused(Refusal::NotOpen));
         };
         let hears = self.captures[i].hears();
+        let finishing = matches!(self.captures[i].state, State::Finishing(_));
         match input {
             CaptureInput::Heard { heard, .. } if hears => self.heard(i, heard),
             CaptureInput::Stop { discard, notes, .. } if hears => {
@@ -208,30 +223,40 @@ impl Session {
                 }
                 self.stop_capture(i, discard)
             }
-            CaptureInput::Stop { discard: true, .. } if self.may_drop(i) => self.throw_away(i),
+            CaptureInput::Stop { discard: true, .. } if finishing => self.cancel_finish(i),
             CaptureInput::Revoked { .. } if hears => self.cut(i, CaptureStop::Revoked, None),
             CaptureInput::Fail { error, .. } if hears => {
                 self.cut(i, CaptureStop::Failed, Some(error))
             }
-            CaptureInput::Focused { at, .. } if self.captures[i].focus.is_none() => {
-                self.captures[i].focus = Some(at);
-                if matches!(self.captures[i].state, State::Ended(_)) {
-                    self.hand_over(i);
+            CaptureInput::Target { target, .. } if self.captures[i].targets.len() < 2 => {
+                self.captures[i].targets.push(target);
+                if finishing {
+                    self.target_known(i, false);
                 }
             }
-            CaptureInput::Typing { .. } => match &mut self.captures[i].state {
-                State::Finishing(at, handed) if !handed.typing => {
-                    *at = self.now;
-                    handed.typing = true;
-                }
-                _ => self.out.push(Output::Refused(Refusal::NotOpen)),
-            },
-            CaptureInput::Delivered { result, .. }
-                if matches!(self.captures[i].state, State::Finishing(..)) =>
-            {
-                self.delivered(i, result)
+            CaptureInput::Locked { .. } if self.captures[i].state == State::Listening => {
+                self.captures[i].locked = true;
+                self.phase(id, CapturePhase::Locked);
             }
+            CaptureInput::Delivered {
+                generation, report, ..
+            } if finishing => self.delivered(i, generation, report),
             _ => self.out.push(Output::Refused(Refusal::NotOpen)),
+        }
+    }
+
+    /// The person removed a dictation's text: `capture.redacted`.
+    fn redact(&mut self, capture: &CaptureId) {
+        let open = self.captures.iter().any(|c| c.id == *capture);
+        let known = self.events.iter().any(|e| {
+            matches!(&e.event, Event::CaptureStart(s) if s.capture == *capture
+                && s.kind == CaptureKind::Dictation)
+        });
+        match known && !open {
+            true => self.emit_apart(Event::CaptureRedacted(CaptureRedacted {
+                capture: capture.clone(),
+            })),
+            false => self.out.push(Output::Refused(Refusal::NotOpen)),
         }
     }
 
@@ -264,7 +289,9 @@ impl Session {
             channel: info.channel,
             vocabulary_cut: opened.vocabulary_cut,
         }));
+        let vocabulary = spec.vocabulary.iter().map(|t| t.written.clone()).collect();
         let assembler = Assembler::for_kind(&spec.kind, &spec.sources, spec.vocabulary);
+        let speech = matches!(spec.kind, CaptureKind::Dictation | CaptureKind::VoiceInput);
         self.captures.push(Capture {
             id: id.clone(),
             limits: Limits::of(&spec.kind, max_ms, None),
@@ -287,10 +314,20 @@ impl Session {
             slept_ms: 0,
             slept_until: 0,
             heard_at: 0,
-            focus: None,
+            targets: Vec::new(),
+            ready_ms: None,
+            countdown: None,
+            locked: false,
+            vocabulary,
+            dictation: spec.dictation.unwrap_or_default(),
+            lost_ms: None,
             pause: watch::Run::default(),
         });
-        self.phase(id, CapturePhase::Listening);
+        let phase = match speech {
+            true => CapturePhase::Starting,
+            false => CapturePhase::Listening,
+        };
+        self.phase(id, phase);
     }
 
     fn phase(&mut self, capture: CaptureId, phase: CapturePhase) {
@@ -313,6 +350,8 @@ impl Session {
             phase: None,
             trouble: None,
             queued_ms: None,
+            remaining_s: None,
+            notice: None,
         };
         set(&mut delta);
         self.out.push(Output::Capture(delta));
@@ -340,35 +379,6 @@ impl Session {
         } else if listening {
             self.drain(i, CaptureStop::Stopped);
         }
-    }
-
-    /// Listening is over, and its text is not being typed yet.
-    fn may_drop(&self, i: usize) -> bool {
-        match &self.captures[i].state {
-            State::Ended(_) => true,
-            State::Finishing(_, handed) => !handed.typing,
-            _ => false,
-        }
-    }
-
-    /// The person throws a text away before it is typed.
-    fn throw_away(&mut self, i: usize) {
-        let c = self.captures.remove(i);
-        let app = match c.state {
-            State::Finishing(_, handed) => Some(handed.app),
-            _ => None,
-        };
-        self.emit_apart(Event::CaptureDelivered(CaptureDelivered {
-            capture: c.id.clone(),
-            app,
-            method: None,
-            chars: Some(0),
-            outcome: DeliveryOutcome::Refused,
-            polish: None,
-            text: None,
-            error: None,
-            ..CaptureDelivered::new(c.id.clone(), DeliveryOutcome::Refused)
-        }));
     }
 
     /// Stop listening, and wait for the rest of what was said.

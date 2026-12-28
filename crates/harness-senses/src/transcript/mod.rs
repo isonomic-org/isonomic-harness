@@ -194,8 +194,12 @@ impl Assembler {
     }
 
     /// An assembler for a capture of `kind` over `sources`: a meeting that
-    /// hears both drops the microphone's echo of the speakers.
+    /// hears both drops the microphone's echo of the speakers. A dictation
+    /// and a spoken message leave the person's terms to their finish, which
+    /// applies them to the joined text.
     pub fn for_kind(kind: &CaptureKind, sources: &[CaptureSource], vocabulary: Vec<Term>) -> Self {
+        let speech = matches!(kind, CaptureKind::Dictation | CaptureKind::VoiceInput);
+        let vocabulary = if speech { Vec::new() } else { vocabulary };
         let both =
             sources.contains(&CaptureSource::Mic) && sources.contains(&CaptureSource::System);
         let meeting = *kind == CaptureKind::Meeting;

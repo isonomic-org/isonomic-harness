@@ -12,7 +12,7 @@ use crate::traits::CancelToken;
 use harness_core::future::next;
 use harness_core::*;
 use harness_loop::{CaptureInput, CapturePhase, Input as LoopInput};
-use harness_senses::{EndReason, Heard, ListenSpec, SenseResult};
+use harness_senses::{EndReason, Heard, ListenSpec, SenseError, SenseResult};
 use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
 
@@ -77,7 +77,11 @@ impl Inner {
         };
         reply.give(Ok(()));
         // Stopped before it had begun: the listener did not hear that.
-        if self.capture_of(slot, &id)?.phase != CapturePhase::Listening {
+        let phase = self.capture_of(slot, &id)?.phase;
+        if !matches!(
+            phase,
+            CapturePhase::Starting | CapturePhase::Listening | CapturePhase::Locked
+        ) {
             let stop = async { senses.listener.stop(&slot.id, &id).await };
             let _ = unless_cancelled(token, CatchUnwind(Box::pin(stop))).await?;
         }
@@ -124,8 +128,8 @@ pub(super) async fn listening(
     drop(hold);
     lock(&slot.captures).remove(&capture);
     let Some(why) = why else {
-        // The loop has already ended it.
-        return reply.give(Err(closed()));
+        // The loop has already ended it: with its error, if it failed.
+        return reply.give(Err(ended_with(&slot, &capture).unwrap_or_else(closed)));
     };
     let answer = match &why {
         EndReason::Failed(e) => Err(e.clone()),
@@ -135,4 +139,19 @@ pub(super) async fn listening(
     let input = CaptureInput::Heard { capture, heard };
     me.apply(&slot, LoopInput::Capture(input)).await;
     reply.give(answer);
+}
+
+/// The error a capture's end recorded, when the loop ended it failing.
+fn ended_with(slot: &Slot, capture: &CaptureId) -> Option<SenseError> {
+    let lp = lock(&slot.lp);
+    lp.events().iter().rev().find_map(|e| match &e.event {
+        Event::CaptureEnd(c) if c.capture == *capture => {
+            let e = c.error.as_ref()?;
+            let code = harness_core::senses::errors::ALL
+                .iter()
+                .find(|k| **k == e.code)?;
+            Some(SenseError::new(code, e.message.clone()))
+        }
+        _ => None,
+    })
 }
