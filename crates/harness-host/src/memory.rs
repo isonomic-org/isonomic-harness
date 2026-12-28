@@ -217,10 +217,10 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
                 }),
             // Looked up as the approval it shows.
             Target::Shown { .. } => None,
-            // No rewind is offered here yet.
-            Target::Rewind { .. } => None,
             // Not tied to anything pending: it expires instead.
             Target::Capture { .. }
+            | Target::Rewind { .. }
+            | Target::RewindUndo { .. }
             | Target::ProcessInput { .. }
             | Target::Undo { .. }
             | Target::BrowserTakeOver { .. }

@@ -54,6 +54,7 @@ pub mod exec;
 mod export;
 mod files_undo;
 mod flush;
+mod fork;
 mod host;
 #[cfg(test)]
 mod inner_tests;
@@ -78,6 +79,7 @@ mod purge;
 mod recall;
 pub mod rerun;
 mod results;
+mod rewind;
 mod running;
 mod sessions;
 mod skills;

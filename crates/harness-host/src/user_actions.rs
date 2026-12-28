@@ -57,10 +57,20 @@ pub enum Target {
         /// The digest of what was shown.
         digest: String,
     },
-    /// Rewinding a session to before this turn.
+    /// Rewinding a session to before this turn, taking back `what`
+    /// (`Host::rewind_session`), for [`REWIND_TOKEN_MS`]. A token for one
+    /// `what` is not good for another.
     Rewind {
         /// The first turn taken back.
         before: TurnId,
+        /// What is taken back.
+        what: RewindWhat,
+    },
+    /// Undoing this rewind of the session (`Host::rewind_undo`), for
+    /// [`REWIND_TOKEN_MS`].
+    RewindUndo {
+        /// The rewind's id, like `rwd_0001`.
+        rewind: String,
     },
     /// Undoing the file change of one call of the session, for the
     /// person (`Host::undo_change`). Good while the session is loaded and
@@ -119,7 +129,9 @@ impl Target {
                 Some(APPROVAL_TOKEN_MS)
             }
             Target::Capture { .. } => Some(CAPTURE_TOKEN_MS),
-            Target::Rewind { .. } | Target::Undo { .. } => Some(REWIND_TOKEN_MS),
+            Target::Rewind { .. } | Target::RewindUndo { .. } | Target::Undo { .. } => {
+                Some(REWIND_TOKEN_MS)
+            }
             Target::ProcessInput { .. } => Some(PROCESS_INPUT_TOKEN_MS),
             Target::BrowserTakeOver { .. } | Target::BrowserShow { .. } => Some(BROWSER_TOKEN_MS),
             Target::WebDeny | Target::TrustNotes { .. } => Some(WEB_DENY_TOKEN_MS),

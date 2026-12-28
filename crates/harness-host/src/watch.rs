@@ -122,6 +122,14 @@ impl Inner {
                 let detail = format!("{:?} after {} ms", c.reason, c.duration_ms).to_lowercase();
                 st.audit.push(audit("capture.end", None, detail));
             }
+            Event::Rewound(r) => {
+                let what = crate::audit::wire(&r.what);
+                let detail = match &r.undoes {
+                    Some(undone) => format!("{} undoes {undone}", r.rewind),
+                    None => format!("{} {what} before {}", r.rewind, r.before),
+                };
+                st.audit.push(audit("session.rewind", None, detail));
+            }
             Event::ToolCall(c) => {
                 st.audit
                     .push(audit("tool.call", Some(c.call.clone()), c.tool.clone()))

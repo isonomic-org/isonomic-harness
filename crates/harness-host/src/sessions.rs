@@ -352,61 +352,7 @@ impl Host {
             let read_at = me.purges();
             let slot = me.owned(&caller, &id).await?;
             me.refuse_child(&slot)?;
-            let events = lock(&slot.lp).events().to_vec();
-            let own: Vec<&SessionEvent> = events.iter().filter(|e| e.session == id).collect();
-            let seq = match &at {
-                ForkPoint::AfterTurn(t) => own
-                    .iter()
-                    .find(|e| e.turn.as_ref() == Some(t) && matches!(e.event, Event::TurnEnd(_)))
-                    .map(|e| e.seq),
-                ForkPoint::BeforeTurn(t) => own
-                    .iter()
-                    .find(|e| e.turn.as_ref() == Some(t) && matches!(e.event, Event::TurnStart(_)))
-                    .map(|e| e.seq - 1)
-                    .filter(|s| boundary(&own, *s)),
-            }
-            .ok_or(HostError::NotAtTurnBoundary)?;
-            let end = events
-                .iter()
-                .position(|e| e.session == id && e.seq == seq)
-                .ok_or(HostError::NotAtTurnBoundary)?;
-            let prefix = &events[..=end];
-            let parent_meta = lock(&slot.meta).clone();
-            let start = events
-                .iter()
-                .find_map(|e| match (&e.event, e.session == id) {
-                    (Event::SessionStart(s), true) => Some(s.clone()),
-                    _ => None,
-                })
-                .ok_or(HostError::NotFound)?;
-            let child = me.new_id().await?;
-            let now = me.now();
-            let forked = Forked {
-                from: id.clone(),
-                at_seq: seq,
-                after_turn: match &at {
-                    ForkPoint::AfterTurn(t) => Some(t.clone()),
-                    ForkPoint::BeforeTurn(_) => None,
-                },
-                reason,
-            };
-            let (lp, outs) =
-                Session::fork(slot.cfg.clone(), child.clone(), start, prefix, forked, now);
-            let meta = SessionMeta {
-                id: child.clone(),
-                forked_from: Some((id.clone(), seq)),
-                created_at: now,
-                updated_at: now,
-                title: parent_meta.title.clone(),
-                ..parent_meta
-            };
-            me.forked(&id, seq, &child, prefix).await;
-            let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
-            let new = me.new_slot(meta, lp, cfg, opt_in, &slot.cfg.preset, Some(&id));
-            lock(&new.outbox).extend(outs);
-            let new = me.admit(&child, new, Read::Log(read_at))?;
-            me.flush(&new).await;
-            Ok(child)
+            me.fork_at(&slot, &at, reason, read_at).await
         })
     }
 

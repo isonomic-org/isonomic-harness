@@ -160,6 +160,7 @@ fn case<B: TokenBench>(b: &B, n: usize) {
         9 => {
             let rewind = |turn: &str| Target::Rewind {
                 before: TurnId::from(turn),
+                what: RewindWhat::Both,
             };
             open(&s1, &rewind("t1"));
             open(&s1, &rewind("t2"));
