@@ -236,6 +236,34 @@ fn present_files_runs_with_a_read_grant() {
     assert_eq!(text(&r), "Presented Design/report.md (8 bytes)");
 }
 
+// A grant on Design only: a path in another linked folder is not
+// presented beside it, and its size is not told.
+#[test]
+fn present_files_stays_in_one_folder() {
+    let b = bench(&[("report.md", "# Report")]);
+    b.fs.link("chat", "f9", "Secret", false);
+    b.fs.put_hollow("f9", "plan.pdf", 48_213);
+    b.grant(Effect::ReadsPrivateData);
+    let s = b.create("trusted");
+    let call = r#"{"paths":"Design/report.md\nSecret/plan.pdf"}"#;
+    b.turn(&s, "Show me", &[("present_files", call)]);
+    let r = b.results(&s).pop().unwrap();
+    assert_eq!(code(&r), Some("files.cross_folder"));
+    let want = "Design/report.md and Secret/plan.pdf are in two linked folders; \
+                nothing was presented";
+    assert_eq!(text(&r), want);
+    assert!(r.meta.is_none());
+    // Alone, the ungranted folder is judged on its own grant: denied.
+    b.turn(
+        &s,
+        "Show me",
+        &[("present_files", r#"{"paths":"Secret/plan.pdf"}"#)],
+    );
+    let r = b.results(&s).pop().unwrap();
+    assert!(!text(&r).contains("47 KB"), "{}", text(&r));
+    assert!(r.meta.is_none());
+}
+
 fn with_converter() -> (
     Bench,
     std::sync::Arc<harness_toolkit::documents::FakeDocuments>,

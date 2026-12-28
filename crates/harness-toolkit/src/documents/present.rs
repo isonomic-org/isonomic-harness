@@ -117,11 +117,21 @@ impl PresentTool {
     }
 
     /// The places named, resolved; the first that fails refuses the call.
+    /// All must be in one linked folder, the one the grant is judged on.
     fn places(&self, input: &Value, cx: &ToolCtx) -> Result<Vec<Place>, DocError> {
         let paths = split_paths(field(input, "paths"))?;
         let resolve =
             |p: &str| resolve_in(&*self.fs, cx, p).map_err(|e| nothing(e.code, &e.message));
-        paths.into_iter().map(resolve).collect()
+        let places: Vec<Place> = paths.into_iter().map(resolve).collect::<Result<_, _>>()?;
+        if let Some(other) = places.iter().find(|p| p.folder != places[0].folder) {
+            let m = format!(
+                "{} and {} are in two linked folders",
+                places[0].logical(),
+                other.logical()
+            );
+            return Err(nothing(files_errors::CROSS_FOLDER, &m));
+        }
+        Ok(places)
     }
 
     async fn run(&self, input: &Value, cx: &ToolCtx) -> Result<ToolDone, DocError> {
@@ -193,7 +203,7 @@ impl Tool for PresentTool {
         Subjects::Listed(places.iter().map(Place::logical).collect())
     }
 
-    /// The first path's folder is the scope; every path is a line.
+    /// The one folder all paths share is the scope; every path is a line.
     fn access<'a>(
         &'a self,
         input: &'a Value,
