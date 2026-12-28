@@ -172,8 +172,8 @@ never the value.
    send something to an address or a link). The detectors read
    full-width forms, ideographic stops and colons, and Cyrillic or Greek
    letters drawn like Latin ones and small capitals as the plain
-   letters, join card digits, social security numbers and spaced
-   one-time codes across up to three spaces, dashes or dots, and read
+   letters, join card digits across up to three spaces, dashes or dots,
+   join social security numbers and one-time codes across spaces, and read
    "dont" as "don't". The Hangul fillers (U+115F, U+1160, U+3164,
    U+FFA0) count as characters that do not show. The result reads `Not saved:
    this looks like a payment card number. Leave it out.` Sensitive
