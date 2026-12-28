@@ -247,7 +247,7 @@ fn refusal_never_echoes_the_value() {
 fn pause_acts_on_an_open_session() {
     let b = bench();
     let (s, _) = saved(&b);
-    wait(b.m.memory.pause(true));
+    wait(b.m.memory.pause(true)).unwrap();
     b.say(&s, METRIC);
     let call = quote("Prefers metric units", "I prefer metric units");
     b.call(&s, "memory_write", call, "Save it.");

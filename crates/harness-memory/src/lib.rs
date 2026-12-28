@@ -243,11 +243,14 @@ pub trait MemoryResolver: Send + Sync {
         Switches::default()
     }
 
-    /// The person paused or resumed memory everywhere. The default keeps
-    /// no switch: an engine that offers the pause implements it.
-    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
+    /// The person paused or resumed memory everywhere, kept so that it
+    /// outlasts a restart. The default keeps no switch and refuses
+    /// ([`errors::BACKEND`]): an engine that offers the pause implements
+    /// it, and nothing answers that memory paused when it did not.
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
         let _ = paused;
-        Box::pin(async {})
+        let msg = "This memory store keeps no pause; memory was not paused.";
+        Box::pin(async move { Err(MemoryError::new(errors::BACKEND, msg)) })
     }
 }
 

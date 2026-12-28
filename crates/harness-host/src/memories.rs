@@ -276,10 +276,12 @@ impl Host {
             }
             let recall = me.recall_or_off()?.clone();
             match recall.resolver() {
-                Some(r) => r.pause(paused).await,
-                None => return Err(refused("memory.off", "This host keeps no switches.")),
+                Some(r) => r
+                    .pause(paused)
+                    .await
+                    .map_err(|e| refused(e.code, &e.message)),
+                None => Err(refused("memory.off", "This host keeps no switches.")),
             }
-            Ok(())
         })
     }
 }

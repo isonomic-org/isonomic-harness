@@ -4,15 +4,19 @@
 //! [`SqlMemoryStore`]: the memory store and resolver over a SQL
 //! records database. The crate does no I/O: the engine hands the
 //! database in as an [`SqlDatabase`] over its own registry database, and
-//! a secure source of salts as [`Salts`]. The store writes its two tables
-//! ([`SCHEMA`]) and keeps every rule of the contract, each save in one
-//! transaction.
+//! a secure source of salts as [`Salts`]. The store writes its tables
+//! ([`SCHEMA`], brought up from an older version when opened) and keeps
+//! every rule of the contract, each save in one transaction. The
+//! person's pause is kept with them, so it outlasts a restart.
 //!
-//! A memory's public id is `mem_` and its row number, at least four
-//! digits; row numbers are never used again after a delete, so a
-//! reference left in a log never names another memory.
+//! A memory's public id is `m_` and its row number; row numbers are
+//! never used again after a delete, so a reference left in a log never
+//! names another memory.
 
 mod rows;
+mod schema;
+
+pub use schema::{SCHEMA, SCHEMA_VERSION};
 
 use crate::*;
 use harness_core::future::ready;
@@ -61,39 +65,6 @@ pub trait Salts: Send + Sync {
     fn salt(&self) -> Vec<u8>;
 }
 
-/// The tables and indexes, created when missing.
-pub const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS memories (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    scope TEXT NOT NULL,
-    owner TEXT NOT NULL,
-    container TEXT,
-    pinned INTEGER NOT NULL DEFAULT 0,
-    uses INTEGER NOT NULL DEFAULT 0,
-    used INTEGER NOT NULL DEFAULT 0,
-    current INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS memories_place ON memories (scope, owner, container);
-CREATE TABLE IF NOT EXISTS memory_revisions (
-    memory INTEGER NOT NULL,
-    revision INTEGER NOT NULL,
-    text TEXT NOT NULL,
-    folded TEXT NOT NULL,
-    norm TEXT NOT NULL,
-    salt BLOB NOT NULL,
-    hash TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    sensitive INTEGER NOT NULL,
-    origin TEXT NOT NULL,
-    source_session TEXT,
-    source_seq INTEGER,
-    at INTEGER NOT NULL,
-    tainted INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (memory, revision)
-);
-CREATE INDEX IF NOT EXISTS memory_revisions_norm ON memory_revisions (norm);
-";
-
 /// The shortest salt the store takes, in bytes.
 const MIN_SALT: usize = 16;
 
@@ -113,8 +84,8 @@ const ANY: &str = "FROM memories m JOIN memory_revisions r ON r.memory = m.id";
 pub struct SqlMemoryStore {
     db: Arc<dyn SqlDatabase>,
     salts: Arc<dyn Salts>,
-    /// The person paused memory everywhere (the engine keeps the other
-    /// switches).
+    /// The person paused memory everywhere, as the database keeps it
+    /// (the engine keeps the other switches).
     paused: AtomicBool,
 }
 
@@ -214,20 +185,20 @@ fn holds(place: &Place, params: &mut Vec<SqlValue>) -> Option<String> {
 }
 
 impl SqlMemoryStore {
-    /// The store over `db`, its tables created when missing. Opening the
-    /// same database again keeps what it holds.
+    /// The store over `db`, its tables created when missing and an older
+    /// database's brought up to [`SCHEMA_VERSION`]. Opening the same
+    /// database again keeps what it holds, the pause included.
     pub fn open(db: Arc<dyn SqlDatabase>, salts: Arc<dyn Salts>) -> Result<Self, MemoryError> {
         let store = Self {
             db,
             salts,
             paused: AtomicBool::new(false),
         };
-        store.tx(|c| {
-            for statement in SCHEMA.split(';').map(str::trim).filter(|s| !s.is_empty()) {
-                c.execute(statement, &[])?;
-            }
-            Ok(())
+        let paused = store.tx(|c| {
+            schema::migrate(c)?;
+            schema::paused(c)
         })?;
+        store.paused.store(paused, Ordering::SeqCst);
         Ok(store)
     }
 
@@ -532,8 +503,11 @@ impl MemoryResolver for SqlMemoryStore {
         }
     }
 
-    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
-        self.paused.store(paused, Ordering::SeqCst);
-        ready(())
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        let kept = self.tx(|c| schema::set_paused(c, paused));
+        if kept.is_ok() {
+            self.paused.store(paused, Ordering::SeqCst);
+        }
+        ready(kept)
     }
 }

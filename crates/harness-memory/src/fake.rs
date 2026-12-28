@@ -372,8 +372,8 @@ impl MemoryResolver for FakeMemoryStore {
         s
     }
 
-    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
         self.lock().paused = paused;
-        ready(())
+        ready(Ok(()))
     }
 }

@@ -104,7 +104,7 @@ impl MemoryResolver for Canary {
     fn switches(&self, app: &AppId) -> Switches {
         self.store.switches(app)
     }
-    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
         self.store.pause(paused)
     }
 }
@@ -171,7 +171,7 @@ impl MemoryResolver for Unsalted {
     fn switches(&self, app: &AppId) -> Switches {
         self.0.switches(app)
     }
-    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, ()> {
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
         self.0.pause(paused)
     }
 }
@@ -333,4 +333,20 @@ fn reference_hash_is_salted_sha256() {
     assert_eq!(hash.len(), 64);
     assert!(hash.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
     assert_ne!(hash, sha256_hex(b"abc"));
+}
+
+/// A resolver that keeps no switches of its own.
+struct NoSwitches;
+
+impl MemoryResolver for NoSwitches {
+    fn resolve<'a>(&'a self, _: &'a MemoryRef) -> BoxFuture<'a, Result<Resolved, MemoryError>> {
+        ready(Ok(Resolved::Deleted))
+    }
+}
+
+#[test]
+fn a_resolver_that_keeps_no_pause_refuses_one() {
+    let refused = wait(NoSwitches.pause(true)).expect_err("nothing was paused");
+    assert_eq!(refused.code, errors::BACKEND);
+    assert!(!NoSwitches.switches(&AppId::from("a1")).paused);
 }

@@ -77,12 +77,12 @@ pub(super) fn notes_by_preset<S: Store>(s: &S) -> Result<(), String> {
 
 /// A pause shows in every app's switches, and a resume clears it.
 pub(super) fn switches_and_pause<S: Store>(s: &S) -> Result<(), String> {
-    wait(s.pause(true));
+    wait(s.pause(true)).map_err(|e| format!("pause refused: {}", e.message))?;
     for app in ["a1", "a2"] {
         let paused = s.switches(&AppId::from(app)).paused;
         expect(paused, || format!("{app} is not paused"))?;
     }
-    wait(s.pause(false));
+    wait(s.pause(false)).map_err(|e| format!("resume refused: {}", e.message))?;
     let paused = s.switches(&AppId::from("a1")).paused;
     expect(!paused, || "still paused after a resume".into())
 }
