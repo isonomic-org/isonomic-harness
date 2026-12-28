@@ -294,3 +294,41 @@ fn flags_after_reload_match_live_flags() {
         (after.private, after.untrusted)
     );
 }
+
+#[test]
+fn a_summary_of_the_full_parts_turn_makes_the_next_part_full() {
+    // The window forced a summary of a kept turn after the two lines were
+    // written: the newest part after a compaction is the next full one.
+    let mut d = Driver::new(Vec::new());
+    send(&mut d, with_screen(note("aa", &part("text \"milk\""))));
+    send(&mut d, with_screen(note("aa", &part("text \"milk\""))));
+    let mut events = d.s.events().to_vec();
+    let last = events.last().unwrap().clone();
+    let turn = events.iter().find_map(|e| e.turn.clone()).unwrap();
+    let summary = Summary {
+        text: "They asked what this was.".into(),
+        turns: vec![turn],
+        carry: Vec::new(),
+    };
+    events.push(SessionEvent {
+        seq: last.seq + 1,
+        turn: None,
+        step: None,
+        event: Event::Compacted(Compacted {
+            through_seq: last.seq,
+            trimmed: Vec::new(),
+            summary: Some(summary),
+            tokens_before: 100,
+            tokens_after: 10,
+        }),
+        ..last
+    });
+    let cfg = Config::new(preset("test"), None, Vec::new());
+    d.s = Session::resume(cfg, d.s.id().clone(), events, d.now).0;
+    send(&mut d, with_screen(note("aa", &part("text \"milk\""))));
+    let unchanged: Vec<bool> = contexts(&d)
+        .iter()
+        .map(|c| c.context.clone().unwrap().screen.unwrap().unchanged)
+        .collect();
+    assert_eq!(unchanged, [false, true, false]);
+}
