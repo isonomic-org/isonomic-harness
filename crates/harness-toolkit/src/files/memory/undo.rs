@@ -60,6 +60,7 @@ impl MemoryFs {
             existed,
             kept,
             forgotten: false,
+            reverse: false,
         });
         s.clock += 1;
     }
@@ -239,6 +240,7 @@ impl MemoryFs {
             existed,
             kept: true,
             forgotten: false,
+            reverse: true,
         });
         Ok(())
     }
@@ -319,7 +321,7 @@ impl MemoryFs {
     fn later(s: &State, i: usize) -> Option<String> {
         let mine = &s.undo[i];
         s.undo[i + 1..].iter().find_map(|u| {
-            (u.folder == mine.folder)
+            (u.folder == mine.folder && !u.reverse)
                 .then(|| {
                     mine.roots
                         .iter()
@@ -332,7 +334,8 @@ impl MemoryFs {
 
     pub(super) fn changes_now(&self, app: &AppId, session: &SessionId, max: usize) -> Vec<Change> {
         let s = self.state();
-        let mine = |u: &PreImage| u.app == *app && u.by.session == *session && !u.forgotten;
+        let mine =
+            |u: &PreImage| u.app == *app && u.by.session == *session && !u.forgotten && !u.reverse;
         (0..s.undo.len())
             .rev()
             .filter(|&i| mine(&s.undo[i]))
