@@ -40,16 +40,21 @@ impl DeviceServices {
             .find_map(|k| k.as_any()?.downcast_ref::<FilesKit>())
             .map(|k| k.fs().clone());
         let mut made: Vec<Arc<dyn Kit>> = Vec::new();
-        let listener = kits
+        let senses = kits
             .iter()
-            .find_map(|k| k.as_any()?.downcast_ref::<SensesKit>())
-            .map(|k| k.listener().clone());
+            .find_map(|k| k.as_any()?.downcast_ref::<SensesKit>());
+        let hearing = senses.map(|k| k.hearing().clone());
         // Without linked folders there is no file to transcribe.
+        let listener = senses.map(|k| k.listener().clone());
         let listener = listener.filter(|_| files.is_some());
         if listener.is_some() || self.speaker.is_some() {
             let mut kit = SpeechKit::new(crate::speech::audio_files(files.clone()));
             if let Some(l) = listener {
                 kit = kit.listener(l);
+            }
+            // `speak` is refused while a capture has the microphone.
+            if let Some(h) = hearing {
+                kit = kit.hearing(h);
             }
             if let Some(s) = self.speaker {
                 kit = kit.speaker(s);

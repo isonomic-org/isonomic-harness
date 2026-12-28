@@ -360,6 +360,28 @@ fn speak_is_refused_while_microphone_is_captured() {
     assert!(b.speaker.spoken().is_empty());
 }
 
+// A capture about to start has the microphone before its listener does.
+#[test]
+fn speak_is_refused_while_a_capture_is_about_to_listen() {
+    let listener = Arc::new(ScriptedListener::new(Vec::new()));
+    let senses = SensesKit::new(listener.clone(), None, None);
+    let speaker = Arc::new(ScriptedSpeaker::new(vec![voice("v1")]));
+    let kit = SpeechKit::new(Arc::new(Notes))
+        .speaker(speaker.clone())
+        .hearing(senses.hearing().clone());
+    let b = Bench {
+        listener,
+        speaker,
+        kit,
+    };
+    let held = senses.hearing().take().expect("free");
+    let done = b.run("speak", say("Hello there."));
+    assert_eq!(code(&done), errors::SPEECH_CAPTURING);
+    drop(held);
+    let done = b.run("speak", say("Hello there."));
+    assert!(done.error.is_none(), "{done:?}");
+}
+
 #[test]
 fn speak_says_only_what_can_be_said_in_the_persons_voice() {
     let b = bench();

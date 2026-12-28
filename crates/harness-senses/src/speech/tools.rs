@@ -240,7 +240,7 @@ impl SpeakTool {
             ));
         };
         let text = said(input)?;
-        if self.0.listener.as_ref().is_some_and(|l| l.busy().is_some()) {
+        if self.0.hearing() {
             let why = "The microphone is listening, so nothing is said aloud now.";
             return Err(SenseError::new(errors::SPEECH_CAPTURING, why));
         }

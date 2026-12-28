@@ -117,7 +117,7 @@ pub(super) async fn listening(
     // says so. A log that cannot be written cancels the token.
     let saved = unless_cancelled(&token, slot.hub.reached(seq)).await;
     let why = match saved {
-        Some(()) => me.listen(&slot, (&hold.0, &token), spec, &reply).await,
+        Some(()) => me.listen(&slot, (&hold.senses, &token), spec, &reply).await,
         None => None,
     };
     // The next capture may start as soon as this one's end is in the log.

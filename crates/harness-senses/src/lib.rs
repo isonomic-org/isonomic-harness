@@ -55,6 +55,6 @@ pub mod watch;
 mod words;
 
 pub use error::{SenseError, SenseResult};
-pub use kit::SensesKit;
+pub use kit::{Hearing, HearingHold, SensesKit};
 pub use listener::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole};
 pub use sink::{AppRef, Focus, InsertMethod, Inserted, ScriptedSink, TextSink};

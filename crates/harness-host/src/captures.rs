@@ -21,9 +21,10 @@ use harness_loop::{
 use harness_policy::capture::{judge, longest, needs, CaptureRequest};
 use harness_senses::capture::{indicator_key, Indicator, IndicatorKey};
 use harness_senses::listener::partials_allowed;
-use harness_senses::{Focus, Listener, SenseError, SenseResult, SensesKit, TextSink};
+use harness_senses::{Focus, Hearing, HearingHold, Listener, SenseError, SenseResult};
+use harness_senses::{SensesKit, TextSink};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex};
 
 mod check;
@@ -46,7 +47,7 @@ pub(crate) struct Senses {
     listener: Arc<dyn Listener>,
     sink: Option<Arc<dyn TextSink>>,
     indicator: Option<Arc<dyn Indicator>>,
-    taken: AtomicBool,
+    hearing: Hearing,
     /// Captures a restart left with the listener or the mark.
     orphans: Mutex<BTreeSet<(SessionId, CaptureId)>>,
 }
@@ -61,31 +62,31 @@ impl Senses {
             listener: kit.listener().clone(),
             sink: kit.sink().cloned(),
             indicator: kit.indicator().cloned(),
-            taken: AtomicBool::new(false),
+            hearing: kit.hearing().clone(),
             orphans: Mutex::default(),
         }))
     }
 
     /// A capture has the listener, or is about to.
     pub(crate) fn hearing(&self) -> bool {
-        self.taken.load(SeqCst) || self.listener.busy().is_some()
+        self.hearing.now()
     }
 
     /// Take the listener for one capture, from before it is asked until its
     /// stream is gone; `None` while another has it.
     fn take(self: &Arc<Self>) -> Option<Hold> {
-        let free = !self.taken.swap(true, SeqCst);
-        free.then(|| Hold(self.clone()))
+        let held = self.hearing.take()?;
+        Some(Hold {
+            senses: self.clone(),
+            _held: held,
+        })
     }
 }
 
-/// The right to listen.
-struct Hold(Arc<Senses>);
-
-impl Drop for Hold {
-    fn drop(&mut self) {
-        self.0.taken.store(false, SeqCst);
-    }
+/// The right to listen, given back when dropped.
+struct Hold {
+    senses: Arc<Senses>,
+    _held: HearingHold,
 }
 
 /// No senses kit: nothing listens.

@@ -34,11 +34,22 @@ struct Shared {
     files: Arc<dyn AudioFiles>,
     listener: Option<Arc<dyn Listener>>,
     speaker: Option<Arc<dyn Speaker>>,
+    hearing: Option<crate::Hearing>,
     voices: Mutex<BTreeMap<AppId, (Option<String>, u8)>>,
     stops: Stops,
 }
 
 impl Shared {
+    /// A capture has the microphone, or is about to: the senses kit's
+    /// [`Hearing`](crate::Hearing) where it is known, else the listener.
+    fn hearing(&self) -> bool {
+        match (&self.hearing, &self.listener) {
+            (Some(h), _) => h.now(),
+            (None, Some(l)) => l.busy().is_some(),
+            (None, None) => false,
+        }
+    }
+
     fn voice(&self, app: &AppId) -> (Option<String>, u8) {
         lock(&self.voices).get(app).cloned().unwrap_or((None, RATE))
     }
@@ -56,6 +67,7 @@ impl SpeechKit {
             files,
             listener: None,
             speaker: None,
+            hearing: None,
             voices: Mutex::default(),
             stops: Stops::default(),
         }))
@@ -70,6 +82,12 @@ impl SpeechKit {
     /// With a listener: `audio_transcribe` is offered.
     pub fn listener(self, l: Arc<dyn Listener>) -> Self {
         self.with(|s| s.listener = Some(l))
+    }
+
+    /// What says whether a capture has the microphone: `speak` says
+    /// nothing aloud then. Without it the listener's `busy` is asked.
+    pub fn hearing(self, h: crate::Hearing) -> Self {
+        self.with(|s| s.hearing = Some(h))
     }
 
     /// With a speaker: `speak` is offered.
