@@ -31,8 +31,10 @@ Deviations:
 
 - `RequestContext.screen` is boxed; `screen_line` (never written) carries
   a failed glance's line to the loop. The title and the selection are
-  redacted too. The part is marked by its header, its lines escaped, with
-  no outside-content frame lines.
+  redacted too. The part is marked by its header, its lines escaped and
+  defused (`frame::defuse`), with no outside-content frame lines. The
+  `App:` line and the two-line form quote the app's name
+  (`App: "<name>". Window: "<title>".`).
 - The loop's capture input gained `Paused` and `Watched` instead of the
   plan's shape; the loop's `CaptureInfo` has `paused_until`; the limit is
   `harness_loop::limit_due`. Flags come from each event as it is written
@@ -44,9 +46,13 @@ Deviations:
   (`ComputerKit::desktop`). `start_capture`, `stop_capture` and
   `list_captures` keep their signatures. The capture id is predicted
   before the helper is asked to watch.
-- A grant change does not end a running watch: the grant is checked
-  again before each glance is used. Host shutdown ends a watch as
-  `failed`. Glances are one at a time per session for the host's own
+- No grant change reaches the host: it sees a withdrawn screen grant on
+  its next input, quick-ask glance or watchdog tick, and then ends the
+  watch as `revoked` (the desktop first, which drops the ring). Host
+  shutdown ends a watch as `failed`; a load that seals an open watch
+  stops the desktop's too, and watch mode uses only the host's own
+  watch. A held glance never used goes at the first watchdog tick past
+  120 s. Glances are one at a time per session for the host's own
   calls; the computer kit's tools call the desktop on their own.
 - Extra public items: `SCREEN_WATCH_MAX_MS`, `Indicators::new`,
   `screen::picture`, `Win.selection`, four `Fault` variants, the fake's
@@ -56,6 +62,8 @@ Deviations:
   `computer.no_glance`, `computer.exclusions_full`, `senses.timeout`.
 - The preset loader names `senses.stealth` when it is given; the loop's
   watch tests are in `tests/screen.rs`.
+- Added tests: T-LIV-03-5, T-LIV-05-4, T-LIV-09-4, T-LIV-11-5,
+  T-LIV-14-4, T-LIV-15-5, T-LIV-15-6.
 - Left out: T-LIV-04-4 (the memory host takes only the scripted model,
   so no gateway can stand in front of it), T-LIV-22-2 and T-LIV-22-3 (no
   transcript tail in the context yet; `senses-call-screen` is not
