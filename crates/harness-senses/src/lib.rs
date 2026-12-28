@@ -32,6 +32,21 @@ pub mod transcript;
 pub mod watch;
 mod words;
 
+pub use dictation::sink::{AppRef, Focus, InsertMethod, Inserted, ScriptedSink, TextSink};
 pub use error::{SenseError, SenseResult};
 pub use kit::{Hearing, HearingHold, SensesKit};
 pub use listener::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole};
+
+/// The text rules of dictation under their earlier path. The functions and
+/// `Style` are those of [`crate::dictation`], with its shapes.
+#[deprecated(note = "use `harness_senses::dictation` and `harness_core::capture::Style`")]
+pub mod dictate {
+    pub use crate::dictation::{deliverable, join, polish};
+    pub use harness_core::capture::Style;
+}
+
+/// The text sink under its earlier path: [`crate::dictation::sink`].
+#[deprecated(note = "use `harness_senses::dictation::sink`")]
+pub mod sink {
+    pub use crate::dictation::sink::*;
+}
