@@ -5,6 +5,7 @@
 
 use crate::file::PresetFile;
 use crate::*;
+use harness_core::screen::ScreenMode;
 use std::collections::BTreeSet;
 
 #[path = "tier.rs"]
@@ -96,7 +97,7 @@ pub fn parse(text: &str) -> Parsed {
                 diagnostics: vec![Diagnostic {
                     severity: Severity::Error,
                     path,
-                    message: e.message().trim().to_string(),
+                    message: crate::file::named_keys(text, e.message().trim()),
                 }],
             };
         }
@@ -300,6 +301,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         location,
         instructions: f.context.instructions,
         instruction_names: instruction_names(c, f.context.instruction_names.as_deref()),
+        screen: screen_mode(c, &f.context.screen),
     };
     if !context.link && (f.context.date || f.context.language) {
         c.warn("context.link", "is off, so date and language are not added");
@@ -545,6 +547,19 @@ fn ask_settings(
         max_per_turn: tier::per_turn(c, "ask", f.max_per_turn),
         tools,
         enabled: f.enabled,
+    }
+}
+
+/// `[context] screen`: `off`, `on_ask` or `watch`.
+fn screen_mode(c: &mut Check, value: &str) -> ScreenMode {
+    match value {
+        "off" => ScreenMode::Off,
+        "on_ask" => ScreenMode::OnAsk,
+        "watch" => ScreenMode::Watch,
+        _ => {
+            c.error("context.screen", r#"expected "off", "on_ask" or "watch""#);
+            ScreenMode::Off
+        }
     }
 }
 
