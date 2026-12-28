@@ -104,6 +104,22 @@ fn an_unchanged_screen_is_written_in_two_lines() {
 }
 
 #[test]
+fn the_two_lines_count_from_the_newest_full_part() {
+    // T-LIV-05-4
+    let mut p = preset("test");
+    p.compaction.keep_turns = 2;
+    let mut d = Driver::with(Config::new(p, None, Vec::new()));
+    for _ in 0..6 {
+        send(&mut d, with_screen(note("aa", &part("text \"milk\""))));
+    }
+    let unchanged: Vec<bool> = contexts(&d)
+        .iter()
+        .map(|c| c.context.clone().unwrap().screen.unwrap().unchanged)
+        .collect();
+    assert_eq!(unchanged, [false, true, true, false, true, true]);
+}
+
+#[test]
 fn with_the_link_off_the_part_stands_alone() {
     let mut p = preset("test");
     p.context.link = false;

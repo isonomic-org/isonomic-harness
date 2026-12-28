@@ -34,16 +34,18 @@ pub(crate) fn settle(
     note.bytes = note.text.len() as u32;
 }
 
-/// Whether the newest screen part is in one of the last `keep` turns
-/// before the turn `now`.
+/// Whether the newest screen part written in full is in one of the last
+/// `keep` turns before the turn `now`: two lines point back to it, never
+/// to other two lines.
 fn recent(live: &[SessionEvent], now: Option<&TurnId>, keep: u32) -> bool {
-    let has_screen = |e: &SessionEvent| match &e.event {
+    let full = |e: &SessionEvent| match &e.event {
         Event::System(s) if s.origin == SystemOrigin::Context => {
-            s.context.as_ref().is_some_and(|c| c.screen.is_some())
+            let note = s.context.as_ref().and_then(|c| c.screen.as_deref());
+            note.is_some_and(|n| !n.unchanged)
         }
         _ => false,
     };
-    let Some(at) = live.iter().rposition(has_screen) else {
+    let Some(at) = live.iter().rposition(full) else {
         return false;
     };
     // The record is written as its turn opens, so the turns are counted
