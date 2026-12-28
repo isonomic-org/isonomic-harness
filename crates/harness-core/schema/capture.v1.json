@@ -40,7 +40,7 @@
         "source": { "$ref": "#/$defs/capture_source" },
         "start_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
         "end_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
-        "text": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "description": "Empty only in a dictation the person removed (revision 15)." },
         "said": { "type": "string", "description": "What the recogniser first wrote, where text differs." },
         "language": { "type": "string" },
         "forced": { "const": true, "description": "Cut at the longest a segment may be; goes on in the next. Revision 14." },

@@ -117,7 +117,12 @@ fn every_fixture_request_derives_and_is_deterministic() {
         }
         let a = all_requests(&f.events);
         let b = all_requests(&f.events);
-        assert!(!a.is_empty(), "{}", f.name);
+        // A fixture of dictations typed by the rules alone has no step.
+        let steps = f
+            .events
+            .iter()
+            .any(|e| matches!(e.event, Event::StepStart(_)));
+        assert_eq!(a.is_empty(), !steps, "{}", f.name);
         for ((s1, r1), (s2, r2)) in a.iter().zip(&b) {
             assert_eq!(s1, s2);
             assert_eq!(fnv1a64(&r1.bytes()), fnv1a64(&r2.bytes()));

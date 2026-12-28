@@ -308,6 +308,7 @@ fn f5_old_logs_decode() {
             "senses-picture-vision.jsonl" => 12,
             "senses-glance.jsonl" => 13,
             "senses-meeting.jsonl" => 14,
+            "senses-dictation.jsonl" | "senses-dictation-polish.jsonl" => 15,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");
