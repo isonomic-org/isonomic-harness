@@ -34,7 +34,12 @@ session and seq of the person's words it came from, whether it is
 while the session held untrusted content, which never enters a memory
 block. A store can delete a whole shelf at once (`delete_all`), and its
 resolver answers the person's switches for an app (granted, paused,
-remote models allowed) and can pause memory everywhere (`pause`).
+remote models allowed) and can pause memory everywhere (`pause`). The
+SQL store keeps the pause in its database, so it outlasts a restart; a
+resolver that keeps no pause refuses one, so `memories_pause` never
+answers that memory paused when it did not. Opening an older SQL
+database adds the columns it lacks (`used`, `tainted`) and records the
+schema version.
 
 ## Storage
 
@@ -104,10 +109,14 @@ The context record and every `step.start` record a `memory_policy`:
 
 - `used`: the block is placed.
 - `off`: memory is off for the app now, or the person paused it.
-- `withheld`: a summary step, which never sends memory.
+- `withheld`: the step's model is remote (its id does not start with
+  `local:`) and the person did not allow memory with remote models; or
+  a summary step, which never sends memory.
 
 Under `off` or `withheld`, references already in the session go to the
-model as `[memory withheld]`.
+model as `[memory withheld]` and the resolver is not asked, and the
+memory tools answer `memory.off`. The host checks the request's own
+model again just before it is sent.
 
 A block cut to the budget says so in the context record's text, as
 `12 more saved memories are not shown here; memory_search finds them.`
@@ -160,7 +169,11 @@ never the value.
    keys and tokens, passwords and access codes, payment card numbers,
    recovery phrases, bank accounts, government IDs, one-time codes, and
    hidden orders (an instruction to hide something from the person, or to
-   send something to an address or a link). The result reads `Not saved:
+   send something to an address or a link). The detectors read
+   full-width forms, ideographic stops and colons, and Cyrillic or Greek
+   letters drawn like Latin ones as the plain letters, join card digits
+   across up to three spaces, dashes or dots, and read "dont" as
+   "don't". The result reads `Not saved:
    this looks like a payment card number. Leave it out.` Sensitive
    categories (health, finances, religion, politics, sexuality) are saved
    only when the person's quote asks for it, and are then flagged
@@ -208,7 +221,7 @@ for a memory the caller cannot reach (including another app's), and
 | --- | --- |
 | `memory_list(caller, MemoryQuery)` | The latest revision of each memory the caller reaches, optionally narrowed to one scope, container or words. With `agent`, that agent's notes too. |
 | `memory_get(caller, id)` | Every kept revision of one memory, oldest first. |
-| `memory_put(caller, MemoryPut)` | Save the person's own words, as a new memory or a new revision of `id`. No evidence is needed. The never-store detectors apply, and the sensitive classifier sets the flag. |
+| `memory_put(caller, MemoryPut)` | Save the person's own words, as a new memory or a new revision of `id`, by the tools' write path: one line, characters that do not show dropped, the never-store detectors, the sensitive classifier, the shelf's limits, and text already kept answered with the kept entry. No evidence is needed. |
 | `memory_pin(caller, id, pinned)` | Pin or unpin a memory. |
 | `memory_forget(caller, id)` | Delete a memory with every revision, and return the revision that was current. |
 | `memory_reset(caller, scope, app, agent)` | Shell only: delete every memory of one scope (of `app`, or of its `agent`), and return how many were deleted. |
@@ -237,7 +250,13 @@ of interactive sessions are searchable. The model reaches it through
 `"this"`, the most recent without a query), the person through
 `Host::search_sessions`. `Host::export_session` returns a conversation
 as Markdown (with or without tool results) or its log as JSON lines,
-with the ids of its delegated tasks; a transcript holds no memory.
+with the ids of its delegated tasks; a transcript holds no memory, and
+a log leaves out the text of each memory the store no longer keeps
+(in its `memory_write` call and approval) as `[memory deleted]`.
+
+`session_search` marks its result as outside content (`untrusted`) when
+a passage, or the start and end of a conversation, comes from after
+that conversation read outside content; reading `this` never does.
 
 ## Instruction files
 

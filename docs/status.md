@@ -11,8 +11,9 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-14.md` (14 December and the later entries of 13
 December), `status-2026-12-23.md` (23 December),
 `status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December)
-and `status-2026-12-27-tools.md` (the tools and permissions entries of
-27 December).
+`status-2026-12-27-tools.md` (the tools and permissions entries of
+27 December) and `status-2026-12-28.md` (the first memory entry of 28
+December).
 
 
 ## 2026-12-28: memory (package 08)
@@ -29,14 +30,34 @@ Deviations:
 - `StoreError` has no invalid-input kind: a bad search cursor is
   `Backend("invalid input: ...")`.
 - `sessions.slow` is not wired (no clock limit in the host's past
-  search); head-and-tail results set no untrusted meta.
+  search).
 - The marks store is set with `Host::set_notes_trust` (no `Deps` field);
   the per-session nested limit counts since the last summary; the
   "more notes exist deeper" line is not written.
 - The token target is `Target::TrustNotes` (the plan's `ActionKind`).
 - The loop tests of instruction files drive the loop directly; the
   fixtures `notes-change` and `notes-nested` are not recorded.
+- Memory state: `step.start.memory_policy` follows the turn's context
+  record, worked out with the preset's model; the host also withholds
+  every reference just before a request whose own model is remote and
+  not allowed. The plan's `[memory] enabled` and class come from the
+  session as the host opened it.
+- The never-store detectors read the text through
+  `harness_core::text::plain` (lookalikes as ASCII); `fold`, which every
+  comparison and stored row uses, is unchanged.
+- A Log export leaves out the text of a forgotten memory from its
+  `memory_write` call and approval (`[memory deleted]`); the plan names
+  no rule for it.
+- The memory fixtures keep an earlier session that saves the entries
+  (the request replay traces each reference to its write), which lists
+  only `memory_write`. `memory-context`, `memory-forget` and
+  `session-search-this` are under 12 KB; none re-runs (`RERUN.json`).
 - Not built: `send_with` with skill blocks (MEM-39) and its tests.
+
+API changes other repositories must follow: `MemoryResolver::pause`
+answers `Result<(), MemoryError>` (the default refuses);
+`SessionLine` gains `untrusted`; the SQL store adds the table
+`memory_settings` (schema version and pause).
 
 ## What is left, in priority order
 
@@ -106,44 +127,6 @@ session event schema or the SDK wire.
     new audit kinds.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
-
-## 2026-12-28 — Memory: saves on the person's quote, shelves with limits, the person's pause [nm]
-
-Schema revision 9: `session.start` carries `memory_off`, a context
-record carries `instructions` and `system.memory_layout`, and a `user`
-event can hold a `skill` block. The memory tools take the plan's inputs
-(`text`, `quote`, `scope`, `replaces`; `memory_forget` takes `id`) and
-answer `Saved m_7 (user). 12 of 64 kept.`, `Revised`, `Already kept as`,
-`Forgot`; search lines end in a reference. Shelves hold 64 entries and
-8,192 bytes (notes 32 and 4,096); a full shelf lists the five least
-used. Entries are one line of at most 400 bytes; 8 revisions are kept;
-ids are `m_N`. Never-store gains hidden orders and runs on the quote too.
-An agent's note written under untrusted content is stored tainted and
-never placed. Three failed saves in a turn give `memory.try_later`. The
-person's pause stops an open session at its next call and turn.
-
-Deviations: the memory tools keep the `ReadsPrivateData` effect and no
-scope (no `ScopeKind::Memory`); the loop's memory check stays the ask
-path, and an agent's note no longer asks. The quote must still share a
-word with the text, as before. The approval card shows the call's input,
-not the plan's four preview items. The block keeps the earlier
-`<user_notes>` frame in requests: the plan's block text
-(`harness_core::memory::block_text`) is in core and chooses what is
-placed, but the log's fill is not changed yet. Not built yet: session
-search, titles' word guard, export, instruction files, the skill block,
-the `memories_*` host calls, `[memory]` preset fields.
-
-API changes other repositories must follow:
-
-- `MemoryStore::used` is `touch(ids, now)`; `find` and `delete_all` have
-  defaults. `MemoryResolver` gains `switches` and `pause` with defaults.
-  `Memory` gains `used` and `tainted`, `Write` gains `tainted`.
-- `MAX_CHARS`, `MAX_PER_SCOPE`, `errors::SCOPE_FULL` and
-  `block::{Budget, place, refs, FRAME_TOKENS}` are gone; `block::budget`
-  gives tokens and `block::build` the block.
-- `harness_policy::memory::check_evidence` takes the person's messages
-  (`harness_memory::evidence::said`), `check_never_store` the write, and
-  `asks` the change. `never_store::Category` names are the plan's.
 
 ## 2026-12-27 — Web and browser: site lists, cached parts, saved files, dialogs, takeover, change reports [nm]
 
