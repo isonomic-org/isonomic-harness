@@ -64,10 +64,13 @@ Replies saved while they stream.
 
 - The event `assistant.partial` (`content`): every `PARTIAL_SAVE_MS`
   (3,000 ms, by the session's clock) while a reply step streams, the
-  blocks added since its last save. The first block continues the last
-  one saved when both are text or both reasoning
-  (`harness_core::extend_reply`). A reply that ends within 3 s writes
-  none. The step's `assistant` or `attempt` replaces every save before it;
+  blocks the live channel showed since its last save: text as it may
+  show while it streams, so never a call written as text, a reply that
+  may yet be one call object, or white space still held at its end, and
+  reasoning as streamed. The first block continues the last one saved
+  when both are text or both reasoning (`harness_core::extend_reply`). A
+  reply that ends within 3 s writes none. Each new attempt of the step
+  (a retry, an empty reply asked again) saves from its own start. The step's `assistant` or `attempt` replaces every save before it;
   a save is never model history.
 - The stop value `interrupted` on `assistant`: a restart found a reply
   step open, and seals it from the saves since its last `attempt`, with a

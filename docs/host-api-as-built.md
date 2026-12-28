@@ -167,7 +167,9 @@ from its first publication; every such change is also in `status.md`.
   `block_on(fut)`, and it exposes its parts as public fields (`store`,
   `model`, `clients`, `scopes`, `blobs`, `spawner`, `clock`). The scripted
   model is `ScriptedModel`, with `text`, `calls`, `push` and `hang` (a
-  reply whose stream then never yields again).
+  reply whose stream then never yields again), and `Reply::Paced` (each
+  event once the clock reads its time). `next_wake()` is the earliest
+  time a session waits to be woken at.
 - **A hang** is a turn that makes no progress for the preset's `hang_ms`
   while it is not waiting on a person or a client app. With a model
   request open, the request is cancelled and fails with a transient

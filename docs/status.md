@@ -82,8 +82,10 @@ session event schema or the SDK wire.
 
 ## 2026-12-27 — A reply cut by a crash keeps what was written (#180) [nm]
 
-While a reply streams, what it added is saved every 3 seconds by the
-session's clock as an `assistant.partial` event; the step's `assistant`
+While a reply streams, what the live channel showed of it is saved every
+3 seconds by the session's clock as an `assistant.partial` event, so a
+call written as text is never saved or sealed as reply text, and a retry
+saves its own reply from its first byte; the step's `assistant`
 or `attempt` replaces the saves, so a reply under 3 seconds writes none.
 When the app or the engine is killed mid-reply, the restart seals the
 open step from its saves as an `assistant` with stop `interrupted`
@@ -95,7 +97,9 @@ rather than stopped by the person, and continue extends it.
 `interrupted` (`docs/schema-revisions.md`). Fixture `reply-cut` is new;
 no other fixture changes. API: `harness_core::{AssistantPartial,
 PARTIAL_SAVE_MS, extend_reply, unsaved_reply, reply_mark}`,
-`StopReason::sealed`. An app draws `interrupted` as cut off, with Retry
+`StopReason::sealed`, `harness_tools::LiveReply`. A re-run paces a
+saved reply to the same saves (`Reply::Paced`, `MemoryHost::next_wake`).
+An app draws `interrupted` as cut off, with Retry
 or Continue, never as "You stopped this response".
 ## 2026-12-27 — A tool call written as text is made as a call, never shown as a reply (#185)
 

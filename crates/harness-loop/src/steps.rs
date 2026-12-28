@@ -201,7 +201,7 @@ impl Session {
                 text_watch: Default::default(),
                 saved: (self.now, (0, 0)),
                 texted: Vec::new(),
-                live: Vec::new(),
+                live: Default::default(),
             });
         }
     }
@@ -349,6 +349,9 @@ impl Session {
             ModelEvent::Reasoning(text) => {
                 let i = append(&mut step.blocks, &text, true);
                 step.stream.push(chunk(i, &text, now, step.started));
+                if step.purpose == Purpose::Reply {
+                    step.live.reasoning(&text);
+                }
                 let d = LiveDelta {
                     session,
                     turn,
@@ -398,7 +401,7 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         text_watch: Default::default(),
         saved: (step.saved.0, (0, 0)),
         texted: Vec::new(),
-        live: Vec::new(),
+        live: Default::default(),
     }
 }
 

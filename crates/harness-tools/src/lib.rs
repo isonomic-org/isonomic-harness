@@ -44,7 +44,8 @@ pub use kit::Kit;
 pub use output::{kept_text, limit_kept, limit_output, QuestionSpec, ToolDone, ToolOutput};
 pub use registry::{client_name_ok, reserved, Entry, Handler, Place, Registry, RegistryError};
 pub use repair::{
-    hint, parse_input, repair_name, text_calls, without_calls, InputText, LiveText, TextCall,
+    hint, parse_input, repair_name, text_calls, without_calls, InputText, LiveReply, LiveText,
+    TextCall,
 };
 pub use results::{KeptError, MemoryResults, ResultRead, ResultStore};
 

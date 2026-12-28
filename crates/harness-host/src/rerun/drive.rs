@@ -55,14 +55,18 @@ impl Tool for ReplayTool {
     }
 }
 
-/// A derived reply as the scripted model takes it.
+/// A derived reply as the scripted model takes it: paced when it was
+/// saved while it streamed (`rerun/paced.rs`).
 fn reply(mut events: Events) -> Reply {
     let hangs = matches!(events.last(), Some(Err(e)) if e.code == HANG);
     if hangs {
         events.pop();
-        return Reply::Hang(events);
     }
-    Reply::Events(events)
+    match (super::paced::timed(events), hangs) {
+        (Ok(events), hangs) => Reply::Paced { events, hangs },
+        (Err(events), true) => Reply::Hang(events),
+        (Err(events), false) => Reply::Events(events),
+    }
 }
 
 /// Run the script on a fresh memory host with a strict scripted model and
@@ -140,9 +144,16 @@ impl Driver {
         let fail = |what: &str, e: HostError| format!("{what}: {e:?}");
         match step {
             Step::Clock(at) => {
-                let now = self.mh.clock.now_ms();
-                if at > now {
-                    self.mh.advance(at - now);
+                // The clock stops at each wake on the way, as time does: a
+                // retry asks again at the time it waited for.
+                loop {
+                    let now = self.mh.clock.now_ms();
+                    let wake = self.mh.next_wake().filter(|w| *w > now && *w < at);
+                    match wake {
+                        Some(w) => self.mh.advance(w - now),
+                        None if at > now => break self.mh.advance(at - now),
+                        None => break,
+                    }
                 }
             }
             Step::Create { session, start } => {

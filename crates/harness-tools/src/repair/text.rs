@@ -13,7 +13,7 @@
 mod live;
 mod scan;
 
-pub use live::LiveText;
+pub use live::{LiveReply, LiveText};
 
 use super::{parse_input, repair_name, InputText, QUOTED};
 use crate::results::head;

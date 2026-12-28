@@ -262,11 +262,11 @@
       "sessions": 1
     },
     {
-      "bytes": 4722,
+      "bytes": 4710,
       "committed": true,
       "events": 26,
       "file": "reply-cut.jsonl",
-      "fnv1a64": "8e807d688e26a6a2",
+      "fnv1a64": "ec65ae4a287c7049",
       "name": "reply-cut",
       "sessions": 1
     }
