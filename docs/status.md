@@ -10,6 +10,7 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-13.md` (the memory and component entries of 13 December)
 `status-2026-12-14.md` (14 December and the later entries of 13
 December), `status-2026-12-23.md` (23 December) and
+`status-2026-12-27.md` (the fixes of 27 December before #180).
 `status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December).
 
 ## What is left, in priority order
@@ -79,6 +80,27 @@ session event schema or the SDK wire.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
 
+## 2026-12-27 — A reply cut by a crash keeps what was written (#180) [nm]
+
+While a reply streams, what the live channel showed of it is saved every
+3 seconds by the session's clock as an `assistant.partial` event, so a
+call written as text is never saved or sealed as reply text, and a retry
+saves its own reply from its first byte; the step's `assistant`
+or `attempt` replaces the saves, so a reply under 3 seconds writes none.
+When the app or the engine is killed mid-reply, the restart seals the
+open step from its saves as an `assistant` with stop `interrupted`
+(what streamed after the last save is lost), then the `attempt` and the
+turn end `interrupted` as before. The reply is model history, cut off
+rather than stopped by the person, and continue extends it.
+
+**Schema revision 7**: the event `assistant.partial` and the stop value
+`interrupted` (`docs/schema-revisions.md`). Fixture `reply-cut` is new;
+no other fixture changes. API: `harness_core::{AssistantPartial,
+PARTIAL_SAVE_MS, extend_reply, unsaved_reply, reply_mark}`,
+`StopReason::sealed`, `harness_tools::LiveReply`. A re-run paces a
+saved reply to the same saves (`Reply::Paced`, `MemoryHost::next_wake`).
+An app draws `interrupted` as cut off, with Retry
+or Continue, never as "You stopped this response".
 ## 2026-12-27 — A tool call written as text is made as a call, never shown as a reply (#185)
 
 A model that writes a call in its reply text instead of making it, as

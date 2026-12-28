@@ -15,7 +15,7 @@ use crate::machine::{Session, Step};
 use crate::*;
 use harness_core::kits::runtime::tool_errors;
 use harness_tools::repair::REPAIRED as TEXT;
-use harness_tools::{text_calls, without_calls, InputText, LiveText, ToolDone};
+use harness_tools::{text_calls, without_calls, InputText, ToolDone};
 use std::ops::Range;
 
 /// Added to the answer to a call written as text that did not run.
@@ -42,7 +42,7 @@ impl Session {
                 shrink(&mut step.stream, b, &spans);
                 *text = without_calls(text, &found);
             }
-            let live = step.live.get(b).cloned().unwrap_or_default();
+            let live = step.live.block(b);
             // A refused reply keeps its text as written, past calls shown around.
             let rest = match step.refusal.is_some() && live.passed() > 0 {
                 true => "",
@@ -126,10 +126,7 @@ pub(crate) fn live(step: &mut Step, block: usize) -> Option<String> {
     let Some(Block::Text { text }) = step.blocks.get(block) else {
         return None;
     };
-    if step.live.len() <= block {
-        step.live.resize_with(block + 1, LiveText::default);
-    }
-    let shown = step.live[block].next(text);
+    let shown = step.live.text(block, text);
     (!shown.is_empty()).then_some(shown)
 }
 

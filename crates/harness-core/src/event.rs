@@ -66,6 +66,9 @@ pub enum Event {
     /// The model's reply, with the compact stream that produced it.
     #[serde(rename = "assistant")]
     Assistant(Assistant),
+    /// A reply saved while it streams (revision 7). Never model history.
+    #[serde(rename = "assistant.partial")]
+    AssistantPartial(AssistantPartial),
     /// A failed, cancelled or refused request. Never model history.
     #[serde(rename = "attempt")]
     Attempt(Attempt),
@@ -161,6 +164,7 @@ pub const EVENT_TYPES: &[&str] = &[
     "process.ended",
     "process.stopped",
     "process.typed",
+    "assistant.partial",
 ];
 
 impl Event {
@@ -195,6 +199,7 @@ impl Event {
             Event::ProcessEnded(_) => "process.ended",
             Event::ProcessStopped(_) => "process.stopped",
             Event::ProcessTyped(_) => "process.typed",
+            Event::AssistantPartial(_) => "assistant.partial",
             Event::Unknown(u) => &u.kind.0,
         }
     }

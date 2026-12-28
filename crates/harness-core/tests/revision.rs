@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 6; only the header rule keeps old
+    // The writer's own revision is 7; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 6);
+    assert_eq!(SCHEMA_REVISION, 7);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,16 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 6);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 7);
+    // A reply saved while it streams, and one a restart cut off, are 7.
+    let partial = line(
+        r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,
+    );
+    assert_eq!(partial.revision(), 7);
+    let cut = line(
+        r#"{"session":"ses_1","seq":4,"at":1,"type":"assistant","content":[],"stop":"interrupted","stream":[]}"#,
+    );
+    assert_eq!(cut.revision(), 7);
     // The process events are revision 5.
     let ended = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"process.ended","process":"p1","code":0,"reason":"exit"}"#,
@@ -131,6 +140,23 @@ fn a_capture_or_its_scopes_need_revision_3() {
         Event::CaptureEnd(e) => assert_eq!(e.reason, capture::CaptureStop::Other("bored".into())),
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn revision_7_items_match_the_schema_and_older_readers_keep_them() {
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
+    let check = |l: &str| schema_check::check(&schema, &serde_json::from_str(l).unwrap());
+    let partial = r#"{"session":"ses_1","seq":3,"at":1,"turn":"trn_1","step":"stp_1","type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#;
+    let cut = r#"{"session":"ses_1","seq":4,"at":1,"turn":"trn_1","step":"stp_1","type":"assistant","content":[{"type":"text","text":"1, 2"}],"stop":"interrupted","stream":[[0,4,3000]]}"#;
+    for l in [partial, cut] {
+        assert_eq!(check(l), Ok(()), "{l}");
+        assert_eq!(line(l).revision(), 7);
+        // Written back byte for byte.
+        assert_eq!(serde_json::to_string(&line(l)).unwrap(), l);
+    }
+    // An older reader keeps the save as an unknown event, whole.
+    let older = line(&partial.replacen("assistant.partial", "later.type", 1));
+    assert!(matches!(older.event, Event::Unknown(_)));
 }
 
 #[test]
@@ -233,6 +259,7 @@ fn f5_old_logs_decode() {
             "summary-prefix.jsonl" | "retry-overflow.jsonl" => 2,
             "dictation.jsonl" => 3,
             "kits-shell-input.jsonl" => 5,
+            "reply-cut.jsonl" => 7,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");

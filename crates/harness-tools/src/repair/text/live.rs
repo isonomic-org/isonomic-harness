@@ -10,6 +10,7 @@
 //! the white space before it.
 
 use super::scan::Scan;
+use harness_core::{extend_reply, Block};
 
 /// The keys of a reply that is one call object.
 const KEYS: [&str; 3] = ["name", "arguments", "parameters"];
@@ -29,6 +30,50 @@ pub struct LiveText {
     passed: usize,
     /// Bytes shown.
     sent: usize,
+}
+
+/// The live channel of a whole reply: the live text of each text block,
+/// and the reply as shown so far, its text as [`LiveText`] lets it show
+/// and its reasoning as streamed. What a reply saves while it streams is
+/// what was shown, so a save never holds what the live text holds back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LiveReply {
+    blocks: Vec<LiveText>,
+    shown: Vec<Block>,
+}
+
+impl LiveReply {
+    /// The text to show now of text block `block`, whose text so far is
+    /// `text`, past what was shown before; empty when nothing may show.
+    pub fn text(&mut self, block: usize, text: &str) -> String {
+        if self.blocks.len() <= block {
+            self.blocks.resize_with(block + 1, LiveText::default);
+        }
+        let shown = self.blocks[block].next(text);
+        if !shown.is_empty() {
+            extend_reply(&mut self.shown, &[Block::text(shown.clone())]);
+        }
+        shown
+    }
+
+    /// Reasoning streamed, which shows as it comes.
+    pub fn reasoning(&mut self, text: &str) {
+        let block = Block::Reasoning {
+            text: text.to_owned(),
+            elapsed_ms: None,
+        };
+        extend_reply(&mut self.shown, &[block]);
+    }
+
+    /// The live text of text block `block`.
+    pub fn block(&self, block: usize) -> LiveText {
+        self.blocks.get(block).cloned().unwrap_or_default()
+    }
+
+    /// The reply as shown so far.
+    pub fn shown(&self) -> &[Block] {
+        &self.shown
+    }
 }
 
 /// How far the start of a reply is from being one call object: fenced or

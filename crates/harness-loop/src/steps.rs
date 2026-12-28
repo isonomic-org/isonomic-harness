@@ -16,6 +16,7 @@ use harness_log::ModelRequest;
 mod budget;
 mod cut;
 mod finish;
+mod partial;
 mod retry;
 
 pub(crate) use budget::{window_percent, Force};
@@ -198,8 +199,9 @@ impl Session {
                 reported: None,
                 estimate,
                 text_watch: Default::default(),
+                saved: (self.now, (0, 0)),
                 texted: Vec::new(),
-                live: Vec::new(),
+                live: Default::default(),
             });
         }
     }
@@ -342,10 +344,14 @@ impl Session {
                     tool: None,
                 };
                 self.out.push(Output::Delta(d));
+                self.save_partial();
             }
             ModelEvent::Reasoning(text) => {
                 let i = append(&mut step.blocks, &text, true);
                 step.stream.push(chunk(i, &text, now, step.started));
+                if step.purpose == Purpose::Reply {
+                    step.live.reasoning(&text);
+                }
                 let d = LiveDelta {
                     session,
                     turn,
@@ -358,6 +364,7 @@ impl Session {
                     tool: None,
                 };
                 self.out.push(Output::Delta(d));
+                self.save_partial();
             }
             ModelEvent::ToolCall { tool, input } => step.calls.push((tool, input)),
             ModelEvent::ToolInput { index, tool, text } => {
@@ -392,22 +399,22 @@ pub(crate) fn step_shell(step: &Step) -> Step {
         reported: None,
         estimate: step.estimate,
         text_watch: Default::default(),
+        saved: (step.saved.0, (0, 0)),
         texted: Vec::new(),
-        live: Vec::new(),
+        live: Default::default(),
     }
 }
 
 /// Append streamed text to the last block of its kind, or a new one.
 fn append(blocks: &mut Vec<Block>, text: &str, reasoning: bool) -> usize {
-    match (blocks.last_mut(), reasoning) {
-        (Some(Block::Text { text: t }), false) => t.push_str(text),
-        (Some(Block::Reasoning { text: t, .. }), true) => t.push_str(text),
-        (_, false) => blocks.push(Block::text(text)),
-        (_, true) => blocks.push(Block::Reasoning {
+    let block = match reasoning {
+        false => Block::text(text),
+        true => Block::Reasoning {
             text: text.to_owned(),
             elapsed_ms: None,
-        }),
-    }
+        },
+    };
+    extend_reply(blocks, std::slice::from_ref(&block));
     blocks.len() - 1
 }
 

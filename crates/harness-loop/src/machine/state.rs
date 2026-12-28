@@ -112,11 +112,31 @@ pub(crate) struct Step {
     pub(crate) estimate: u64,
     /// The watch on the answer text of a reply step.
     pub(crate) text_watch: crate::repeat_text::Watch,
+    /// When the reply was last saved (`assistant.partial`), and what of
+    /// it: its save mark (`harness_core::reply_mark`).
+    pub(crate) saved: (Millis, (usize, usize)),
     /// One per call taken from the text, the last of `calls`: a quote of
     /// one that could not be read (`calls/text.rs`).
     pub(crate) texted: Vec<Option<String>>,
-    /// What of each block was shown live so far.
-    pub(crate) live: Vec<harness_tools::LiveText>,
+    /// What of the reply was shown live so far, which is what is saved.
+    pub(crate) live: harness_tools::LiveReply,
+}
+
+impl Step {
+    /// The reply so far given up for a new attempt of the step: its
+    /// blocks, taken, and everything read from them cleared, the save
+    /// mark with them, so the next save starts from the new reply.
+    pub(crate) fn restart(&mut self) -> Vec<Block> {
+        self.stream.clear();
+        self.calls.clear();
+        self.early.clear();
+        self.refusal = None;
+        self.text_watch = Default::default();
+        self.texted.clear();
+        self.live = Default::default();
+        self.saved.1 = (0, 0);
+        std::mem::take(&mut self.blocks)
+    }
 }
 
 impl Session {

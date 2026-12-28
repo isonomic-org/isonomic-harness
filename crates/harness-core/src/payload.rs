@@ -13,7 +13,9 @@ use crate::value::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod partial;
 mod usage;
+pub use partial::{extend_reply, reply_mark, unsaved_reply, AssistantPartial, PARTIAL_SAVE_MS};
 pub use usage::Usage;
 
 fn is_zero32(n: &u32) -> bool {

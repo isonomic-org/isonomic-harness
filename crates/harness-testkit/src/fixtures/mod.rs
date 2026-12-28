@@ -33,6 +33,7 @@
 //! | tools-find | Tools left out by bytes named in the system text, found and run through find_tool, with one tool list |
 //! | files-guard | A whole rewrite allowed by a full read the log shows |
 //! | files-attachment | A 10,000-byte attachment named in the request and read in two pages from `Attachments` |
+//! | reply-cut | A reply saved while it streams, one sealed from its save after a kill, a continue that extends it (revision 7) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -58,6 +59,7 @@ mod kits_shell_input;
 pub mod kits_web;
 mod long_thread;
 pub mod memory;
+mod reply_cut;
 mod retry_overflow;
 mod script;
 pub mod skills_basic;
@@ -128,7 +130,17 @@ pub fn all() -> Vec<Fixture> {
         kits_shell_input(),
         files_guard(),
         files_attachment(),
+        reply_cut(),
     ]
+}
+
+/// reply-cut.
+pub fn reply_cut() -> Fixture {
+    Fixture {
+        name: "reply-cut",
+        committed: true,
+        events: reply_cut::record(),
+    }
 }
 
 /// files-guard.

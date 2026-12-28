@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isonomic.com/schema/session-event/events-turn.v1.json",
   "title": "Isonomic session event, schema v1: turn and step events",
-  "description": "The payloads of the turn and step events (turn.start, user, step.start, assistant, attempt, step.end, turn.end) and the usage, error and stream chunk they share.",
+  "description": "The payloads of the turn and step events (turn.start, user, step.start, assistant, assistant.partial, attempt, step.end, turn.end) and the usage, error and stream chunk they share.",
   "$defs": {
     "error": {
       "type": "object",
@@ -76,10 +76,19 @@
       "properties": {
         "type": { "const": "assistant" },
         "content": { "$ref": "blocks.v1.json#/$defs/blocks" },
-        "stop": { "enum": ["end", "tool_use", "max_tokens", "cancelled"] },
+        "stop": { "enum": ["end", "tool_use", "max_tokens", "cancelled", "interrupted"] },
         "stream": { "type": "array", "items": { "$ref": "#/$defs/chunk" } },
         "usage": { "$ref": "#/$defs/usage" },
         "continues": { "$ref": "session-event.v1.json#/$defs/uint" }
+      }
+    },
+    "assistant.partial": {
+      "type": "object",
+      "required": ["type", "content"],
+      "description": "Revision 7. What a reply step streamed since its last save; its assistant or attempt replaces it. Never model history.",
+      "properties": {
+        "type": { "const": "assistant.partial" },
+        "content": { "$ref": "blocks.v1.json#/$defs/blocks" }
       }
     },
     "attempt": {

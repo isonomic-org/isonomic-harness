@@ -165,3 +165,77 @@ fn pending_approval_is_expired_by_restart() {
         .is_empty());
     interrupted(&m, &s, runtime::NOT_STARTED);
 }
+
+/// A reply that streams `parts`, each `(ms after the first poll, text)`,
+/// by the host's clock, then never ends: the engine dies mid-reply.
+struct Paced {
+    clock: Arc<ManualClock>,
+    start: Option<Millis>,
+    parts: std::collections::VecDeque<(u64, &'static str)>,
+}
+
+impl harness_core::future::Stream for Paced {
+    type Item = Result<harness_log::ModelEvent, ErrorInfo>;
+
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        use std::task::Poll;
+        let me = self.get_mut();
+        let now = me.clock.now_ms();
+        let start = *me.start.get_or_insert(now);
+        match me.parts.front() {
+            Some((ms, _)) if now >= start + ms => {
+                let (_, text) = me.parts.pop_front().expect("a part");
+                Poll::Ready(Some(Ok(harness_log::ModelEvent::Text(text.into()))))
+            }
+            _ => Poll::Pending,
+        }
+    }
+}
+
+#[test]
+fn a_reply_cut_by_a_crash_keeps_what_was_saved_and_reads_as_cut_off() {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let s = create(&m, &a);
+    let parts = [
+        (0, "1, 2, 3, "),
+        (1_500, "4, 5, 6, "),
+        (3_000, "7, 8, 9, "),
+        (4_500, "10, 11"),
+    ];
+    let paced = Paced {
+        clock: m.clock.clone(),
+        start: None,
+        parts: parts.into(),
+    };
+    m.model
+        .push_on(scripted::REPLY, scripted::Reply::Stream(Box::pin(paced)));
+    m.block_on(m.host.send(&a, &s, say("Count to forty.")))
+        .unwrap();
+    for _ in 0..3 {
+        m.advance(1_500);
+    }
+    let saved = |m: &MemoryHost| {
+        let log = m.log(&s);
+        let saves = log.iter().filter_map(|e| match &e.event {
+            Event::AssistantPartial(p) => Some(p.content.clone()),
+            _ => None,
+        });
+        saves.collect::<Vec<_>>()
+    };
+    assert_eq!(saved(&m), [vec![Block::text("1, 2, 3, 4, 5, 6, 7, 8, 9,")]]);
+    assert_eq!(last_stop(&m, &s), None, "the reply is still streaming");
+
+    let m = restart(m, Vec::new());
+    let cut = m.log(&s).into_iter().rev().find_map(|e| match e.event {
+        Event::Assistant(a) => Some(a),
+        _ => None,
+    });
+    let cut = cut.expect("the saved reply is kept");
+    assert_eq!(cut.stop, StopReason::Interrupted);
+    assert_eq!(cut.content, [Block::text("1, 2, 3, 4, 5, 6, 7, 8, 9,")]);
+    assert_eq!(last_stop(&m, &s), Some(TurnStop::Interrupted));
+}

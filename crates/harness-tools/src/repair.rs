@@ -11,7 +11,7 @@ use crate::results::head;
 use harness_core::*;
 
 mod text;
-pub use text::{text_calls, without_calls, LiveText, TextCall, REPAIRED, UNNAMED};
+pub use text::{text_calls, without_calls, LiveReply, LiveText, TextCall, REPAIRED, UNNAMED};
 
 /// The most of a bad input text quoted back.
 const QUOTED: usize = 80;
