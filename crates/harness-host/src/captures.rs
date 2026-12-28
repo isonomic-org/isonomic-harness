@@ -29,6 +29,7 @@ use std::sync::Arc;
 mod listening;
 mod watch;
 use listening::{listening, Reply};
+pub(crate) use watch::sealed_watch;
 
 /// How long a start waits to learn what has the keyboard.
 const FOCUS_AT_START_MS: u64 = 2_000;

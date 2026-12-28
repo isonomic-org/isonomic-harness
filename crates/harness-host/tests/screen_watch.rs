@@ -11,7 +11,10 @@ use computer_bench::*;
 use harness_core::capture::CaptureStop;
 use harness_core::*;
 use harness_host::*;
+use harness_senses::screen::Desktop;
+use harness_senses::watch::{WatchEnd, WatchSink, WatchState};
 use screen_bench::*;
+use std::sync::Arc;
 
 /// The code of a capture error.
 fn code(e: HostError) -> String {
@@ -138,4 +141,45 @@ fn pause_range_is_one_to_sixty_minutes() {
     let paused = b.m.host.pause_capture(&b.a, &s, &id, Some(60));
     let until = b.m.block_on(paused).unwrap();
     assert_eq!(until, b.m.clock.now_ms() + 3_600_000);
+}
+
+/// Whether the desktop runs a watch of `s`.
+fn desk_state(b: &Bench, s: &SessionId) -> WatchState {
+    b.m.block_on(b.desk.watch_state(s))
+}
+
+/// Hears nothing.
+struct Deaf;
+
+impl WatchSink for Deaf {
+    fn ended(&self, _: &SessionId, _: &str, _: &str, _: WatchEnd) {}
+}
+
+#[test]
+fn a_restart_ends_the_watch_at_the_desktop() {
+    // T-LIV-11-5
+    let b = screen_bench();
+    let s = b.create("watch");
+    watch(&b, &s).unwrap();
+    let r = b.restarted();
+    assert_eq!(ends(&r, &s)[0].reason, CaptureStop::Failed);
+    assert_eq!(desk_state(&r, &s), WatchState::Off);
+    r.desk
+        .show(app(NOTES, "Notes"), "notes.txt", &["text \"plan\""]);
+    r.desk.advance(1_000);
+    assert_eq!(r.desk.ring_len(&s), 0);
+    send(&r, &s, false);
+    assert!(last_context(&r, &s).screen.is_none());
+}
+
+#[test]
+fn watch_mode_uses_only_the_hosts_own_watch() {
+    // T-LIV-14-4
+    let b = screen_bench();
+    let s = b.create("watch");
+    let other = CaptureId::new("cap_0009");
+    let started = b.desk.watch(&s, &other, Arc::new(Deaf));
+    b.m.block_on(started).unwrap();
+    send(&b, &s, false);
+    assert!(last_context(&b, &s).screen.is_none());
 }

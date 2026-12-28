@@ -12,7 +12,7 @@ use crate::host::{Host, Inner, Slot};
 use crate::screen::{no_desktop, owner, sense, Screen};
 use crate::types::*;
 use crate::user_actions::Target;
-use harness_core::capture::CaptureStop;
+use harness_core::capture::{CaptureKind, CaptureStop};
 use harness_core::future::BoxFuture;
 use harness_core::policy_codes::CAPTURE_NO_INDICATOR;
 use harness_core::senses::errors;
@@ -50,6 +50,22 @@ impl WatchSink for Sink {
             task.closed_watch(&slot, reason, end, error).await;
         }));
     }
+}
+
+/// Whether loading the session sealed a screen watch its log left open.
+pub(crate) fn sealed_watch(slot: &Slot, outs: &[Output]) -> bool {
+    let lp = lock(&slot.lp);
+    let watch = |c: &CaptureId| {
+        let mut own = lp.events().iter().filter(|e| e.session == slot.id);
+        own.any(|e| match &e.event {
+            Event::CaptureStart(s) => s.capture == *c && s.kind == CaptureKind::ScreenWatch,
+            _ => false,
+        })
+    };
+    outs.iter().any(|o| match o {
+        Output::Event(e) => matches!(&e.event, Event::CaptureEnd(c) if watch(&c.capture)),
+        _ => false,
+    })
 }
 
 impl Inner {
@@ -191,6 +207,17 @@ impl Inner {
         screen.forget(std::slice::from_ref(&slot.id));
         if let Some((capture, end)) = self.end_at_desktop(&screen, slot).await {
             self.watched(slot, capture, reason, end, None).await;
+        }
+    }
+
+    /// A load sealed the session's open watch: the desktop, which may have
+    /// outlived the host, stops it too and drops its ring.
+    pub(crate) async fn unwatch_sealed(&self, slot: &Slot) {
+        let Some(screen) = &self.screen else { return };
+        if !lock(&screen.watches).contains_key(&slot.id) {
+            let turn = screen.turn(&slot.id).await;
+            let _ = screen.desktop.unwatch(&slot.id).await;
+            drop(turn);
         }
     }
 

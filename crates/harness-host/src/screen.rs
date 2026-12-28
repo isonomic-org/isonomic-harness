@@ -153,9 +153,9 @@ impl Inner {
     /// a watch runs in watch mode and every condition holds. With the mode
     /// off and no flag, nothing is asked of the desktop.
     pub(crate) async fn screen_for_send(
-        &self,
+        self: &Arc<Self>,
         caller: &Caller,
-        slot: &Slot,
+        slot: &Arc<Slot>,
         flagged: bool,
         context: &mut RequestContext,
     ) {
@@ -165,7 +165,10 @@ impl Inner {
         let ask = self.screen_ask(caller, slot, flagged);
         let mut decision = decide(&ask);
         if let (Decision::Glance { .. }, false, Some(screen)) = (decision, flagged, &self.screen) {
-            if screen.desktop.watch_state(&slot.id).await != WatchState::Running {
+            // Only the host's own watch counts: the desktop may run one
+            // the host no longer knows of.
+            let own = lock(&screen.watches).contains_key(&slot.id);
+            if !own || screen.desktop.watch_state(&slot.id).await != WatchState::Running {
                 decision = Decision::None;
             }
         }
