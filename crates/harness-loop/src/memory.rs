@@ -65,7 +65,9 @@ impl Session {
         memory: Option<Placed>,
     ) {
         if let Some(c) = context.as_mut() {
-            crate::screen::settle(c, &self.events);
+            let keep = self.cfg.preset.compaction.keep_turns;
+            let now = self.turn.as_ref().map(|t| &t.id);
+            crate::screen::settle(c, &self.events, now, keep, self.compact_mark);
         }
         let linked = context
             .as_ref()

@@ -8,19 +8,53 @@
 //! it. Its flags are set where every event's are (`flags`).
 
 use harness_core::screen::last_screen_hash;
-use harness_core::{RequestContext, SessionEvent};
+use harness_core::{Event, RequestContext, SessionEvent, SystemOrigin, TurnId};
 
 /// When the note's hash equals the newest screen part the model still
-/// sees, swap in the two-line form and set `unchanged`.
-pub(crate) fn settle(given: &mut RequestContext, live: &[SessionEvent]) {
+/// sees, swap in the two-line form and set `unchanged`. Not when a
+/// compaction is due before the reply (`marked`), nor when that part's
+/// turn is older than the `keep` turns a compaction keeps: a summary
+/// could fold it away while the two lines stay.
+pub(crate) fn settle(
+    given: &mut RequestContext,
+    live: &[SessionEvent],
+    now: Option<&TurnId>,
+    keep: u32,
+    marked: bool,
+) {
     let Some(note) = given.screen.as_deref_mut() else {
         return;
     };
-    if last_screen_hash(live).is_some_and(|h| h == note.hash) {
-        note.text = note.unchanged_text();
-        note.unchanged = true;
-        note.bytes = note.text.len() as u32;
+    if marked || !last_screen_hash(live).is_some_and(|h| h == note.hash) || !recent(live, now, keep)
+    {
+        return;
     }
+    note.text = note.unchanged_text();
+    note.unchanged = true;
+    note.bytes = note.text.len() as u32;
+}
+
+/// Whether the newest screen part is in one of the last `keep` turns
+/// before the turn `now`.
+fn recent(live: &[SessionEvent], now: Option<&TurnId>, keep: u32) -> bool {
+    let has_screen = |e: &SessionEvent| match &e.event {
+        Event::System(s) if s.origin == SystemOrigin::Context => {
+            s.context.as_ref().is_some_and(|c| c.screen.is_some())
+        }
+        _ => false,
+    };
+    let Some(at) = live.iter().rposition(has_screen) else {
+        return false;
+    };
+    // The record is written as its turn opens, so the turns are counted
+    // from it on.
+    let mut turns: Vec<&TurnId> = Vec::new();
+    for t in live[at..].iter().filter_map(|e| e.turn.as_ref()) {
+        if Some(t) != now && !turns.contains(&t) {
+            turns.push(t);
+        }
+    }
+    !turns.is_empty() && turns.len() <= keep as usize
 }
 
 /// The text the screen adds to the context: the part, or the line of a
