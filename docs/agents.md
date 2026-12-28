@@ -59,7 +59,11 @@ task as its only message (cause `delegate`, never heard as the person).
 It waits for the helper's turn to end; past its step or wall limit the
 helper gets the notice `OUT_OF_ROOM` and one grace step with no tools.
 At most `max_children` helpers run at once in a session tree and
-`max_per_turn` start in one parent turn.
+`max_per_turn` start in one parent turn. A helper spends its parent's
+turn: its tokens and cost count toward the parent's turn limits, so the
+next helper's share is cut from what is truly left, a helper is refused
+(`delegate.failed`) when nothing is left, and the parent's turn ends
+with the budget stop once the sum reaches a limit.
 
 ## The to-do list and the plan
 

@@ -82,3 +82,58 @@ fn child_usage_counts_against_the_parent_and_the_app() {
     let st = lock(&m.host.0.state);
     assert_eq!(st.app_meters[&AppId::from("chat")].tokens, 2000);
 }
+
+/// A host with the `agents` preset whose turn may use `tokens`.
+fn host_with(tokens: u64) -> (MemoryHost, Caller) {
+    let m = MemoryHost::new();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let preset = PRESET.replace("tokens = 200000", &format!("tokens = {tokens}"));
+    m.block_on(m.host.put_preset(&a, preset)).unwrap();
+    m.model.lane(Lane {
+        name: "child",
+        pick: |r| r.system.starts_with("You are a helper"),
+    });
+    (m, a)
+}
+
+// AGT-06.5: helpers spend the parent's turn, so six helpers of a 25%
+// share cannot take a turn of 4,000 tokens past its limit.
+#[test]
+fn helpers_count_toward_the_parents_turn_limit() {
+    let (m, a) = host_with(4_000);
+    for n in 0..6 {
+        let task = format!(r#"{{"task":"Look {n}","title":"Look"}}"#);
+        m.model.push(match call("delegate_task", &task, 100) {
+            Reply::Events(e) => e,
+            _ => unreachable!(),
+        });
+        m.model.push_on("child", said("Looked.", 900));
+    }
+    let opts = CreateOptions {
+        title: Some("Look".into()),
+        ..CreateOptions::default()
+    };
+    let made = m.host.create_session(&a, &PresetId::from("agents"), opts);
+    let s = m.block_on(made).unwrap();
+    let input = Input {
+        content: vec![Block::text("Look at six things.")],
+        client_ref: None,
+        user_action: None,
+    };
+    m.block_on(m.host.send(&a, &s, input)).unwrap();
+    m.run();
+    let log = m.log(&s);
+    let end = log.iter().find_map(|e| match &e.event {
+        Event::TurnEnd(t) => Some(t.clone()),
+        _ => None,
+    });
+    let end = end.expect("the turn ended");
+    assert_eq!(end.stop, TurnStop::Budget);
+    let results = log
+        .iter()
+        .filter(|e| matches!(e.event, Event::ToolResult(_)));
+    assert_eq!(results.count(), 4);
+    let parent = m.host.0.slot(&s).expect("the parent");
+    let spent = lock(&parent.meter).tokens;
+    assert_eq!(spent, 4_000);
+}

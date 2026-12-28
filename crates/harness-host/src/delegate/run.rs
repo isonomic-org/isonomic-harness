@@ -6,6 +6,7 @@
 //! and flags all cut from the parent's), its task, the wait for its turn,
 //! and what it hands back.
 
+use super::budget::{helped, turn_of, turn_used};
 use super::{CallKey, HostHelpers, Run};
 use crate::exec::lock;
 use crate::host::{Inner, Slot};
@@ -63,27 +64,18 @@ impl Drop for Held {
     }
 }
 
-/// The parent's turn limits left: what the turn of `call` used so far.
-fn turn_left(events: &[SessionEvent], call: &CallId, limits: &Limits, now: Millis) -> Limits {
-    let turn = events.iter().find_map(|e| match &e.event {
-        Event::ToolCall(c) if &c.call == call => e.turn.clone(),
-        _ => None,
-    });
-    let mine = || events.iter().filter(|e| turn.is_some() && e.turn == turn);
-    let started = mine()
-        .find(|e| matches!(e.event, Event::TurnStart(_)))
-        .map_or(now, |e| e.at);
-    let steps = mine()
-        .filter(|e| e.event.type_name() == "step.start")
-        .count() as u64;
-    let used = mine().fold(Usage::default(), |sum, e| match &e.event {
-        Event::StepEnd(StepEnd { usage: Some(u), .. }) => sum.plus(*u),
-        _ => sum,
-    });
+/// The parent's turn limits left: what the turn of `call` used so far,
+/// its own steps and its helpers' usage both.
+fn turn_left(parent: &Slot, events: &[SessionEvent], call: &CallId, now: Millis) -> Limits {
+    let turn = turn_of(events, call);
+    let own = turn_used(events, turn.as_ref());
+    let used = own.usage.plus(helped(parent, turn.as_ref()));
+    let started = own.started.unwrap_or(now);
+    let limits = &parent.cfg.limits;
     let left = |l: Option<u64>, u: u64| l.map(|l| l.saturating_sub(u));
     Limits {
         tokens: left(limits.tokens, used.input_tokens + used.output_tokens),
-        steps: left(limits.steps, steps),
+        steps: left(limits.steps, own.steps),
         wall_ms: left(limits.wall_ms, now.saturating_sub(started)),
         cost_micros: left(limits.cost_micros, used.cost_micros.unwrap_or(0)),
     }
@@ -91,10 +83,7 @@ fn turn_left(events: &[SessionEvent], call: &CallId, limits: &Limits, now: Milli
 
 /// Helpers the turn of `call` started: results that name one.
 fn started_in_turn(events: &[SessionEvent], call: &CallId) -> usize {
-    let turn = events.iter().find_map(|e| match &e.event {
-        Event::ToolCall(c) if &c.call == call => e.turn.clone(),
-        _ => None,
-    });
+    let turn = turn_of(events, call);
     let named = |r: &ToolResult| r.meta.as_ref().is_some_and(|m| m.get("child").is_some());
     let in_turn = events.iter().filter(|e| turn.is_some() && e.turn == turn);
     in_turn
@@ -202,7 +191,7 @@ impl Inner {
             let lp = lock(&parent.lp);
             let events = lp.events();
             let flags = lp.flags();
-            let left = turn_left(events, &key.1, &cfg.limits, now);
+            let left = turn_left(parent, events, &key.1, now);
             let flags = StartFlags {
                 private: flags.private,
                 untrusted: flags.untrusted,
@@ -216,6 +205,9 @@ impl Inner {
         };
         if depth + 1 > limit {
             return Err(HelperRefusal::TooDeep { max: limit });
+        }
+        if left.tokens == Some(0) || left.cost_micros == Some(0) {
+            return Err(failed("The turn has no budget left for a helper."));
         }
         let d = &cfg.preset.delegate;
         let at_once = (d.max_children as usize).min(offer.helpers);

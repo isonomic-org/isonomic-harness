@@ -57,6 +57,7 @@ impl Inner {
             inject_hang: AtomicBool::new(false),
             registry: Mutex::new(registry),
             meter: Mutex::new(Meter::start(now)),
+            helped: Mutex::default(),
             scopes: Mutex::default(),
             result_cap,
             tools: Default::default(),

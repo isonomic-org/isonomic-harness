@@ -96,6 +96,8 @@ pub(crate) struct Slot {
     pub(crate) inject_hang: AtomicBool,
     pub(crate) registry: Mutex<Registry>,
     pub(crate) meter: Mutex<Meter>,
+    /// What its helpers used in its turn that ran them (AGT-06.5).
+    pub(crate) helped: Mutex<Option<(TurnId, Usage)>>,
     /// The scope each resolved kit call touches, until it runs.
     pub(crate) scopes: Mutex<BTreeMap<CallId, harness_core::access::Scope>>,
     /// The largest kit result, from the capability table.

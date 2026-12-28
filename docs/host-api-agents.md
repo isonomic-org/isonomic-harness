@@ -15,7 +15,8 @@ A helper session takes no input: `send`, `continue_reply`,
 `fork_session`, `rename_session` and `set_mode` on it are
 `Unauthorized`. `cancel` on a parent first cancels its helpers' turns,
 deepest first; archiving does the same. A helper runs on its parent's
-model; its usage goes on its parent's meter and its app's. While it
+model; its usage goes on its parent's meter, its parent's turn and its
+app's. While it
 runs, the parent's subscribers get `Update::ChildProgress` (child, call,
 title, steps, tokens, elapsed), which is never stored.
 

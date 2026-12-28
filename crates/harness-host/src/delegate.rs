@@ -8,6 +8,7 @@
 //! the progress on the parent's stream all read one registry. Only this
 //! module creates a session of class `delegated`.
 
+mod budget;
 mod narrow;
 mod run;
 mod stop;
@@ -166,6 +167,7 @@ impl Inner {
                     if let Some(hit) = hit {
                         self.helpers.hold_hit(key.clone(), hit);
                     }
+                    self.charge_turns(&key, u, now);
                     self.progress(slot, &parent, &key);
                 }
                 Event::TurnEnd(_) => {
