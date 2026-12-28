@@ -11,6 +11,7 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-14.md` (14 December and the later entries of 13
 December), `status-2026-12-23.md` (23 December) and
 `status-2026-12-27.md` (the fixes of 27 December before #180).
+`status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December).
 
 ## What is left, in priority order
 
@@ -96,6 +97,27 @@ no other fixture changes. API: `harness_core::{AssistantPartial,
 PARTIAL_SAVE_MS, extend_reply, unsaved_reply, reply_mark}`,
 `StopReason::sealed`. An app draws `interrupted` as cut off, with Retry
 or Continue, never as "You stopped this response".
+## 2026-12-27 — A tool call written as text is made as a call, never shown as a reply (#185)
+
+A model that writes a call in its reply text instead of making it, as
+`<tool_call><function=react><parameter=emoji>…</parameter></function></tool_call>`
+or `{"name": .., "arguments": ..}` in those tags, or as a reply that is
+nothing but such an object naming an offered tool, has the call taken
+out of the reply before it is recorded and made as a call
+(`harness_tools::repair::text_calls`, `harness_loop::calls::text`).
+The call goes through every step a call goes through; its result says
+`meta.repaired: "text"`. One to a tool not offered, or that cannot be
+read, is answered `tool.unknown` or `tool.input`, so the model is told.
+While a reply streams, only text every reading of the finished reply
+keeps is shown, so the live text is the start of the recorded text;
+text after a call shows too, and the reading goes on from where it
+stopped, so a long reply streams in time with its length. Code, fenced
+(backticks or tildes) or inline, is never read for calls
+(`docs/tools.md`). A re-run from the log gives such calls back as reply
+text, so the session re-runs to the same log.
+No schema revision, no new code or wire call: the recorded reply holds
+the text without the call, as a reply cut for repeating itself does,
+and existing logs replay byte for byte.
 
 ## 2026-12-27 — Files: paged reads, guarded edits, search that goes on, undo for the person [nm]
 

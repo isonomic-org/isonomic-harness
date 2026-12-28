@@ -42,6 +42,7 @@ impl Session {
         };
         step.empties += 1;
         step.text_watch = Default::default();
+        step.live.clear();
         step.stream.clear();
         step.early.clear();
         let purpose = step.purpose.clone();
