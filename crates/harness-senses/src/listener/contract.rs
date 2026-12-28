@@ -5,8 +5,9 @@
 //! listener passes it here; an engine runs the same suite over its own,
 //! with a recording in place of the microphone.
 
-use super::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole};
+use super::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole, SystemScope};
 use crate::transcript::{HeardSegment, Source};
+use harness_core::capture::{CaptureKind, EchoCancel};
 use harness_core::contract::{check_tally, Tally};
 use harness_core::future::{next, BoxFuture, BoxStream};
 use harness_core::senses::errors;
@@ -47,6 +48,11 @@ impl Bench for Scripted {
                 end_ms: start_ms + 900,
                 text: text.into(),
                 language: None,
+                speech_ms: 0,
+                local: None,
+                forced: false,
+                audio_ms: 0,
+                work_ms: 0,
             })
         };
         let level = Heard::Level {
@@ -96,7 +102,13 @@ fn spec(session: &str, capture: &str) -> ListenSpec {
         language: Some("en".into()),
         vocabulary: Vec::new(),
         partials: false,
-        echo_cancel: false,
+        echo_cancel: EchoCancel::Off,
+        kind: CaptureKind::Dictation,
+        device: None,
+        start_percent: 50,
+        end_percent: 35,
+        tail_ms: (200, 600),
+        scope: SystemScope::All,
     }
 }
 
@@ -105,9 +117,9 @@ type Heards = BoxStream<'static, Heard>;
 /// A spec with a role the listener serves.
 fn served(l: &impl Listener, session: &str, capture: &str) -> ListenSpec {
     let roles = l.roles();
-    let (role, _) = roles.first().expect("no role is served");
+    let role = roles.first().expect("no role is served").role;
     ListenSpec {
-        role: *role,
+        role,
         ..spec(session, capture)
     }
 }
@@ -271,7 +283,7 @@ fn roles(b: &impl Bench) {
             ..spec("ses_a", "cap_0001")
         };
         let got = b.wait(l.start(spec)).map(drop).map_err(|e| e.code);
-        let want = match served.iter().any(|(r, _)| *r == role) {
+        let want = match served.iter().any(|r| r.role == role) {
             true => Ok(()),
             false => Err(errors::SPEECH_NO_MODEL),
         };

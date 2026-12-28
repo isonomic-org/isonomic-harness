@@ -2,28 +2,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! From what a speech recogniser returned to a transcript: clean the text,
-//! drop what was never said, write the person's own words as they write
-//! them, and number what is left. Pure and deterministic.
+//! drop what was never said or what the microphone heard of the speakers,
+//! write the person's own words as they write them, and number what is
+//! left. Pure and deterministic. [`render`] writes a transcript back out.
 
 mod common;
+mod echo;
+mod language;
+mod loops;
+pub mod render;
+mod stock;
 mod vocabulary;
 
 pub use common::COMMON;
+pub use echo::similarity;
+pub use loops::collapse;
+pub use stock::{STOCK_ALWAYS, STOCK_SHORT};
 pub use vocabulary::Term;
 
 use crate::words::{fold, is_number, parts};
+use echo::Signal;
+use harness_core::capture::{CaptureKind, CaptureSource, LanguageShare};
+use language::Languages;
+use std::collections::VecDeque;
 use vocabulary::Vocabulary;
 
 /// Where sound was captured.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {
     /// The microphone: the person.
+    #[default]
     Mic,
     /// The computer's own sound: the others in a call.
     System,
 }
 
-impl From<Source> for harness_core::capture::CaptureSource {
+impl From<Source> for CaptureSource {
     fn from(source: Source) -> Self {
         match source {
             Source::Mic => Self::Mic,
@@ -33,8 +47,8 @@ impl From<Source> for harness_core::capture::CaptureSource {
 }
 
 /// One finished stretch of speech, as the recogniser returned it. Times
-/// count from the start of the capture.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// count from the start of the capture. No field can hold sound.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HeardSegment {
     /// Where it was heard.
     pub source: Source,
@@ -46,6 +60,18 @@ pub struct HeardSegment {
     pub text: String,
     /// The language it was heard in, as a language tag.
     pub language: Option<String>,
+    /// Detected speech inside it; 0 when not known.
+    pub speech_ms: u32,
+    /// The share, 0 to 100, of a microphone segment's sound that the
+    /// computer's sound does not explain; `None` when that was silent or
+    /// absent.
+    pub local: Option<u8>,
+    /// Cut at the longest a segment may be; it goes on in the next one.
+    pub forced: bool,
+    /// Its length and the time recognition took, for the speed gate.
+    pub audio_ms: u32,
+    /// See `audio_ms`.
+    pub work_ms: u32,
 }
 
 /// One numbered segment of a transcript.
@@ -66,6 +92,8 @@ pub struct Segment {
     pub said: String,
     /// The language it was heard in, as a language tag.
     pub language: Option<String>,
+    /// Cut at the longest a segment may be.
+    pub forced: bool,
 }
 
 /// How many segments were dropped or cut short, by reason.
@@ -79,8 +107,11 @@ pub struct Dropped {
     pub repeat: u32,
     /// Kept, but cut at [`MAX_CHARS`].
     pub cut: u32,
+    /// A recogniser stuck in a loop.
+    pub looped: u32,
+    /// The microphone hearing the speakers.
+    pub echo: u32,
 }
-
 /// The longest text a segment keeps, in characters. A recogniser stuck in
 /// a loop returns more.
 pub const MAX_CHARS: usize = 2_000;
@@ -128,9 +159,20 @@ pub struct Assembler {
     vocabulary: Vocabulary,
     count: u32,
     dropped: Dropped,
+    corrected: u32,
     /// Per source: the end of the last segment heard, its words, and where
     /// the last kept one ended.
     last: [Option<Last>; 2],
+    /// A meeting that hears both sources: microphone segments the signal
+    /// cannot decide wait for the computer's sound around them.
+    echo: bool,
+    /// A meeting: apps' sound plays, so caption artefacts and phrases with
+    /// too little speech are dropped (a dictation keeps what is said).
+    meeting: bool,
+    held: VecDeque<HeardSegment>,
+    /// Kept segments of the computer's sound: start, end, text.
+    heard: Vec<(u64, u64, String)>,
+    languages: Languages,
 }
 
 #[derive(Clone, Debug)]
@@ -149,19 +191,120 @@ impl Assembler {
         }
     }
 
-    /// Take the next segment heard. `None`: dropped, and counted.
+    /// An assembler for a capture of `kind` over `sources`: a meeting that
+    /// hears both drops the microphone's echo of the speakers.
+    pub fn for_kind(kind: &CaptureKind, sources: &[CaptureSource], vocabulary: Vec<Term>) -> Self {
+        let both =
+            sources.contains(&CaptureSource::Mic) && sources.contains(&CaptureSource::System);
+        let meeting = *kind == CaptureKind::Meeting;
+        Assembler {
+            echo: meeting && both,
+            meeting,
+            ..Assembler::new(vocabulary)
+        }
+    }
+
+    /// Take the next segment heard. `None`: dropped and counted, or held
+    /// until [`release`](Self::release) can decide it.
     pub fn take(&mut self, heard: HeardSegment) -> Option<Segment> {
+        let heard = self.prepare(heard)?;
+        if self.echo && heard.source == Source::Mic {
+            let unsure =
+                echo::signal(heard.local) == Signal::Unsure && echo::word_count(&heard.text) >= 3;
+            if echo::signal(heard.local) == Signal::Echo {
+                self.dropped.echo += 1;
+                return None;
+            }
+            if unsure || !self.held.is_empty() {
+                self.held.push_back(heard);
+                return None;
+            }
+        }
+        let system = heard.source == Source::System;
+        let kept = self.decide(heard);
+        if let (true, Some(k)) = (system, &kept) {
+            self.heard.push((k.start_ms, k.end_ms, k.said.clone()));
+        }
+        kept
+    }
+
+    /// Held microphone segments that can now be decided, in order: the
+    /// computer's sound reached past them, or `capture_ms` is 2.5 s past
+    /// their end.
+    pub fn release(&mut self, capture_ms: u64) -> Vec<Segment> {
+        let reached = self.heard.last().map_or(0, |h| h.1);
+        let due = |h: &HeardSegment| {
+            let until = h.end_ms + echo::WINDOW_MS;
+            reached >= until || capture_ms >= until
+        };
+        self.drain(due)
+    }
+
+    /// The capture ended: decide everything held.
+    pub fn finish(&mut self) -> Vec<Segment> {
+        self.drain(|_| true)
+    }
+
+    fn drain(&mut self, due: impl Fn(&HeardSegment) -> bool) -> Vec<Segment> {
+        let mut out = Vec::new();
+        while self.held.front().is_some_and(&due) {
+            let h = self.held.pop_front().expect("a held segment");
+            if echo::signal(h.local) != Signal::Own
+                && echo::word_count(&h.text) >= 3
+                && self.echoes(&h)
+            {
+                self.dropped.echo += 1;
+                continue;
+            }
+            out.extend(self.decide(h));
+        }
+        out
+    }
+
+    /// The text rule: the computer said the same around it.
+    fn echoes(&self, mic: &HeardSegment) -> bool {
+        let (from, to) = (
+            mic.start_ms.saturating_sub(echo::WINDOW_MS),
+            mic.end_ms + echo::WINDOW_MS,
+        );
+        let near = self.heard.iter().filter(|h| h.1 >= from && h.0 <= to);
+        let joined = near.map(|h| h.2.as_str()).collect::<Vec<_>>().join(" ");
+        similarity(&mic.text, &joined) >= echo::SIMILAR
+    }
+
+    /// The rules on the text alone; the text is cleaned in place.
+    fn prepare(&mut self, mut heard: HeardSegment) -> Option<HeardSegment> {
         let whole = clean(&heard.text);
-        let said = cut(&whole);
+        let total = whole.split(' ').filter(|w| !w.is_empty()).count();
+        let (collapsed, removed) = collapse(&whole);
+        if total > 0 && removed * 100 > total * 70 {
+            self.dropped.looped += 1;
+            return None;
+        }
+        let said = cut(&collapsed);
         if !said.chars().any(char::is_alphanumeric) {
             self.dropped.empty += 1;
             return None;
         }
         let length = heard.end_ms.saturating_sub(heard.start_ms);
-        if length < STOCK_BELOW_MS && is_stock(&said) {
+        let near_silence = (1..stock::SHORT_SPEECH_MS).contains(&heard.speech_ms);
+        let heard_on_air = self.meeting
+            && (stock::always(&said)
+                || stock::short(&said, heard.speech_ms)
+                || (near_silence && self.vocabulary.covers(&said)));
+        let stock = heard_on_air || (length < STOCK_BELOW_MS && is_stock(&said));
+        if stock {
             self.dropped.stock += 1;
             return None;
         }
+        self.dropped.cut += u32::from(said.len() < collapsed.len());
+        heard.text = said;
+        Some(heard)
+    }
+
+    /// Repeats, times, the language, the person's words and the number.
+    fn decide(&mut self, heard: HeardSegment) -> Option<Segment> {
+        let said = heard.text;
         let words = plain(&said);
         let last = &mut self.last[heard.source as usize];
         if let Some(last) = last {
@@ -181,21 +324,38 @@ impl Assembler {
             kept_end_ms: end_ms,
         });
         self.count += 1;
-        self.dropped.cut += u32::from(said.len() < whole.len());
+        let language = self
+            .languages
+            .decide(heard.source, heard.language, heard.audio_ms);
+        self.languages
+            .count(heard.source, language.as_deref(), end_ms - start_ms);
+        let (text, replaced) = self.vocabulary.apply(&said, language.as_deref());
+        self.corrected += replaced;
         Some(Segment {
             n: self.count,
             source: heard.source,
             start_ms,
             end_ms,
-            text: self.vocabulary.apply(&said, heard.language.as_deref()),
+            text,
             said,
-            language: heard.language,
+            language,
+            forced: heard.forced,
         })
     }
 
     /// What was dropped so far.
     pub fn dropped(&self) -> Dropped {
         self.dropped
+    }
+
+    /// Words replaced by one of the person's words so far.
+    pub fn corrected(&self) -> u32 {
+        self.corrected
+    }
+
+    /// Up to five languages heard, with their share of the kept speech.
+    pub fn languages(&self) -> Vec<LanguageShare> {
+        self.languages.shares()
     }
 }
 

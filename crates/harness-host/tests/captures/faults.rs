@@ -345,7 +345,13 @@ fn a_microphone_someone_else_has_is_busy() {
         language: None,
         vocabulary: Vec::new(),
         partials: false,
-        echo_cancel: false,
+        echo_cancel: EchoCancel::Off,
+        kind: CaptureKind::Dictation,
+        device: None,
+        start_percent: 50,
+        end_percent: 35,
+        tail_ms: (200, 600),
+        scope: harness_senses::listener::SystemScope::All,
     };
     let Ok(theirs) = b.m.block_on(b.ear.start(spec)) else {
         panic!("the microphone is free");

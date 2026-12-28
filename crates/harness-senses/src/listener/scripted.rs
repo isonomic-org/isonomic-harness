@@ -3,12 +3,14 @@
 
 //! A listener that hears what a test tells it to.
 
-use super::{EndReason, Heard, ListenSpec, Listener, SpeechRole};
+use super::{EndReason, FileAsk, FileText, Heard, InputDevice, ListenSpec, Listener};
+use super::{ListenerStatus, RoleInfo, SpeechRole};
 use crate::{SenseError, SenseResult};
+use harness_core::capture::GapReason;
 use harness_core::future::{ready, BoxFuture, BoxStream, Stream};
 use harness_core::senses::errors;
-use harness_core::{CaptureId, SessionId};
-use std::collections::VecDeque;
+use harness_core::{CallId, CaptureId, SessionId};
+use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
@@ -20,7 +22,9 @@ use std::task::{Context, Poll, Waker};
 pub struct ScriptedListener {
     script: Vec<Heard>,
     tail: Vec<Heard>,
-    roles: Vec<(SpeechRole, bool)>,
+    roles: Vec<RoleInfo>,
+    inputs: Vec<InputDevice>,
+    status: ListenerStatus,
     inner: Arc<Mutex<Inner>>,
 }
 
@@ -29,6 +33,13 @@ struct Inner {
     specs: Vec<ListenSpec>,
     refuse: Option<SenseError>,
     now: Option<(SessionId, CaptureId, Arc<Line>)>,
+    /// What each file path gives.
+    files: BTreeMap<String, SenseResult<FileText>>,
+    /// File jobs that wait for ever, and the ones waiting now.
+    hold: usize,
+    waiting: Vec<(SessionId, CallId)>,
+    asked: Vec<FileAsk>,
+    file_wakers: Vec<Waker>,
 }
 
 /// What one capture's stream still has to give.
@@ -42,6 +53,10 @@ struct Queue {
     /// Its `Ended` was read.
     over: bool,
     waker: Option<Waker>,
+}
+
+fn not_open() -> SenseError {
+    SenseError::new(errors::CAPTURE_UNKNOWN, "No such capture is listening.")
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -130,9 +145,37 @@ impl ScriptedListener {
     pub fn new(script: Vec<Heard>) -> Self {
         ScriptedListener {
             script,
-            roles: vec![(SpeechRole::Accurate, false)],
+            roles: vec![RoleInfo::ready(SpeechRole::Accurate, false)],
             ..Self::default()
         }
+    }
+
+    /// What `status` answers.
+    pub fn with_status(mut self, status: ListenerStatus) -> Self {
+        self.status = status;
+        self
+    }
+
+    /// What `inputs` answers.
+    pub fn with_inputs(mut self, inputs: Vec<InputDevice>) -> Self {
+        self.inputs = inputs;
+        self
+    }
+
+    /// A file job for `path` answers this.
+    pub fn file(&self, path: &str, text: SenseResult<FileText>) {
+        lock(&self.inner).files.insert(path.into(), text);
+    }
+
+    /// The next `n` file jobs wait until they are cancelled; a job beyond
+    /// four waiting is `speech.busy`.
+    pub fn file_waiting(&self, n: usize) {
+        lock(&self.inner).hold = n;
+    }
+
+    /// Every file job asked, in order.
+    pub fn files_asked(&self) -> Vec<FileAsk> {
+        lock(&self.inner).asked.clone()
     }
 
     /// Said before the stop, transcribed after it.
@@ -142,7 +185,7 @@ impl ScriptedListener {
     }
 
     /// The roles this machine serves.
-    pub fn with_roles(mut self, roles: Vec<(SpeechRole, bool)>) -> Self {
+    pub fn with_roles(mut self, roles: Vec<RoleInfo>) -> Self {
         self.roles = roles;
         self
     }
@@ -181,7 +224,7 @@ impl Listener for ScriptedListener {
         if let Some(e) = &inner.refuse {
             return ready(Err(e.clone()));
         }
-        if !self.roles.iter().any(|(role, _)| *role == spec.role) {
+        if !self.roles.iter().any(|r| r.role == spec.role) {
             let none = SenseError::new(errors::SPEECH_NO_MODEL, "No such speech model.");
             return ready(Err(none));
         }
@@ -211,8 +254,94 @@ impl Listener for ScriptedListener {
         ready(())
     }
 
-    fn roles(&self) -> Vec<(SpeechRole, bool)> {
+    fn roles(&self) -> Vec<RoleInfo> {
         self.roles.clone()
+    }
+
+    fn inputs(&self) -> Vec<InputDevice> {
+        self.inputs.clone()
+    }
+
+    fn status(&self) -> ListenerStatus {
+        self.status.clone()
+    }
+
+    fn pause<'a>(
+        &'a self,
+        session: &'a SessionId,
+        capture: &'a CaptureId,
+    ) -> BoxFuture<'a, SenseResult<()>> {
+        let found = self.line(|s, c| s == session && c == capture).is_some();
+        ready(found.then_some(()).ok_or_else(not_open))
+    }
+
+    fn resume<'a>(
+        &'a self,
+        session: &'a SessionId,
+        capture: &'a CaptureId,
+    ) -> BoxFuture<'a, SenseResult<()>> {
+        let Some(line) = self.line(|s, c| s == session && c == capture) else {
+            return ready(Err(not_open()));
+        };
+        let source = crate::transcript::Source::Mic;
+        let (at_ms, ms, reason) = (0, 0, GapReason::Paused);
+        line.push([Heard::Gap {
+            source,
+            at_ms,
+            ms,
+            reason,
+        }]);
+        ready(Ok(()))
+    }
+
+    fn transcribe_file<'a>(&'a self, ask: &'a FileAsk) -> BoxFuture<'a, SenseResult<FileText>> {
+        let me = self.inner.clone();
+        Box::pin(async move {
+            let id = (ask.session.clone(), ask.call.clone());
+            {
+                let mut inner = lock(&me);
+                inner.asked.push(ask.clone());
+                if inner.waiting.len() >= 4 {
+                    let why =
+                        "Four transcriptions are already waiting. Try again when one is done.";
+                    return Err(SenseError::new(errors::SPEECH_BUSY, why));
+                }
+                if inner.hold == 0 {
+                    return inner.files.get(&ask.path).cloned().unwrap_or_else(|| {
+                        Err(SenseError::new(
+                            errors::AUDIO_FORMAT,
+                            "This is not sound that can be read.",
+                        ))
+                    });
+                }
+                inner.hold -= 1;
+                inner.waiting.push(id.clone());
+            }
+            std::future::poll_fn(|cx| {
+                let mut inner = lock(&me);
+                match inner.waiting.contains(&id) {
+                    true => {
+                        inner.file_wakers.push(cx.waker().clone());
+                        Poll::Pending
+                    }
+                    false => Poll::Ready(()),
+                }
+            })
+            .await;
+            Err(SenseError::new(
+                errors::SPEECH_FAILED,
+                "The transcription was cancelled.",
+            ))
+        })
+    }
+
+    fn cancel_file<'a>(&'a self, session: &'a SessionId, call: &'a CallId) -> BoxFuture<'a, ()> {
+        let mut inner = lock(&self.inner);
+        inner.waiting.retain(|(s, c)| s != session || c != call);
+        let wakers = std::mem::take(&mut inner.file_wakers);
+        drop(inner);
+        wakers.into_iter().for_each(Waker::wake);
+        ready(())
     }
 
     fn busy(&self) -> Option<(SessionId, CaptureId)> {
@@ -221,6 +350,11 @@ impl Listener for ScriptedListener {
     }
 
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
+        let mut inner = lock(&self.inner);
+        inner.waiting.retain(|(s, _)| !sessions.contains(s));
+        let wakers = std::mem::take(&mut inner.file_wakers);
+        drop(inner);
+        wakers.into_iter().for_each(Waker::wake);
         if let Some(line) = self.line(|s, _| sessions.contains(s)) {
             line.cut(EndReason::Cancelled);
         }

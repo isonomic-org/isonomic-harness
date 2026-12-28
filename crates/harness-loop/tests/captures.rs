@@ -70,6 +70,11 @@ fn said(d: &mut Driver, id: &CaptureId, times: (u64, u64), text: &str) {
         end_ms: times.1,
         text: text.into(),
         language: None,
+        speech_ms: 0,
+        local: None,
+        forced: false,
+        audio_ms: 0,
+        work_ms: 0,
     };
     heard(d, id, Heard::Final(segment));
 }
@@ -437,8 +442,24 @@ fn levels_and_partials_are_live_only_and_losses_are_counted() {
         panic!("{outs:?}")
     };
     assert_eq!(delta.partial.as_deref(), Some("it wor"));
-    heard(&mut d, &id, Heard::Lost { source, ms: 40 });
-    heard(&mut d, &id, Heard::Lost { source, ms: 60 });
+    heard(
+        &mut d,
+        &id,
+        Heard::Lost {
+            source,
+            at_ms: 1_000,
+            ms: 40,
+        },
+    );
+    heard(
+        &mut d,
+        &id,
+        Heard::Lost {
+            source,
+            at_ms: 2_000,
+            ms: 60,
+        },
+    );
     assert_eq!(d.s.events().len(), before);
     said(&mut d, &id, (0, 300), "Thank you.");
     d.advance(1_000);

@@ -215,7 +215,7 @@ impl Inner {
             failed(SenseError::new(errors::CAPTURE_BUSY, why))
         })?;
         let has = senses.listener.roles();
-        let served = |r: &SpeechRole| has.iter().any(|(role, _)| role == r);
+        let served = |r: &SpeechRole| has.iter().any(|i| i.role == *r);
         let role = match spec.role {
             Some(role) => Some(role).filter(served),
             None => {
@@ -238,8 +238,14 @@ impl Inner {
             role,
             language: spec.language.clone(),
             vocabulary: spec.vocabulary.clone(),
-            partials: has.iter().any(|(r, partials)| *r == role && *partials),
-            echo_cancel: spec.sources.len() > 1,
+            partials: has.iter().any(|r| r.role == role && r.partials),
+            echo_cancel: harness_senses::audio::echo_default(None, &spec.kind),
+            kind: spec.kind.clone(),
+            device: None,
+            start_percent: 50,
+            end_percent: 35,
+            tail_ms: (200, 600),
+            scope: harness_senses::listener::SystemScope::All,
         };
         // The log says that a capture started before anything listens.
         let start = CaptureInput::Start {

@@ -30,6 +30,7 @@
 //!     end_ms: 3_400,
 //!     text: "hi mayya, um, the twelfth works".into(),
 //!     language: Some("en".into()),
+//!     ..HeardSegment::default()
 //! };
 //! let segments: Vec<_> = assembler.take(heard).into_iter().collect();
 //! let said = dictate::join(&segments);
@@ -39,6 +40,8 @@
 //! );
 //! ```
 
+pub mod audio;
+pub mod capture;
 pub mod dictate;
 mod error;
 mod kit;

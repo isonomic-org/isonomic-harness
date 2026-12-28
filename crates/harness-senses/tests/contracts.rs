@@ -74,7 +74,7 @@ impl Listener for BadListener {
             _ => self.0.cancel(s, c),
         }
     }
-    fn roles(&self) -> Vec<(SpeechRole, bool)> {
+    fn roles(&self) -> Vec<harness_senses::listener::RoleInfo> {
         self.0.roles()
     }
     fn busy(&self) -> Option<(SessionId, CaptureId)> {

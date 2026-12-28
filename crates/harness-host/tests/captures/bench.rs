@@ -108,7 +108,7 @@ impl Listener for Ear {
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()> {
         self.0.cancel(session, capture)
     }
-    fn roles(&self) -> Vec<(SpeechRole, bool)> {
+    fn roles(&self) -> Vec<harness_senses::listener::RoleInfo> {
         self.0.roles()
     }
     fn busy(&self) -> Option<(SessionId, CaptureId)> {
@@ -234,6 +234,11 @@ pub fn final_(start_ms: u64, end_ms: u64, text: &str) -> Heard {
         end_ms,
         text: text.into(),
         language: None,
+        speech_ms: 0,
+        local: None,
+        forced: false,
+        audio_ms: 0,
+        work_ms: 0,
     })
 }
 
@@ -283,8 +288,8 @@ pub fn bench() -> Bench {
     bench_with(
         ScriptedListener::default()
             .with_roles(vec![
-                (SpeechRole::Fast, false),
-                (SpeechRole::Accurate, true),
+                harness_senses::listener::RoleInfo::ready(SpeechRole::Fast, false),
+                harness_senses::listener::RoleInfo::ready(SpeechRole::Accurate, true),
             ])
             .with_tail(tail),
         true,

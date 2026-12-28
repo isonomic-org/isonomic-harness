@@ -246,6 +246,11 @@ impl Session {
                 self.live(id, Some(source.into()), |d| d.partial = Some(text));
             }
             Heard::Lost { ms, .. } => c.lost_ms = c.lost_ms.saturating_add(ms),
+            Heard::Ready { .. }
+            | Heard::Gap { .. }
+            | Heard::Trouble { .. }
+            | Heard::MicMode { .. }
+            | Heard::Short { .. } => {}
             Heard::Final(segment) => {
                 let Some(s) = c.assembler.take(segment) else {
                     return;

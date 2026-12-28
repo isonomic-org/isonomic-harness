@@ -24,7 +24,7 @@ fn a_dictation_is_typed_where_the_person_is() {
     let spec = &b.ear.specs()[0];
     assert_eq!((&spec.capture, spec.role), (&id, SpeechRole::Accurate));
     assert_eq!(spec.language.as_deref(), Some("en"));
-    assert!(spec.partials && !spec.echo_cancel);
+    assert!(spec.partials && spec.echo_cancel == EchoCancel::Off);
     let listed = &b.m.host.list_captures(&b.app)[0];
     assert_eq!(
         (&listed.capture, &listed.phase),

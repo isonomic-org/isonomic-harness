@@ -92,11 +92,31 @@ impl Vocabulary {
         }
     }
 
-    /// `text` (single spaces) with every match written as the person does.
-    pub(super) fn apply(&self, text: &str, language: Option<&str>) -> String {
-        if self.forms.is_empty() {
-            return text.to_owned();
+    /// Whether every word of `text` is a word of some term.
+    pub(super) fn covers(&self, text: &str) -> bool {
+        let mut any = false;
+        for token in text.split(' ') {
+            let word = fold(parts(token).core);
+            if word.is_empty() {
+                continue;
+            }
+            any = true;
+            let known = |w: &String| fold(w).split(' ').any(|t| fold(parts(t).core) == word);
+            if !self.written.iter().any(known) {
+                return false;
+            }
         }
+        any
+    }
+
+    /// `text` (single spaces) with every match written as the person
+    /// does, and how many words were replaced (not counting a change of
+    /// case alone).
+    pub(super) fn apply(&self, text: &str, language: Option<&str>) -> (String, u32) {
+        if self.forms.is_empty() {
+            return (text.to_owned(), 0);
+        }
+        let mut replaced = 0;
         // The everyday words that must stay are English ones, so in any
         // other language only long words may be near misses.
         let english = language.is_none_or(|l| matches!(primary(l).as_str(), "" | "en"));
@@ -107,6 +127,8 @@ impl Vocabulary {
         while at < tokens.len() {
             match self.best(&tokens[at..], &heard[at..], english) {
                 Some((count, term, ending)) => {
+                    let said = heard[at..at + count].join(" ");
+                    replaced += u32::from(said != fold(&self.written[term]));
                     let last = parts(tokens[at + count - 1]);
                     out.push(format!(
                         "{}{}{ending}{}",
@@ -122,7 +144,7 @@ impl Vocabulary {
                 }
             }
         }
-        out.join(" ")
+        (out.join(" "), replaced)
     }
 
     /// The best match that starts at the first token: how many tokens it

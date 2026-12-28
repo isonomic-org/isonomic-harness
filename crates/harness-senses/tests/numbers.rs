@@ -120,6 +120,11 @@ fn no_number_is_lost() {
                 end_ms: at * 5_000 + 2_000,
                 text: text.clone(),
                 language: Some(language.into()),
+                speech_ms: 0,
+                local: None,
+                forced: false,
+                audio_ms: 0,
+                work_ms: 0,
             });
             if let Some(segment) = kept {
                 said.push_str(&text);
