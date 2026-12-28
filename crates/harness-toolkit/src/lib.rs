@@ -50,7 +50,7 @@ pub use documents::DocumentsKit;
 pub use files::FilesKit;
 pub use grants::{Grants, MemoryGrants, Standing};
 pub use media::MediaKit;
-pub use now::{FixedZone, LocalZone, Now};
+pub use now::{close_zones, FixedZone, LocalZone, Now, ZoneTable, UNKNOWN_ZONE};
 pub use shell::ShellKit;
 pub use state::{PlanTool, Todo};
 pub use web::WebKit;
@@ -62,21 +62,6 @@ use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
 use harness_tools::{QuestionSpec, Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
-
-pub(crate) fn schema(props: &[(&str, &str)], required: &[&str]) -> Value {
-    Value::object([
-        ("type", Value::from("object")),
-        (
-            "properties",
-            Value::object(
-                props
-                    .iter()
-                    .map(|(k, t)| (*k, Value::object([("type", Value::from(*t))]))),
-            ),
-        ),
-        ("required", Value::from(required.to_vec())),
-    ])
-}
 
 pub(crate) fn engine(name: &str, description: &str, input_schema: Value) -> ToolSpec {
     ToolSpec {
