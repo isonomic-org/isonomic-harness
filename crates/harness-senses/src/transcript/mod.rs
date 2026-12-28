@@ -363,8 +363,9 @@ impl Assembler {
 /// (a zero-width or tag character hides nothing in a transcript), ends
 /// trimmed, spaces folded. What was heard is outside content: requests
 /// frame it, and the hidden characters go first, so none split inside a
-/// frame mark rejoins it.
-fn clean(text: &str) -> String {
+/// frame mark rejoins it. A live final and a file's paragraph are both
+/// cleaned with it.
+pub fn clean(text: &str) -> String {
     let kept: String = text
         .chars()
         .filter(|c| c.is_whitespace() || (!c.is_control() && harness_core::text::shows(*c)))

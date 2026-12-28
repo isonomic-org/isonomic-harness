@@ -7,6 +7,7 @@
 use super::{validate, Shared, SpeakSpec, SPEAK_MAX};
 use crate::listener::{choose_role, default_order, may_start, Need};
 use crate::listener::{FileAsk, FileText};
+use crate::transcript::clean;
 use crate::transcript::render::clock;
 use crate::SenseError;
 use harness_core::access::{Access, PreviewItem, Scope, Subjects};
@@ -74,7 +75,8 @@ fn secs(s: u32) -> String {
 }
 
 /// The result of a range: its header, a line per paragraph, and where the
-/// next call starts.
+/// next call starts. Each paragraph is cleaned as a live final is: one
+/// line, nothing hidden in it.
 pub(super) fn transcript_text(t: &FileText) -> String {
     let language = t.language.as_deref().unwrap_or("unknown");
     let (from, to) = (secs(t.from_s), secs(t.to_s));
@@ -86,7 +88,7 @@ pub(super) fn transcript_text(t: &FileText) -> String {
         out.push_str("\n(no speech)");
     }
     for (at, text) in &t.paragraphs {
-        out.push_str(&format!("\n[{}] {text}", secs(*at)));
+        out.push_str(&format!("\n[{}] {}", secs(*at), clean(text)));
     }
     if t.to_s < t.total_s {
         out.push_str(&format!("\nmore: start={}", t.to_s));
