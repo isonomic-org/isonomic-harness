@@ -252,3 +252,29 @@ fn unfinished_watch_is_sealed_on_load() {
     assert_eq!(end.reason, CaptureStop::Failed);
     assert_eq!(end.error.unwrap().code, "capture.interrupted");
 }
+
+#[test]
+fn flags_after_reload_match_live_flags() {
+    // T-LIV-04-3
+    let events = harness_testkit::fixtures::senses_glance().events;
+    let first = events
+        .iter()
+        .position(|e| matches!(e.event, Event::TurnStart(_)));
+    let load = |events: &[SessionEvent]| {
+        let cfg = Config::new(preset("test"), None, Vec::new());
+        let id = events[0].session.clone();
+        let (s, _) = Session::resume(cfg, id, events.to_vec(), 1_000_000);
+        s.flags()
+    };
+    let before = load(&events[..first.unwrap()]);
+    assert!(!before.private && !before.untrusted);
+    let after = load(&events);
+    assert!(after.private && after.untrusted);
+    // As a live session that ran one screen turn has them.
+    let mut d = Driver::new(Vec::new());
+    send(&mut d, with_screen(note("aa", &part("text \"milk\""))));
+    assert_eq!(
+        (d.s.flags().private, d.s.flags().untrusted),
+        (after.private, after.untrusted)
+    );
+}
