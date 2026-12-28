@@ -388,11 +388,11 @@
       "sessions": 1
     },
     {
-      "bytes": 21889,
+      "bytes": 20469,
       "committed": true,
-      "events": 64,
+      "events": 58,
       "file": "senses-screen.jsonl",
-      "fnv1a64": "0bce36ee341b3a80",
+      "fnv1a64": "a795d38e62879448",
       "name": "senses-screen",
       "sessions": 1
     },

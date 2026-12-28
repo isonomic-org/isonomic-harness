@@ -3,10 +3,11 @@
 
 //! senses-screen: the computer kit with both switches on and a model that
 //! reads no images. Turn 1 reads Notes, clicks a button after an allow (by
-//! element, with the change), runs three steps under one approval, and a
-//! blocked key is refused with nothing asked. Turn 2 waits for text, the
-//! person denies a click, a typed action is stopped by the person, and the
-//! next action is refused for the rest of the turn.
+//! element, with the change), then in one reply runs three steps under
+//! one approval and asks for a blocked key, refused with nothing asked.
+//! Turn 2 waits for text, the person denies a click, and in one reply a
+//! typed action is stopped by the person and the next action is refused
+//! for the rest of the turn.
 //!
 //! The results are what the kit returns over the scripted desktop of the
 //! host tests: Notes in front with its `Shopping` window, Mail behind.
@@ -137,13 +138,7 @@ pub fn record() -> Vec<SessionEvent> {
     let click = || input([("action", "click"), ("ref", "e1")]);
 
     // Turn 1: read, click, three steps, a blocked key.
-    open(
-        &mut r,
-        &mut s,
-        "Add an item to my list.",
-        Some(offered()),
-        false,
-    );
+    open(&mut r, &mut s, "Add Egg.", Some(offered()), false);
     read_notes(&mut r, &mut s, "cal_0001");
     again(&mut r, &mut s);
     asked(
@@ -182,18 +177,14 @@ pub fn record() -> Vec<SessionEvent> {
         ("steps", Value::from(3u64)),
     ];
     finished(&mut r, &mut s, "cal_0003", &out, meta("app", true, facts));
-    again(&mut r, &mut s);
+    // The same reply's second call.
     let key = input([("action", "key"), ("text", "cmd+tab")]);
     let blocked = ("computer.blocked_key", "cmd+tab is never sent.");
     failed(&mut r, &mut s, "cal_0004", "screen_act", key, blocked);
-    close(
-        &mut r,
-        &mut s,
-        "I added Egg to the list. I can't switch apps with keys.",
-    );
+    close(&mut r, &mut s, "Added Egg; cmd+tab is off.");
 
     // Turn 2: a wait, a denial, a stop by the person and the latch.
-    open(&mut r, &mut s, "Save it and add bread.", None, false);
+    open(&mut r, &mut s, "Save; add bread.", None, false);
     let wait = Value::object([
         ("seconds", Value::from(5u64)),
         ("text", Value::from("Saved")),
@@ -246,13 +237,9 @@ pub fn record() -> Vec<SessionEvent> {
         ..result("cal_0007", ToolOutcome::Error, text(stopped))
     };
     r.result(&mut s, done, 300);
-    again(&mut r, &mut s);
+    // The same reply's next call meets the latch.
     let latched = ("computer.interrupted", stopped);
     failed(&mut r, &mut s, "cal_0008", "screen_act", click(), latched);
-    close(
-        &mut r,
-        &mut s,
-        "You took over, so I stopped. Tell me when to go on.",
-    );
+    close(&mut r, &mut s, "You took over, so I stopped.");
     r.finish()
 }

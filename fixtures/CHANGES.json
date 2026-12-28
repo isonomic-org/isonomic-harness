@@ -71,6 +71,7 @@
     {"fixture": "senses-picture", "digest": "fbf0cfbe3e5646aa", "release": "0.1.0", "reason": "computer: new: pictures of a window and of a region, a click at a point of a picture, a picture the same as before, for a model that reads no images"},
     {"fixture": "senses-picture-vision", "digest": "9569c2dd7380d45f", "release": "0.1.0", "reason": "computer: new: the same session for a model that reads images, whose reply steps say so (schema revision 12)"},
     {"fixture": "senses-picture", "digest": "15d4cd1158c470ab", "release": "0.1.0", "reason": "computer: a picture's attachment text is escaped and starts with the line of what was read from the screen; requests frame it"},
-    {"fixture": "senses-picture-vision", "digest": "28f5778166749dda", "release": "0.1.0", "reason": "computer: a picture's attachment text is escaped and starts with the line of what was read from the screen; requests frame it"}
+    {"fixture": "senses-picture-vision", "digest": "28f5778166749dda", "release": "0.1.0", "reason": "computer: a picture's attachment text is escaped and starts with the line of what was read from the screen; requests frame it"},
+    {"fixture": "senses-screen", "digest": "a795d38e62879448", "release": "0.1.0", "reason": "computer: the blocked key and the latched click share a reply with the call before them, and the texts are shorter, so the file stays under 20,480 bytes"}
   ]
 }
