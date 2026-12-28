@@ -114,14 +114,7 @@ impl Session {
             (kept, true) => kept,
             (kept, false) => Some(RequestContext {
                 instructions: entries,
-                ..kept.unwrap_or_else(|| RequestContext {
-                    date: String::new(),
-                    time_zone: String::new(),
-                    language: String::new(),
-                    location: None,
-                    folders: Vec::new(),
-                    instructions: Vec::new(),
-                })
+                ..kept.unwrap_or_default()
             }),
         };
         if text.is_empty() && refs.is_empty() && policy.is_none() && kept.is_none() {

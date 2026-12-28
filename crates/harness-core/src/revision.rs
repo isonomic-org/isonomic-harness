@@ -29,6 +29,8 @@ impl Revised for Event {
     fn revision(&self) -> u32 {
         match self {
             Event::Compacted(p) => p.revision(),
+            Event::System(s) if s.context.as_ref().is_some_and(screened) => 13,
+            Event::CaptureEnd(e) if e.glances.is_some() || e.paused_ms.is_some() => 13,
             Event::Attempt(p) => p.revision(),
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
@@ -72,6 +74,11 @@ impl Revised for Event {
             _ => 1,
         }
     }
+}
+
+/// A context record that says something of the screen (revision 13).
+fn screened(c: &crate::RequestContext) -> bool {
+    c.screen.is_some() || c.screen_skipped.is_some() || c.screen_failed.is_some()
 }
 
 /// An attachment with a size in pixels (revision 11).

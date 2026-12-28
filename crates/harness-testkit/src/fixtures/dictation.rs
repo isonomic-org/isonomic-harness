@@ -92,6 +92,8 @@ impl<'a> Take<'a> {
             lost_ms: None,
             dropped: None,
             cut: None,
+            glances: None,
+            paused_ms: None,
             error: None,
         }
     }

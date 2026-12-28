@@ -34,12 +34,12 @@ pub fn spec(name: &str, kind: ToolKind, effects: &[Effect], conc: Concurrency) -
 
 pub fn ctx(location: Option<&str>) -> RequestContext {
     RequestContext {
-        instructions: Vec::new(),
         folders: Vec::new(),
         date: "2026-11-15".into(),
         time_zone: "America/New_York".into(),
         language: "en".into(),
         location: location.map(str::to_owned),
+        ..Default::default()
     }
 }
 

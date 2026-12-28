@@ -13,6 +13,8 @@ pub mod errors {
     pub const SENSES_UNAVAILABLE: &str = "senses.unavailable";
     /// This version of the operating system cannot do it.
     pub const SENSES_UNSUPPORTED: &str = "senses.unsupported";
+    /// The screen did not answer within the host's deadline.
+    pub const SENSES_TIMEOUT: &str = "senses.timeout";
     /// Another capture holds the microphone or the computer's sound.
     pub const CAPTURE_BUSY: &str = "capture.busy";
     /// Only a session a person takes part in may capture.
@@ -57,6 +59,7 @@ pub mod errors {
         SENSES_NOT_PERMITTED,
         SENSES_UNAVAILABLE,
         SENSES_UNSUPPORTED,
+        SENSES_TIMEOUT,
         CAPTURE_BUSY,
         CAPTURE_CLASS,
         CAPTURE_CALLER,

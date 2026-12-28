@@ -70,6 +70,8 @@ impl Session {
                     lost_ms: None,
                     dropped: None,
                     cut: None,
+                    glances: None,
+                    paused_ms: None,
                     error: Some(interrupted()),
                 }),
                 true => {

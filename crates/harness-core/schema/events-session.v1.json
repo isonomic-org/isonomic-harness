@@ -122,7 +122,15 @@
                 "required": ["folder", "name", "bytes", "shown", "hash"],
                 "properties": { "folder": { "type": "string" }, "dir": { "type": "string" }, "name": { "type": "string" }, "bytes": { "$ref": "session-event.v1.json#/$defs/uint" }, "shown": { "$ref": "session-event.v1.json#/$defs/uint" }, "hash": { "type": "string" }, "trusted": { "type": "boolean" } }
               }
-            } }
+            },
+            "screen": {
+              "type": "object",
+              "description": "The screen part this turn's text holds; the text itself is in the event's text. Revision 13.",
+              "required": ["app", "bundle", "window", "source", "bytes", "hash", "at"],
+              "properties": { "app": { "type": "string" }, "bundle": { "type": "string" }, "window": { "type": "string" }, "source": { "enum": ["tree"] }, "bytes": { "$ref": "session-event.v1.json#/$defs/uint" }, "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" }, "unchanged": { "type": "boolean" }, "excluded": { "type": "boolean" }, "redacted": { "$ref": "session-event.v1.json#/$defs/uint" }, "at": { "$ref": "session-event.v1.json#/$defs/uint" } }
+            },
+            "screen_skipped": { "enum": ["preset", "class", "caller", "grant", "unavailable"], "description": "Why a glance the person asked for was not taken. Revision 13." },
+            "screen_failed": { "type": "string", "description": "The code of a glance that failed. Revision 13." } }
         },
         "memory": { "type": "array", "items": { "$ref": "#/$defs/memory_ref" } },
         "memory_policy": { "$ref": "#/$defs/memory_policy" },

@@ -190,12 +190,12 @@ impl Recorder {
                 memory_policy: None,
                 text,
                 context: Some(RequestContext {
-                    instructions: Vec::new(),
                     folders,
                     date,
                     time_zone: "America/New_York".into(),
                     language: "en".into(),
                     location: location.map(str::to_owned),
+                    ..Default::default()
                 }),
             }),
         );

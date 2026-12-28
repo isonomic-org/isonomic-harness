@@ -388,6 +388,8 @@ impl Session {
             lost_ms: (c.lost_ms > 0).then_some(c.lost_ms),
             dropped: (dropped != DroppedSegments::default()).then_some(dropped),
             cut: (heard.cut > 0).then_some(heard.cut),
+            glances: None,
+            paused_ms: None,
             error,
         };
         c.state = State::Ended(now);

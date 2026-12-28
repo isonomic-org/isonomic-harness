@@ -54,7 +54,9 @@
           }
         },
         "cut": { "$ref": "session-event.v1.json#/$defs/uint" },
-        "error": { "$ref": "events-turn.v1.json#/$defs/error" }
+        "error": { "$ref": "events-turn.v1.json#/$defs/error" },
+        "glances": { "$ref": "session-event.v1.json#/$defs/uint", "description": "A screen watch's glances. Revision 13." },
+        "paused_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "A screen watch's pauses, added up. Revision 13." }
       }
     },
     "capture.delivered": {

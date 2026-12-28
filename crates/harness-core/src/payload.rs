@@ -64,7 +64,7 @@ pub struct System {
 }
 
 /// What the context link adds to a turn.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestContext {
     /// The person's local date, `YYYY-MM-DD`.
     pub date: String,
@@ -83,6 +83,16 @@ pub struct RequestContext {
     /// (revision 9).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub instructions: Vec<crate::notes::NotesEntry>,
+    /// The screen part of this turn, when one was included (revision 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Box<crate::screen::ScreenNote>>,
+    /// Why a glance the person asked for was not taken: one of
+    /// [`crate::screen::SKIP_REASONS`] (revision 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_skipped: Option<String>,
+    /// The code of a glance that failed (revision 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_failed: Option<String>,
 }
 
 /// `turn.start`.
