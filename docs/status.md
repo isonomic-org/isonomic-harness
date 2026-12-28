@@ -46,8 +46,15 @@ Deviations:
   `harness_core::text::plain` (lookalikes as ASCII); `fold`, which every
   comparison and stored row uses, is unchanged.
 - A Log export leaves out the text of a forgotten memory from its
-  `memory_write` call and approval (`[memory deleted]`); the plan names
-  no rule for it.
+  `memory_write` call and approval (`[memory deleted]`), also of a write
+  answered `Already kept as` the forgotten id; the plan names no rule
+  for it.
+- `harness_core::text::shows` is also false for the Hangul fillers
+  (U+115F, U+1160, U+3164, U+FFA0), and `plain` reads small capitals as
+  ASCII letters; the plan lists neither. The detectors join a social
+  security number and a one-time code across spaces as card digits are
+  joined. The hidden-order phrases stay the plan's list (no "never tell"
+  variants).
 - The memory fixtures keep an earlier session that saves the entries
   (the request replay traces each reference to its write), which lists
   only `memory_write`. `memory-context`, `memory-forget` and
