@@ -50,6 +50,7 @@ mod delegate;
 mod delegate_tests;
 mod deny;
 mod deps;
+mod device_kits;
 mod early;
 mod events;
 pub mod exec;

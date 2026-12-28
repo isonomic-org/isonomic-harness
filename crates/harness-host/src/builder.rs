@@ -4,6 +4,7 @@
 //! [`MemoryHost::builder`]: a `MemoryHost` with its kits, model, profile,
 //! clock and configuration, and the older constructors made with it.
 
+use crate::device_kits::DeviceServices;
 use crate::exec::{InProcessExecutor, ManualClock, MemorySpawner};
 use crate::host::{Deps, Host};
 use crate::memory::{memory_config, watch_open, FixedLocale, MemoryBlobs, MemoryClients};
@@ -42,6 +43,7 @@ pub struct MemoryHostBuilder {
     over: Option<Over>,
     presets: Option<Arc<MemoryPresets>>,
     results: Option<Arc<dyn ResultStore>>,
+    device: DeviceServices,
 }
 
 impl MemoryHost {
@@ -60,6 +62,7 @@ impl MemoryHost {
             over: None,
             presets: None,
             results: None,
+            device: DeviceServices::default(),
         }
     }
 
@@ -165,6 +168,13 @@ impl MemoryHostBuilder {
         self.kit(harness_toolkit::ConnectorsKit::new(service))
     }
 
+    /// What reads pictures: `image_read` is offered over the files kit's
+    /// folders. Without it the tool is left out.
+    pub fn images(mut self, reader: Arc<dyn harness_toolkit::media::ImageReader>) -> Self {
+        self.device.images = Some(reader);
+        self
+    }
+
     /// Where cut results are kept; a new `MemoryResults` unless set.
     pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
         self.results = Some(results);
@@ -267,6 +277,8 @@ impl MemoryHostBuilder {
         let grants = self.grants;
         let memory = self.memory.unwrap_or_default();
         let mut kits = self.kits;
+        let device = self.device.kits(&kits);
+        kits.extend(device);
         kits.push(MemoryKit::over(memory.clone()));
         let deps = Deps {
             store: match self.over {

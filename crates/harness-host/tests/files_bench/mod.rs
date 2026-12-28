@@ -37,7 +37,7 @@ fn preset(autonomy: &str) -> String {
          [persona]\nprompt = \"You are a test assistant.\"\n\
          [model]\nid = \"test:scripted\"\nmax_output_tokens = 256\n\
          [tools]\nallow = [\"ask_user\"]\n\
-         [kits]\nuse = [\"files\", \"web\"]\n\
+         [kits]\nuse = [\"files\", \"web\", \"media\"]\n\
          [limits]\ntokens = 200000\nsteps = 8\nwall_ms = 60000\n\
          [policy]\nautonomy = \"{autonomy}\"\n"
     )
@@ -48,6 +48,15 @@ fn preset(autonomy: &str) -> String {
 pub fn bench_over(
     seed: &[(&str, &str)],
     restart: Option<(Arc<harness_log::store::MemoryStore>, Arc<MemoryPresets>)>,
+) -> Bench {
+    bench_with(seed, restart, |b| b)
+}
+
+/// [`bench_over`] with more set on the host's builder.
+pub fn bench_with(
+    seed: &[(&str, &str)],
+    restart: Option<(Arc<harness_log::store::MemoryStore>, Arc<MemoryPresets>)>,
+    more: impl FnOnce(MemoryHostBuilder) -> MemoryHostBuilder,
 ) -> Bench {
     let fs = Arc::new(MemoryFs::new());
     fs.link("chat", "f1", "Design", false);
@@ -67,8 +76,8 @@ pub fn bench_over(
     }
     let m = b
         .kit(FilesKit::with_reader(fs.clone(), reader.clone()))
-        .kit(WebKit::new(egress, Some(search)))
-        .build();
+        .kit(WebKit::new(egress, Some(search)));
+    let m = more(m).build();
     for grant in web_grants("chat") {
         m.grants.issue(grant);
     }

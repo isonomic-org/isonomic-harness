@@ -122,3 +122,35 @@ pub(crate) fn text_of(done: &ToolDone) -> String {
         })
         .collect()
 }
+
+/// What a run of a service suite did: the cases that ran and passed, and
+/// the cases the bench declined, each with the reason it gave.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Cases that ran and passed, in suite order.
+    pub ran: Vec<&'static str>,
+    /// Cases the bench declined: the case and why.
+    pub skipped: Vec<(&'static str, &'static str)>,
+}
+
+/// Run each case the bench can run, in order; a failed case panics with
+/// its name first. `can` answers whether the bench runs a case.
+pub(crate) fn run_cases(
+    cases: &[&'static str],
+    can: impl Fn(&str) -> bool,
+    case: impl Fn(&'static str),
+) -> Report {
+    let mut report = Report::default();
+    for name in cases {
+        if !can(name) {
+            report.skipped.push((name, "the bench cannot run it"));
+            continue;
+        }
+        let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| case(name)));
+        if let Err(e) = out {
+            std::panic::resume_unwind(Box::new(format!("{name}: {}", reason(&*e))));
+        }
+        report.ran.push(name);
+    }
+    report
+}

@@ -127,3 +127,48 @@ fn only_five_documents_a_message_are_extracted() {
         .collect();
     assert_eq!(texts, want);
 }
+
+/// A host whose device reads pictures: Design/shot.png says two lines.
+fn with_pictures() -> Bench {
+    use harness_toolkit::media::{FakeImages, ImageFacts};
+    let images = std::sync::Arc::new(FakeImages::new());
+    let facts = ImageFacts {
+        width: 800,
+        height: 600,
+        kind: "png".into(),
+        bytes: 12_345,
+    };
+    images.picture("Design/shot.png", facts, &["Invoice 7", "Total 42.10"]);
+    let b = bench_with(&[], None, |h| h.images(images));
+    b.fs.put_hollow("f1", "shot.png", 12_345);
+    b
+}
+
+#[test]
+fn image_read_is_offered_only_with_a_picture_reader() {
+    let b = bench(&[]);
+    b.grant(Effect::ReadsPrivateData);
+    let s = b.create("trusted");
+    b.turn(&s, "Hi", &[]);
+    assert!(!b.offered().iter().any(|t| t == "image_read"));
+    let b = with_pictures();
+    b.grant(Effect::ReadsPrivateData);
+    let s = b.create("trusted");
+    b.turn(&s, "Hi", &[]);
+    assert!(b.offered().iter().any(|t| t == "image_read"));
+}
+
+#[test]
+fn image_read_runs_with_a_read_grant() {
+    let b = with_pictures();
+    b.grant(Effect::ReadsPrivateData);
+    let s = b.create("supervised");
+    b.turn(
+        &s,
+        "Read it",
+        &[("image_read", r#"{"path":"Design/shot.png"}"#)],
+    );
+    let r = b.results(&s).pop().expect("a result");
+    let want = "image shot.png 800x600 png 12345 bytes\ntext:\nInvoice 7\nTotal 42.10";
+    assert_eq!(text(&r), want, "{:?}", code(&r));
+}
