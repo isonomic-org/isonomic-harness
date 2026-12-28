@@ -36,6 +36,7 @@ fn line(seq: Seq, at: Millis, speaker: Speaker, text: &str) -> SessionLine {
         at,
         speaker,
         text: text.into(),
+        untrusted: false,
     }
 }
 
@@ -256,6 +257,30 @@ fn a_hit_from_a_conversation_that_read_outside_content_is_marked() {
         )
         .untrusted("s_2");
     let d = run(past, "s_3", args([("query", "budget")]));
+    assert_eq!(
+        d.meta.expect("meta").get("untrusted"),
+        Some(&Value::Bool(true))
+    );
+}
+
+#[test]
+fn the_start_and_end_of_a_conversation_that_read_outside_content_are_marked() {
+    let lines = vec![
+        line(1, DEC_3, Speaker::You, "read the page"),
+        line(4, DEC_3, Speaker::Assistant, "the page says hello"),
+    ];
+    let marked = vec![
+        lines[0].clone(),
+        SessionLine {
+            untrusted: true,
+            ..lines[1].clone()
+        },
+    ];
+    let clean = FakeSessions::new().with("a1", "s_2", None, DEC_3, lines);
+    let d = run(clean, "s_3", args([("session", "s_2")]));
+    assert!(d.meta.expect("meta").get("untrusted").is_none());
+    let past = FakeSessions::new().with("a1", "s_2", None, DEC_3, marked);
+    let d = run(past, "s_3", args([("session", "s_2")]));
     assert_eq!(
         d.meta.expect("meta").get("untrusted"),
         Some(&Value::Bool(true))

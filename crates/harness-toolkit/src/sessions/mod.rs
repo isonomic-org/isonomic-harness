@@ -293,11 +293,14 @@ impl SessionSearch {
             false => format::header(t.id.as_str(), t.title.as_deref()),
         };
         let n = t.lines.len();
+        // As for `within`: another conversation's text that came after
+        // outside content is outside content here too.
+        let untrusted = !t.this && t.lines.iter().any(|l| l.untrusted);
         Ok(done(
             format::head_tail(&header, &t.lines),
             Shape::HeadTail,
             n,
-            false,
+            untrusted,
         ))
     }
 }

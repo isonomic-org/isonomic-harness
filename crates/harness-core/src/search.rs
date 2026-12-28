@@ -96,4 +96,6 @@ pub struct SessionLine {
     pub speaker: Speaker,
     /// Its searchable text.
     pub text: String,
+    /// The session held untrusted content at or before this message.
+    pub untrusted: bool,
 }

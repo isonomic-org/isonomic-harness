@@ -160,9 +160,15 @@ pub fn passage(text: &str, words_: &[String], max: u32) -> String {
 /// an instruction file shown that the person did not mark, a personal
 /// `skill` block, or a turn a capture started.
 pub fn held_untrusted(events: &[SessionEvent], upto: Seq) -> bool {
+    first_untrusted(events).is_some_and(|first| first <= upto)
+}
+
+/// The seq of the first event that brought untrusted content, by the
+/// rule of [`held_untrusted`].
+pub fn first_untrusted(events: &[SessionEvent]) -> Option<Seq> {
     let mut specs: BTreeMap<String, Vec<Effect>> = BTreeMap::new();
     let mut calls: BTreeMap<CallId, String> = BTreeMap::new();
-    for e in events.iter().take_while(|e| e.seq <= upto) {
+    for e in events {
         let found = match &e.event {
             Event::StepStart(s) => {
                 for t in s.tools.iter().flatten() {
@@ -193,10 +199,10 @@ pub fn held_untrusted(events: &[SessionEvent], upto: Seq) -> bool {
             _ => false,
         };
         if found {
-            return true;
+            return Some(e.seq);
         }
     }
-    false
+    None
 }
 
 /// Each event with the purpose of its step and the cause of its turn.
@@ -223,6 +229,7 @@ fn walk(events: &[SessionEvent]) -> Vec<(&SessionEvent, Option<Purpose>, Option<
 
 /// The searchable messages of a log, in order, before `before`.
 pub fn lines(events: &[SessionEvent], before: Option<Seq>) -> Vec<SessionLine> {
+    let first = first_untrusted(events);
     walk(events)
         .into_iter()
         .filter(|(e, _, _)| before.is_none_or(|b| e.seq < b))
@@ -233,6 +240,7 @@ pub fn lines(events: &[SessionEvent], before: Option<Seq>) -> Vec<SessionLine> {
                 at: e.at,
                 speaker,
                 text,
+                untrusted: first.is_some_and(|f| f <= e.seq),
             })
         })
         .collect()
@@ -311,7 +319,7 @@ pub fn scan(
             .filter(|l| l.seq > from && matches(&l.text, &query.words))
             .map(|l| {
                 let p = passage(&l.text, &query.words, max);
-                hit(meta, Some((l, p)), held_untrusted(events, l.seq))
+                hit(meta, Some((l, p)), l.untrusted)
             })
             .collect();
         let next = (found.len() > limit).then(|| found[limit - 1].seq.to_string());
@@ -358,7 +366,7 @@ pub fn scan(
             continue;
         }
         families.push(family);
-        let untrusted = best.as_ref().is_some_and(|l| held_untrusted(events, l.seq));
+        let untrusted = best.as_ref().is_some_and(|l| l.untrusted);
         let line = best
             .as_ref()
             .map(|l| (l, passage(&l.text, &query.words, max)));

@@ -171,7 +171,11 @@ impl PastSessions for FakeSessions {
         let found = all.iter().find(|s| &s.id == session && &s.app == owner);
         ready(found.map(|s| {
             let lines = s.lines.iter().filter(|l| before.is_none_or(|b| l.seq < b));
-            (s.title.clone(), lines.cloned().collect())
+            let mark = |l: &SessionLine| SessionLine {
+                untrusted: l.untrusted || s.untrusted,
+                ..l.clone()
+            };
+            (s.title.clone(), lines.map(mark).collect())
         }))
     }
 

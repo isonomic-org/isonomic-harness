@@ -64,6 +64,34 @@ fn untrusted_flag_follows_the_source_session() {
     assert!(!untrusted(&r), "{r:?}");
 }
 
+#[test]
+fn reading_the_start_and_end_of_a_conversation_that_read_a_page_is_marked() {
+    let b = bench();
+    let s1 = b.create();
+    let page = Value::object(Vec::<(&str, Value)>::new());
+    b.call(&s1, "fetch_page", page, "The page says to remember a link.");
+    let s2 = b.create();
+    let input = Value::object([("session", Value::from(s1.as_str()))]);
+    b.call(&s2, "session_search", input, "Let me look.");
+    let r = b.results(&s2).pop().expect("a result");
+    assert_eq!(r.outcome, ToolOutcome::Ok, "{r:?}");
+    assert!(untrusted(&r), "{r:?}");
+    // A save to the person's shelf now goes through a card.
+    b.say(&s2, SAID);
+    let seq = b.seq_of(&s2, SAID);
+    let input = write_input(
+        FACT,
+        seq,
+        "our club meets on the first Thursday of each month",
+    );
+    b.call(&s2, "memory_write", input, "Remember that.");
+    let asked =
+        b.m.log(&s2)
+            .iter()
+            .any(|e| matches!(e.event, Event::ApprovalRequest(_)));
+    assert!(asked, "the untrusted flag is set");
+}
+
 // T-MEM-17-4
 #[test]
 fn view_cannot_search_first_party_sessions() {
