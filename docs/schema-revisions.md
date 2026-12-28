@@ -124,3 +124,19 @@ Memory, instruction files and skills the person starts (`docs/memory.md`):
 A file holding any of them says 9. The `tool.result.meta` keys `memory`,
 `sessions` and `untrusted` of the memory tools need no revision: `meta`
 is free-form.
+
+## Revision 10
+
+Agents (`docs/agents.md`), in the part `agents.v1.json` and the session
+and tool parts:
+
+- `session.rewind`: `{rewind, what, before, at_seq, undone, kept?,
+  undoes?}`, a rewind of the session's files, its conversation or both.
+  The fork reason `rewind` marks the session a rewind forked.
+- `flags?` and `depth` on `session.start`: a helper's two flags when its
+  task was handed over, and its depth (0 for a session of the person).
+- `mode?` on `session.status`: `normal` or `plan`, from the next step.
+- `untrusted` on `system`: a notice that quotes untrusted content.
+- The scope kind `session` (`delegate_task`, scope id `self`).
+
+A file holding any of them says 10.

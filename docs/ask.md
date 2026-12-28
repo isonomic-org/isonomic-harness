@@ -24,9 +24,17 @@ answers for the person; an answer that cannot be read is no answer.
 ## The specs
 
 `AskSpec { name, description, schema, answer, since_revision, tier,
-actions }`, in `ASK_SPECS` (no ask has actions); `ask_spec(name)` finds one; `ask_tool_spec(&AskSpec)` is the
+actions, offer }`, in `ASK_SPECS` (no ask has actions); `ask_spec(name)` finds one; `ask_tool_spec(&AskSpec)` is the
 `ToolSpec` an app registers: kind `client`, no effects, serial, so the
 person never faces two cards at once.
+
+What the model is offered is the short schema `offer`
+(`<tool>.offer.v1.json`, revision 10): the properties the model needs,
+with a short description where one helps. The strict `schema` below
+still checks every call, so an optional property the offer leaves out
+(`description`, `submit_label`, `detail`, a field's `required` and
+`placeholder`) is still accepted. `ask_review` is offered with its
+strict schema.
 
 Each input schema is a file in `crates/harness-core/schema/ask/`, named
 `<tool>.v<major>.json`, under the display schemas' rules: an object with
@@ -134,6 +142,19 @@ the model changes and when the app registers tools. `[tools] client =
 false` removes them with every other client tool. When the app offered a
 set of components at creation, only the ask tools in that set are kept,
 and a turn puts at most 2 asks to the person (`docs/components.md`).
+
+## `ask_user`
+
+`ask_user` is an engine tool, not a widget (`harness_core::ask::user`).
+`prompt` is trimmed, 1 to 500 characters; `options` are absent, or 2 to
+5 strings of 1 to 80 characters (an `{id, label}` object recorded before
+revision 10 is read by its label); choice ids are `1` to `n`.
+`free_text` is true unless the input says false and options are given.
+Errors are `tool.input`. A skipped question ends its call ok with
+`The person skipped this question.`; after two skipped `ask_user`
+questions in one turn a further call ends at once with `ask.dismissed`
+(`The person skipped two questions in this turn. Go on without
+asking.`) and no question event. Helpers are offered no ask tool.
 
 ## The loop
 

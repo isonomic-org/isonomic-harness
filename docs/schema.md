@@ -5,12 +5,13 @@ The platform's main contract. Defined in `harness-core` (`SessionEvent`,
 `session-event.v1.json` (`harness_core::JSON_SCHEMA`: the envelope and the
 shared scalars) and six parts (`harness_core::SCHEMA_PARTS`):
 `events-session.v1.json`, `events-turn.v1.json`, `events-tool.v1.json`,
-`blocks.v1.json`, `capture.v1.json` and `process.v1.json`. A `$ref` into
+`blocks.v1.json`, `capture.v1.json`, `process.v1.json` and the later
+parts that `SCHEMA_PARTS` lists (`agents.v1.json` from revision 10). A `$ref` into
 another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 9.
+single file did. Version 1, revision 10.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in

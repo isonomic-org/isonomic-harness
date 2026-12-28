@@ -18,6 +18,7 @@ references are in `kits-deviations.md`.
 | `[kits] use` | harness-preset |
 | Offer filters, resolve, recheck, remember, folders, forget | harness-host `kits` |
 | The shell specs and codes (`shell`); `ExecBackend`, `Confinement`, `ScriptedExec`, `shell::contract`, the danger mark | harness-core; harness-toolkit `shell` |
+| The `agents` kit: `delegate_task` (`AGENTS_SPECS`, scope kind `session`, no grant), `Helpers`, `child_tools`, `FakeHelpers` (`docs/agents.md`) | harness-core `kits::agents`; harness-toolkit `agents` |
 
 ## Offering
 
