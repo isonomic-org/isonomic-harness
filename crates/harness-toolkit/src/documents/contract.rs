@@ -11,7 +11,7 @@ use crate::files::{ChangeId, FileSystem, Place};
 use crate::suite::run_cases;
 pub use crate::suite::Report;
 use harness_core::contract::wait;
-use harness_core::kits::documents_errors as code;
+use harness_core::kits::{documents_errors as code, files_errors};
 use harness_core::*;
 use std::sync::Arc;
 
@@ -53,6 +53,7 @@ pub const CASES: &[&str] = &[
     "sheets_is_empty_for_a_file_that_is_not_a_workbook",
     "convert_creates_the_target_and_reports_its_bytes",
     "convert_refuses_an_existing_target",
+    "convert_refuses_a_protected_target",
     "csv_is_utf8_with_commas_and_values_as_displayed",
     "a_failed_conversion_leaves_no_file",
     "undo_removes_the_new_file",
@@ -118,6 +119,12 @@ fn case<B: ConvertBench>(b: &B, name: &str) {
             let before = wait(b.fs().stat(&to)).expect("stat");
             assert!(convert(DocSample::Notes, &to, "pdf", 4).is_err());
             assert_eq!(wait(b.fs().stat(&to)).expect("stat"), before);
+        }
+        "convert_refuses_a_protected_target" => {
+            let to = out(b, DocSample::Notes, ".vscode/contract-kept.pdf");
+            let e = convert(DocSample::Notes, &to, "pdf", 12).unwrap_err();
+            assert_eq!(e.code, files_errors::PROTECTED);
+            assert!(!exists(b, &to));
         }
         "csv_is_utf8_with_commas_and_values_as_displayed" => {
             let to = out(b, DocSample::Workbook, "contract-q1.csv");

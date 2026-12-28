@@ -7,6 +7,7 @@
 
 use crate::files::{resolve, FileSystem, FsError, Place};
 use harness_core::access::{Access, PreviewItem};
+use harness_core::kits::files_errors;
 use harness_core::*;
 use harness_tools::{ToolCtx, ToolDone};
 
@@ -18,6 +19,20 @@ pub(crate) fn field<'a>(input: &'a Value, key: &str) -> &'a str {
 /// `path` resolved against the folders linked for the call's app.
 pub(crate) fn resolve_in(fs: &dyn FileSystem, cx: &ToolCtx, path: &str) -> Result<Place, FsError> {
     resolve(&cx.app, &fs.linked(&cx.app), path)
+}
+
+/// `Err` when no tool writes at `at`: its folder is linked for reading
+/// only, or it is a protected place. Checked before any approval.
+pub(crate) fn writable(at: &Place) -> Result<(), FsError> {
+    if at.read_only {
+        let m = format!("{} is linked for reading only.", at.label);
+        return Err(FsError::new(files_errors::READ_ONLY, m));
+    }
+    if at.protected() {
+        let m = format!("{} is not changed by these tools.", at.logical());
+        return Err(FsError::new(files_errors::PROTECTED, m));
+    }
+    Ok(())
 }
 
 /// A service error as the call's result.

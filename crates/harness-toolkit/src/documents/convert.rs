@@ -7,7 +7,7 @@
 use super::{Converted, DocError, DocumentConverter};
 use crate::files::kinds::extension;
 use crate::files::{ChangeId, FileSystem, Place};
-use crate::placed::{field, folder_access, resolve_in};
+use crate::placed::{field, folder_access, resolve_in, writable};
 use harness_core::access::{Access, PreviewItem, Subjects};
 use harness_core::attach::size_text;
 use harness_core::clock::Clock;
@@ -106,6 +106,9 @@ impl ConvertTool {
             );
             return Err(DocError::new(code::BAD_PAIR, m));
         }
+        // The new file's folder and first name, as `write_file` checks them.
+        let first = next_free_name(&from.path, &format, &[]).unwrap_or_default();
+        writable(&beside(&from, first)).map_err(|e| DocError::new(e.code, e.message))?;
         Ok(Pair { from, format })
     }
 

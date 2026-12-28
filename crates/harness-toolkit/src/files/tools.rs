@@ -181,12 +181,7 @@ impl FilesTool {
         };
         if self.changes() {
             for p in &places {
-                if p.read_only {
-                    return Err(FsError::new(
-                        code::READ_ONLY,
-                        format!("{} is linked for reading only.", p.label),
-                    ));
-                }
+                crate::placed::writable(p)?;
                 if self.kit.kept(&cx.session, p) {
                     return Err(FsError::new(
                         code::PROTECTED,

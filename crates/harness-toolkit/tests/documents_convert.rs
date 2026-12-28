@@ -8,7 +8,7 @@ mod files_common;
 
 use files_common::*;
 use harness_core::clock::FixedClock;
-use harness_core::kits::documents_errors;
+use harness_core::kits::{documents_errors, files_errors};
 use harness_toolkit::documents::{next_free_name, DocumentsKit, FakeDocuments};
 use std::sync::Arc;
 
@@ -181,4 +181,22 @@ fn the_approval_names_the_new_file() {
         lines,
         ["From: Design/notes.md", "New file: Design/notes.pdf"]
     );
+}
+
+// As `write_file` and `save_url`: a folder linked for reading only, or a
+// new file at a protected place, is refused before any approval.
+#[test]
+fn a_target_no_tool_writes_is_refused_before_asking() {
+    let (b, fake) = converting();
+    b.fs.put("f2", "notes.md", "# Notes");
+    let done = convert(&b, r#"{"path":"Notes/notes.md","to":"pdf"}"#);
+    assert_eq!(done.code(), files_errors::READ_ONLY);
+    assert_eq!(done.text, "Notes is linked for reading only.");
+    assert!(done.access.is_none());
+    b.fs.put_hollow("f1", "agents.docx", 100);
+    let done = convert(&b, r#"{"path":"Design/agents.docx","to":"md"}"#);
+    assert_eq!(done.code(), files_errors::PROTECTED);
+    assert!(done.access.is_none());
+    assert!(fake.asked().is_empty());
+    assert!(b.fs.size("f1", "agents.md").is_none());
 }
