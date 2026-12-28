@@ -10,6 +10,7 @@
 mod act;
 mod bench;
 mod desk;
+mod samples;
 mod script;
 mod view;
 mod watch;
