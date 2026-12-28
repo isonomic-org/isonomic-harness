@@ -102,7 +102,7 @@ pub use agent_types::*;
 pub use audit::AUDIT_KINDS;
 pub use browser_control::BrowserPage;
 pub use builder::MemoryHostBuilder;
-pub use changes::{ChangeState, ChangedFile};
+pub use changes::{changes_of, ChangeState, ChangedFile};
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
 pub use files_undo::UndoReport;
