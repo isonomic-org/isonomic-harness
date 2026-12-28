@@ -172,7 +172,7 @@ fn screen_point_is_allowed_in_every_flag_state() {
                 ..Policy::default()
             };
             let mut f = Flags { private, untrusted };
-            let before = f.clone();
+            let before = f;
             let grant = GrantAnswer::Allow;
             let v = p.judge(
                 &spec,
