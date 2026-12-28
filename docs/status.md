@@ -40,7 +40,6 @@ Deviations:
   `tool.timeout`, worker killed through `Kit::stop`).
 - `notify`'s default title and the host notice heading are the app id:
   neither `ToolCtx` nor the host holds a session title or display name.
-  Sessions a wake started with no window are not left out.
 - The `notify` spec is pinned at 321 bytes in a toolkit test, not in the
   core spec snapshot (it is a session tool, not a kit spec).
 - `record_feedback` returns seq 0 when it is held behind an open step.
@@ -56,6 +55,23 @@ Deviations:
 - New fixtures `media-attach-image` and `documents-artifact` are in the
   rerun skip list.
 - The first Documents commit was not fmt-clean; the next one fixes it.
+- Review fixes: `present_files` refuses paths in two linked folders
+  with `files.cross_folder` (the plan names no code; the grant is judged
+  on one folder). `send` replaces an attachment's `bytes` and
+  `media_type` with the blob store's instead of refusing a mismatch (the
+  plan has no code for one). `doc_convert` refuses a read-only folder or
+  a protected new file (`files.read_only`, `files.protected`) after the
+  pair check and before `stat`; the converter suite gains
+  `convert_refuses_a_protected_target`. `notify` is offered through a
+  host kit, `harness_toolkit::notify::NotifyKit` (kit name `notify`,
+  interactive sessions only), and its title is made one plain line.
+  The extension table of media types is
+  `harness_core::kits::file_kinds::media_type_of`, shared by
+  `present_files` and `image_read` (`tif` is now `image/tiff`).
+  `record_feedback`, `list_feedback` and `read_aloud_plan` refuse the
+  shell with `Unauthorized`. T-KIT-29-1 still checks an approval
+  remembered once: the engine offers no session answer for
+  `connection_act` (package 03 keys it by connection and operation).
 
 API changes other repositories must follow: `ModelCaps.vision`;
 `Attachment.width` and `height`; `Deps.notifier` (a new field: struct

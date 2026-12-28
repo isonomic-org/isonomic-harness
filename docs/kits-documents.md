@@ -18,7 +18,7 @@ modifies data.
 | `present_files` | `documents` | `paths`* (1 to 8, one a line), `note` | P | folder | 295 |
 | `artifact_write` | `documents` | `title`*, `kind`*, `text`*, `artifact` | none | session (`artifacts`) | 400 |
 | `doc_convert` | `documents` | `path`*, `to`*, `sheet` | P M | folder | 397 |
-| `notify` | session | `title`, `text`* | none | none | 321 |
+| `notify` | `notify` | `title`, `text`* | none | none | 321 |
 
 `artifact_write` and `notify` declare no effect yet change what the
 person sees: `harness_core::kits::documents::QUIET_CHANGES` names them,
@@ -36,6 +36,10 @@ marked as outside content. `region` crops in picture pixels
 `media.no_reader`, `media.bad_region`. Fake: `FakeImages`; suite:
 `media::contract` (`ImageBench`, 8 cases, 2 real-only).
 
+On `send`, each attachment's `bytes` and `media_type` are the blob
+store's, whatever the sender said, before the picture limits are checked
+and the message is logged.
+
 ## Deliverables and conversion (`documents`)
 
 `DocumentsKit::new(fs, converter, artifacts, clock)`; the host makes it
@@ -43,7 +47,8 @@ whenever a files kit is present (`device_kits.rs`).
 
 - **`present_files`** hands up to 8 files as cards at the end of the turn,
   at most 16 a turn (`documents.too_many`), each named with its size and
-  media type.
+  media type (`file_kinds::media_type_of`). All are in one linked folder,
+  the one the grant is judged on (`files.cross_folder`).
 - **`artifact_write`** keeps a titled document in the session's
   `ArtifactStore`: at most 32 a session and 50 versions each. A new one
   gets an id; `artifact` updates one, and the kind may not change
@@ -55,9 +60,11 @@ whenever a files kit is present (`device_kits.rs`).
   `sheet` when it has several (`documents.sheet_needed`,
   `documents.no_sheet`). A conversion has 120 s: at the host's deadline
   the kit's `stop` kills the worker and the result is `tool.timeout`.
-  Without a converter every call answers `documents.no_worker`. Fake:
-  `FakeDocuments`; suite: `documents::contract` (`ConvertBench`, 11
-  cases, 3 real-only).
+  Without a converter every call answers `documents.no_worker`. A
+  folder linked for reading only, or a new file at a protected place, is
+  refused before any approval (`files.read_only`, `files.protected`), as
+  `write_file` does. Fake: `FakeDocuments`; suite: `documents::contract`
+  (`ConvertBench`, 12 cases, 3 real-only).
 
 Other codes: `documents.bad_input`, `documents.bad_kind`,
 `documents.bad_pair`, `documents.failed`, `documents.no_name`,
@@ -69,8 +76,10 @@ Other codes: `documents.bad_input`, `documents.bad_kind`,
 (`MemoryHostBuilder::notifier`, `Deps.notifier`): not while the person
 is looking at the app, one a turn and six in any hour per session
 (`notify.too_often`), text up to 200 characters and title up to 60,
-the title defaulting to the app's id (`notify.blank`, `notify.too_long`).
-`Allowance` keeps the count. Fake:
+the title one plain line defaulting to the app's id (`notify.blank`,
+`notify.too_long`). `Allowance` keeps the count. The host's `NotifyKit`
+offers the tool to interactive sessions only, never to a helper or a
+session a wake started, and lets a purged session's count go. Fake:
 `FakeNotifier`; suite: `notify::contract`. With a notifier the host also
 posts on its own when a turn longer than 60 s finishes and when a
 session needs an answer; never for a helper.
@@ -86,7 +95,8 @@ and an unknown name lists the close ones.
 `Host::record_feedback(caller, session, message, rating, note,
 category)` appends `feedback` (revision 11) about one assistant message;
 the latest per message counts. `Host::list_feedback` returns
-`FeedbackNow`. The event never reaches a model request. Codes:
+`FeedbackNow`. The owner only: the shell is `Unauthorized`, another
+app `NotFound`. The event never reaches a model request. Codes:
 `feedback.not_assistant_message`, `feedback.note_blank`,
 `feedback.note_too_large`.
 
@@ -94,7 +104,8 @@ the latest per message counts. `Host::list_feedback` returns
 
 `Host::read_aloud_plan(caller, session, message)` returns `ReadAloud`:
 the reply as plain speech text (`harness_core::speech_text`), its
-segments and an estimate in milliseconds. It appends nothing.
+segments and an estimate in milliseconds. It appends nothing. The owner
+only, as feedback.
 
 ## Connections
 
