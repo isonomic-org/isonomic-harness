@@ -50,11 +50,33 @@ Deviations:
 - Extra public items: `lists::{todo_spec, plan_spec, STALE_LIST}`,
   `kits::agents::errors::ALL`, `notice::Notice::plain`,
   `HelperRequest::new`.
-- Not built: the host's helpers (`HostHelpers`, `Input::Delegate` from
-  the host, counts, usage, `stop_child`, helper listing), changed files
-  of a turn, the rewind calls, completion notices, the attention feed,
-  interrupted sessions, the `agents` contract suite, the fixtures
-  `delegate-basic` and `delegate-child`, `docs/host-api-agents.md`.
+- Second part (same day): the host's helpers, `stop_child`, helper
+  listing, `turn_changes`, the rewind calls, the attention feed,
+  interrupted sessions and `RESTARTED`, the `agents` contract suite,
+  the fixtures `delegate-basic` and `delegate-child`,
+  `docs/host-api-agents.md`. Its deviations:
+  - Tokens use `Target::Rewind { before, what }` and
+    `Target::RewindUndo { rewind }` (the plan's `ActionKind`).
+  - A delegated call denied by `for_class` has outcome `denied` (the
+    tests say `error`), as every policy denial.
+  - `recover()` counts the sessions it loaded, finished ones too
+    (T-AGT-24-1 asserts 4).
+  - `turn_changes` counts only `run_command` results with outcome ok;
+    T-AGT-20-2 runs `changes_of` on events, T-AGT-06-3 is an in-crate
+    test (meters have no public reader). `ChildScript` is not `Eq`.
+  - An undo kept by `FileSystem::undo_keep` never holds back an earlier
+    undo and is not listed as a change (needed to walk a turn back).
+  - A rewind preview counts a change as undone when a newer change of
+    the same path in the walk is.
+  - Continuing an interrupted turn with no partial reply opens the turn
+    without a prefill (the loop and `request_for` agree).
+  - No `ChildDone` attention item and no `session.status` ask-wait item.
+  - Completion notices (AGT-22) are the `process.ended` notices of
+    package 05; `completion_notice`, its four-per-step cap and the lost
+    notice are not built; T-AGT-22-1 to 22-4 are left out.
+  - Extra public items: `AttentionFeed::ready`, `MemoryHost` keeps
+    `action_token(caller, session, Target)`.
+  - Left out (V2 features): T-AGT-25-1 to T-AGT-31-1.
 
 API changes other repositories must follow: the ask widgets are offered
 with short schemas and new descriptions (`AskSpec.offer`); `ask_user`

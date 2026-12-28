@@ -267,8 +267,9 @@ helpers: `host-api-as-built.md`.
 
 ## As built
 
-Where the build differs from the first publication is listed in
-`host-api-as-built.md`; the web and browser calls in `host-api-web.md`.
+Differences from the first publication: `host-api-as-built.md`; web
+and browser calls: `host-api-web.md`; helpers and rewind:
+`host-api-agents.md`.
 
 ## Versioning of this API
 

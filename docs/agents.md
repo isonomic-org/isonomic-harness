@@ -1,7 +1,8 @@
 # Agents: helpers, lists, questions and plan mode
 
-Package 09. What is built is below; what is not built yet is listed in
-`status.md` (28 December, agents).
+Package 09. What is built is below; the host calls are in
+`host-api-agents.md`; what is left is listed in `status.md` (28
+December, agents).
 
 ## Helpers (`delegate_task`)
 
@@ -46,6 +47,15 @@ or `delegate.stopped`. Meta: `child`, `steps`, `usage`, `stop`,
 `delegate.too_many`, `delegate.limit`.
 
 The built-in preset `delegate` is the helper's (`docs/presets.md`).
+
+The host (`HostHelpers`) starts the helper as a session of class
+`delegated` with the parent's app, principal, profile and model, the
+parent's flags, `depth` and `parent` in its `session.start`, and the
+task as its only message (cause `delegate`, never heard as the person).
+It waits for the helper's turn to end; past its step or wall limit the
+helper gets the notice `OUT_OF_ROOM` and one grace step with no tools.
+At most `max_children` helpers run at once in a session tree and
+`max_per_turn` start in one parent turn.
 
 ## The to-do list and the plan
 
