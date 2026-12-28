@@ -31,6 +31,10 @@ pub(super) async fn recall(
             }
         }
     }
+    // Only a watch its host started and still allows is read.
+    if !core.may_recall(&cx.session).await {
+        return no(fail(crate::watch::no_watch()));
+    }
     let g = (core.desktop.recall(&cx.session, ago, app).await).map_err(fail)?;
     let (mut lines, _) = parse_view(&g.text);
     lines.iter_mut().for_each(|l| l.r#ref = None);

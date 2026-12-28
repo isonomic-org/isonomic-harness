@@ -37,5 +37,5 @@ pub use indicators::{
 };
 pub use pacer::{Pacer, WatchEvent};
 pub use part::{note_for, screen_cap, screen_part, Part};
-pub use recall::{ago_suffix, Recall};
+pub use recall::{ago_suffix, no_watch, Recall, RecallGate};
 pub use redact::{redact, HIDDEN};

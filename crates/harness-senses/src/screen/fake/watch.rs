@@ -44,6 +44,7 @@ pub(crate) struct Watching {
     order: Vec<&'static str>,
     inflight: HashSet<SessionId>,
     overlaps: u32,
+    unwatch_fails: u32,
     wakers: Vec<Waker>,
     pub mark: Option<String>,
     pub overlay_fails: Option<String>,
@@ -250,6 +251,13 @@ impl ScriptedDesktop {
     pub(crate) fn stop_watch(&self, id: &SessionId) -> SenseResult<WatchEnd> {
         let mut s = self.lock();
         count(&mut s, "unwatch");
+        if s.watch.unwatch_fails > 0 {
+            s.watch.unwatch_fails -= 1;
+            return Err(refuse(
+                SENSES_UNAVAILABLE,
+                "The screen helper did not answer.",
+            ));
+        }
         let now = s.now;
         let run = s.watch.runs.remove(id);
         let run = run.ok_or_else(|| refuse(NO_WATCH, "No screen watch is running."))?;
@@ -316,8 +324,7 @@ impl ScriptedDesktop {
             .runs
             .get_mut(id)
             .filter(|r| r.paused.is_none() || keeps);
-        let m = "No screen watch is running, so the past screen is not known.";
-        let run = run.ok_or_else(|| refuse(NO_WATCH, m))?;
+        let run = run.ok_or_else(crate::watch::no_watch)?;
         run.ring.drop_excluded(&person);
         run.ring.nearest(now, minutes, app).cloned()
     }
@@ -524,6 +531,11 @@ impl ScriptedDesktop {
     /// Calls of one session that overlapped.
     pub fn overlaps(&self) -> u32 {
         self.lock().watch.overlaps
+    }
+
+    /// The next `times` calls of `unwatch` fail and stop nothing.
+    pub fn fail_unwatch(&self, times: u32) {
+        self.lock().watch.unwatch_fails = times;
     }
 
     /// The eye mark is lost: every watch ends as failed.

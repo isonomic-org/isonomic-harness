@@ -7,8 +7,9 @@
 use super::exclusions::{is_excluded, Exclusion};
 use super::glance::Glance;
 use crate::SenseError;
-use harness_core::kits::computer_errors::{BAD_INPUT, NO_GLANCE};
-use harness_core::Millis;
+use harness_core::future::BoxFuture;
+use harness_core::kits::computer_errors::{BAD_INPUT, NO_GLANCE, NO_WATCH};
+use harness_core::{Millis, SessionId};
 use std::collections::VecDeque;
 
 /// The most glances kept.
@@ -21,6 +22,20 @@ pub const RECALL_BYTES: usize = 262_144;
 pub const RECALL_MAX_MINUTES: u8 = 10;
 /// How far from the asked time a glance may be.
 pub const RECALL_NEAR_MS: u64 = 120_000;
+
+/// The answer of a recall with no watch to read from.
+pub fn no_watch() -> SenseError {
+    let why = "No screen watch is running, so the past screen is not known.";
+    SenseError::new(NO_WATCH, why)
+}
+
+/// Whoever starts the screen watches says whether a session's ring may
+/// be read: a host answers yes only for a watch of its own that still
+/// stands, so a watch the desktop runs without it is never read.
+pub trait RecallGate: Send + Sync {
+    /// Whether `session`'s ring may be read now.
+    fn allows<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, bool>;
+}
 
 /// The ring of a running watch's glances, oldest first.
 #[derive(Clone, Debug, Default)]
