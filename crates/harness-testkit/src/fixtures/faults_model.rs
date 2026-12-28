@@ -38,6 +38,7 @@ fn step(r: &mut Recorder, s: &mut Ctx, tools: Option<Vec<ToolSpec>>) -> Millis {
             options: Default::default(),
         },
         tools,
+        vision: false,
     };
     r.emit(s, Event::StepStart(start));
     r.now()

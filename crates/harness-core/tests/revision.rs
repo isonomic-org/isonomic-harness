@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 11; only the header rule keeps old
+    // The writer's own revision is 12; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 11);
+    assert_eq!(SCHEMA_REVISION, 12);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 11);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 12);
     // A reply saved while it streams, and one a restart cut off, are 7.
     let partial = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,
@@ -80,6 +80,14 @@ fn f1_header_revision_is_lowest_that_covers() {
         r#"{"session":"ses_1","seq":3,"at":1,"type":"user","content":[{"type":"skill","name":"fix-tests","root":"bundled","hash":"h1","part":1,"parts":2,"text":"Skill"}]}"#,
     );
     assert_eq!(skill.revision(), 9);
+    // A reply step for a model that reads images is revision 12.
+    let step = |vision: &str| {
+        line(&format!(
+            r#"{{"session":"ses_1","seq":4,"at":1,"turn":"trn_1","step":"stp_1","type":"step.start","purpose":"reply","model":"local:small","params":{{"max_output_tokens":10,"reasoning":"off"}},"tools":[]{vision}}}"#
+        ))
+    };
+    assert_eq!(step("").revision(), 1);
+    assert_eq!(step(r#","vision":true"#).revision(), 12);
     // The process events are revision 5.
     let ended = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"process.ended","process":"p1","code":0,"reason":"exit"}"#,

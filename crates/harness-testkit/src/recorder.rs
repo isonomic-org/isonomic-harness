@@ -235,6 +235,7 @@ impl Recorder {
                     options: Default::default(),
                 },
                 tools,
+                vision: false,
             }),
         );
     }

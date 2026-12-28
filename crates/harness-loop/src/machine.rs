@@ -398,6 +398,7 @@ impl Session {
                             options: Default::default(),
                         },
                         tools: None,
+                        vision: false,
                     };
                     return self.start_step(start, None);
                 }

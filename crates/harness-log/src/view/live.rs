@@ -497,31 +497,36 @@ pub(crate) fn has_memory(parts: &[Part]) -> bool {
 pub(crate) fn parts(blocks: &[Block]) -> Vec<Part> {
     blocks
         .iter()
-        .filter_map(|b| match b {
-            Block::Text { text } => Some(Part::Text { text: text.clone() }),
-            // A skill the person started reaches the model as its text.
-            Block::Skill(s) => Some(Part::Text {
-                text: s.text.clone(),
-            }),
-            Block::Attachment(a) => Some(Part::Attachment {
-                name: a.name.clone(),
-                media_type: a.media_type.clone(),
-                text: a.text.clone().unwrap_or_default(),
-            }),
-            Block::Mention { target, id, label } => Some(Part::Mention {
-                target: target.clone(),
-                id: id.clone(),
-                label: label.clone(),
-            }),
-            Block::Json { value } => Some(Part::Json {
-                value: value.clone(),
-            }),
-            Block::MemoryRef(m) => Some(Part::MemoryRef {
-                id: m.id.clone(),
-                revision: m.revision,
-                hash: m.hash.clone(),
-            }),
-            Block::Reasoning { .. } | Block::Unknown(_) => None,
+        .flat_map(|b| -> Box<dyn Iterator<Item = Part>> {
+            match b {
+                Block::Attachment(a) => Box::new(crate::pictures::attachment_parts(a)),
+                _ => Box::new(part(b).into_iter()),
+            }
         })
         .collect()
+}
+
+/// The model part of one log block other than an attachment.
+fn part(b: &Block) -> Option<Part> {
+    match b {
+        Block::Text { text } => Some(Part::Text { text: text.clone() }),
+        // A skill the person started reaches the model as its text.
+        Block::Skill(s) => Some(Part::Text {
+            text: s.text.clone(),
+        }),
+        Block::Mention { target, id, label } => Some(Part::Mention {
+            target: target.clone(),
+            id: id.clone(),
+            label: label.clone(),
+        }),
+        Block::Json { value } => Some(Part::Json {
+            value: value.clone(),
+        }),
+        Block::MemoryRef(m) => Some(Part::MemoryRef {
+            id: m.id.clone(),
+            revision: m.revision,
+            hash: m.hash.clone(),
+        }),
+        Block::Attachment(_) | Block::Reasoning { .. } | Block::Unknown(_) => None,
+    }
 }

@@ -107,6 +107,7 @@ fn anchored(input: u64) -> (Recorder, HistoryView, TurnId, StepStart) {
             options: Default::default(),
         },
         tools: None,
+        vision: false,
     };
     (r, view, cx.turn.unwrap(), start)
 }

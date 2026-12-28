@@ -79,6 +79,7 @@ fn summary_guard_survives_restart() {
             options: Default::default(),
         },
         tools: None,
+        vision: false,
     };
     let probe = Probe {
         rate: Default::default(),

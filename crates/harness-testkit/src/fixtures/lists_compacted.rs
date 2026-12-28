@@ -41,6 +41,7 @@ fn summary_step(x: &mut Script, turns: Vec<TurnId>) {
             options: Default::default(),
         },
         tools: None,
+        vision: false,
     };
     x.r.emit(&x.s, Event::StepStart(start));
     let began = x.r.now();

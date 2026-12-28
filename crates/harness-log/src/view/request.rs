@@ -58,6 +58,7 @@ impl HistoryView {
             as_of: e.at,
             hints: Default::default(),
         };
+        crate::pictures::place(&mut req.messages, crate::pictures::sees(ss));
         hold_memory(&mut req, ss.memory_policy.as_ref());
         outside::apply(&mut req, self.captured);
         Ok(req)

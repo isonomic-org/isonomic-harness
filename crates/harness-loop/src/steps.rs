@@ -112,6 +112,7 @@ impl Session {
                         options: Default::default(),
                     },
                     tools: None,
+                    vision: false,
                 };
                 return self.start_step(s, Some((turns, tokens_before)));
             }
@@ -171,6 +172,7 @@ impl Session {
             model: self.cfg.preset.model.id.clone(),
             params,
             tools,
+            vision: self.cfg.vision,
         }
     }
 

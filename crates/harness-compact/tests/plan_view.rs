@@ -27,6 +27,7 @@ fn start(policy: Option<MemoryPolicy>) -> StepStart {
             options: Default::default(),
         },
         tools: None,
+        vision: false,
     }
 }
 
