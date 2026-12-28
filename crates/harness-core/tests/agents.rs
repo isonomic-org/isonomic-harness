@@ -1,10 +1,68 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The agents package's core items: the `ask_user` spec (AGT-14).
+//! The agents package's core items: the `delegate_task` spec (AGT-02,
+//! AGT-35), its admission, and the `ask_user` spec (AGT-14).
 
 use harness_core::ask::user::ask_user_spec;
-use harness_core::Value;
+use harness_core::kits::agents::AGENTS_SPECS;
+use harness_core::offer::{admit, KitCandidate};
+use harness_core::{Concurrency, Effect, ScopeKind, ToolSpec, Value};
+
+fn delegate_task() -> ToolSpec {
+    AGENTS_SPECS[0].tool_spec()
+}
+
+fn property_names(spec: &ToolSpec) -> Vec<String> {
+    match spec.input_schema.get("properties") {
+        Some(Value::Object(m)) => m.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+// T-AGT-02-1
+#[test]
+fn delegate_task_spec_is_flat_and_parallel() {
+    let spec = delegate_task();
+    assert_eq!(spec.name, "delegate_task");
+    let props = spec.input_schema.get("properties").unwrap();
+    for name in ["task", "title"] {
+        let kind = props.get(name).and_then(|p| p.get("type"));
+        assert_eq!(kind.and_then(Value::as_str), Some("string"), "{name}");
+    }
+    assert_eq!(
+        spec.input_schema.get("required"),
+        Some(&Value::from(vec!["task"]))
+    );
+    assert_eq!(spec.concurrency, Concurrency::Parallel);
+    assert_eq!(
+        spec.effects,
+        [Effect::ReadsPrivateData, Effect::IngestsUntrustedContent]
+    );
+    assert_eq!(spec.scope, Some(ScopeKind::Session));
+}
+
+// T-AGT-35-1
+#[test]
+fn delegate_task_has_no_model_parameter() {
+    assert_eq!(property_names(&delegate_task()), ["task", "title"]);
+}
+
+#[test]
+fn delegate_task_is_admitted_without_a_grant() {
+    let spec = delegate_task();
+    let candidates = [KitCandidate {
+        spec: &spec,
+        kit: "agents",
+        core: true,
+    }];
+    let kits = ["agents".to_owned()];
+    assert_eq!(admit(&kits, &candidates, &[], 4), ["delegate_task"]);
+    assert!(
+        admit(&[], &candidates, &[], 4).is_empty(),
+        "only with the kit"
+    );
+}
 
 #[test]
 fn ask_user_spec_declares_string_list_options() {
