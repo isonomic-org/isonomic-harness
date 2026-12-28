@@ -185,7 +185,7 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let recall = me.recall_or_off()?.clone();
-            let reach = me.reach(&caller)?;
+            let reach = me.reach(&caller)?.page();
             let current = me.changeable(&reach, &id).await?;
             let (place, kind) = (current.place.clone(), current.kind);
             let wrote = me
@@ -204,8 +204,11 @@ impl Host {
 
     /// Delete one memory with every revision.
     pub fn memories_delete(&self, caller: &Caller, id: &MemoryId) -> Fut<'_, ()> {
-        let (me, caller, id) = (self.clone(), caller.clone(), id.clone());
-        Box::pin(async move { me.memory_forget(&caller, &id).await.map(|_| ()) })
+        let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
+        Box::pin(async move {
+            let reach = me.reach(&caller)?.page();
+            me.forget_within(&caller, &reach, &id).await.map(|_| ())
+        })
     }
 
     /// Delete every memory of one shelf: the shell the user's, an app its
@@ -232,7 +235,11 @@ impl Host {
 
     /// Pin a memory to the top of the block, or unpin it.
     pub fn memories_pin(&self, caller: &Caller, id: &MemoryId, pinned: bool) -> Fut<'_, ()> {
-        self.memory_pin(caller, id, pinned)
+        let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
+        Box::pin(async move {
+            let reach = me.reach(&caller)?.page();
+            me.pin_within(&caller, &reach, &id, pinned).await
+        })
     }
 
     /// Every memory the caller reaches, one JSON object per line with

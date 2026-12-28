@@ -28,6 +28,7 @@ use harness_core::access::Access;
 use harness_core::future::BoxFuture;
 use harness_core::kits::memory::memory_errors as codes;
 use harness_core::*;
+use harness_log::export::redact::KEPT_AS;
 use harness_memory::ops::{self, scope_word, shelf, Refused, Wrote};
 use harness_memory::policy::taint;
 use harness_memory::sensitive::explicit_request;
@@ -343,7 +344,7 @@ impl MemoryTool {
                 let text = format!("Revised {} (revision {}).", r.id, r.revision);
                 changed(text, event(MemoryOp::Revised, r))
             }
-            Ok(Wrote::Already(id)) => ToolDone::ok(format!("Already kept as {id}.")),
+            Ok(Wrote::Already(id)) => ToolDone::ok(format!("{KEPT_AS}{id}.")),
             Err(r) => ops_refused(r),
         }
     }

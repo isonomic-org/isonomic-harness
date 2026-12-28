@@ -35,7 +35,8 @@ pub(crate) struct SessionMemory {
     /// The app is a View: it never reads the user's memory.
     pub(crate) view: bool,
     pub(crate) class: SessionClass,
-    /// The model the preset's steps go to.
+    /// The model of the step whose call is starting; the preset's at
+    /// first.
     pub(crate) model: String,
     /// The memory tools the preset offers.
     pub(crate) tools: Vec<String>,
@@ -188,11 +189,19 @@ impl Recall {
         start.map(|e| e.seq)
     }
 
-    /// The session's flags and failed saves as its next call starts.
-    pub(crate) fn set_state(&self, id: &SessionId, untrusted: bool, failed: u32) {
+    /// The session's flags, failed saves and step model as its next call
+    /// starts.
+    pub(crate) fn set_state(
+        &self,
+        id: &SessionId,
+        untrusted: bool,
+        failed: u32,
+        model: Option<String>,
+    ) {
         if let Some(m) = lock(&self.sessions).get_mut(id) {
             m.untrusted = untrusted;
             m.failed = failed;
+            m.model = model.unwrap_or_else(|| m.model.clone());
         }
     }
 
@@ -255,9 +264,7 @@ pub(crate) fn failed_saves(events: &[SessionEvent], turn: Option<&TurnId>) -> u3
                 writes.insert(c.call.clone());
             }
             Event::ToolResult(r) if writes.contains(&r.call) => {
-                let already = r.content.iter().any(
-                    |b| matches!(b, Block::Text { text } if text.starts_with("Already kept as ")),
-                );
+                let already = harness_log::export::redact::kept_as(r).is_some();
                 match r.outcome {
                     ToolOutcome::Ok if !already => failed = 0,
                     ToolOutcome::Ok => {}

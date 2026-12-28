@@ -35,15 +35,20 @@ impl Host {
             let events = me.history(&meta).await?;
             let (media_type, text) = match format {
                 ExportFormat::Log => {
-                    let mut gone = Vec::new();
+                    let (mut gone, mut forgotten) = (Vec::new(), Vec::new());
                     if let Some(recall) = me.recall() {
                         for r in redact::written(&events).into_values() {
                             if recall.store().get(&r).await.is_none() {
                                 gone.push(r);
                             }
                         }
+                        for id in redact::kept(&events).into_values() {
+                            if recall.store().revisions(&id).await.is_empty() {
+                                forgotten.push(id);
+                            }
+                        }
                     }
-                    let events = redact::without_forgotten(&events, &gone);
+                    let events = redact::without_forgotten(&events, &gone, &forgotten);
                     let mut out = String::new();
                     for e in &events {
                         let line = serde_json::to_string(e)

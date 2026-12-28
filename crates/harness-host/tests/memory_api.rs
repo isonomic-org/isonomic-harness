@@ -206,8 +206,13 @@ fn a_put_never_stores_a_secret_and_flags_a_sensitive_memory() {
 #[test]
 fn a_put_takes_the_one_write_path_of_the_tools() {
     let b = bench();
-    // One line, characters that do not show dropped.
-    let messy = put(MemoryScope::User, "Likes\n\tjazz\u{200b} records.");
+    // A character that does not show is refused, as in a model's write.
+    let hidden = put(MemoryScope::User, "Likes jazz\u{200b} records.");
+    let refused = b.m.block_on(b.m.host.memory_put(&b.shell, hidden));
+    assert_eq!(code(refused), "memory.invalid");
+    assert_eq!(b.m.memory.len(), 0);
+    // One line.
+    let messy = put(MemoryScope::User, "Likes\n\tjazz records.");
     let saved = b.m.block_on(b.m.host.memory_put(&b.shell, messy)).unwrap();
     assert_eq!(saved.memory.text, "Likes jazz records.");
     // The same words again write nothing and answer the kept entry.

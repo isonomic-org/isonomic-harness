@@ -235,7 +235,8 @@ impl Inner {
             let turn = crate::allows::turn_of(events, &call.call);
             if let Some(recall) = self.recall() {
                 let failed = crate::recall::failed_saves(events, turn.as_ref());
-                recall.set_state(&slot.id, lp.flags().untrusted, failed);
+                let model = crate::allows::model_of(events, &call.call);
+                recall.set_state(&slot.id, lp.flags().untrusted, failed, model);
             }
             (turn, crate::allows::approved(events, &call.call))
         };

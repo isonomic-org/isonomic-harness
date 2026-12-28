@@ -85,6 +85,16 @@ pub(crate) fn turn_of(events: &[SessionEvent], call: &CallId) -> Option<TurnId> 
     call_record(events, call).and_then(|(e, _)| e.turn.clone())
 }
 
+/// The model of the step a call of the session was made in, from that
+/// step's `step.start`.
+pub(crate) fn model_of(events: &[SessionEvent], call: &CallId) -> Option<String> {
+    let step = call_record(events, call)?.0.step.clone()?;
+    events.iter().find_map(|e| match &e.event {
+        Event::StepStart(s) if e.step.as_ref() == Some(&step) => Some(s.model.clone()),
+        _ => None,
+    })
+}
+
 /// Whether a person allowed `call` itself: an approval for it was
 /// decided allow by a person (not by policy, a timeout or a cancel).
 pub(crate) fn approved(events: &[SessionEvent], call: &CallId) -> bool {

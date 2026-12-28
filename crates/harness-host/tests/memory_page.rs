@@ -123,6 +123,29 @@ fn pages_go_newest_first_and_their_cursor_carries_on() {
 }
 
 #[test]
+fn an_app_with_the_grant_changes_no_user_memory_on_the_page() {
+    let b = bench();
+    let lives = user(&b, "Lives in Porto.", 0);
+    let id = &lives.id;
+    let revise =
+        b.m.host
+            .memories_revise(&b.a, id, "Lives in Lisbon.".into());
+    assert_eq!(b.m.block_on(revise).map(|_| ()), Err(HostError::NotFound));
+    let pin = b.m.host.memories_pin(&b.a, id, true);
+    assert_eq!(b.m.block_on(pin), Err(HostError::NotFound));
+    let delete = b.m.host.memories_delete(&b.a, id);
+    assert_eq!(b.m.block_on(delete), Err(HostError::NotFound));
+    assert_eq!(b.m.memory.len(), 1);
+    // The app's own memory it changes.
+    let cat = app(&b, "Has a cat.", 0);
+    let pin = b.m.host.memories_pin(&b.a, &cat.id, true);
+    assert_eq!(b.m.block_on(pin), Ok(()));
+    b.m.block_on(b.m.host.memories_delete(&b.a, &cat.id))
+        .unwrap();
+    assert_eq!(b.m.memory.len(), 1);
+}
+
+#[test]
 fn a_shelf_goes_at_once_and_only_for_its_owner() {
     let b = bench();
     user(&b, "Lives in Porto.", 0);
@@ -305,6 +328,25 @@ fn a_log_export_leaves_out_the_text_of_a_forgotten_memory() {
     assert!(text.contains("[memory deleted]"), "{text}");
     // The log itself is as it was written.
     assert_eq!(text.lines().count(), b.m.log(&s).len());
+}
+
+#[test]
+fn a_log_export_leaves_out_a_write_answered_already_kept_once_forgotten() {
+    let b = bench();
+    let (s, reference) = saved(&b);
+    let input = write_input(
+        FACT,
+        0,
+        "our club meets on the first Thursday of each month",
+    );
+    b.call(&s, "memory_write", input, "Once more.");
+    let r = b.results(&s).pop().expect("a result");
+    assert_eq!(all_text(&r), format!("Already kept as {}.", reference.id));
+    b.m.block_on(b.m.host.memory_forget(&b.shell, &reference.id))
+        .unwrap();
+    let log = b.m.host.export_session(&b.a, &s, ExportFormat::Log);
+    let text = b.m.block_on(log).unwrap().text;
+    assert!(!text.contains("The book club meets"), "{text}");
 }
 
 #[test]

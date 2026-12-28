@@ -67,8 +67,8 @@ pub struct MemoryPut {
 
 impl Inner {
     /// The one path the person's own text is saved by (`memory_put`,
-    /// `memories_revise`): characters that do not show dropped, one
-    /// line, the never-store detectors, the sensitive classifier, then
+    /// `memories_revise`): one line, refused when a character does not
+    /// show (as a model's write is), the never-store detectors, the sensitive classifier, then
     /// [`ops::write`], which keeps the shelf's limits and folds
     /// duplicates. The person's text needs no quote and is never tainted.
     pub(crate) async fn person_write(
@@ -79,11 +79,16 @@ impl Inner {
         kind: MemoryKind,
         replaces: Option<MemoryId>,
     ) -> Result<Wrote, ops::Refused> {
-        let shown: String = text.chars().filter(|c| shows(*c)).collect();
-        let text = ops::one_line(&shown);
+        use harness_core::kits::memory::memory_errors::{INVALID, NEVER_STORE};
+        let text = ops::one_line(text);
+        if !text.chars().all(shows) {
+            return Err(ops::Refused::new(INVALID, harness_policy::memory::HIDDEN));
+        }
         if let Checked::Refused { message, .. } = never_store::check(&text) {
-            let code = harness_core::kits::memory::memory_errors::NEVER_STORE;
-            return Err(ops::Refused::new(code, format!("Not saved: {message}.")));
+            return Err(ops::Refused::new(
+                NEVER_STORE,
+                format!("Not saved: {message}."),
+            ));
         }
         let sensitive = recall.classifier().classify(&text).await.is_some();
         let write = Write {
@@ -132,6 +137,14 @@ impl Reach {
         self.agents_of
             .as_ref()
             .is_some_and(|a| p.is_agent_of(a.as_str()))
+    }
+    /// The person's page's reach (rule MEM-11.1): an app's own shelf and
+    /// its agents' notes, never the user's, whatever the grant.
+    pub(crate) fn page(mut self) -> Self {
+        let mine = |p: &Place| p.scope != MemoryScope::User;
+        self.read.retain(mine);
+        self.write.retain(mine);
+        self
     }
     pub(crate) fn reads(&self, p: &Place) -> bool {
         self.shell || self.agents(p) || self.read.iter().any(|r| r.holds(p))
@@ -262,6 +275,36 @@ impl Inner {
             ));
         }
         Ok(current)
+    }
+
+    /// Pin or unpin `id` when `reach` may change it.
+    pub(crate) async fn pin_within(
+        &self,
+        caller: &Caller,
+        reach: &Reach,
+        id: &MemoryId,
+        pinned: bool,
+    ) -> Result<(), HostError> {
+        let current = self.changeable(reach, id).await?;
+        let store = self.recall_or_off()?.store().clone();
+        store.pin(id, pinned).await.map_err(memory_error)?;
+        let op = if pinned { "pinned" } else { "unpinned" };
+        self.audit_memory(caller, op, &current.reference, &current.place.scope);
+        Ok(())
+    }
+
+    /// Forget `id` with every revision when `reach` may change it.
+    pub(crate) async fn forget_within(
+        &self,
+        caller: &Caller,
+        reach: &Reach,
+        id: &MemoryId,
+    ) -> Result<MemoryRef, HostError> {
+        let current = self.changeable(reach, id).await?;
+        let store = self.recall_or_off()?.store().clone();
+        let gone = store.delete(id).await.map_err(memory_error)?;
+        self.audit_memory(caller, "deleted", &gone, &current.place.scope);
+        Ok(gone)
     }
 
     pub(crate) fn audit_memory(
@@ -415,12 +458,7 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let reach = me.reach(&caller)?;
-            let current = me.changeable(&reach, &id).await?;
-            let store = me.recall_or_off()?.store().clone();
-            store.pin(&id, pinned).await.map_err(memory_error)?;
-            let op = if pinned { "pinned" } else { "unpinned" };
-            me.audit_memory(&caller, op, &current.reference, &current.place.scope);
-            Ok(())
+            me.pin_within(&caller, &reach, &id, pinned).await
         })
     }
 
@@ -430,11 +468,7 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let reach = me.reach(&caller)?;
-            let current = me.changeable(&reach, &id).await?;
-            let store = me.recall_or_off()?.store().clone();
-            let gone = store.delete(&id).await.map_err(memory_error)?;
-            me.audit_memory(&caller, "deleted", &gone, &current.place.scope);
-            Ok(gone)
+            me.forget_within(&caller, &reach, &id).await
         })
     }
 
