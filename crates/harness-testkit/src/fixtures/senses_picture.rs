@@ -29,7 +29,7 @@ fn picture(
         name: format!("screen-p{n}.jpg"),
         media_type: "image/jpeg".into(),
         bytes: u64::from(size.0) * u64::from(size.1) / 8,
-        text: Some("Total 42".into()),
+        text: Some(format!("{FIRST}\nTotal 42")),
         width: Some(size.0),
         height: Some(size.1),
     };

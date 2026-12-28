@@ -261,11 +261,17 @@ impl Live {
                 text: trim_text(&texts(&r.content), head, tail),
             }];
         }
-        // Framed after any trim, so both frame lines always remain.
+        // Framed after any trim, so both frame lines always remain: the
+        // text parts and the text of each attachment, which came in from
+        // outside as much as the rest.
         if let Some(tool) = self.outside.get(&r.call).filter(|_| self.framed) {
             for p in &mut content {
-                if let Part::Text { text } = p {
-                    *text = harness_core::frame::frame(tool, text);
+                match p {
+                    Part::Text { text } => *text = harness_core::frame::frame(tool, text),
+                    Part::Attachment { text, .. } if !text.is_empty() => {
+                        *text = harness_core::frame::frame(tool, text);
+                    }
+                    _ => {}
                 }
             }
         }

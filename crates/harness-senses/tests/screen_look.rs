@@ -41,7 +41,8 @@ fn screen_look_header_and_attachment_for_text_model() {
     };
     assert_eq!(a.name, "screen-p1.jpg");
     assert_eq!(a.media_type, "image/jpeg");
-    assert_eq!(a.text.as_deref(), Some("Total 42"));
+    let attached = format!("{FIRST}\nTotal 42");
+    assert_eq!(a.text.as_deref(), Some(attached.as_str()));
     assert_eq!((a.width, a.height), (Some(1280), Some(960)));
     assert_eq!(meta(&done, "picture"), Some(&Value::from("p1")));
     let screen = text(&look(&b, &[("app", s("screen"))]));

@@ -4,8 +4,8 @@
 //! `screen_look`: a still picture of a window, a region of it, or the
 //! main display. The harness never holds the bytes: the backend stores
 //! the picture as a blob, and the result carries it as an attachment
-//! whose text is the recognised text, so the request can be rebuilt
-//! from the log alone.
+//! whose text is the recognised text, escaped and marked as read from
+//! the screen, so the request can be rebuilt from the log alone.
 
 use super::text::*;
 use super::{default_app, named};
@@ -207,13 +207,12 @@ async fn answer(
         whole = screen_text(&body.join("\n"));
     }
     let (text, _) = fitted(core, cx, whole).await;
-    let boxes: Vec<String> = pic.lines.iter().flatten().map(|b| b.text.clone()).collect();
     let attachment = Attachment {
         blob: pic.blob.clone(),
         name: format!("screen-p{n}.jpg"),
         media_type: "image/jpeg".into(),
         bytes: pic.bytes,
-        text: Some(boxes.join("\n")),
+        text: Some(attached_text(pic)),
         width: Some(pic.width),
         height: Some(pic.height),
     };
@@ -232,6 +231,21 @@ async fn answer(
         done,
         meta(core, "screen", Some((&pic.app, &pic.window)), true, own),
     )
+}
+
+/// The attachment's text: the recognised boxes, escaped (rule 27.2), after
+/// the first line of rule 27.1; empty when nothing was recognised.
+fn attached_text(pic: &Picture) -> String {
+    let boxes: Vec<String> = pic
+        .lines
+        .iter()
+        .flatten()
+        .map(|b| escape(&b.text))
+        .collect();
+    match boxes.is_empty() {
+        true => String::new(),
+        false => screen_text(&boxes.join("\n")),
+    }
 }
 
 fn n_of(lines: Option<&Vec<String>>) -> Value {

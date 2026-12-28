@@ -397,20 +397,20 @@
       "sessions": 1
     },
     {
-      "bytes": 15388,
+      "bytes": 15486,
       "committed": true,
       "events": 43,
       "file": "senses-picture.jsonl",
-      "fnv1a64": "fbf0cfbe3e5646aa",
+      "fnv1a64": "15d4cd1158c470ab",
       "name": "senses-picture",
       "sessions": 1
     },
     {
-      "bytes": 15487,
+      "bytes": 15585,
       "committed": true,
       "events": 43,
       "file": "senses-picture-vision.jsonl",
-      "fnv1a64": "9569c2dd7380d45f",
+      "fnv1a64": "28f5778166749dda",
       "name": "senses-picture-vision",
       "sessions": 1
     }
