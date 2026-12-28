@@ -78,6 +78,36 @@ fn a_refused_picture_message_appends_nothing() {
     assert_eq!(b.m.log(&s).len(), before);
 }
 
+/// A message with one attachment said to be `said` (media type, bytes)
+/// whose blob is stored as `real`.
+fn misstated(b: &Bench, s: &SessionId, said: (&str, u64), real: (&str, usize)) -> Input {
+    let mut input = message(b, s, &[("shot.png", said.0, said.1)]);
+    let put =
+        b.m.blobs
+            .put(&AppId::from("chat"), s, real.0, vec![0; real.1]);
+    if let Block::Attachment(a) = &mut input.content[1] {
+        a.blob = b.m.block_on(put).unwrap();
+    }
+    input
+}
+
+// The store's size and media type count, not the sender's: a picture
+// said to be 1 KB that holds 51 MB is refused, and the log holds the
+// real values.
+#[test]
+fn attachment_sizes_are_the_stores() {
+    let b = bench(&[]);
+    let s = b.create("supervised");
+    let big = misstated(&b, &s, ("image/png", 1024), ("image/png", 51 << 20));
+    let sent = b.m.block_on(b.m.host.send(&b.app, &s, big));
+    let want = "attachment.too_large: shot.png is 51 MB; the limit is 50 MB";
+    assert_eq!(sent.unwrap_err(), HostError::InvalidInput(want.into()));
+    let small = misstated(&b, &s, ("text/plain", 9), ("image/png", 3));
+    b.send(&s, small, &[]);
+    let a = logged(&b, &s).pop().unwrap();
+    assert_eq!((a.bytes, a.media_type.as_str()), (3, "image/png"));
+}
+
 // T-KIT-07-1
 #[test]
 fn document_attachment_text_is_filled_on_send() {

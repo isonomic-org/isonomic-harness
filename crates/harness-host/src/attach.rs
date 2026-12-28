@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A message's attachments before anything is logged
-//! (`docs/kits-documents.md`): each blob is the sender's, the pictures keep
-//! their limits, and up to five documents get their text from the files
-//! kit's reader. A document that cannot be read says so in its text; it
-//! never fails the message.
+//! (`docs/kits-documents.md`): each blob is the sender's, its size and
+//! media type are the store's, the pictures keep their limits, and up to
+//! five documents get their text from the files kit's reader. A document
+//! that cannot be read says so in its text; it never fails the message.
 
 use crate::host::{Inner, Slot};
 use crate::types::HostError;
@@ -22,13 +22,27 @@ pub(crate) const DOCUMENTS_A_MESSAGE: usize = 5;
 
 impl Inner {
     /// Check the attachments of a message for `slot` and fill the text of
-    /// its documents. Refusals are `NotFound` for a blob that is not the
-    /// app's, and `InvalidInput("<code>: <text>")` for the pictures.
+    /// its documents. Each attachment's `bytes` and `media_type` are
+    /// replaced by the blob store's before the check and the log. Refusals
+    /// are `NotFound` for a blob that is not the app's, and
+    /// `InvalidInput("<code>: <text>")` for the pictures.
     pub(crate) async fn take_attachments(
         &self,
         slot: &Slot,
         content: &mut [Block],
     ) -> Result<(), HostError> {
+        // Its owner only, and its size and type as the store has them,
+        // not as the sender says: the bytes are not read here.
+        for b in content.iter_mut() {
+            let Block::Attachment(a) = b else { continue };
+            let blob = self.deps.blobs.meta(&a.blob).await;
+            let blob = blob.map_err(|_| HostError::NotFound)?;
+            if blob.owner != slot.app {
+                return Err(HostError::NotFound);
+            }
+            a.bytes = blob.size;
+            a.media_type = blob.media_type;
+        }
         let attached: Vec<Attachment> = content
             .iter()
             .filter_map(|b| match b {
@@ -36,13 +50,6 @@ impl Inner {
                 _ => None,
             })
             .collect();
-        for a in &attached {
-            // Its owner only: the bytes are not read here.
-            let blob = self.deps.blobs.meta(&a.blob).await;
-            if blob.map_err(|_| HostError::NotFound)?.owner != slot.app {
-                return Err(HostError::NotFound);
-            }
-        }
         check_attachments(&attached, &ImageLimits::DEFAULT)
             .map_err(|e| HostError::InvalidInput(format!("{}: {}", e.code, e.message)))?;
         if let Some(reader) = self.files().and_then(|f| f.reader()) {
