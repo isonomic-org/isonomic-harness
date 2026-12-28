@@ -39,6 +39,9 @@ pub enum PrefixReason {
     OpenTurn,
     /// A continued reply extended the previous last assistant message.
     ContinueEdit,
+    /// An older picture left the request: a model that reads images is
+    /// sent the newest ones only.
+    Pictures,
     /// None of the above. A defect.
     Unknown,
 }
@@ -83,6 +86,8 @@ pub(super) struct Built {
     withheld: bool,
     /// The request of a summary step.
     summary: bool,
+    /// The pictures its image parts show, oldest first.
+    pictures: Vec<BlobId>,
     marks: Marks,
     hints: RequestHints,
     report: Option<PrefixReport>,
@@ -243,6 +248,7 @@ impl HistoryView {
             prefill: req.prefill,
             withheld,
             summary: purpose == Purpose::Summary,
+            pictures: crate::pictures::shown(&req.messages),
             marks: self.marks,
             hints: RequestHints::default(),
             report: None,
@@ -325,6 +331,10 @@ fn compare(a: &Built, b: &Built, req: &ModelRequest) -> PrefixReport {
                 PrefixReason::Memory,
             ),
             (a.marks.dropped != b.marks.dropped, PrefixReason::Dropped),
+            (
+                a.pictures.iter().any(|p| !b.pictures.contains(p)),
+                PrefixReason::Pictures,
+            ),
             (
                 b.summary && carried < a.messages.len(),
                 PrefixReason::OpenTurn,

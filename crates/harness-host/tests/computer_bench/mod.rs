@@ -68,12 +68,30 @@ pub fn bench_with(
     settings: ComputerSettings,
     profile: Option<Profile>,
 ) -> Bench {
+    built(desk, settings, profile, ScriptedModel::default())
+}
+
+/// The scene, with a model that reads images.
+pub fn bench_vision() -> Bench {
+    let model = ScriptedModel::default().with_vision();
+    built(scene(), Default::default(), None, model)
+}
+
+fn built(
+    desk: ScriptedDesktop,
+    settings: ComputerSettings,
+    profile: Option<Profile>,
+    model: ScriptedModel,
+) -> Bench {
     let desk = Arc::new(desk);
     let results = Arc::new(MemoryResults::new());
     let kit = ComputerKit::new(desk.clone(), results, settings);
     let mut cfg = memory_config();
     cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
-    let mut builder = MemoryHost::builder().config(cfg).kit(kit.clone());
+    let mut builder = MemoryHost::builder()
+        .config(cfg)
+        .model(Arc::new(model))
+        .kit(kit.clone());
     if profile.is_some() {
         builder = builder.profile(profile);
     }

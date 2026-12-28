@@ -10,7 +10,7 @@
 //! it needs no model.
 
 use crate::model::{Message, Part};
-use harness_core::{Attachment, Purpose, StepStart};
+use harness_core::{Attachment, BlobId, Purpose, StepStart};
 
 /// How many image parts a request keeps: the newest ones.
 pub const IMAGE_PARTS_KEPT: usize = 2;
@@ -57,19 +57,28 @@ pub(crate) fn sees(start: &StepStart) -> bool {
     start.vision && start.purpose == Purpose::Reply
 }
 
+/// The pictures the image parts of `messages` show, in order, inside
+/// tool results too.
+pub(crate) fn shown(messages: &[Message]) -> Vec<BlobId> {
+    fn walk(parts: &[Part], out: &mut Vec<BlobId>) {
+        for p in parts {
+            match p {
+                Part::Image { blob, .. } => out.push(blob.clone()),
+                Part::ToolResult { content, .. } => walk(content, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for m in messages {
+        walk(&m.content, &mut out);
+    }
+    out
+}
+
 /// How many image parts `messages` hold, inside tool results too.
 pub(crate) fn count(messages: &[Message]) -> usize {
-    fn n(parts: &[Part]) -> usize {
-        parts
-            .iter()
-            .map(|p| match p {
-                Part::Image { .. } => 1,
-                Part::ToolResult { content, .. } => n(content),
-                _ => 0,
-            })
-            .sum()
-    }
-    messages.iter().map(|m| n(&m.content)).sum()
+    shown(messages).len()
 }
 
 /// Twelfths of the image parts a request for `start` would keep of
