@@ -35,6 +35,7 @@ pub mod future;
 pub mod hash;
 pub mod ids;
 pub mod injection;
+pub mod input_view;
 pub mod kits;
 pub mod lists;
 pub mod live;
