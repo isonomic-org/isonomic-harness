@@ -22,7 +22,6 @@ use crate::types::*;
 use harness_core::future::BoxFuture;
 use harness_core::*;
 use harness_memory::{Memory, MemoryError, MemoryKind, Origin, Place, Saved, Write};
-use harness_policy::memory::check_never_store;
 use std::sync::Arc;
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
@@ -332,7 +331,8 @@ impl Host {
             if let Some(id) = &put.id {
                 me.changeable(&reach, id).await?;
             }
-            check_never_store(&put.text).map_err(|r| refused(r.code, &r.message))?;
+            harness_policy::never_store::check(&put.text)
+                .map_err(|r| refused(harness_policy::never_store::CODE, &r.message))?;
             let sensitive = recall.classifier().classify(&put.text).await.is_some();
             let write = Write {
                 place,

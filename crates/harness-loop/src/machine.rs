@@ -178,6 +178,11 @@ impl Session {
         &self.events
     }
 
+    /// The session's flags now: private data read, untrusted content in.
+    pub fn flags(&self) -> Flags {
+        self.flags
+    }
+
     /// The model history the session keeps, `None` while it is dropped
     /// for idleness (it is built again before the next input).
     pub fn view(&self) -> Option<&HistoryView> {

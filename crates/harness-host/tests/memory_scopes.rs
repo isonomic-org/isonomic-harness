@@ -111,17 +111,11 @@ fn code(r: &ToolResult) -> Option<&str> {
 
 const SAID: &str = "Our club meets on the first Thursday of each month.";
 
-fn app_write(seq: Seq) -> Value {
+fn app_write(_seq: Seq) -> Value {
     Value::object([
         ("text", Value::from("The club meets on the first Thursday.")),
         ("scope", Value::from("app")),
-        (
-            "evidence",
-            Value::object([
-                ("seq", Value::from(seq)),
-                ("span", Value::from("first Thursday of each month")),
-            ]),
-        ),
+        ("quote", Value::from("first Thursday of each month")),
     ])
 }
 
@@ -134,7 +128,6 @@ fn an_agent_keeps_its_own_notes_without_evidence_for_its_next_sessions() {
             "text",
             Value::from("The person's build runs on the night shift."),
         ),
-        ("kind", Value::from("note")),
         ("scope", Value::from("agent")),
     ]);
     let r = b.write(&s, note, "Keep a note of that.");
@@ -142,15 +135,14 @@ fn an_agent_keeps_its_own_notes_without_evidence_for_its_next_sessions() {
     let kept = wait(b.m.memory.list(&Place::agent_of("chat", "mem")));
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].kind, MemoryKind::Note);
-    // A note is an agent's own: elsewhere it is refused.
+    // Without the person's words, the app's memory refuses it.
     let elsewhere = Value::object([
         ("text", Value::from("A note.")),
-        ("kind", Value::from("note")),
         ("scope", Value::from("app")),
     ]);
     assert_eq!(
         code(&b.write(&s, elsewhere, "Note it.")),
-        Some("memory.invalid")
+        Some("memory.no_evidence")
     );
     // The same agent's next session has the note; another agent's has not.
     let next = b.create("mem");
@@ -170,15 +162,15 @@ fn a_revision_must_stay_in_the_place_of_the_memory_it_revises() {
     let r = b.write(&s, app_write(seq), "Remember that.");
     assert_eq!(r.outcome, ToolOutcome::Ok, "{r:?}");
     let first = wait(b.m.memory.list(&Place::app("chat", None))).remove(0);
-    // A revision to the user's memory of the app's memory is refused,
-    // and the app's memory is left as it was.
+    // A revision to the user's memory of the app's memory finds no such
+    // memory there, and the app's memory is left as it was.
     let mut moved = app_write(seq);
     if let Value::Object(fields) = &mut moved {
         fields.insert("scope".into(), Value::from("user"));
         fields.insert("replaces".into(), Value::from(first.reference.id.as_str()));
     }
     let r = b.write(&s, moved, "Remember it for every app.");
-    assert_eq!(code(&r), Some("memory.other_place"), "{r:?}");
+    assert_eq!(code(&r), Some("memory.not_found"), "{r:?}");
     assert!(wait(b.m.memory.list(&Place::user())).is_empty());
     let still = wait(b.m.memory.list(&Place::app("chat", None)));
     assert_eq!(still, vec![first]);

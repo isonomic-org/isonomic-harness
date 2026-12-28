@@ -45,6 +45,11 @@ pub(crate) struct SessionMemory {
     /// Memories the session's log shows it read before the host last
     /// started, not yet checked for [`SessionMemory::read_shared`].
     pub(crate) seen: Vec<MemoryId>,
+    /// The session held untrusted content when its latest call started.
+    pub(crate) untrusted: bool,
+    /// The `memory_write` calls that failed in the turn of the call
+    /// that is starting, since the last that saved.
+    pub(crate) failed: u32,
 }
 
 impl SessionMemory {
@@ -126,6 +131,7 @@ impl Recall {
             memory.said = had.said.clone();
             memory.read_shared |= had.read_shared;
             memory.seen = had.seen.clone();
+            memory.untrusted = had.untrusted;
         }
         all.insert(id.clone(), memory);
     }
@@ -136,7 +142,7 @@ impl Recall {
         if let Some(m) = lock(&self.sessions).get_mut(id) {
             m.said = log
                 .iter()
-                .filter(|e| &e.session == id && matches!(e.event, Event::User(_)))
+                .filter(|e| &e.session == id && heard(e))
                 .cloned()
                 .collect();
             m.seen = seen_in(id, log);
@@ -150,11 +156,41 @@ impl Recall {
         }
     }
 
-    /// The person sent a message, now in the log.
+    /// A turn started or the person sent a message, now in the log.
     pub(crate) fn heard(&self, e: &SessionEvent) {
+        if !heard(e) {
+            return;
+        }
         if let Some(m) = lock(&self.sessions).get_mut(&e.session) {
             m.said.push(e.clone());
+            let over = m.said.len().saturating_sub(4 * harness_memory::SAID_KEPT);
+            m.said.drain(..over);
         }
+    }
+
+    /// The session's flags and failed saves as its next call starts.
+    pub(crate) fn set_state(&self, id: &SessionId, untrusted: bool, failed: u32) {
+        if let Some(m) = lock(&self.sessions).get_mut(id) {
+            m.untrusted = untrusted;
+            m.failed = failed;
+        }
+    }
+
+    /// Whether the session held untrusted content when its call started.
+    pub(crate) fn untrusted(&self, id: &SessionId) -> bool {
+        lock(&self.sessions).get(id).is_some_and(|m| m.untrusted)
+    }
+
+    /// The saves that failed in the turn of the call that is starting.
+    pub(crate) fn failures(&self, id: &SessionId) -> u32 {
+        lock(&self.sessions).get(id).map_or(0, |m| m.failed)
+    }
+
+    /// Whether the person paused memory for `app`.
+    pub(crate) fn paused(&self, app: &AppId) -> bool {
+        self.resolver
+            .as_ref()
+            .is_some_and(|r| r.switches(app).paused)
     }
 
     /// The session read memory it may not change.
@@ -167,6 +203,39 @@ impl Recall {
     pub(crate) fn drop_sessions(&self, ids: &[SessionId]) {
         lock(&self.sessions).retain(|id, _| !ids.contains(id));
     }
+}
+
+/// The `memory_write` results of `turn` in `events` that failed since the
+/// last that saved; an answer that the text is already kept counts as
+/// neither.
+pub(crate) fn failed_saves(events: &[SessionEvent], turn: Option<&TurnId>) -> u32 {
+    let mut writes = std::collections::BTreeSet::new();
+    let mut failed = 0;
+    for e in events.iter().filter(|e| e.turn.as_ref() == turn) {
+        match &e.event {
+            Event::ToolCall(c) if c.tool == harness_policy::memory::WRITE => {
+                writes.insert(c.call.clone());
+            }
+            Event::ToolResult(r) if writes.contains(&r.call) => {
+                let already = r.content.iter().any(
+                    |b| matches!(b, Block::Text { text } if text.starts_with("Already kept as ")),
+                );
+                match r.outcome {
+                    ToolOutcome::Ok if !already => failed = 0,
+                    ToolOutcome::Ok => {}
+                    _ => failed += 1,
+                }
+            }
+            _ => {}
+        }
+    }
+    failed
+}
+
+/// What the evidence rule reads: the person's messages and their turns'
+/// causes.
+fn heard(e: &SessionEvent) -> bool {
+    matches!(e.event, Event::User(_) | Event::TurnStart(_))
 }
 
 /// The memories `id`'s log shows it read: those placed in its context and
@@ -243,6 +312,8 @@ impl Inner {
             said: Vec::new(),
             read_shared: false,
             seen: Vec::new(),
+            untrusted: false,
+            failed: 0,
         };
         let access = memory.access(self.deps.scopes.memory_grant(app));
         recall.open(session, memory);
@@ -274,7 +345,8 @@ impl Inner {
     pub(crate) async fn place_memory(&self, slot: &Slot) -> Option<Placed> {
         let recall = self.recall()?;
         let memory = recall.session(&slot.id)?;
-        let Some(access) = memory.access(self.deps.scopes.memory_grant(&slot.app)) else {
+        let access = memory.access(self.deps.scopes.memory_grant(&slot.app));
+        let Some(access) = access.filter(|_| !recall.paused(&slot.app)) else {
             return Some(Placed {
                 refs: Vec::new(),
                 policy: MemoryPolicy::Off,

@@ -9,13 +9,14 @@
 //! 2. The place is one this session may write ([`MemoryAccess::write`]):
 //!    autonomous and delegated sessions never write the user's or the
 //!    app's memory.
-//! 3. The evidence rule: a write names a `user` event of this session and
-//!    a span of the person's words that occurs in it and shares a word
-//!    with the memory's text. Only an agent's own note, in its own scope,
-//!    needs none.
-//! 4. The never-store detectors ([`crate::never_store`]).
-//! 5. Once untrusted content is in the session, a change asks the person
-//!    first ([`asks`]); an unclear answer is a denial.
+//! 3. The never-store detectors ([`crate::never_store`]), on the text and
+//!    then the quote.
+//! 4. The evidence rule: the quote, folded, is in one of the person's own
+//!    messages in this session and shares a word with the memory's text.
+//!    Only an agent's own note needs none.
+//! 5. Once untrusted content is in the session, a change of the person's
+//!    memory asks the person first ([`asks`]); an unclear answer is a
+//!    denial.
 //! 6. The size and count limits, which the store holds.
 //!
 //! The loop runs 1 to 4 before it asks, so a change that would be refused
@@ -25,7 +26,10 @@
 
 use crate::never_store;
 use crate::Flags;
+use harness_core::text::shows;
 use harness_core::*;
+use harness_memory::evidence::{find_evidence, said, Said};
+use harness_memory::ops::{check_line, one_line};
 use harness_memory::{MemoryKind, Place};
 
 /// `memory_search`: find memories.
@@ -118,28 +122,19 @@ fn refuse(code: &'static str, message: impl Into<String>) -> Refusal {
     }
 }
 
-/// The person's words a write rests on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Evidence {
-    /// The `user` event.
-    pub seq: Seq,
-    /// Words copied from it.
-    pub span: String,
-}
-
 /// A write, read from the tool's input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteRequest {
-    /// The text.
+    /// The text, as one line.
     pub text: String,
-    /// What it says.
+    /// What it says: a fact, or for scope `agent` a note.
     pub kind: MemoryKind,
     /// Where it goes.
     pub place: Place,
     /// The memory it revises.
     pub replaces: Option<MemoryId>,
-    /// The person's words it rests on.
-    pub evidence: Option<Evidence>,
+    /// The person's words it rests on; ignored for scope `agent`.
+    pub quote: Option<String>,
 }
 
 /// A memory change, read from a tool call.
@@ -159,66 +154,48 @@ fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-/// The place a write names: its `scope` (the user's when left out), and
-/// for app scope the session's app and a container.
+/// The place a write names: its `scope` (the user's when left out or
+/// blank); app scope goes to the session's app and container.
 fn place(input: &Value, access: &MemoryAccess) -> Result<Place, Refusal> {
-    let container = text(input, "container").map(str::to_owned);
     match text(input, "scope").unwrap_or("user") {
-        "user" if container.is_none() => Ok(Place::user()),
-        "app" => {
-            let container = container.or_else(|| access.container.clone());
-            Ok(Place::app(access.app.as_str(), container.as_deref()))
-        }
-        "agent" if container.is_none() => match &access.agent {
+        "user" => Ok(Place::user()),
+        "app" => Ok(Place::app(access.app.as_str(), access.container.as_deref())),
+        "agent" => match &access.agent {
             Some(a) => Ok(Place::agent(a)),
             None => Err(refuse(codes::SCOPE, "This session is not an agent.")),
         },
-        "user" | "agent" => Err(refuse(
-            codes::INPUT,
-            "Only app memory has containers; leave container out.",
-        )),
         _ => Err(refuse(codes::INPUT, "scope is user, app or agent.")),
     }
 }
 
-fn evidence(input: &Value) -> Option<Evidence> {
-    let e = input.get("evidence")?;
-    let seq = match e.get("seq")? {
-        Value::Number(Number::Unsigned(n)) => *n,
-        _ => return None,
-    };
-    let span = e.get("span").and_then(Value::as_str)?.trim();
-    (!span.is_empty()).then(|| Evidence {
-        seq,
-        span: span.to_owned(),
-    })
-}
+/// The refusal of a text or quote holding characters that do not show.
+pub const HIDDEN: &str = "Not saved: the text holds characters that do not show.";
 
-/// Checks 1 and 2: the call as a change this session may make.
+/// Checks 1 and 2: the call as a change this session may make, with the
+/// text as one line of 1 to 400 bytes that shows every character.
 pub fn read_change(tool: &str, input: &Value, access: &MemoryAccess) -> Result<Change, Refusal> {
     if !changes(tool) || !access.tools.iter().any(|t| t == tool) {
-        return Err(refuse(codes::OFF, "Memory is off for this session."));
+        return Err(refuse(codes::OFF, "Memory is off here. Go on without it."));
     }
     if tool == FORGET {
-        let id = text(input, "memory_id")
-            .ok_or_else(|| refuse(codes::INPUT, "memory_id names the memory to forget."))?;
+        let id = text(input, "id").unwrap_or_default();
         if access.write.is_empty() {
             let msg = "This session may not change memory.";
             return Err(refuse(codes::SCOPE, msg));
         }
         return Ok(Change::Forget(MemoryId::from(id)));
     }
-    let body = text(input, "text").ok_or_else(|| refuse(codes::INPUT, "text is the memory."))?;
-    let kind = match text(input, "kind") {
-        None => MemoryKind::Fact,
-        Some(k) => MemoryKind::parse(k).ok_or_else(|| {
-            refuse(
-                codes::INPUT,
-                "kind is fact, preference, instruction or note.",
-            )
-        })?,
-    };
+    let raw = input.get("text").and_then(Value::as_str).unwrap_or("");
+    let body = one_line(raw);
+    check_line(&body).map_err(|r| refuse(r.code, r.text))?;
     let place = place(input, access)?;
+    let quote = input
+        .get("quote")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if !body.chars().all(shows) || !quote.as_deref().unwrap_or("").chars().all(shows) {
+        return Err(refuse(codes::INPUT, HIDDEN));
+    }
     if !access.writes(&place) {
         let msg = match place.scope {
             MemoryScope::User => "This session may not save memory about the user.",
@@ -227,76 +204,38 @@ pub fn read_change(tool: &str, input: &Value, access: &MemoryAccess) -> Result<C
         };
         return Err(refuse(codes::SCOPE, msg));
     }
-    if kind == MemoryKind::Note && place.scope != MemoryScope::Agent {
-        let msg = "A note is an agent's own; save it with scope agent.";
-        return Err(refuse(codes::INPUT, msg));
-    }
-    let replaces = text(input, "replaces").map(MemoryId::from);
+    let kind = match place.scope {
+        MemoryScope::Agent => MemoryKind::Note,
+        _ => MemoryKind::Fact,
+    };
     Ok(Change::Write(WriteRequest {
-        text: body.to_owned(),
+        text: body,
         kind,
         place,
-        replaces,
-        evidence: evidence(input),
+        replaces: text(input, "replaces").map(MemoryId::from),
+        quote,
     }))
 }
 
-/// One line per run of spacing, lowercase: how a span is matched.
-fn plain(s: &str) -> String {
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
+/// The refusal of a quote that is not the person's words.
+pub const NO_QUOTE: &str = "Not saved: quote must be the person's own words in this conversation, 8 to 200 bytes, copied exactly.";
 
-/// The text of a `user` event's blocks.
-fn words(content: &[Block]) -> String {
-    let texts = content.iter().filter_map(|b| match b {
-        Block::Text { text } => Some(text.as_str()),
-        _ => None,
-    });
-    texts.collect::<Vec<_>>().join("\n")
-}
-
-/// Check 3, the evidence rule: the `user` event of `session` the write
-/// names, and the span in it. Returns the event's seq; `None` for an
-/// agent's note, which needs no evidence.
-pub fn check_evidence(
-    write: &WriteRequest,
-    session: &SessionId,
-    events: &[SessionEvent],
-) -> Result<Option<Seq>, Refusal> {
-    let note = write.kind == MemoryKind::Note && write.place.scope == MemoryScope::Agent;
-    let Some(e) = &write.evidence else {
-        if note {
-            return Ok(None);
-        }
-        let msg = "A memory needs evidence: the seq of the person's message and the words in it that say this.";
-        return Err(refuse(codes::NO_EVIDENCE, msg));
-    };
-    let user = events.iter().find_map(|ev| match &ev.event {
-        Event::User(u) if ev.seq == e.seq && &ev.session == session => Some(u),
-        _ => None,
-    });
-    let Some(user) = user else {
-        let msg = format!(
-            "Event {} is not a message the person sent in this chat.",
-            e.seq
-        );
-        return Err(refuse(codes::NO_EVIDENCE, msg));
-    };
-    if !plain(&words(&user.content)).contains(&plain(&e.span)) {
-        let msg = format!(
-            "The evidence span is not in message {}: copy the person's words exactly.",
-            e.seq
-        );
+/// Check 3, the evidence rule, on the person's messages (`said` of the
+/// session's log): the newest that holds the folded quote, and the quote
+/// sharing a word with the text. `None` for an agent's note, which needs
+/// no quote.
+pub fn check_evidence(write: &WriteRequest, said: &[Said]) -> Result<Option<Seq>, Refusal> {
+    if write.place.scope == MemoryScope::Agent {
+        return Ok(None);
+    }
+    let no = || refuse(codes::NO_EVIDENCE, NO_QUOTE);
+    let quote = write.quote.as_deref().ok_or_else(no)?;
+    let seq = find_evidence(said, quote).ok_or_else(no)?;
+    if !ties(quote, &write.text) {
+        let msg = "Not saved: the quote must hold a word the memory says; cite the person's words that say this.";
         return Err(refuse(codes::NO_EVIDENCE, msg));
     }
-    if !ties(&e.span, &write.text) {
-        let msg = "The evidence span must hold a word the memory says: cite the person's words that say this, not a word or two from elsewhere.";
-        return Err(refuse(codes::NO_EVIDENCE, msg));
-    }
-    Ok(Some(e.seq))
+    Ok(Some(seq))
 }
 
 /// Words too common to tie a span to a memory: a span that holds only
@@ -338,9 +277,13 @@ fn ties(span: &str, text: &str) -> bool {
         })
 }
 
-/// Check 4: the never-store detectors on a write's text.
-pub fn check_never_store(text: &str) -> Result<(), Refusal> {
-    never_store::check(text).map_err(|r| refuse(never_store::CODE, r.message))
+/// Check 4: the never-store detectors on a write's text, then on its
+/// quote.
+pub fn check_never_store(write: &WriteRequest) -> Result<(), Refusal> {
+    let quote = write.quote.as_deref().unwrap_or("");
+    never_store::check(&write.text)
+        .and_then(|()| never_store::check(quote))
+        .map_err(|r| refuse(never_store::CODE, r.message))
 }
 
 /// Checks 1 to 4 on a call, in order.
@@ -348,22 +291,23 @@ pub fn precheck(
     tool: &str,
     input: &Value,
     access: &MemoryAccess,
-    session: &SessionId,
     events: &[SessionEvent],
 ) -> Result<Change, Refusal> {
     let change = read_change(tool, input, access)?;
     if let Change::Write(w) = &change {
-        check_evidence(w, session, events)?;
-        check_never_store(&w.text)?;
+        check_never_store(w)?;
+        check_evidence(w, &said(events))?;
     }
     Ok(change)
 }
 
 /// Check 5: whether a change asks the person first. Once untrusted content
-/// has entered the session, it does, under the three-flag rule: memory
-/// outlives the session, so a change is judged as an outward act.
-pub fn asks(flags: &Flags) -> bool {
-    flags.untrusted
+/// has entered the session, a write to the person's memory and every
+/// forget do, kept once and never remembered: memory outlives the session.
+/// The agent's own notes are written unasked and stored tainted.
+pub fn asks(flags: &Flags, change: &Change) -> bool {
+    let note = matches!(change, Change::Write(w) if w.place.scope == MemoryScope::Agent);
+    flags.untrusted && !note
 }
 
 /// The places a session of `class` may write, from those it may read: an

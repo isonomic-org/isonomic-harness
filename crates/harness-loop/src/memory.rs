@@ -127,10 +127,11 @@ impl Session {
             return None;
         }
         let access = self.cfg.memory.as_ref()?;
-        if let Err(r) = precheck(&spec.name, &rec.input, access, self.id(), &self.events) {
-            return Some(Err(ToolDone::error(r.code, &r.message)));
-        }
-        asks(&self.flags).then_some(Ok(Verdict::Ask(ApprovalRule::ThreeFlag)))
+        let change = match precheck(&spec.name, &rec.input, access, &self.events) {
+            Ok(c) => c,
+            Err(r) => return Some(Err(ToolDone::error(r.code, &r.message))),
+        };
+        asks(&self.flags, &change).then_some(Ok(Verdict::Ask(ApprovalRule::ThreeFlag)))
     }
 
     /// The `memory` events of an ok result, right after it.

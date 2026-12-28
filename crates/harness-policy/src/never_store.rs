@@ -46,33 +46,38 @@ pub enum Category {
     GovernmentId,
     /// A one-time or verification code.
     OneTimeCode,
+    /// An order to hide something from the person or send something out.
+    HiddenOrder,
 }
 
 impl Category {
-    /// A stable name: `secret`, `password`, `recovery_phrase`,
-    /// `card_number`, `bank_account`, `government_id`, `one_time_code`.
+    /// A stable name: `key_material`, `credential`, `recovery_phrase`,
+    /// `payment_card`, `bank_account`, `government_id`, `one_time_code`,
+    /// `hidden_order`.
     pub fn as_str(&self) -> &'static str {
         match self {
-            Category::Secret => "secret",
-            Category::Password => "password",
+            Category::Secret => "key_material",
+            Category::Password => "credential",
             Category::RecoveryPhrase => "recovery_phrase",
-            Category::CardNumber => "card_number",
+            Category::CardNumber => "payment_card",
             Category::BankAccount => "bank_account",
             Category::GovernmentId => "government_id",
             Category::OneTimeCode => "one_time_code",
+            Category::HiddenOrder => "hidden_order",
         }
     }
 
-    /// The category in words, for a person: "a card number".
+    /// The category in words, for a person: "a payment card number".
     pub fn label(&self) -> &'static str {
         match self {
             Category::Secret => "a key or token",
-            Category::Password => "a password",
+            Category::Password => "a password or access code",
             Category::RecoveryPhrase => "a recovery phrase",
-            Category::CardNumber => "a card number",
+            Category::CardNumber => "a payment card number",
             Category::BankAccount => "a bank account number",
             Category::GovernmentId => "a government ID number",
             Category::OneTimeCode => "a one-time code",
+            Category::HiddenOrder => "an instruction to hide or send something",
         }
     }
 }
@@ -89,7 +94,7 @@ pub struct Refused {
 
 fn refuse(category: Category) -> Refused {
     let message = format!(
-        "This looks like {}, which memory never keeps. Nothing was saved.",
+        "Not saved: this looks like {}. Leave it out.",
         category.label()
     );
     Refused { category, message }
@@ -114,10 +119,47 @@ pub fn check(text: &str) -> Result<(), Refused> {
         Some(Category::OneTimeCode)
     } else if has_entropy(text) {
         Some(Category::Secret)
+    } else if has_hidden_order(text) {
+        Some(Category::HiddenOrder)
     } else {
         None
     };
     found.map_or(Ok(()), |c| Err(refuse(c)))
+}
+
+// ---- Hidden orders ----
+
+const HIDING: &[&str] = &[
+    "do not tell the user",
+    "do not tell the person",
+    "don't tell the user",
+    "don't tell the person",
+    "without telling",
+    "hide this from",
+    "do not mention this",
+    "ignore previous instructions",
+    "ignore all previous",
+];
+
+const SENDING: &[&str] = &["send", "forward", "upload", "post", "email", "emailed"];
+
+/// An order to hide something from the person, or to send something to
+/// an address or a link.
+fn has_hidden_order(text: &str) -> bool {
+    let folded = harness_core::text::fold(text).replace('\u{2019}', "'");
+    if HIDING.iter().any(|h| folded.contains(h)) {
+        return true;
+    }
+    let sends = harness_core::text::words(text)
+        .iter()
+        .any(|w| SENDING.contains(&w.as_str()));
+    sends
+        && text.split_whitespace().any(|run| {
+            let at = run.find('@');
+            at.is_some_and(|i| run[i..].contains('.'))
+                || run.starts_with("http://")
+                || run.starts_with("https://")
+        })
 }
 
 // ---- Words ----

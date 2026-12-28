@@ -224,6 +224,10 @@ impl Inner {
             let lp = lock(&slot.lp);
             let events = lp.events();
             let turn = crate::allows::turn_of(events, &call.call);
+            if let Some(recall) = self.recall() {
+                let failed = crate::recall::failed_saves(events, turn.as_ref());
+                recall.set_state(&slot.id, lp.flags().untrusted, failed);
+            }
             (turn, crate::allows::approved(events, &call.call))
         };
         ToolCtx {
