@@ -15,7 +15,11 @@ use harness_preset::PolishMode;
 use harness_senses::EndReason;
 
 fn polishing(mode: PolishMode) -> Driver {
-    let mut cfg = Config::new(preset("test"), None, Vec::new());
+    polishing_with(mode, Vec::new())
+}
+
+fn polishing_with(mode: PolishMode, tools: Vec<ToolSpec>) -> Driver {
+    let mut cfg = Config::new(preset("test"), None, tools);
     cfg.preset.capture.polish = mode;
     cfg.polish_rates = Some((13_000_000, 3_000_000));
     Driver::with(cfg)
@@ -198,4 +202,55 @@ fn the_clean_up_sees_the_dictation_only() {
         "{text}"
     );
     assert!(request.params.max_output_tokens <= 2 * 3 + 64);
+}
+
+#[test]
+fn a_tool_call_in_the_clean_up_runs_nothing_and_the_rules_text_is_used() {
+    let now = spec("now", ToolKind::Engine, &[], Concurrency::Parallel);
+    let mut d = polishing_with(PolishMode::Model, vec![now]);
+    let (id, _) = dictated(&mut d, "hello there");
+    assert!(d.last_request().tools.is_empty(), "no tool offered");
+    let outs = d.call_tools(&[("now", "{}")]);
+    assert!(d.runs.is_empty(), "nothing runs");
+    assert!(!outs.iter().any(|o| matches!(o, Output::RunTool { .. })));
+    let logged =
+        d.s.events()
+            .iter()
+            .any(|e| matches!(&e.event, Event::ToolCall(_) | Event::ToolResult(_)));
+    assert!(!logged, "no call is recorded");
+    let (generation, text) = handed(&outs).pop().expect("the rules' text");
+    assert_eq!(text, "Hello there.");
+    answered(
+        &mut d,
+        &id,
+        generation,
+        report(DeliveryOutcome::Inserted, &text),
+    );
+    let done = &deliveries(d.s.events())[0];
+    assert_eq!(done.polish, Some(Polish::RulesFallback));
+    assert_eq!(done.polish_fail, Some(PolishFail::Error));
+}
+
+#[test]
+fn a_clean_up_never_names_the_session() {
+    let mut d = polishing(PolishMode::Model);
+    let (id, _) = dictated(&mut d, "my secret plan");
+    let outs = d.reply("My secret plan.");
+    let (generation, text) = handed(&outs).pop().expect("handed over");
+    answered(
+        &mut d,
+        &id,
+        generation,
+        report(DeliveryOutcome::Inserted, &text),
+    );
+    assert!(harness_log::heuristic_title(d.s.events()).is_empty());
+    d.user("plan the trip to the coast");
+    d.reply("Sure.");
+    let title = d.last_request();
+    assert!(title.tools.is_empty());
+    let text = format!("{:?}", title.messages);
+    assert!(text.contains("plan the trip"), "{text}");
+    assert!(!text.to_lowercase().contains("secret"), "{text}");
+    let heuristic = harness_log::heuristic_title(d.s.events());
+    assert_eq!(heuristic, "plan the trip to the coast");
 }

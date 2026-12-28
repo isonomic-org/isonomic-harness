@@ -6,10 +6,11 @@
 use super::{clip, in_reply, purposes, texts};
 use crate::model::*;
 use harness_core::*;
+use std::collections::BTreeSet;
 
 /// The heuristic title: the first prompt's opening words (at most eight).
 pub fn heuristic_title(events: &[SessionEvent]) -> String {
-    let first = events.iter().find_map(|e| match &e.event {
+    let first = titled_by(events).find_map(|e| match &e.event {
         Event::User(u) => Some(texts(&u.content)),
         _ => None,
     });
@@ -27,13 +28,27 @@ pub fn heuristic_title(events: &[SessionEvent]) -> String {
         .to_owned()
 }
 
+/// The events a title may be taken from: a turn marked fresh (a
+/// dictation's clean-up) holds no prompt of the person's, so none of it
+/// names the session.
+fn titled_by(events: &[SessionEvent]) -> impl Iterator<Item = &SessionEvent> {
+    let fresh: BTreeSet<&TurnId> = events
+        .iter()
+        .filter(|e| matches!(&e.event, Event::TurnStart(t) if t.fresh))
+        .filter_map(|e| e.turn.as_ref())
+        .collect();
+    events
+        .iter()
+        .filter(move |e| e.turn.as_ref().is_none_or(|t| !fresh.contains(t)))
+}
+
 pub(super) fn title_messages(prefix: &[SessionEvent]) -> Vec<Message> {
     let purposes = purposes(prefix);
-    let first_user = prefix.iter().find_map(|e| match &e.event {
+    let first_user = titled_by(prefix).find_map(|e| match &e.event {
         Event::User(u) => Some(texts(&u.content)),
         _ => None,
     });
-    let first_reply = prefix.iter().find_map(|e| match &e.event {
+    let first_reply = titled_by(prefix).find_map(|e| match &e.event {
         Event::Assistant(a) if in_reply(e, &purposes) => Some(texts(&a.content)),
         _ => None,
     });
