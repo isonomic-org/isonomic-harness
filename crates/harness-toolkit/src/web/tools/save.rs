@@ -24,9 +24,7 @@ impl WebTool {
         if url.is_empty() || path.is_empty() {
             return Err(bad_input("save_url needs `url` and `path`."));
         }
-        let parsed = self.kit.with(&cx.session, |s| {
-            screen(url, &s.open.sites, &s.private).map_err(refused_on_web)
-        })?;
+        let parsed = self.kit.screened(&cx.session, url)?;
         let Some(fs) = &self.kit.files else {
             return Err(WebError::new(
                 "kit.unavailable",
@@ -70,13 +68,20 @@ impl WebTool {
         let access = access_on(place.scope(), preview);
         let resolved = Resolved::Save {
             app: cx.app.clone(),
+            chosen: self.kit.chosen(&cx.session, &parsed.url),
             url: parsed.url,
             place,
         };
         Ok((access, resolved))
     }
 
-    pub(super) async fn save(&self, cx: &ToolCtx, url: &str, place: &Place) -> ToolDone {
+    pub(super) async fn save(
+        &self,
+        cx: &ToolCtx,
+        url: &str,
+        chosen: Chosen,
+        place: &Place,
+    ) -> ToolDone {
         let cap = cap(cx);
         let host = parse(url).map(|p| p.host).unwrap_or_default();
         let (sites, admitted) = self.kit.with(&cx.session, |s| {
@@ -88,7 +93,7 @@ impl WebTool {
         }
         let saved = async {
             let at = self.kit.egress.check(&cx.app, url).await?;
-            self.kit.egress.save(&at, &sites, place).await
+            self.kit.egress.save(&at, chosen, &sites, place).await
         };
         let saved = match saved.await {
             Ok(s) => s,

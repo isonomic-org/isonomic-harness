@@ -28,14 +28,15 @@ code and sentence.
 | `Access.adds` | Effects one call has beside its tool's: a page of a signed-in site also reads private data. `Access::narrow` returns them after the narrowed list. Not serialised. |
 | `ToolCtx.approved` | A person allowed this very call; `read_url` then follows the same site only. Not serialised. |
 | `LiveDelta.kind = activity` | A page call's one-line status, before (`Clicking button "Pay" on shop.example`) and after (`…: done`, `…: failed`). Never logged. |
-| `WebKit::with_files`, `WebKit::sites`, `WebOpen`, `BrowserKit::tools_for`, `opened`, `controlled`, `signed_in`, `line`, `saves`, `resite` | How the host builds, opens and feeds the kits. |
+| `WebKit::with_files`, `WebKit::sites`, `WebKit::private_store`, `WebOpen`, `BrowserKit::tools_for`, `opened`, `controlled`, `signed_in`, `line`, `saves`, `resite`, `share_private` | How the host builds, opens and feeds the kits. |
+| `PrivateStore` | The values private results showed, per session: the web kit's, which the host gives to the browser kit, so `page_open` refuses them too. |
 
 ## Engine traits
 
 | Trait | Method | Meaning |
 | --- | --- | --- |
 | `Egress` | `read_with(at, ReadHow)` | Read under a follow mode and the session's site lists; the tools call only this. `read` is kept. |
-| `Egress` | `save(at, sites, to)`, `saves()` | Stream a body into a new file, never leaving one on failure; whether that is built. |
+| `Egress` | `save(at, chosen, sites, to)`, `saves()` | Stream a body into a new file, never leaving one on failure, obeying a site's crawler rules unless the person chose the address; whether that is built. |
 | `SearchProvider` | `search_recent(app, query, max, recent)` | Search with a recency word, saying whether it was applied. |
 | `Surface` | `text`, `console`, `sites`, `hold`, `release`, `held`, `show` | The readable text, the console, the site lists, the person's hold, the window. Each has a default for older backends. |
 | `Surface` | `target`, `act`, `open`, `read` | `Target` carries the frame's site and a held dialog; `Acted.changed` is written by `report::changed`; `View.text` by `browser::text::render`, and `View` carries `dialog`, `loading`, `blocked`, `new_errors`, `frame_sites`. |

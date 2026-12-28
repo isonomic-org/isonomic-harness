@@ -17,7 +17,7 @@ use super::signed::signed_in;
 use super::text::Show;
 use super::{Surface, Target};
 use crate::web::tools::{cap, fail, from_one, text, unresolved};
-use crate::web::{Kept, SiteRules, WebError};
+use crate::web::{Kept, PrivateStore, SiteRules, WebError};
 use harness_core::kits::{kit_spec, KitSpec, BROWSER_SPECS};
 use harness_core::offer::KitMember;
 use harness_core::{future::BoxFuture, BrowserControl, CallId, SessionEvent, SessionId, Value};
@@ -48,12 +48,23 @@ pub(super) struct Shared {
     pub(super) surface: Arc<dyn Surface>,
     pub(super) kept: Kept<Target>,
     sessions: Mutex<BTreeMap<SessionId, Session>>,
+    /// What private results showed: the web kit's store once the host
+    /// shares it, else the kit's own.
+    private: Mutex<Arc<PrivateStore>>,
 }
 
 impl Shared {
     pub(super) fn with<T>(&self, session: &SessionId, f: impl FnOnce(&mut Session) -> T) -> T {
         let mut all = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         f(all.entry(session.clone()).or_default())
+    }
+
+    /// The private values the kit checks addresses against.
+    pub(super) fn private(&self) -> Arc<PrivateStore> {
+        self.private
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 }
 
@@ -76,6 +87,7 @@ impl BrowserKit {
             surface,
             kept: Kept::default(),
             sessions: Mutex::default(),
+            private: Mutex::default(),
         });
         Self { kit }
     }
@@ -149,6 +161,12 @@ impl BrowserKit {
         self.kit.with(session, |s| s.saves = offered);
     }
 
+    /// Check page addresses against `store`, the web kit's private values,
+    /// and teach it the results of calls whose access reads private data.
+    pub fn share_private(&self, store: Arc<PrivateStore>) {
+        *self.kit.private.lock().unwrap_or_else(|e| e.into_inner()) = store;
+    }
+
     /// The surface, for the host's control calls.
     pub fn surface(&self) -> &Arc<dyn Surface> {
         &self.kit.surface
@@ -162,6 +180,7 @@ impl BrowserKit {
             let mut all = self.kit.sessions.lock().unwrap_or_else(|e| e.into_inner());
             all.retain(|s, _| !sessions.contains(s));
         }
+        self.kit.private().forget(sessions);
         self.kit.surface.forget(sessions).await;
     }
 }

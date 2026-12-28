@@ -341,10 +341,11 @@ impl<E: Egress> Egress for FaultyEgress<E> {
     fn save<'a>(
         &'a self,
         at: &'a Checked,
+        chosen: web::Chosen,
         sites: &'a web::SiteRules,
         to: &'a crate::files::Place,
     ) -> BoxFuture<'a, WebResult<web::Saved>> {
-        self.inner.save(at, sites, to)
+        self.inner.save(at, chosen, sites, to)
     }
     fn saves(&self) -> bool {
         self.inner.saves()

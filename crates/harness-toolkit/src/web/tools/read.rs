@@ -60,13 +60,8 @@ impl WebTool {
         // when the call runs, after it is allowed: a lookup made before
         // that would carry a name the model chose out of the machine even
         // for a call the person then denies.
-        let parsed = self.kit.with(&cx.session, |s| {
-            screen(url, &s.open.sites, &s.private).map_err(refused_on_web)
-        })?;
-        let chosen = match self.kit.wrote(&cx.session, &parsed.url) {
-            true => Chosen::Person,
-            false => Chosen::Model,
-        };
+        let parsed = self.kit.screened(&cx.session, url)?;
+        let chosen = self.kit.chosen(&cx.session, &parsed.url);
         let preview = vec![item("Address", parsed.url.as_str())];
         let resolved = Resolved::Read {
             app: cx.app.clone(),
@@ -79,7 +74,10 @@ impl WebTool {
 
     /// The page at `url`: from the cache when the call asks for a later
     /// part or a search in the page and a young copy is kept, else read
-    /// and kept.
+    /// and kept. An approved call follows redirects only on the address's
+    /// site, so it takes no kept page that was redirected: that page may
+    /// have been reached on another site. A change of the site lists
+    /// empties the cache.
     async fn page(
         &self,
         input: &Value,
@@ -88,8 +86,13 @@ impl WebTool {
         chosen: Chosen,
     ) -> Result<(Page, bool), WebError> {
         let later = from_one(input, "part")?.unwrap_or(1) > 1 || find_of(input).is_some();
+        let follow = match cx.approved {
+            true => Follow::SameSite,
+            false => Follow::Any,
+        };
         let (cached, sites) = self.kit.with(&cx.session, |s| {
             let cached = later.then(|| s.cache.get(url, cx.now).cloned()).flatten();
+            let cached = cached.filter(|p| follow == Follow::Any || p.redirects == 0);
             (cached, s.open.sites.clone())
         });
         if let Some(page) = cached {
@@ -106,10 +109,6 @@ impl WebTool {
             ));
         }
         let at = self.kit.egress.check(&cx.app, url).await?;
-        let follow = match cx.approved {
-            true => Follow::SameSite,
-            false => Follow::Any,
-        };
         let how = ReadHow {
             chosen,
             follow,

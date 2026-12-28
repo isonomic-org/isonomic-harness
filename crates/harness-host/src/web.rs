@@ -4,7 +4,8 @@
 //! The web and browser kits in the host (`docs/kits-web.md`): the
 //! services the engine may give through the deprecated `Deps.web`, what a
 //! session's kits are told when it is opened or loaded (its site lists,
-//! whether `page_open` is offered, the values private results showed),
+//! whether `page_open` is offered, the values private results showed,
+//! which the browser kit checks too),
 //! the person's own refused sites, and the names no app's tool may take.
 
 use crate::exec::lock;
@@ -18,7 +19,7 @@ use harness_core::{CallId, DeltaKind, Event, LiveDelta, SessionEvent, SessionId,
 use harness_loop::Output;
 use harness_policy::UserActionToken;
 use harness_preset::Preset;
-use harness_toolkit::browser::Surface;
+use harness_toolkit::browser::{BrowserKit, Surface};
 use harness_toolkit::web::{Egress, SearchProvider, SiteRules, WebKit, WebOpen};
 use std::sync::Arc;
 
@@ -46,6 +47,17 @@ pub struct WebDeps {
 pub(crate) fn kept_name(specs: &[ToolSpec]) -> Option<&str> {
     let kept = |s: &&ToolSpec| SCREEN_NAMES.contains(&s.name.as_str());
     specs.iter().find(kept).map(|s| s.name.as_str())
+}
+
+/// The browser kit checks page addresses against the web kit's private
+/// values: one store, which the web kit is told every logged event of.
+pub(crate) fn share_private(kits: &[Arc<dyn harness_tools::Kit>]) {
+    let any = || kits.iter().filter_map(|k| k.as_any());
+    let web = any().find_map(|a| a.downcast_ref::<WebKit>());
+    let browser = any().find_map(|a| a.downcast_ref::<BrowserKit>());
+    if let (Some(web), Some(browser)) = (web, browser) {
+        browser.share_private(web.private_store().clone());
+    }
 }
 
 impl Inner {

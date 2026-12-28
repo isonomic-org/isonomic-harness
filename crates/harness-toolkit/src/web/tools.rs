@@ -20,6 +20,7 @@ use super::cache::PageCache;
 use super::limit::Window;
 use super::parts::clip;
 use super::secret::{carries_secret, PrivateValues};
+use super::PrivateStore;
 use super::{Chosen, Egress, Kept, Recent, SearchProvider, SiteRules, WebError};
 use super::{DEFAULT_CAP, MIN_CAP};
 use crate::files::{FileSystem, Place};
@@ -242,13 +243,9 @@ pub(crate) struct State {
     said: Vec<String>,
     /// The preset's site lists, before the person's are added.
     base: SiteRules,
-    /// Calls logged with the reads-private effect, whose results are
-    /// learned when they are logged.
-    private_calls: Vec<harness_core::CallId>,
     pub(crate) open: WebOpen,
     pub(crate) cache: PageCache,
     pub(crate) window: Window,
-    pub(crate) private: PrivateValues,
 }
 
 pub(crate) enum Resolved {
@@ -265,6 +262,7 @@ pub(crate) enum Resolved {
     Save {
         app: AppId,
         url: String,
+        chosen: Chosen,
         place: Place,
     },
 }
@@ -277,6 +275,8 @@ pub struct WebKit {
     pub(crate) files: Option<Arc<dyn FileSystem>>,
     pub(crate) grants: Option<Arc<dyn Grants>>,
     state: Mutex<BTreeMap<SessionId, State>>,
+    /// What private results showed, shared with the browser kit.
+    pub(crate) private: Arc<PrivateStore>,
     /// The person's own refused sites.
     person: Mutex<Vec<String>>,
     pub(crate) kept: Kept<Resolved>,
@@ -307,6 +307,7 @@ impl WebKit {
             files,
             grants,
             state: Mutex::default(),
+            private: Arc::default(),
             person: Mutex::default(),
             kept: Kept::default(),
             me: me.clone(),
@@ -351,7 +352,8 @@ impl WebKit {
     }
 
     /// The session was opened or loaded with these settings; the
-    /// person's refused sites are added to its site lists.
+    /// person's refused sites are added to its site lists, and no page is
+    /// kept from before.
     pub fn opened(&self, session: &SessionId, open: WebOpen) {
         let person = self
             .person
@@ -362,15 +364,19 @@ impl WebKit {
             s.base = open.sites.clone();
             s.open = open;
             s.open.sites = s.base.with_denied_lenient(&person);
+            s.cache = PageCache::default();
         });
     }
 
     /// The person's refused sites are now `deny`, for every session from
-    /// its next call. A bad pattern is dropped; the host checks them first.
+    /// its next call; the pages kept for later parts go, since a hop of
+    /// one may be refused now. A bad pattern is dropped; the host checks
+    /// them first.
     pub fn set_person_deny(&self, deny: Vec<String>) {
         let mut all = self.all();
         for s in all.values_mut() {
             s.open.sites = s.base.with_denied_lenient(&deny);
+            s.cache = PageCache::default();
         }
         *self.person.lock().unwrap_or_else(|e| e.into_inner()) = deny;
     }
@@ -381,6 +387,14 @@ impl WebKit {
         all.get(session)
             .map(|s| s.open.sites.clone())
             .unwrap_or_default()
+    }
+
+    /// Rules 1.x, 1.9, 3.x and 12.x on an address of `session`, in the
+    /// web kit's sentences.
+    pub(crate) fn screened(&self, session: &SessionId, url: &str) -> Result<Parsed, WebError> {
+        let sites = self.sites(session);
+        let checked = self.private.with(session, |p| screen(url, &sites, p));
+        checked.map_err(refused_on_web)
     }
 
     /// The person wrote `text` in a message of `session`: the addresses
@@ -411,42 +425,38 @@ impl WebKit {
             .is_some_and(|s| s.said.contains(&parsed.url))
     }
 
+    /// Who chose an address of `session`: the person when they wrote it in
+    /// a message, else the model.
+    pub(crate) fn chosen(&self, session: &SessionId, url: &str) -> Chosen {
+        match self.wrote(session, url) {
+            true => Chosen::Person,
+            false => Chosen::Model,
+        }
+    }
+
     /// A tool result with private data was logged: learn its long values,
     /// which are then never sent in an address.
     pub fn saw_private(&self, session: &SessionId, text: &str) {
-        self.with(session, |s| s.private.learn(text));
+        self.private.learn(session, text);
     }
 
-    /// An event of `session` was logged, or read back on load: a result of
-    /// a call that reads private data teaches its long values.
+    /// An event of `session` was logged: a result of a call that reads
+    /// private data, by its tool or by its access, teaches its long values.
     pub fn logged(&self, session: &SessionId, e: &harness_core::SessionEvent) {
-        use harness_core::{Block, Effect, Event};
-        match &e.event {
-            Event::ToolCall(c) if c.effects.contains(&Effect::ReadsPrivateData) => {
-                self.with(session, |s| {
-                    s.private_calls.push(c.call.clone());
-                    let over = s.private_calls.len().saturating_sub(SAID);
-                    s.private_calls.drain(..over);
-                });
-            }
-            Event::ToolResult(r) => self.with(session, |s| {
-                if let Some(i) = s.private_calls.iter().position(|c| *c == r.call) {
-                    s.private_calls.remove(i);
-                    for b in &r.content {
-                        if let Block::Text { text } = b {
-                            s.private.learn(text);
-                        }
-                    }
-                }
-            }),
-            _ => {}
-        }
+        self.private.logged(session, e);
+    }
+
+    /// The store of what private results showed, which the host gives to
+    /// the browser kit.
+    pub fn private_store(&self) -> &Arc<PrivateStore> {
+        &self.private
     }
 
     /// These sessions were purged: what they wrote, read, learned and
     /// resolved goes.
     pub fn forget(&self, sessions: &[SessionId]) {
         self.all().retain(|s, _| !sessions.contains(s));
+        self.private.forget(sessions);
         self.kept.forget(sessions);
     }
 }
@@ -499,9 +509,12 @@ impl Tool for WebTool {
                     upgraded,
                 }) if app == cx.app => self.read(input, cx, &url, chosen, upgraded).await,
                 Some(Resolved::Search { query, recent }) => self.search(cx, &query, recent).await,
-                Some(Resolved::Save { app, url, place }) if app == cx.app => {
-                    self.save(cx, &url, &place).await
-                }
+                Some(Resolved::Save {
+                    app,
+                    url,
+                    chosen,
+                    place,
+                }) if app == cx.app => self.save(cx, &url, chosen, &place).await,
                 _ => return unresolved(),
             };
             ToolOutput::Done(done)

@@ -7,7 +7,7 @@
 use super::{app, check, wait, Bench};
 use crate::files::{resolve, FileSystem, Place};
 use crate::suite::{ctx, run_tool, text_of, Row};
-use crate::web::{Egress, SiteRules, WebKit};
+use crate::web::{Chosen, Egress, SiteRules, WebKit};
 use harness_core::kits::web_errors as code;
 use harness_core::Value;
 use std::sync::Arc;
@@ -82,7 +82,8 @@ fn other_site<B: Bench + 'static>(web: &Arc<B>) -> Option<&'static str> {
         true,
     );
     let at = check(&**web, "https://files.example/r").expect("public");
-    let e = wait(web.save(&at, &SiteRules::default(), &place)).expect_err("another site");
+    let e = wait(web.save(&at, Chosen::Model, &SiteRules::default(), &place))
+        .expect_err("another site");
     assert_eq!(e.code, code::REDIRECTED);
     assert_eq!(web.saved(&place.folder, &place.path), None);
     None
@@ -94,7 +95,8 @@ fn failed<B: Bench + 'static>(web: &Arc<B>) -> Option<&'static str> {
     };
     web.status("https://files.example/gone.pdf", 500);
     let at = check(&**web, "https://files.example/gone.pdf").expect("public");
-    let e = wait(web.save(&at, &SiteRules::default(), &place)).expect_err("a failure");
+    let e =
+        wait(web.save(&at, Chosen::Model, &SiteRules::default(), &place)).expect_err("a failure");
     assert_eq!(e.code, code::FAILED);
     assert_eq!(web.saved(&place.folder, &place.path), None);
     None

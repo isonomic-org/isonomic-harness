@@ -57,11 +57,21 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
         kits.push(SkillsKit::new(store.clone()));
     }
     kits.extend(deps.kits.iter().cloned());
+    crate::web::share_private(&kits);
     kits
 }
 
+/// `Err` for the first name two kits share, or with the text of the first
+/// bad pattern of the person's refused sites: one is never dropped, which
+/// would let its site through.
+#[allow(deprecated)]
+pub(crate) fn check(deps: &Deps, kits: &[Arc<dyn Kit>]) -> Result<(), String> {
+    names_free(kits)?;
+    harness_core::kits::sites::check_sites(&deps.web.deny, "deny")
+}
+
 /// `Err("kit name taken: <name>")` for the first name two kits share.
-pub(crate) fn names_free(kits: &[Arc<dyn Kit>]) -> Result<(), String> {
+fn names_free(kits: &[Arc<dyn Kit>]) -> Result<(), String> {
     for (i, k) in kits.iter().enumerate() {
         if kits[..i].iter().any(|o| o.name() == k.name()) {
             return Err(format!("kit name taken: {}", k.name()));

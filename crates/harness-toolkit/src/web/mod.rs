@@ -14,6 +14,7 @@ mod fake;
 mod kept;
 pub mod limit;
 pub mod parts;
+pub mod private;
 pub mod secret;
 pub mod sites;
 pub mod text;
@@ -21,6 +22,7 @@ pub(crate) mod tools;
 
 pub use fake::{FakeEgress, FakeSearch, PUBLIC};
 pub(crate) use kept::Kept;
+pub use private::PrivateStore;
 pub use sites::SiteRules;
 pub use tools::{web_grants, WebKit, WebOpen, WebTool, MAX_QUERY, MAX_RESULTS};
 
@@ -199,15 +201,17 @@ pub trait Egress: Send + Sync {
 
     /// Fetch a checked address under the request rules, in
     /// [`Follow::SameSite`] mode, and write the body to a new file at `to`.
-    /// At most [`MAX_SAVE`] bytes and [`SAVE_MS`]; on any failure no file
-    /// is left.
+    /// A site's crawler rules are obeyed as for a read: unless the person
+    /// chose the address. At most [`MAX_SAVE`] bytes and [`SAVE_MS`]; on
+    /// any failure no file is left.
     fn save<'a>(
         &'a self,
         at: &'a Checked,
+        chosen: Chosen,
         sites: &'a SiteRules,
         to: &'a crate::files::Place,
     ) -> BoxFuture<'a, WebResult<Saved>> {
-        let _ = (at, sites, to);
+        let _ = (at, chosen, sites, to);
         Box::pin(async {
             Err(WebError::new(
                 web_errors::FAILED,

@@ -86,7 +86,15 @@ shows the address, folder, file name and the 50 MB limit, and offers
   credential-named parameter holding a value the session read as private
   data, is `web.secret_in_address`; the refused text is in no error,
   card or log field. Address lines hide credential-named values as
-  `<hidden>`.
+  `<hidden>`. A result reads private data when its tool says so or its
+  access adds it (a page of a site the person signed in to); the web and
+  browser kits share one store of those values, so `read_url`,
+  `save_url`, `page_open` and `web_search` refuse the same ones. On
+  load, every page call after a sign-in counts, since the log does not
+  hold what a call's access added.
+- A site pattern with letters outside a to z is kept in its `xn--` form,
+  as hosts are compared; a letter whose form is not certain (one the name
+  mapping changes, a mark, an upper-case one) is refused, never guessed.
 
 ### Reading
 
@@ -98,6 +106,10 @@ shows the address, folder, file name and the 50 MB limit, and offers
 - **Redirects**: at most five. A call the person allowed follows the same
   site only (`web.redirected` names the other site, which is never
   reached); a loop, a missing target or a sixth hop is `web.failed`.
+  Such a call takes no kept page that was redirected, and a change of the
+  site lists empties the kept pages.
+- **Saving** obeys a site's crawler rules as reading does: unless the
+  person wrote the address.
 - **Readable text** (the service's): headings, lists, links with whole
   addresses, tables and code marked as text; scripts, styles, frames and
   hidden elements left out. Only text hidden by an inline style or an

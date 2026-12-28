@@ -6,7 +6,7 @@
 //! least two labels: `example.org` covers that host and every name under
 //! it, `*.example.org` only the names under it. Pure functions over text.
 
-use harness_core::kits::sites::check_sites;
+use harness_core::kits::sites::{ascii_site, check_sites};
 pub use harness_core::kits::sites::{MAX_PATTERN, MAX_PATTERNS};
 
 /// The site lists of one session: the preset's allow and deny lists and
@@ -17,9 +17,11 @@ pub struct SiteRules {
     deny: Vec<String>,
 }
 
-/// Check one list: `Err` names the first bad pattern.
+/// Check one list: `Err` names the first bad pattern. Kept in ASCII form,
+/// as `parse` gives hosts.
 fn checked(list: &[String], which: &str) -> Result<Vec<String>, String> {
-    check_sites(list, which).map(|()| list.to_vec())
+    check_sites(list, which)?;
+    Ok(list.iter().filter_map(|p| ascii_site(p)).collect())
 }
 
 impl SiteRules {
@@ -131,5 +133,20 @@ mod tests {
         assert!(!star.refuses("a.example.org"));
         let person = SiteRules::default().with_denied_lenient(&list(&["com", "x.example"]));
         assert!(person.refuses("x.example") && !person.refuses("com.example"));
+    }
+
+    #[test]
+    fn a_name_with_other_letters_matches_its_ascii_form() {
+        let rules = SiteRules::new(&[], &list(&["bücher.example"])).unwrap();
+        assert!(rules.refuses("xn--bcher-kva.example"));
+        assert!(rules.refuses("shop.xn--bcher-kva.example"));
+        assert!(!rules.refuses("bcher.example"));
+        let only = SiteRules::new(&list(&["*.bücher.example"]), &[]).unwrap();
+        assert!(!only.refuses("a.xn--bcher-kva.example"));
+        assert!(only.refuses("xn--bcher-kva.example"));
+        // A letter whose form is not certain is refused, never guessed.
+        assert!(SiteRules::new(&[], &list(&["straße.example"])).is_err());
+        let lenient = SiteRules::default().with_denied_lenient(&list(&["straße.example"]));
+        assert!(!lenient.any());
     }
 }

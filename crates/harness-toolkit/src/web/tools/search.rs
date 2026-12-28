@@ -85,9 +85,7 @@ impl WebTool {
                     .ok_or_else(|| bad_input("recent is day, week, month or year."))?,
             ),
         };
-        let secret = self
-            .kit
-            .with(&cx.session, |s| carries_secret(query, &s.private));
+        let secret = (self.kit.private).with(&cx.session, |p| carries_secret(query, p));
         if secret {
             return Err(WebError::new(
                 web_errors::SECRET_IN_ADDRESS,

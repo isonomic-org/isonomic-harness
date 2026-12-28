@@ -11,7 +11,6 @@ use crate::browser::report::activity;
 use crate::browser::text::Show;
 use crate::browser::{Action, KEYS, MAX_TYPED};
 use crate::web::address::is_web;
-use crate::web::secret::PrivateValues;
 use crate::web::tools::{bad_input, from_one, item, screen, text, web_access, Refused};
 use crate::web::WebError;
 use harness_core::access::{Access, Scope};
@@ -119,11 +118,15 @@ impl Shared {
         found.map(|p| p.site).unwrap_or_default()
     }
 
-    /// `reads_private_data` when any of `sites` is signed in.
-    fn adds(&self, session: &SessionId, sites: &[&str]) -> Vec<Effect> {
-        let signed = self.with(session, |s| sites.iter().any(|x| s.signed.contains(*x)));
+    /// `reads_private_data` when any of `sites` is signed in; the call's
+    /// result then teaches the private values.
+    fn adds(&self, cx: &ToolCtx, sites: &[&str]) -> Vec<Effect> {
+        let signed = self.with(&cx.session, |s| sites.iter().any(|x| s.signed.contains(*x)));
         match signed {
-            true => vec![Effect::ReadsPrivateData],
+            true => {
+                self.private().reads_private(&cx.session, &cx.call);
+                vec![Effect::ReadsPrivateData]
+            }
             false => Vec::new(),
         }
     }
@@ -154,14 +157,16 @@ impl PageTool {
                     return Err(bad_input("Only web addresses (https) can be opened."));
                 }
                 let sites = kit.with(session, |s| s.sites.clone());
-                let parsed = screen(url, &sites, &PrivateValues::default()).map_err(refused)?;
+                let private = kit.private();
+                let parsed = private.with(session, |p| screen(url, &sites, p));
+                let parsed = parsed.map_err(refused)?;
                 let site = crate::web::address::last_two_labels(&parsed.host);
                 let mut preview = vec![item("Address", parsed.url)];
                 if let Some(Value::String(page)) = input.get("page") {
                     preview.push(item("In page", page.trim()));
                 }
                 let mut access = web_access("pages", preview);
-                access.adds = kit.adds(session, &[&site]);
+                access.adds = kit.adds(cx, &[&site]);
                 kit.keep_line(cx, activity("page_open", None, "", &site));
                 Ok(access)
             }
@@ -209,7 +214,7 @@ impl PageTool {
                     confined: false,
                     effects: None,
                     also: Vec::new(),
-                    adds: kit.adds(session, &sites),
+                    adds: kit.adds(cx, &sites),
                 };
                 let line = activity("page_act", Some(a.action), &target.label, &target.site);
                 kit.keep_line(cx, line);
@@ -236,7 +241,7 @@ impl PageTool {
                 let names: Vec<&str> = sites.iter().map(String::as_str).collect();
                 let mut access = web_access("pages", vec![item("Page", page)]);
                 if tool == "page_read" {
-                    access.adds = kit.adds(session, &names);
+                    access.adds = kit.adds(cx, &names);
                 }
                 kit.keep_line(cx, activity(tool, None, label, &site));
                 Ok(access)

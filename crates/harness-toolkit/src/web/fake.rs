@@ -318,9 +318,15 @@ impl Web {
         answer
     }
 
-    fn save(&mut self, at: &Checked, sites: &SiteRules, to: &Place) -> WebResult<Saved> {
+    fn save(
+        &mut self,
+        at: &Checked,
+        chosen: Chosen,
+        sites: &SiteRules,
+        to: &Place,
+    ) -> WebResult<Saved> {
         let how = ReadHow {
-            chosen: Chosen::Model,
+            chosen,
             follow: Follow::SameSite,
             sites,
         };
@@ -455,10 +461,11 @@ impl Egress for FakeEgress {
     fn save<'a>(
         &'a self,
         at: &'a Checked,
+        chosen: Chosen,
         sites: &'a SiteRules,
         to: &'a Place,
     ) -> BoxFuture<'a, WebResult<Saved>> {
-        ready(self.web().save(at, sites, to))
+        ready(self.web().save(at, chosen, sites, to))
     }
 
     fn saves(&self) -> bool {

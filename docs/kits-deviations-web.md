@@ -26,9 +26,6 @@ browser round (`kits-web.md`, `kits-browser.md`).
 69. **The save card's limit reads `50 MiB`**, the unit the limit is
     counted in.
 70. **A port is an `Option<u16>`** in the parsed address, absent for 443.
-71. **`page_open`'s secret check knows no private values.** The browser
-    kit does not learn what the web kit learned from private results, so
-    only the shapes of keys and tokens are refused in a page address.
 72. **The fake's subsets.** `ScriptedSurface` does not cut frames at 8
     frames, 200 lines or 8 levels and has no leave-page dialog; an engine
     covers those rules.
@@ -68,3 +65,20 @@ browser round (`kits-web.md`, `kits-browser.md`).
 82. **The schema revisions moved.** `docs/schema.md` was at the size
     limit; revisions 2 to 8 are in `docs/schema-revisions.md`, and the
     host's web and browser calls in `docs/host-api-web.md`.
+83. **Entry 71 is withdrawn.** `page_open` checks the web kit's private
+    values: the host gives the browser kit the web kit's `PrivateStore`
+    (`WebKit::private_store`, `BrowserKit::share_private`).
+84. **What a page call's access added is not logged**, so on load every
+    `page_open`, `page_read` and `page_act` result after the person
+    signed in to a site teaches its values. While a session runs, only
+    calls whose access added the effect do.
+85. **`Egress::save` takes who chose the address** (`save(at, chosen,
+    sites, to)`), so it obeys crawler rules as `read_url` does (rule 8.5).
+86. **Site patterns with other letters.** `ascii_site` in
+    `harness_core::kits::sites` gives a pattern's `xn--` form, with an
+    in-house punycode encoder; only letters whose form is certain are
+    taken. The host refuses to start with a bad pattern in
+    `WebDeps.deny`.
+87. **The kept pages** are not keyed by follow mode: an approved call
+    takes no redirected kept page, and the site lists changing empties
+    them.

@@ -232,3 +232,80 @@ fn save_url_asks_every_time_and_denied_sends_nothing() {
     }
     assert_eq!(r.web.lookups().len(), lookups);
 }
+
+// Rule 8.5: save_url obeys a site's crawler rules like read_url, unless
+// the person chose the address.
+#[test]
+fn save_url_obeys_crawler_rules_unless_the_person_chose() {
+    let r = rig_with(false, "", true);
+    r.m.grants.issue(folder_grant(Effect::ModifiesData));
+    let s = r.create("supervised");
+    let url = "https://files.example/report.pdf";
+    r.web.serve_raw(url, Some("application/pdf"), 1000, true);
+    r.web.disallow(url);
+    let save = |path: &str| format!("{{\"url\":\"{url}\",\"path\":\"Design/{path}\"}}");
+    let first = save("a.pdf");
+    r.turn(&s, "Save the report.", &[("save_url", &first)]);
+    r.allow(&s, Some(Remember::Once));
+    let done = r.results(&s).pop().expect("a result");
+    assert_eq!(
+        code(&done),
+        Some(harness_core::kits::web_errors::DISALLOWED)
+    );
+    let second = save("b.pdf");
+    r.turn(&s, &format!("Save {url} please."), &[("save_url", &second)]);
+    r.allow(&s, Some(Remember::Once));
+    let done = r.results(&s).pop().expect("a result");
+    assert_eq!(done.outcome, ToolOutcome::Ok, "{done:?}");
+    assert_eq!(r.files.size("f1", "b.pdf"), Some(1000));
+}
+
+/// A page of `a.example` that redirects to a long page of `b.example`,
+/// read once without asking: its later parts are kept.
+fn long_redirected_read(r: &Rig, s: &SessionId) {
+    let long: String = (0..4000)
+        .map(|i| format!("Line {i} of the page.\n"))
+        .collect();
+    r.web.redirect("https://a.example/x", "https://b.example/y");
+    r.web.serve("https://b.example/y", "B", &long);
+    r.turn(
+        s,
+        "Read it.",
+        &[("read_url", "{\"url\":\"https://a.example/x\"}")],
+    );
+    let first = r.results(s).pop().expect("a result");
+    assert_eq!(first.outcome, ToolOutcome::Ok, "{first:?}");
+    assert!(text(&first).contains("Part 1 of"), "{}", text(&first));
+}
+
+const PART_2: (&str, &str) = ("read_url", "{\"url\":\"https://a.example/x\",\"part\":2}");
+
+// Rule 5: an approved later part is not served from a page an earlier,
+// unapproved read reached on another site.
+#[test]
+fn an_approved_part_does_not_take_a_page_reached_on_another_site() {
+    let r = rig(false);
+    let s = r.create("supervised");
+    long_redirected_read(&r, &s);
+    both_flags(&r, &s);
+    r.turn(&s, "Next part.", &[PART_2]);
+    r.allow(&s, Some(Remember::Once));
+    let done = r.results(&s).pop().expect("a result");
+    assert_eq!(code(&done), Some("web.redirected"), "{done:?}");
+}
+
+// A later part is not served from a page whose site was refused since.
+#[test]
+fn a_later_part_is_not_served_once_its_site_is_refused() {
+    let r = rig(false);
+    let s = r.create("supervised");
+    long_redirected_read(&r, &s);
+    let token =
+        r.m.action_token(&r.shell, &s, harness_host::user_actions::Target::WebDeny);
+    let deny = vec!["b.example".to_owned()];
+    let set = r.m.host.set_web_deny(&r.shell, &s, deny, &token);
+    r.m.block_on(set).unwrap();
+    r.turn(&s, "Next part.", &[PART_2]);
+    let done = r.results(&s).pop().expect("a result");
+    assert_eq!(code(&done), Some("web.site_blocked"), "{done:?}");
+}
