@@ -108,6 +108,11 @@ impl Screen {
     pub(crate) fn forget(&self, ids: &[SessionId]) {
         lock(&self.held).retain(|id, _| !ids.contains(id));
     }
+
+    /// Drop the held glances older than 120 s, used or not.
+    pub(crate) fn expire(&self, now: Millis) {
+        lock(&self.held).retain(|_, h| now.saturating_sub(h.at) <= HELD_MS);
+    }
 }
 
 /// The caller is the session's owner: the shell, or the session's own app
@@ -303,5 +308,32 @@ impl Host {
             }
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemoryHost;
+    use harness_senses::screen::fake::ScriptedDesktop;
+
+    #[test]
+    fn a_held_glance_never_used_is_dropped_after_120_s() {
+        // T-LIV-09-4
+        let desk = Arc::new(ScriptedDesktop::new());
+        let m = MemoryHost::builder().desktop(desk).build();
+        let inner = m.host.0.clone();
+        let screen = inner.screen.clone().unwrap();
+        let id = SessionId::new("ses_1");
+        let held = Held {
+            glance: Glance::default(),
+            redacted: 0,
+            at: inner.now(),
+        };
+        lock(&screen.held).insert(id.clone(), held);
+        m.advance(HELD_MS);
+        assert!(lock(&screen.held).contains_key(&id));
+        m.advance(1_000);
+        assert!(lock(&screen.held).is_empty());
     }
 }

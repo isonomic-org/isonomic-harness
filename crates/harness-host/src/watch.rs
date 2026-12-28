@@ -206,6 +206,10 @@ impl Inner {
                 .chain(st.wakes.keys().cloned())
                 .collect()
         };
+        // A held glance goes after 120 s even when no input uses it.
+        if let Some(screen) = &self.screen {
+            screen.expire(now);
+        }
         for s in &slots {
             self.tick_captures(s);
             if s.failed.load(SeqCst) || !lock(&s.lp).running() {
