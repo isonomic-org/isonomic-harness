@@ -37,6 +37,8 @@ fn with_report(b: &Bench, s: &SessionId, text: &str) -> Input {
                 media_type: "text/plain".into(),
                 bytes: text.len() as u64,
                 text: Some(text.into()),
+                width: None,
+                height: None,
             }),
         ],
         client_ref: None,

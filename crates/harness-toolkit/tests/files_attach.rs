@@ -15,6 +15,8 @@ fn report(text: &str) -> Block {
         media_type: "text/plain".into(),
         bytes: text.len() as u64,
         text: Some(text.into()),
+        width: None,
+        height: None,
     })
 }
 

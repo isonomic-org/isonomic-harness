@@ -59,6 +59,8 @@ pub fn record() -> Vec<SessionEvent> {
                 media_type: "text/plain".into(),
                 bytes: 10_000,
                 text: Some(body.clone()),
+                width: None,
+                height: None,
             }),
         ],
     );

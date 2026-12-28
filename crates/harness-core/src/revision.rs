@@ -33,6 +33,7 @@ impl Revised for Event {
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
             Event::ApprovalRequest(p) => p.revision(),
+            Event::User(u) if u.content.iter().any(sized_picture) => 11,
             Event::SessionStart(p) if p.flags.is_some() || p.depth > 0 => 10,
             Event::SessionStart(p) if p.memory_off => 9,
             Event::SessionStatus(p) if p.mode.is_some() => 10,
@@ -70,6 +71,11 @@ impl Revised for Event {
             _ => 1,
         }
     }
+}
+
+/// An attachment with a size in pixels (revision 11).
+fn sized_picture(b: &crate::Block) -> bool {
+    matches!(b, crate::Block::Attachment(a) if a.width.is_some() || a.height.is_some())
 }
 
 impl Revised for Compacted {
