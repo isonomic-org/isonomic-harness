@@ -28,7 +28,9 @@ impl Session {
         // A step that asks again after an overflow, and the wrap-up, are
         // not held to the step limit.
         let mut limits = self.cfg.limits;
-        if t.recover || t.free_step || t.wrap_up.is_some() {
+        if t.wrap_up.is_some() {
+            limits = self.grace_limits();
+        } else if t.recover || t.free_step {
             limits.steps = None;
         }
         if let Some(hit) = t.meter.check(&limits, self.now) {
@@ -141,6 +143,11 @@ impl Session {
     pub(crate) fn reply_start(&self) -> StepStart {
         let last = self.view.last_tools().map(<[ToolSpec]>::to_vec);
         let offered = &self.offered_tools();
+        // A helper's grace step offers no tool.
+        let offered = match self.wrapping_up() && self.helper() {
+            true => &Vec::new(),
+            false => offered,
+        };
         let tools = match last {
             Some(prev) if &prev == offered => None,
             None if offered.is_empty() => None,
@@ -152,7 +159,11 @@ impl Session {
         }
         if self.wrapping_up() {
             params.reasoning = Reasoning::Off;
-            params.max_output_tokens = params.max_output_tokens.min(runtime::WRAP_UP_TOKENS);
+            let most = match self.helper() {
+                true => crate::wrap_up::GRACE_TOKENS,
+                false => runtime::WRAP_UP_TOKENS,
+            };
+            params.max_output_tokens = params.max_output_tokens.min(most);
         }
         StepStart {
             purpose: Purpose::Reply,

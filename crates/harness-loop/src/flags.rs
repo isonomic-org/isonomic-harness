@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Flags from events other than results: what enters a session without a
-//! tool call. A turn a capture started holds what was heard, which is
+//! tool call. A helper starts with the flags its start names. A turn a
+//! capture started holds what was heard, which is
 //! both private and from outside. Flags are never cleared.
 
 use harness_core::Event;
@@ -10,6 +11,12 @@ use harness_policy::Flags;
 
 /// Set the flags `event` raises on its own.
 pub(crate) fn from_event(flags: &mut Flags, event: &Event) {
+    // A helper starts with its parent's flags.
+    if let Event::SessionStart(s) = event {
+        let start = s.flags.unwrap_or_default();
+        flags.private |= start.private;
+        flags.untrusted |= start.untrusted;
+    }
     if let Event::TurnStart(t) = event {
         if harness_log::history::outside::is_capture(&t.cause) {
             flags.private = true;

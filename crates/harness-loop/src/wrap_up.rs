@@ -6,6 +6,13 @@
 //! preset with `limits.wrap_up` gives such a turn one more short reply
 //! that may call no tool: a notice in the log asks for it, and the turn
 //! then ends with its step budget, however that reply went.
+//!
+//! A helper gets it always, at its step or wall limit (its grace step,
+//! AGT-06.4): the notice tells it to report, and the request offers no
+//! tool and at most [`GRACE_TOKENS`] of output.
+
+/// The most output tokens of a helper's grace step.
+pub(crate) const GRACE_TOKENS: u32 = 1024;
 
 use crate::machine::{Session, Step};
 use crate::*;
@@ -19,6 +26,11 @@ impl Session {
         let Some(t) = self.turn.as_ref() else {
             return false;
         };
+        if self.helper() {
+            return t.wrap_up.is_none()
+                && matches!(hit.kind, BudgetKind::Steps | BudgetKind::WallTime)
+                && t.meter.check(&self.grace_limits(), self.now).is_none();
+        }
         let others = Limits {
             steps: None,
             ..self.cfg.limits
@@ -28,6 +40,22 @@ impl Session {
             && t.wrap_up.is_none()
             && t.steps > 0
             && t.meter.check(&others, self.now).is_none()
+    }
+
+    /// A helper: its step and wall limits end in a grace step (AGT-06.4).
+    pub(crate) fn helper(&self) -> bool {
+        self.cfg.preset.class == SessionClass::Delegated
+    }
+
+    /// The limits a wrap-up reply is held to: not the step limit, and in
+    /// a helper not the wall time either.
+    pub(crate) fn grace_limits(&self) -> Limits {
+        let helper = self.helper();
+        Limits {
+            steps: None,
+            wall_ms: self.cfg.limits.wall_ms.filter(|_| !helper),
+            ..self.cfg.limits
+        }
     }
 
     /// Writes the notice and marks the turn: the next reply step is its
@@ -44,7 +72,10 @@ impl Session {
                 origin: SystemOrigin::Notice,
                 memory: Vec::new(),
                 memory_policy: None,
-                text: runtime::WRAP_UP_NOTICE.into(),
+                text: match self.helper() {
+                    true => crate::notice::OUT_OF_ROOM.into(),
+                    false => runtime::WRAP_UP_NOTICE.into(),
+                },
                 context: None,
             }),
         );
