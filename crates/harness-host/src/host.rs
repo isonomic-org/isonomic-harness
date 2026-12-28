@@ -225,6 +225,7 @@ impl Host {
             notices: Default::default(),
             kits,
         });
+        crate::screen::gate_recall(&inner);
         crate::process_feed::Live::start(&inner);
         let watch = Arc::downgrade(&inner);
         let sleep_ms = inner.cfg.watchdog_ms.max(1);

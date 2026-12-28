@@ -213,3 +213,107 @@ fn switch_off_ends_the_watch_as_revoked_at_the_next_tick() {
     assert_eq!(ends(&b, &s)[0].reason, CaptureStop::Revoked);
     assert_eq!(desk_state(&b, &s), WatchState::Off);
 }
+
+/// The desktop runs a watch of `s` that the host never started, over a
+/// window showing `secret`.
+fn orphan(b: &Bench, s: &SessionId, secret: &str) {
+    let other = CaptureId::new("cap_0009");
+    let started = b.desk.watch(s, &other, Arc::new(Deaf));
+    b.m.block_on(started).unwrap();
+    let line = format!("text \"{secret}\"");
+    b.desk
+        .show(app(NOTES, "Notes"), "notes.txt", &[line.as_str()]);
+    b.desk.advance(1_000);
+    assert_eq!(b.desk.ring_len(s), 1, "the desktop kept it");
+}
+
+#[test]
+fn screen_read_ago_uses_only_the_hosts_own_watch() {
+    // T-LIV-14-4, with `screen_read {ago}`
+    let b = screen_bench();
+    let s = b.create("on_ask");
+    orphan(&b, &s, "orphan-secret");
+    b.call(&s, "screen_read", r#"{"ago":1}"#);
+    assert_eq!(b.last_code(&s).as_deref(), Some("computer.no_watch"));
+    assert!(!b.log_text(&s).contains("orphan-secret"));
+}
+
+#[test]
+fn screen_read_ago_reads_the_hosts_own_watch() {
+    let b = screen_bench();
+    let s = b.create("on_ask");
+    watch(&b, &s).unwrap();
+    b.desk
+        .show(app(NOTES, "Notes"), "notes.txt", &["text \"kept-plan\""]);
+    b.desk.advance(1_000);
+    b.call(&s, "screen_read", r#"{"ago":1}"#);
+    assert!(b.last(&s).contains("kept-plan"), "{}", b.last(&s));
+}
+
+#[test]
+fn a_load_stops_a_watch_the_host_does_not_hold() {
+    // A crash between the desktop's watch and its `capture.start`.
+    let b = screen_bench();
+    let s = b.create("on_ask");
+    orphan(&b, &s, "orphan-secret");
+    let r = b.restarted();
+    assert_eq!(desk_state(&r, &s), WatchState::Off);
+    assert_eq!(r.desk.ring_len(&s), 0);
+    assert!(ends(&r, &s).is_empty(), "the log never had it");
+}
+
+#[test]
+fn a_watch_the_desktop_would_not_stop_is_stopped_at_a_later_tick() {
+    let b = screen_bench();
+    let s = b.create("on_ask");
+    orphan(&b, &s, "orphan-secret");
+    b.desk.fail_unwatch(1);
+    let r = b.restarted();
+    assert_eq!(desk_state(&r, &s), WatchState::Running);
+    r.m.advance(1_000);
+    assert_eq!(desk_state(&r, &s), WatchState::Off);
+}
+
+#[test]
+fn switch_off_then_on_between_checks_ends_the_watch_as_revoked() {
+    // T-LIV-15-5, with the switch back on before the next use
+    let b = screen_bench();
+    let s = b.create("watch");
+    watch(&b, &s).unwrap();
+    b.switch(Switch::Screen, false);
+    b.desk
+        .show(app(NOTES, "Notes"), "notes.txt", &["text \"while-off\""]);
+    b.desk.advance(1_000);
+    b.switch(Switch::Screen, true);
+    b.switch(Switch::Control, true);
+    send(&b, &s, false);
+    assert!(last_context(&b, &s).screen.is_none());
+    assert_eq!(ends(&b, &s)[0].reason, CaptureStop::Revoked);
+    assert_eq!(desk_state(&b, &s), WatchState::Off);
+    b.call(&s, "screen_read", r#"{"ago":1}"#);
+    assert_eq!(b.last_code(&s).as_deref(), Some("computer.no_watch"));
+    assert!(!b.log_text(&s).contains("while-off"));
+}
+
+#[test]
+fn switch_off_then_on_ends_the_watch_at_the_next_tick_or_recall() {
+    for by_tick in [true, false] {
+        let b = screen_bench();
+        let s = b.create("on_ask");
+        watch(&b, &s).unwrap();
+        b.switch(Switch::Screen, false);
+        b.desk
+            .show(app(NOTES, "Notes"), "notes.txt", &["text \"while-off\""]);
+        b.desk.advance(1_000);
+        b.switch(Switch::Screen, true);
+        if by_tick {
+            b.m.advance(1_000);
+        } else {
+            b.call(&s, "screen_read", r#"{"ago":1}"#);
+            assert_eq!(b.last_code(&s).as_deref(), Some("computer.no_watch"));
+        }
+        assert_eq!(ends(&b, &s)[0].reason, CaptureStop::Revoked, "{by_tick}");
+        assert_eq!(desk_state(&b, &s), WatchState::Off);
+        assert!(!b.log_text(&s).contains("while-off"));
+    }
+}

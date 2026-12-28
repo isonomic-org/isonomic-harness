@@ -17,8 +17,7 @@ use harness_core::*;
 use harness_senses::screen::{ComputerKit, Desktop};
 use harness_senses::watch::glance::{GLANCE_DEADLINE_MS, HELD_MS};
 use harness_senses::watch::{
-    decide, note_for, prepare, screen_cap, Ask, Decision, Glance, GlanceAsk, GlanceFailure,
-    WatchState, TIMEOUT,
+    decide, note_for, prepare, screen_cap, Ask, Decision, Glance, GlanceAsk, GlanceFailure, TIMEOUT,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -33,6 +32,15 @@ struct Held {
     at: Millis,
 }
 
+/// A screen watch of the host's own.
+pub(crate) struct Watch {
+    /// Its capture.
+    pub(crate) capture: CaptureId,
+    /// How often the screen grant had been revoked when it started: a
+    /// later revoke ends it, though the grant stands again.
+    pub(crate) revoked: u64,
+}
+
 /// The screen the host glances at and watches.
 pub(crate) struct Screen {
     pub(crate) desktop: Arc<dyn Desktop>,
@@ -42,7 +50,10 @@ pub(crate) struct Screen {
     /// waits for one to end: the host's calls for a session are serial.
     busy: Mutex<(BTreeSet<SessionId>, Vec<Waker>)>,
     /// The running screen watch of each session.
-    pub(crate) watches: Mutex<BTreeMap<SessionId, CaptureId>>,
+    pub(crate) watches: Mutex<BTreeMap<SessionId, Watch>>,
+    /// The sessions whose watch the desktop would not stop: asked again
+    /// at each watchdog tick.
+    pub(crate) orphans: Mutex<BTreeSet<SessionId>>,
     /// The engine gave it apart from the computer kit, which forgets for
     /// its own desktop: the host asks it to forget a purged session.
     pub(crate) apart: bool,
@@ -84,6 +95,7 @@ impl Screen {
             held: Mutex::default(),
             busy: Mutex::default(),
             watches: Mutex::default(),
+            orphans: Mutex::default(),
         }))
     }
 
@@ -112,6 +124,18 @@ impl Screen {
     /// Drop the held glances older than 120 s, used or not.
     pub(crate) fn expire(&self, now: Millis) {
         lock(&self.held).retain(|_, h| now.saturating_sub(h.at) <= HELD_MS);
+    }
+}
+
+/// The computer kit's `screen_read {ago}` reads only the host's own
+/// watches.
+pub(crate) fn gate_recall(inner: &Arc<Inner>) {
+    let kit = inner
+        .kits
+        .iter()
+        .find_map(|k| k.as_any()?.downcast_ref::<ComputerKit>());
+    if let (Some(kit), Some(_)) = (kit, &inner.screen) {
+        kit.gate_recall(Arc::new(crate::captures::Gate(Arc::downgrade(inner))));
     }
 }
 
@@ -170,13 +194,11 @@ impl Inner {
         }
         let ask = self.screen_ask(caller, slot, flagged);
         let mut decision = decide(&ask);
-        if let (Decision::Glance { .. }, false, Some(screen)) = (decision, flagged, &self.screen) {
-            // Only the host's own watch counts: the desktop may run one
-            // the host no longer knows of.
-            let own = lock(&screen.watches).contains_key(&slot.id);
-            if !own || screen.desktop.watch_state(&slot.id).await != WatchState::Running {
-                decision = Decision::None;
-            }
+        if matches!(decision, Decision::Glance { .. })
+            && !flagged
+            && !self.own_watch_runs(slot).await
+        {
+            decision = Decision::None;
         }
         let (Decision::Glance { flash }, Some(screen)) = (decision, &self.screen) else {
             if let Decision::Skipped(why) = decision {

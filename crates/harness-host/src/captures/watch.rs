@@ -6,20 +6,21 @@
 //! own act and shown by the helper's eye mark. The log has its start and
 //! its end and nothing between: no glance, no text, no title, no pause.
 
-use super::{failed, granted, unknown};
+use super::{failed, granted, revokes, unknown};
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
-use crate::screen::{no_desktop, owner, sense, Screen};
+use crate::screen::{no_desktop, owner, sense, Screen, Watch};
 use crate::types::*;
 use crate::user_actions::Target;
-use harness_core::capture::{CaptureKind, CaptureStop};
+use harness_core::capture::CaptureStop;
 use harness_core::future::BoxFuture;
+use harness_core::kits::computer_errors::NO_WATCH;
 use harness_core::policy_codes::CAPTURE_NO_INDICATOR;
 use harness_core::senses::errors;
 use harness_core::*;
 use harness_loop::{CaptureInput, CaptureSpec, Input as LoopInput, Output};
 use harness_policy::capture::{judge, longest, CaptureRequest};
-use harness_senses::watch::{WatchEnd, WatchSink};
+use harness_senses::watch::{RecallGate, WatchEnd, WatchSink, WatchState};
 use harness_senses::{SenseError, SpeechRole};
 use std::sync::{Arc, Weak};
 
@@ -50,22 +51,6 @@ impl WatchSink for Sink {
             task.closed_watch(&slot, reason, end, error).await;
         }));
     }
-}
-
-/// Whether loading the session sealed a screen watch its log left open.
-pub(crate) fn sealed_watch(slot: &Slot, outs: &[Output]) -> bool {
-    let lp = lock(&slot.lp);
-    let watch = |c: &CaptureId| {
-        let mut own = lp.events().iter().filter(|e| e.session == slot.id);
-        own.any(|e| match &e.event {
-            Event::CaptureStart(s) => s.capture == *c && s.kind == CaptureKind::ScreenWatch,
-            _ => false,
-        })
-    };
-    outs.iter().any(|o| match o {
-        Output::Event(e) => matches!(&e.event, Event::CaptureEnd(c) if watch(&c.capture)),
-        _ => false,
-    })
 }
 
 impl Inner {
@@ -110,6 +95,8 @@ impl Inner {
             let scopes = &self.deps.scopes;
             token.is_some_and(|t| scopes.verify_action(caller, &t, &slot.id, &target))
         };
+        // Read before the grant is: a revoke from here on ends the watch.
+        let revoked = revokes(self, slot, &ScopeKind::Screen, "apps");
         let grant = |kind: &ScopeKind, id: &str| granted(self, slot, kind, id);
         judge(&request, grant, false, person).map_err(|why| match why.code() {
             Some(code) => failed(SenseError::new(code, why.message())),
@@ -136,7 +123,11 @@ impl Inner {
             },
             _ => sense(e),
         })?;
-        lock(&screen.watches).insert(slot.id.clone(), id.clone());
+        let watch = |capture: &CaptureId| Watch {
+            capture: capture.clone(),
+            revoked,
+        };
+        lock(&screen.watches).insert(slot.id.clone(), watch(&id));
         let start = CaptureInput::Start {
             spec,
             role: SpeechRole::Accurate,
@@ -154,10 +145,10 @@ impl Inner {
         let Some(started) = started else {
             // The session took no more input: the watch must not run.
             lock(&screen.watches).remove(&slot.id);
-            let _ = screen.desktop.unwatch(&slot.id).await;
+            stop_at_desktop(screen, &slot.id).await;
             return Err(HostError::SessionFailed);
         };
-        lock(&screen.watches).insert(slot.id.clone(), started.clone());
+        lock(&screen.watches).insert(slot.id.clone(), watch(&started));
         Ok(started)
     }
 
@@ -173,7 +164,7 @@ impl Inner {
         let Some(screen) = self.screen.clone() else {
             return false;
         };
-        if lock(&screen.watches).get(&slot.id) != Some(capture) {
+        if !is_watch(&screen, &slot.id, capture) {
             return false;
         }
         let (me, slot) = (self.clone(), slot.clone());
@@ -188,13 +179,13 @@ impl Inner {
         true
     }
 
-    /// End the desktop's watch of the session, once; what it counted.
+    /// End the desktop's watch of the session, once, and drop its held
+    /// glance; what it counted.
     async fn end_at_desktop(&self, screen: &Screen, slot: &Slot) -> Option<(CaptureId, WatchEnd)> {
-        let capture = lock(&screen.watches).remove(&slot.id)?;
-        let turn = screen.turn(&slot.id).await;
-        let end = screen.desktop.unwatch(&slot.id).await.unwrap_or_default();
-        drop(turn);
-        Some((capture, end))
+        let watch = lock(&screen.watches).remove(&slot.id)?;
+        screen.forget(std::slice::from_ref(&slot.id));
+        let end = stop_at_desktop(screen, &slot.id).await;
+        Some((watch.capture, end.unwrap_or_default()))
     }
 
     /// End the session's watch, if one runs, with `reason`: the desktop
@@ -204,31 +195,67 @@ impl Inner {
         let Some(screen) = self.screen.clone() else {
             return;
         };
-        screen.forget(std::slice::from_ref(&slot.id));
         if let Some((capture, end)) = self.end_at_desktop(&screen, slot).await {
             self.watched(slot, capture, reason, end, None).await;
         }
     }
 
-    /// The session's watch goes on only while its screen grant stands:
-    /// once the host sees it withdrawn the watch ends as `revoked`, at the
-    /// desktop first, which drops its ring.
+    /// The session's watch, when the host runs one, stands: its screen
+    /// grant stands and was not revoked since the watch started.
+    pub(crate) fn watch_stands(&self, slot: &Slot) -> bool {
+        let Some(screen) = &self.screen else {
+            return true;
+        };
+        let Some(since) = lock(&screen.watches).get(&slot.id).map(|w| w.revoked) else {
+            return true;
+        };
+        let now = revokes(self, slot, &ScopeKind::Screen, "apps");
+        now == since && granted(self, slot, &ScopeKind::Screen, "apps")
+    }
+
+    /// The session's watch goes on only while it stands: once the host
+    /// sees its grant withdrawn, even if issued again since, the watch
+    /// ends as `revoked`, at the desktop first, which drops its ring.
     pub(crate) async fn watch_granted(self: &Arc<Self>, slot: &Arc<Slot>) {
-        let Some(screen) = &self.screen else { return };
-        let watching = lock(&screen.watches).contains_key(&slot.id);
-        if watching && !granted(self, slot, &ScopeKind::Screen, "apps") {
+        if !self.watch_stands(slot) {
             self.end_watch(slot, CaptureStop::Revoked).await;
         }
     }
 
-    /// A load sealed the session's open watch: the desktop, which may have
-    /// outlived the host, stops it too and drops its ring.
-    pub(crate) async fn unwatch_sealed(&self, slot: &Slot) {
+    /// Whether the session's screen may be read from a watch: the host
+    /// runs one of its own, which stands, and the desktop runs it. A
+    /// watch the desktop runs without the host never counts.
+    pub(crate) async fn own_watch_runs(self: &Arc<Self>, slot: &Arc<Slot>) -> bool {
+        self.watch_granted(slot).await;
+        let Some(screen) = &self.screen else {
+            return false;
+        };
+        let own = lock(&screen.watches).contains_key(&slot.id);
+        own && screen.desktop.watch_state(&slot.id).await == WatchState::Running
+    }
+
+    /// A session was loaded, or could not be: a watch the desktop runs for
+    /// it without the host (left by a crash, or one it would not stop) is
+    /// stopped, and its ring dropped.
+    pub(crate) async fn unwatch_orphan(&self, id: &SessionId) {
         let Some(screen) = &self.screen else { return };
-        if !lock(&screen.watches).contains_key(&slot.id) {
-            let turn = screen.turn(&slot.id).await;
-            let _ = screen.desktop.unwatch(&slot.id).await;
-            drop(turn);
+        if lock(&screen.watches).contains_key(id) {
+            return;
+        }
+        if screen.desktop.watch_state(id).await != WatchState::Off {
+            stop_at_desktop(screen, id).await;
+        }
+    }
+
+    /// Ask the desktop again to stop the watches it would not.
+    pub(crate) fn retry_orphans(self: &Arc<Self>) {
+        let Some(screen) = &self.screen else { return };
+        let ids: Vec<SessionId> = lock(&screen.orphans).iter().cloned().collect();
+        for id in ids {
+            let me = self.clone();
+            self.deps.spawner.spawn(Box::pin(async move {
+                me.unwatch_orphan(&id).await;
+            }));
         }
     }
 
@@ -243,9 +270,9 @@ impl Inner {
         let Some(screen) = self.screen.clone() else {
             return;
         };
-        let capture = lock(&screen.watches).remove(&slot.id);
-        if let Some(capture) = capture {
-            self.watched(slot, capture, reason, end, error).await;
+        let watch = lock(&screen.watches).remove(&slot.id);
+        if let Some(watch) = watch {
+            self.watched(slot, watch.capture, reason, end, error).await;
         }
     }
 
@@ -280,10 +307,57 @@ impl Inner {
             return Err(failed(SenseError::new(errors::CAPTURE_CALLER, why)));
         }
         let screen = self.screen_or()?.clone();
-        if lock(&screen.watches).get(&slot.id) != Some(capture) {
+        if !is_watch(&screen, &slot.id, capture) {
             return Err(unknown());
         }
         Ok((slot, screen))
+    }
+}
+
+/// Whether `capture` is the session's watch.
+fn is_watch(screen: &Screen, id: &SessionId, capture: &CaptureId) -> bool {
+    lock(&screen.watches).get(id).map(|w| &w.capture) == Some(capture)
+}
+
+/// Stop the desktop's watch of the session; what it counted. One the
+/// desktop would not stop is asked again at the next watchdog tick.
+async fn stop_at_desktop(screen: &Screen, id: &SessionId) -> Option<WatchEnd> {
+    let turn = screen.turn(id).await;
+    let stopped = screen.desktop.unwatch(id).await;
+    drop(turn);
+    let mut orphans = lock(&screen.orphans);
+    match stopped {
+        Ok(end) => {
+            orphans.remove(id);
+            Some(end)
+        }
+        // None ran.
+        Err(e) if e.code == NO_WATCH => {
+            orphans.remove(id);
+            None
+        }
+        Err(_) => {
+            orphans.insert(id.clone());
+            None
+        }
+    }
+}
+
+/// `screen_read {ago}` reads a session's ring only through the host's
+/// own watch: the check watch mode makes.
+pub(crate) struct Gate(pub(crate) Weak<Inner>);
+
+impl RecallGate for Gate {
+    fn allows<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let Some(me) = self.0.upgrade() else {
+                return false;
+            };
+            match me.slot(session) {
+                Some(slot) => me.own_watch_runs(&slot).await,
+                None => false,
+            }
+        })
     }
 }
 

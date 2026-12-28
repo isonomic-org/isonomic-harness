@@ -209,6 +209,7 @@ impl Inner {
         // A held glance goes after 120 s even when no input uses it.
         if let Some(screen) = &self.screen {
             screen.expire(now);
+            self.retry_orphans();
         }
         for s in &slots {
             self.tick_captures(s);
