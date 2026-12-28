@@ -5,7 +5,7 @@
     "input_schema": {
       "properties": {
         "file": {
-          "description": "A file of the skill, like references/forms.md",
+          "description": "A file of it, like references/forms.md",
           "type": "string"
         },
         "name": {

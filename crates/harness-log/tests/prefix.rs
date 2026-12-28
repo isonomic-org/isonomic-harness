@@ -13,6 +13,7 @@ use harness_testkit::{Ctx, Recorder};
 
 fn interactive_start() -> SessionStart {
     SessionStart {
+        memory_off: false,
         outside_frame: false,
         policy: None,
         class: SessionClass::Interactive,

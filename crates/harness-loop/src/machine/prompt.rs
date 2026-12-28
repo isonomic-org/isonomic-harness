@@ -38,6 +38,7 @@ impl Session {
         self.emit(
             None,
             Event::System(System {
+                memory_layout: None,
                 origin: SystemOrigin::Preset,
                 memory: Vec::new(),
                 memory_policy: None,

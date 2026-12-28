@@ -260,6 +260,7 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
+                memory_off: false,
                 outside_frame: me.cfg.start_fields,
                 policy: me
                     .cfg

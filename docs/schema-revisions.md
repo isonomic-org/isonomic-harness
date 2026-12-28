@@ -1,4 +1,4 @@
-# Session event schema: revisions 2 to 8
+# Session event schema: revisions 2 to 9
 
 The revisions after 1 of schema v1 (`docs/schema.md`), each additive. A
 file's header says a revision only when one of its events holds an item
@@ -103,3 +103,24 @@ Error codes (open strings, no revision): `web.site_blocked`,
 `browser.site_blocked`, `browser.dialog_open`, `browser.person_control`.
 Result meta fields of the web and browser tools are listed in
 `kits-web.md` and `kits-browser.md`; they raise no revision.
+
+## Revision 9
+
+Memory, instruction files and skills the person starts (`docs/memory.md`):
+
+- `memory_off?` on `session.start`: the session was created with memory
+  off (`CreateOptions.memory = Some(false)`); a restart keeps it.
+- `memory_layout?` on `system` (origin `context`): `{entries, more?,
+  notes?, bytes}`, how the record's `memory` references are laid out as
+  the block: the person's entries, then the agent's notes, then the line
+  that names how many entries were left out.
+- `instructions?` on `system.context`: the instruction files the record
+  placed, changed or removed, each `{folder, dir?, name, bytes, shown,
+  hash, trusted?}`.
+- The block `skill` in `user.content` (`name`, `root`, `hash`, `part`,
+  `parts`, `text`): a skill the person attached to the message. The
+  model reads its `text`; it is not the person's words.
+
+A file holding any of them says 9. The `tool.result.meta` keys `memory`,
+`sessions` and `untrusted` of the memory tools need no revision: `meta`
+is free-form.

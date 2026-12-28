@@ -89,6 +89,7 @@ impl Session {
         self.emit(
             None,
             Event::System(System {
+                memory_layout: None,
                 origin: SystemOrigin::Context,
                 memory: refs,
                 memory_policy: policy,

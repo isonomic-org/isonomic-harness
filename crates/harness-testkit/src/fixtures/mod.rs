@@ -502,6 +502,7 @@ pub(crate) mod build {
     /// The `session.start` of [`interactive`].
     pub fn interactive_start(app: &str, preset: &str, profile: Profile) -> SessionStart {
         SessionStart {
+            memory_off: false,
             outside_frame: false,
             policy: None,
             class: SessionClass::Interactive,

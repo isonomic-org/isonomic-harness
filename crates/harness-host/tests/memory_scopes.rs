@@ -150,7 +150,7 @@ fn an_agent_keeps_its_own_notes_without_evidence_for_its_next_sessions() {
     ]);
     assert_eq!(
         code(&b.write(&s, elsewhere, "Note it.")),
-        Some("memory.input")
+        Some("memory.invalid")
     );
     // The same agent's next session has the note; another agent's has not.
     let next = b.create("mem");

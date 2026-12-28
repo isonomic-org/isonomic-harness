@@ -263,7 +263,7 @@ fn an_agents_notes_are_its_apps_and_reached_by_naming_the_agent() {
     let mut note = put(MemoryScope::Agent, "Checked the build at nine.");
     note.kind = MemoryKind::Note;
     let unnamed = b.m.host.memory_put(&b.chat, note.clone());
-    assert_eq!(code(b.m.block_on(unnamed)), "memory.input");
+    assert_eq!(code(b.m.block_on(unnamed)), "memory.invalid");
     note.agent = Some(PresetId::from("helper"));
     let saved = b.m.block_on(b.m.host.memory_put(&b.chat, note)).unwrap();
     assert_eq!(saved.memory.place, Place::agent_of("chat", "helper"));

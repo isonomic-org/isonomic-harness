@@ -53,6 +53,7 @@ fn of_tokens(tokens: usize) -> String {
 fn session() -> (Recorder, Ctx) {
     let mut r = Recorder::new();
     let s = SessionStart {
+        memory_off: false,
         outside_frame: false,
         policy: None,
         class: SessionClass::Interactive,

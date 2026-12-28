@@ -27,7 +27,7 @@ pub use harness_memory::sensitive::{
 use ids::{digits_value, has_iban, has_ni, has_ssn, id_value, named_value, BANK, GOV};
 
 /// The error code of every refusal.
-pub const CODE: &str = "memory.never_store";
+pub const CODE: &str = harness_core::kits::memory::memory_errors::NEVER_STORE;
 
 /// What a refused text looked like. Never holds the value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

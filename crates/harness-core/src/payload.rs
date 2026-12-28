@@ -60,6 +60,9 @@ pub struct SessionStart {
     /// runs on the stricter of this and the host's ceiling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<StartPolicy>,
+    /// The session was created with memory off (revision 9).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub memory_off: bool,
 }
 
 /// A preset's policy, as a session's start records it.
@@ -175,6 +178,9 @@ pub struct System {
     /// For context: whether memory was used, withheld or off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_policy: Option<MemoryPolicy>,
+    /// For context: how `memory` is laid out as the block (revision 9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_layout: Option<crate::memory::MemoryLayout>,
 }
 
 /// What the context link adds to a turn.
@@ -193,6 +199,10 @@ pub struct RequestContext {
     /// call to learn them (tool kits).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<String>,
+    /// The instruction files this record placed, changed or removed
+    /// (revision 9).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instructions: Vec<crate::notes::NotesEntry>,
 }
 
 /// `turn.start`.

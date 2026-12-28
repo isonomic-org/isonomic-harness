@@ -6,9 +6,9 @@
 //! and number, so a run gives the same references every time; the
 //! engine's store draws each salt at random. The hashes are real SHA-256.
 
-use crate::sha256::sha256;
 use crate::*;
 use harness_core::future::ready;
+use harness_core::hash::sha256;
 use std::sync::{Mutex, MutexGuard};
 
 struct Revision {

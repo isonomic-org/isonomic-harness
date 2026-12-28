@@ -34,6 +34,7 @@ pub fn spec(name: &str, kind: ToolKind, effects: &[Effect], conc: Concurrency) -
 
 pub fn ctx(location: Option<&str>) -> RequestContext {
     RequestContext {
+        instructions: Vec::new(),
         folders: Vec::new(),
         date: "2026-11-15".into(),
         time_zone: "America/New_York".into(),
@@ -60,6 +61,7 @@ impl Driver {
         cfg.offer_asks();
         cfg.offer_display();
         let start = SessionStart {
+            memory_off: false,
             // A config that frames says so in its start, as the host does.
             outside_frame: cfg.outside_frame,
             policy: None,

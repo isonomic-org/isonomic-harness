@@ -10,6 +10,7 @@
 pub mod connectors;
 pub mod file_kinds;
 pub mod files_errors;
+pub mod memory;
 mod punycode;
 pub mod runtime;
 pub mod sites;

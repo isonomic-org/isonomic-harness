@@ -511,6 +511,10 @@ pub(crate) fn parts(blocks: &[Block]) -> Vec<Part> {
         .iter()
         .filter_map(|b| match b {
             Block::Text { text } => Some(Part::Text { text: text.clone() }),
+            // A skill the person started reaches the model as its text.
+            Block::Skill(s) => Some(Part::Text {
+                text: s.text.clone(),
+            }),
             Block::Attachment(a) => Some(Part::Attachment {
                 name: a.name.clone(),
                 media_type: a.media_type.clone(),

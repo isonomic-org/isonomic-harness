@@ -44,6 +44,7 @@
           }
         },
         "outside_frame": { "type": "boolean", "description": "Requests frame outside content. Left out when false. Revision 4." },
+        "memory_off": { "type": "boolean", "description": "Created with memory off. Left out when false. Revision 9." },
         "policy": {
           "type": "object",
           "description": "The preset's policy at creation. Revision 4.",
@@ -108,10 +109,25 @@
         "context": {
           "type": "object",
           "required": ["date", "time_zone", "language"],
-          "properties": { "date": { "type": "string" }, "time_zone": { "type": "string" }, "language": { "type": "string" }, "location": { "type": "string" }, "folders": { "type": "array", "items": { "type": "string" } } }
+          "properties": { "date": { "type": "string" }, "time_zone": { "type": "string" }, "language": { "type": "string" }, "location": { "type": "string" }, "folders": { "type": "array", "items": { "type": "string" } },
+            "instructions": {
+              "type": "array",
+              "description": "The instruction files this record placed, changed or removed. Revision 9.",
+              "items": {
+                "type": "object",
+                "required": ["folder", "name", "bytes", "shown", "hash"],
+                "properties": { "folder": { "type": "string" }, "dir": { "type": "string" }, "name": { "type": "string" }, "bytes": { "$ref": "session-event.v1.json#/$defs/uint" }, "shown": { "$ref": "session-event.v1.json#/$defs/uint" }, "hash": { "type": "string" }, "trusted": { "type": "boolean" } }
+              }
+            } }
         },
         "memory": { "type": "array", "items": { "$ref": "#/$defs/memory_ref" } },
-        "memory_policy": { "$ref": "#/$defs/memory_policy" }
+        "memory_policy": { "$ref": "#/$defs/memory_policy" },
+        "memory_layout": {
+          "type": "object",
+          "description": "How memory is laid out as the block. Revision 9.",
+          "required": ["entries", "bytes"],
+          "properties": { "entries": { "$ref": "session-event.v1.json#/$defs/uint" }, "more": { "$ref": "session-event.v1.json#/$defs/uint" }, "notes": { "$ref": "session-event.v1.json#/$defs/uint" }, "bytes": { "$ref": "session-event.v1.json#/$defs/uint" } }
+        }
       }
     },
     "title": {

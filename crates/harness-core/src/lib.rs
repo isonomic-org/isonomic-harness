@@ -30,11 +30,13 @@ pub mod event;
 pub mod fault;
 pub mod frame;
 pub mod future;
+pub mod hash;
 pub mod ids;
 pub mod injection;
 pub mod kits;
 pub mod live;
-mod memory;
+pub mod memory;
+pub mod notes;
 pub mod offer;
 mod payload;
 pub mod policy_codes;
@@ -43,10 +45,12 @@ pub mod process;
 mod revision;
 pub mod runtime;
 pub mod safe;
+pub mod search;
 pub mod secrets;
 pub mod senses;
 pub mod shell;
 pub mod skills;
+pub mod text;
 pub mod value;
 
 pub use block::{Attachment, Block, MemoryRef};
@@ -71,12 +75,12 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// The schema revision within [`SCHEMA_VERSION`] this build writes and
 /// reads. Revisions are additive: new event types, new optional fields and
 /// new enum values. Readers accept every revision of their version and
-/// render what they don't know generically. Revisions 2 to 8 add the
+/// render what they don't know generically. Revisions 2 to 9 add the
 /// items `docs/schema-revisions.md` lists under their names. A log
 /// file's header names the lowest revision that covers its events
 /// ([`LogHeader::for_events`]), so a file with no later item still
 /// says 1.
-pub const SCHEMA_REVISION: u32 = 8;
+pub const SCHEMA_REVISION: u32 = 9;
 
 /// The `format` value of a JSONL session-log header line.
 pub const LOG_FORMAT: &str = "isonomic.session-log";

@@ -7,6 +7,7 @@
 
 use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::display::{Tier, DISPLAY_SPECS};
+use harness_core::kits::memory::MEMORY_SPECS;
 use harness_core::kits::{
     screen_specs, KitField, KitSpec, BROWSER_SPECS, CONNECTION_SPECS, FILES_SPECS, RUNTIME_SPECS,
     WEB_SPECS,
@@ -38,6 +39,11 @@ const SHELL_PATH: &str = concat!(
 const RUNTIME_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/specs-runtime.json"
+);
+
+const MEMORY_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-memory.json"
 );
 
 /// `specs` against the snapshot at `path`, rewriting it when asked.
@@ -142,6 +148,7 @@ fn every_engine_spec_is_at_most_400_bytes() {
         RUNTIME_SPECS
             .iter()
             .chain(CONNECTION_SPECS)
+            .chain(MEMORY_SPECS)
             .map(|p| p.tool_spec()),
     );
     for s in &all {
@@ -171,6 +178,20 @@ fn runtime_specs_match_their_snapshot() {
     let sizes: Vec<usize> = specs.iter().map(spec_bytes).collect();
     assert_eq!(sizes, [320, 310, 295, 373, 399]);
     check(RUNTIME_PATH, &specs);
+}
+
+/// The memory kit's four specs in a snapshot of their own, at their
+/// planned sizes: 1,153 bytes in all, 683 for the two core tools.
+#[test]
+fn memory_specs_match_their_snapshot() {
+    let specs: Vec<ToolSpec> = MEMORY_SPECS.iter().map(|p| p.tool_spec()).collect();
+    let sizes: Vec<usize> = specs.iter().map(spec_bytes).collect();
+    assert_eq!(sizes, [396, 287, 270, 200]);
+    assert_eq!(sizes.iter().sum::<usize>(), 1_153);
+    for p in MEMORY_SPECS {
+        fits_field_limits(p.name, p.description, p.fields);
+    }
+    check(MEMORY_PATH, &specs);
 }
 
 /// The sizes snapshot: spec byte counts by kit.
@@ -216,6 +237,7 @@ fn groups() -> Vec<(&'static str, Vec<ToolSpec>)> {
         |list: &[harness_core::kits::PlainSpec]| list.iter().map(|p| p.tool_spec()).collect();
     kits.push(("runtime", plain(RUNTIME_SPECS)));
     kits.push(("connectors", plain(CONNECTION_SPECS)));
+    kits.push(("memory", plain(MEMORY_SPECS)));
     kits.push(("display", display(true)));
     kits.push(("ask", asks(true)));
     let mut widgets = display(false);
@@ -295,7 +317,7 @@ fn every_error_code_has_a_snapshot_line() {
 fn every_errors_module_lists_each_of_its_codes_once() {
     use harness_core::kits::{connection_errors, files_errors, tool_errors, web_errors};
     use harness_core::{components, policy_codes, runtime, senses, shell};
-    let lists: [&[&str]; 10] = [
+    let lists: [&[&str]; 12] = [
         policy_codes::ALL,
         files_errors::ALL,
         web_errors::ALL,
@@ -306,6 +328,8 @@ fn every_errors_module_lists_each_of_its_codes_once() {
         senses::errors::ALL,
         tool_errors::ALL,
         connection_errors::ALL,
+        harness_core::kits::memory::memory_errors::ALL,
+        harness_core::kits::memory::sessions_errors::ALL,
     ];
     let total: usize = lists.iter().map(|l| l.len()).sum();
     assert_eq!(harness_core::all_codes().len(), total, "no code twice");

@@ -33,7 +33,23 @@ impl Revised for Event {
             Event::TurnEnd(p) => p.revision(),
             Event::StepStart(p) => p.revision(),
             Event::ApprovalRequest(p) => p.revision(),
+            Event::SessionStart(p) if p.memory_off => 9,
             Event::SessionStart(p) if p.outside_frame || p.policy.is_some() => 4,
+            Event::System(s) if s.memory_layout.is_some() => 9,
+            Event::System(s)
+                if s.context
+                    .as_ref()
+                    .is_some_and(|c| !c.instructions.is_empty()) =>
+            {
+                9
+            }
+            Event::User(u)
+                if u.content
+                    .iter()
+                    .any(|b| matches!(b, crate::Block::Skill(_))) =>
+            {
+                9
+            }
             Event::CaptureStart(_)
             | Event::Transcript(_)
             | Event::CaptureEnd(_)

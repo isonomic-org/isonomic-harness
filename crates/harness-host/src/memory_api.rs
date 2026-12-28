@@ -166,8 +166,18 @@ impl Inner {
             Scope::App { app, .. } => Some(app.clone()),
             Scope::Shell => app.cloned(),
         };
-        let need = || refused("memory.input", "Name the app this memory is for.");
-        let agent_needed = || refused("memory.input", "Name the agent this memory is for.");
+        let need = || {
+            refused(
+                harness_policy::memory::codes::INPUT,
+                "Name the app this memory is for.",
+            )
+        };
+        let agent_needed = || {
+            refused(
+                harness_policy::memory::codes::INPUT,
+                "Name the agent this memory is for.",
+            )
+        };
         match scope {
             MemoryScope::User => Ok(Place::user()),
             MemoryScope::App => Ok(Place::app(owner.ok_or_else(need)?.as_str(), container)),
@@ -176,7 +186,10 @@ impl Inner {
                 let agent = agent.ok_or_else(agent_needed)?;
                 Ok(Place::agent_of(owner.as_str(), agent.as_str()))
             }
-            _ => Err(refused("memory.input", "The scope is user, app or agent.")),
+            _ => Err(refused(
+                harness_policy::memory::codes::INPUT,
+                "The scope is user, app or agent.",
+            )),
         }
     }
 

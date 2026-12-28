@@ -128,6 +128,7 @@ impl Recorder {
         self.emit(
             cx,
             Event::System(System {
+                memory_layout: None,
                 origin: SystemOrigin::Preset,
                 memory: Vec::new(),
                 memory_policy: None,
@@ -178,11 +179,13 @@ impl Recorder {
         self.emit(
             cx,
             Event::System(System {
+                memory_layout: None,
                 origin: SystemOrigin::Context,
                 memory: Vec::new(),
                 memory_policy: None,
                 text,
                 context: Some(RequestContext {
+                    instructions: Vec::new(),
                     folders,
                     date,
                     time_zone: "America/New_York".into(),
@@ -459,6 +462,7 @@ pub fn block_len(block: &Block) -> u64 {
         Block::Text { text } | Block::Reasoning { text, .. } => text.len() as u64,
         Block::Attachment(a) => a.text.as_ref().map_or(0, |t| t.len() as u64),
         Block::Mention { label, .. } => label.len() as u64,
+        Block::Skill(s) => s.text.len() as u64,
         Block::Json { .. } | Block::MemoryRef(_) => 64,
         Block::Unknown(_) => 0,
     }

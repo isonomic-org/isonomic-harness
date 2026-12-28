@@ -157,6 +157,7 @@ fn block_name(b: &Block) -> &str {
         Block::Mention { .. } => "mention",
         Block::Json { .. } => "json",
         Block::MemoryRef(_) => "memory_ref",
+        Block::Skill(_) => "skill",
         Block::Unknown(u) => &u.kind.0,
     }
 }
@@ -171,6 +172,7 @@ fn block_bytes(b: &Block) -> usize {
         Block::Mention { target, id, label } => target.len() + id.len() + label.len(),
         Block::Json { value } => value_bytes(value),
         Block::MemoryRef(m) => m.hash.len(),
+        Block::Skill(s) => s.name.len() + s.text.len(),
         Block::Unknown(u) => u
             .fields
             .iter()

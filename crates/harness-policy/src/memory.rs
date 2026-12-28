@@ -44,20 +44,15 @@ pub fn changes(tool: &str) -> bool {
 
 /// The codes of a memory refusal.
 pub mod codes {
-    /// Memory is off for this session, or the tool is not offered.
-    pub const OFF: &str = "memory.off";
-    /// The input is not a memory change.
-    pub const INPUT: &str = "memory.input";
+    pub use harness_core::kits::memory::memory_errors::{INVALID as INPUT, NO_EVIDENCE, OFF};
     /// The session may not write that place.
     pub const SCOPE: &str = "memory.scope";
-    /// The evidence is missing or not the person's words.
-    pub const NO_EVIDENCE: &str = "memory.no_evidence";
     /// A sensitive memory needs the person's explicit request.
     pub const SENSITIVE: &str = "memory.sensitive";
     /// The session read memory it may not change: it writes none.
     pub const READ_SHARED: &str = "memory.read_shared";
-    /// Every code of this module.
-    pub const ALL: &[&str] = &[OFF, INPUT, SCOPE, NO_EVIDENCE, SENSITIVE, READ_SHARED];
+    /// Every code of this module that is not harness-core's.
+    pub const ALL: &[&str] = &[SCOPE, SENSITIVE, READ_SHARED];
 }
 
 /// What one session may do with memory, set by the host when the session

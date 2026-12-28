@@ -15,11 +15,7 @@ fn crate_codes() -> Vec<&'static str> {
         harness_memory::errors::ALL,
         harness_policy::memory::codes::ALL,
         harness_skills::errors::ALL,
-        &[
-            harness_policy::never_store::CODE,
-            harness_loop::ASK_INVALID,
-            harness_loop::WIDGET_UNKNOWN,
-        ],
+        &[harness_loop::ASK_INVALID, harness_loop::WIDGET_UNKNOWN],
     ];
     let mut codes = lists.concat();
     codes.sort_unstable();

@@ -33,13 +33,14 @@ pub mod block;
 pub mod contract;
 mod fake;
 mod kit;
+mod salted;
 pub mod sensitive;
-mod sha256;
 pub mod sql;
 
 pub use fake::FakeMemoryStore;
+pub use harness_core::hash::{sha256, sha256_hex};
 pub use kit::MemoryKit;
-pub use sha256::{salted_hash, sha256_hex};
+pub use salted::{reference_hash, salted_hash};
 
 use harness_core::future::BoxFuture;
 use harness_core::{MemoryId, MemoryOp, MemoryRef, MemoryScope, Millis, Seq, SessionId};
@@ -309,8 +310,8 @@ pub mod errors {
     pub const TOO_LONG: &str = "memory.too_long";
     /// The scope holds [`MAX_PER_SCOPE`](crate::MAX_PER_SCOPE) memories.
     pub const SCOPE_FULL: &str = "memory.scope_full";
-    /// No such memory, or it was deleted.
-    pub const NOT_FOUND: &str = "memory.not_found";
+    /// No such memory, or it was deleted (harness-core's code).
+    pub use harness_core::kits::memory::memory_errors::NOT_FOUND;
     /// A revision may not move a memory to another place.
     pub const OTHER_PLACE: &str = "memory.other_place";
     /// The place is not one a memory can live in.
@@ -319,12 +320,11 @@ pub mod errors {
     pub const HASH_MISMATCH: &str = "memory.hash_mismatch";
     /// The store itself failed.
     pub const BACKEND: &str = "memory.backend";
-    /// Every code of this module.
+    /// Every code of this module that is not harness-core's.
     pub const ALL: &[&str] = &[
         EMPTY,
         TOO_LONG,
         SCOPE_FULL,
-        NOT_FOUND,
         OTHER_PLACE,
         BAD_PLACE,
         HASH_MISMATCH,
