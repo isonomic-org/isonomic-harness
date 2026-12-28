@@ -205,8 +205,11 @@ pub(super) async fn screen_steps(core: &Core, cx: &ToolCtx) -> ToolDone {
             }
         }
     }
-    let ran = routes.len();
-    if ran > 0 {
+    // Every step handed to the backend counts, the failed one too (rule
+    // 30.6), as the live count did.
+    let succeeded = routes.len();
+    let ran = succeeded + usize::from(failed.is_some());
+    if succeeded > 0 {
         core.desks
             .with(&cx.session, |d| d.last_acted = Some(app.clone()));
     }
@@ -220,7 +223,12 @@ pub(super) async fn screen_steps(core: &Core, cx: &ToolCtx) -> ToolDone {
         ("ran", n(ran)),
         ("routes", Value::Array(routes)),
     ];
-    own.extend(failed.map(|(k, _)| ("failed_step", n(k))));
+    // The failed step's code, so a resumed session finds the latch of a
+    // batch that stopped after some steps ran (rule 28.6).
+    if let Some((k, code)) = &failed {
+        own.push(("failed_step", n(*k)));
+        own.push(("failed_code", Value::from(*code)));
+    }
     let m = meta(
         core,
         "app",
@@ -230,7 +238,7 @@ pub(super) async fn screen_steps(core: &Core, cx: &ToolCtx) -> ToolDone {
     );
     let text = lines.join("\n");
     let done = match failed {
-        Some((_, code)) if ran == 0 => ToolDone::error(code, &text),
+        Some((_, code)) if succeeded == 0 => ToolDone::error(code, &text),
         _ => ToolDone::ok(text),
     };
     with_meta(done, m)

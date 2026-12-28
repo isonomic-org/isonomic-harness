@@ -6,7 +6,7 @@
 
 mod support;
 
-use harness_core::kits::computer_errors::TOO_MANY;
+use harness_core::kits::computer_errors::{STALE_REF, TOO_MANY};
 use harness_core::Value;
 use harness_senses::screen::fake::Effect;
 use harness_senses::screen::{ComputerSettings, ScreenAction};
@@ -47,8 +47,13 @@ fn batch_stops_at_first_stale_step() {
         "{t}"
     );
     assert!(done.error.is_none());
-    assert_eq!(meta(&done, "ran"), Some(&Value::from(1_u64)));
+    assert_eq!(
+        meta(&done, "ran"),
+        Some(&Value::from(2_u64)),
+        "the failed step was sent"
+    );
     assert_eq!(meta(&done, "failed_step"), Some(&Value::from(2_u64)));
+    assert_eq!(meta(&done, "failed_code"), Some(&Value::from(STALE_REF)));
     assert_eq!(b.desk.sent().len(), 1);
     let fresh = bed(scene());
     fresh.run("screen_read", input(&[]));

@@ -137,7 +137,8 @@ fn rebuilt(log: &[SessionEvent]) -> (u32, bool, u32) {
                     _ => 0,
                 };
                 actions += ran;
-                latched |= r.error.as_ref().is_some_and(|e| e.code == INTERRUPTED);
+                let code = r.error.as_ref().map(|e| e.code.as_str());
+                latched |= code.or(r.meta_str("failed_code")) == Some(INTERRUPTED);
             }
             _ => {}
         }
