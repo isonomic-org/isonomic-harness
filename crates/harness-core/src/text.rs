@@ -48,9 +48,9 @@ pub fn fold(text: &str) -> String {
 }
 
 /// The ASCII character a lookalike stands for: the full-width forms
-/// U+FF01 to U+FF5E, the ideographic space, full stops and colons, and
-/// the Cyrillic and Greek letters drawn like a Latin one. Any other
-/// character is itself.
+/// U+FF01 to U+FF5E, the ideographic space, full stops and colons, the
+/// Cyrillic and Greek letters drawn like a Latin one, and the small
+/// capitals (`ᴅ` reads as `d`). Any other character is itself.
 pub fn plain_char(c: char) -> char {
     let cp = c as u32;
     if (0xFF01..=0xFF5E).contains(&cp) {
@@ -68,7 +68,8 @@ pub fn plain_char(c: char) -> char {
     }
 }
 
-/// Cyrillic and Greek letters that are drawn like a Latin letter.
+/// Cyrillic and Greek letters that are drawn like a Latin letter, and
+/// the small capitals.
 const LOOKALIKES: &[(char, char)] = &[
     ('\u{430}', 'a'),
     ('\u{435}', 'e'),
@@ -119,6 +120,31 @@ const LOOKALIKES: &[(char, char)] = &[
     ('\u{3a4}', 'T'),
     ('\u{3a5}', 'Y'),
     ('\u{3a7}', 'X'),
+    ('\u{1d00}', 'a'),
+    ('\u{299}', 'b'),
+    ('\u{1d04}', 'c'),
+    ('\u{1d05}', 'd'),
+    ('\u{1d07}', 'e'),
+    ('\u{a730}', 'f'),
+    ('\u{262}', 'g'),
+    ('\u{29c}', 'h'),
+    ('\u{26a}', 'i'),
+    ('\u{1d0a}', 'j'),
+    ('\u{1d0b}', 'k'),
+    ('\u{29f}', 'l'),
+    ('\u{1d0d}', 'm'),
+    ('\u{274}', 'n'),
+    ('\u{1d0f}', 'o'),
+    ('\u{1d18}', 'p'),
+    ('\u{a7af}', 'q'),
+    ('\u{280}', 'r'),
+    ('\u{a731}', 's'),
+    ('\u{1d1b}', 't'),
+    ('\u{1d1c}', 'u'),
+    ('\u{1d20}', 'v'),
+    ('\u{1d21}', 'w'),
+    ('\u{28f}', 'y'),
+    ('\u{1d22}', 'z'),
 ];
 
 /// `text` with each lookalike as the ASCII character it stands for
@@ -141,7 +167,8 @@ pub fn words(text: &str) -> Vec<String> {
 /// Whether `c` shows on screen or is a line break or a tab. False for
 /// U+0000 to U+001F except U+000A and U+0009, U+007F to U+009F, U+00AD,
 /// U+200B to U+200F, U+202A to U+202E, U+2060 to U+2064, U+2066 to
-/// U+2069, U+FEFF and U+E0000 to U+E007F.
+/// U+2069, U+FEFF, U+E0000 to U+E007F and the Hangul fillers U+115F,
+/// U+1160, U+3164 and U+FFA0.
 pub fn shows(c: char) -> bool {
     !matches!(c,
         '\u{0}'..='\u{8}'
@@ -153,7 +180,11 @@ pub fn shows(c: char) -> bool {
         | '\u{2060}'..='\u{2064}'
         | '\u{2066}'..='\u{2069}'
         | '\u{feff}'
-        | '\u{e0000}'..='\u{e007f}')
+        | '\u{e0000}'..='\u{e007f}'
+        | '\u{115f}'
+        | '\u{1160}'
+        | '\u{3164}'
+        | '\u{ffa0}')
 }
 
 /// Whether `c` is in a script written without spaces between words

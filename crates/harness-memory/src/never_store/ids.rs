@@ -113,7 +113,8 @@ pub(super) fn id_value(v: &str) -> bool {
     v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && v.len() >= 5 && digits(v) >= 4
 }
 
-/// A US social security number, `ddd-dd-dddd`, in the ranges issued.
+/// A US social security number, `ddd-dd-dddd`, in the ranges issued;
+/// the caller reads spaced groups as dashed ones.
 pub(super) fn has_ssn(text: &str) -> bool {
     let b = text.as_bytes();
     let edge = |i: usize| b.get(i).is_none_or(|c| !c.is_ascii_digit() && *c != b'-');

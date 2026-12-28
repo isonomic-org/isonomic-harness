@@ -120,7 +120,7 @@ pub(super) fn category(text: &str) -> Option<Category> {
         Some(Category::CardNumber)
     } else if has_iban(text) || named_value(text, BANK, digits_value) {
         Some(Category::BankAccount)
-    } else if has_ssn(text) || has_ni(text) || named_value(text, GOV, id_value) {
+    } else if has_ssn(&joined(text)) || has_ni(text) || named_value(text, GOV, id_value) {
         Some(Category::GovernmentId)
     } else if has_code(text) {
         Some(Category::OneTimeCode)
@@ -430,34 +430,66 @@ fn has_password(text: &str) -> bool {
 /// The most separators that still join two groups of digits.
 const JOIN_MAX: usize = 3;
 
+/// A space, dash or dot that may stand between two groups of digits.
+fn joiner(c: &char) -> bool {
+    matches!(c, ' ' | '-' | '.' | '\u{a0}' | '\u{2007}' | '\u{202f}')
+}
+
+/// How long the gap at `i` is, when it joins two groups of digits: 1 to
+/// [`JOIN_MAX`] joiners after a digit and before one.
+fn joins(chars: &[char], i: usize) -> Option<usize> {
+    let gap = chars[i..].iter().take_while(|c| joiner(c)).count();
+    let after_digit = i > 0 && chars[i - 1].is_ascii_digit();
+    let ok = (1..=JOIN_MAX).contains(&gap)
+        && after_digit
+        && chars.get(i + gap).is_some_and(char::is_ascii_digit);
+    ok.then_some(gap)
+}
+
 /// Runs of digits with at most [`JOIN_MAX`] spaces, dashes or dots
 /// between digits: `4111  1111.1111-1111` is one run.
 fn digit_runs(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
-    let joiner = |c: &char| matches!(c, ' ' | '-' | '.' | '\u{a0}' | '\u{2007}' | '\u{202f}');
-    let mut runs = Vec::new();
-    let mut run = String::new();
+    let (mut runs, mut run) = (Vec::new(), String::new());
     let mut i = 0;
     while i < chars.len() {
-        let c = chars[i];
-        if c.is_ascii_digit() {
-            run.push(c);
+        if chars[i].is_ascii_digit() {
+            run.push(chars[i]);
             i += 1;
-            continue;
+        } else if let Some(gap) = joins(&chars, i) {
+            i += gap;
+        } else {
+            if !run.is_empty() {
+                runs.push(std::mem::take(&mut run));
+            }
+            i += 1;
         }
-        let gap = chars[i..].iter().take_while(|c| joiner(c)).count();
-        let joins = (1..=JOIN_MAX).contains(&gap)
-            && !run.is_empty()
-            && chars.get(i + gap).is_some_and(char::is_ascii_digit);
-        if !joins && !run.is_empty() {
-            runs.push(std::mem::take(&mut run));
-        }
-        i += gap.max(1);
     }
     if !run.is_empty() {
         runs.push(run);
     }
     runs
+}
+
+/// `text` with each gap that joins digits as one `-`, as [`digit_runs`]
+/// joins them: `123 45 6789` reads as `123-45-6789`.
+fn joined(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match joins(&chars, i) {
+            Some(gap) => {
+                out.push('-');
+                i += gap;
+            }
+            None => {
+                out.push(chars[i]);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 fn luhn(number: &str) -> bool {
@@ -503,10 +535,16 @@ fn has_code(text: &str) -> bool {
             continue;
         }
         let (at, _) = value_after(&low, i + 1, &["code"]);
-        if let Some(v) = toks.get(at) {
-            if v.chars().all(|c| c.is_ascii_digit()) && (4..=8).contains(&v.len()) {
-                return true;
-            }
+        let number = |v: &&String| v.chars().all(|c| c.is_ascii_digit());
+        let first = toks.get(at).filter(number).map_or(0, |v| v.len());
+        // Groups of digits split by spaces are one code, as on a card.
+        let spaced: usize = toks[at.min(toks.len())..]
+            .iter()
+            .take_while(|v| number(v))
+            .map(String::len)
+            .sum();
+        if (4..=8).contains(&first) || (4..=8).contains(&spaced) {
+            return true;
         }
     }
     false
