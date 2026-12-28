@@ -31,6 +31,7 @@ pub struct PresetFile {
     pub post_turn: PostTurnFile,
     pub compaction: CompactionFile,
     pub wake: Vec<WakeFile>,
+    pub delegate: crate::delegate::DelegateFile,
 }
 
 /// `[persona]`.

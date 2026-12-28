@@ -49,6 +49,30 @@ pub enum DelegationError {
     Failed(String),
 }
 
+/// The session's depth: `session.start.depth` of its log, 0 when it has
+/// none.
+pub fn depth_of(events: &[SessionEvent]) -> u32 {
+    let start = events.iter().find_map(|e| match &e.event {
+        Event::SessionStart(s) => Some(s.depth),
+        _ => None,
+    });
+    start.unwrap_or(0)
+}
+
+/// `min(preset_max, MAX_DEPTH)`.
+pub fn depth_limit(preset_max: u32) -> u32 {
+    preset_max.min(MAX_DEPTH)
+}
+
+/// `delegate.too_deep` for `TooDeep`; `delegate.failed` for the others.
+pub fn code_of(error: &DelegationError) -> &'static str {
+    use harness_core::kits::agents::errors;
+    match error {
+        DelegationError::TooDeep { .. } => errors::TOO_DEEP,
+        _ => errors::FAILED,
+    }
+}
+
 /// Check that a delegation only narrows the parent's authority.
 pub fn check_delegation(
     d: &Delegation,
@@ -56,7 +80,7 @@ pub fn check_delegation(
     parent_tools: &[String],
     parent_limits: &Limits,
 ) -> Result<(), DelegationError> {
-    let max = max_depth.min(MAX_DEPTH);
+    let max = depth_limit(max_depth);
     if d.depth > max {
         return Err(DelegationError::TooDeep { max });
     }

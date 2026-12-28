@@ -30,7 +30,7 @@ pub mod token;
 pub mod unattended;
 
 pub use approvals::{Approvals, PendingApproval};
-pub use budget::{Limits, Meter};
+pub use budget::{child_limits, ChildRule, Limits, Meter};
 
 #[cfg(test)]
 #[path = "verdict_tests.rs"]

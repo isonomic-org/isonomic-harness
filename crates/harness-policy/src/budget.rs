@@ -48,17 +48,61 @@ impl Limits {
     /// The tighter of two limit sets: each limit is the smaller. An app may
     /// only tighten its preset's defaults this way.
     pub fn tighten(&self, other: &Limits) -> Limits {
-        fn min(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-            match (a, b) {
-                (Some(x), Some(y)) => Some(x.min(y)),
-                (x, None) | (None, x) => x,
-            }
-        }
+        let min = Self::smaller;
         Limits {
             tokens: min(self.tokens, other.tokens),
             steps: min(self.steps, other.steps),
             wall_ms: min(self.wall_ms, other.wall_ms),
             cost_micros: min(self.cost_micros, other.cost_micros),
+        }
+    }
+}
+
+/// How a helper's limits are cut from its parent's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChildRule {
+    /// The share of the parent's turn limits a helper may use, 5 to 100.
+    pub share_percent: u32,
+    /// The most steps of a helper.
+    pub steps: u64,
+    /// The most wall time of a helper, in milliseconds.
+    pub wall_ms: u64,
+}
+
+/// A helper's limits. `parent` is the parent's turn limits, `left` what the
+/// parent's turn has left of each. The result is never looser than either.
+pub fn child_limits(parent: &Limits, left: &Limits, rule: &ChildRule) -> Limits {
+    let share = u64::from(rule.share_percent);
+    let part = |limit: Option<u64>, left: Option<u64>| {
+        let cut = limit.map(|l| l.saturating_mul(share) / 100);
+        Limits::smaller(cut, left.filter(|_| limit.is_some()))
+    };
+    let steps = match parent.steps {
+        None => rule.steps,
+        Some(p) => {
+            let cut = p.saturating_mul(share).div_ceil(100);
+            let fewest = rule.steps.min(cut).min(left.steps.unwrap_or(u64::MAX));
+            fewest.max(1)
+        }
+    };
+    let wall_ms = match parent.wall_ms {
+        None => rule.wall_ms,
+        Some(_) => rule.wall_ms.min(left.wall_ms.unwrap_or(u64::MAX)),
+    };
+    Limits {
+        tokens: part(parent.tokens, left.tokens),
+        steps: Some(steps),
+        wall_ms: Some(wall_ms),
+        cost_micros: part(parent.cost_micros, left.cost_micros),
+    }
+}
+
+impl Limits {
+    /// The smaller of two limits, either absent meaning none.
+    fn smaller(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+        match (a, b) {
+            (Some(x), Some(y)) => Some(x.min(y)),
+            (x, None) | (None, x) => x,
         }
     }
 }

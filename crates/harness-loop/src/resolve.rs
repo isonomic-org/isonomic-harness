@@ -52,17 +52,40 @@ impl Session {
         self.judged(id, &rec, &spec, verdict);
     }
 
+    /// The plan mode rule for a call, while the mode is `plan`.
+    fn plan_mode_rule(&mut self, id: &CallId, spec: &ToolSpec) -> Option<Verdict> {
+        if crate::mode::mode_of(&self.events) != Mode::Plan {
+            return None;
+        }
+        let access = self
+            .calls_mut()
+            .and_then(|c| c.calls.get(id))?
+            .access
+            .clone();
+        unattended::in_plan_mode(spec, access.as_ref())
+    }
+
     /// Act on a verdict: run, refuse, or ask the person.
     pub(crate) fn judged(&mut self, id: CallId, rec: &ToolCall, spec: &ToolSpec, verdict: Verdict) {
+        // Plan mode refuses a change before the usual verdict.
+        let verdict = match self.plan_mode_rule(&id, spec) {
+            Some(denied) => denied,
+            None => verdict,
+        };
         let asks = matches!(verdict, Verdict::Ask(_));
-        let rule = match unattended::settle(&self.cfg.preset.class, verdict) {
+        let rule = match unattended::for_class(&self.cfg.preset.class, verdict) {
             Verdict::Allow => return self.run(id),
-            // No one to ask: refused, nothing written for the person.
-            Verdict::Deny(reason) if asks => {
-                let code = policy_codes::POLICY_UNATTENDED;
-                return self.finish(&id, ToolDone::denied_as(code, &reason), false);
+            // No one to ask, or plan mode: refused, nothing written for
+            // the person.
+            Verdict::Deny(reason) => {
+                let code = unattended::denial_code(&reason)
+                    .or(asks.then_some(policy_codes::POLICY_UNATTENDED));
+                let done = match code {
+                    Some(code) => ToolDone::denied_as(code, &reason),
+                    None => ToolDone::denied(&reason),
+                };
+                return self.finish(&id, done, false);
             }
-            Verdict::Deny(reason) => return self.finish(&id, ToolDone::denied(&reason), false),
             Verdict::Ask(rule) => rule,
         };
         // Too many refusals in this turn: not asked again.
