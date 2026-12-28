@@ -72,11 +72,6 @@ pub(super) fn sentences(text: &str, style: Style, language: &str) -> String {
     write(&items)
 }
 
-/// Is this whole segment (folded words, single spaces) a spoken command?
-pub(crate) fn is_command(words: &str) -> bool {
-    layout(words).is_some() || words == "scratch that"
-}
-
 fn layout(words: &str) -> Option<usize> {
     match words {
         "new line" | "newline" => Some(1),

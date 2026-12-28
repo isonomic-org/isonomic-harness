@@ -43,6 +43,7 @@
 pub mod audio;
 pub mod capture;
 pub mod dictate;
+pub mod dictation;
 mod error;
 mod feed;
 mod kit;

@@ -14,10 +14,12 @@ pub mod render;
 mod stock;
 mod vocabulary;
 
+pub(crate) use common::is_common;
 pub use common::COMMON;
 pub use echo::similarity;
 pub use loops::collapse;
 pub use stock::{STOCK_ALWAYS, STOCK_SHORT};
+pub(crate) use vocabulary::distance;
 pub use vocabulary::Term;
 
 use crate::words::{fold, is_number, parts};
@@ -408,5 +410,5 @@ fn is_stock(text: &str) -> bool {
 
 /// Said twice on purpose: digits read out one at a time, and commands.
 fn may_repeat(words: &str) -> bool {
-    crate::dictate::is_command(words) || words.split(' ').all(is_number)
+    crate::dictation::is_command(words) || words.split(' ').all(is_number)
 }

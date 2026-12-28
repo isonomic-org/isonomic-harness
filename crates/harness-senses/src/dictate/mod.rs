@@ -12,7 +12,6 @@ mod lists;
 mod rules;
 
 pub use lists::{FILLERS, REAL_REPEATS};
-pub(crate) use rules::is_command;
 
 use crate::transcript::Segment;
 use crate::words::primary;

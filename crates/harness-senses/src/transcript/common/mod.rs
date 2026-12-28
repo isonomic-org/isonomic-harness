@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 pub const COMMON: [&str; 2] = [first::WORDS, second::WORDS];
 
 /// Is `word` (lower case, straight apostrophe) an everyday English word?
-pub(super) fn is_common(word: &str) -> bool {
+pub(crate) fn is_common(word: &str) -> bool {
     static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
     SET.get_or_init(|| COMMON.iter().flat_map(|p| p.split_whitespace()).collect())
         .contains(word)
