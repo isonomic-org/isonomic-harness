@@ -24,6 +24,7 @@
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
 //! | memory-context | A block of two entries placed once; a save in a later turn adds no block |
 //! | memory-forget | A block of two entries; a search lists them as references; one is forgotten |
+//! | session-search-this | A word a summary compaction removed, read back from the session's own log |
 //! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages, two summaries not kept, so the guard is on |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
 //! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
@@ -67,6 +68,7 @@ pub mod memory_block;
 mod reply_cut;
 mod retry_overflow;
 mod script;
+pub mod session_search;
 pub mod skills_basic;
 mod summary_prefix;
 mod tool_heavy;
@@ -142,6 +144,7 @@ pub fn all() -> Vec<Fixture> {
         browser_views(),
         memory_context(),
         memory_forget(),
+        session_search_this(),
     ]
 }
 
@@ -381,6 +384,15 @@ pub fn memory_forget() -> Fixture {
         name: "memory-forget",
         committed: true,
         events: memory_block::forget(),
+    }
+}
+
+/// session-search-this.
+pub fn session_search_this() -> Fixture {
+    Fixture {
+        name: "session-search-this",
+        committed: true,
+        events: session_search::record(),
     }
 }
 

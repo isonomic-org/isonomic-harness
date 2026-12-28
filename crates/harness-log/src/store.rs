@@ -111,6 +111,19 @@ pub trait SessionStore: Send + Sync {
 
     /// Delete sessions' logs and rows. Returns how many events went.
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>>;
+
+    /// Search the text of stored sessions by the rules of
+    /// [`crate::search`]: only the person's messages and the replies'
+    /// text, of interactive sessions of `query.owner`. The default answers
+    /// an empty page, so a store without an index still builds; the store
+    /// suite's search cases fail on it.
+    fn search<'a>(
+        &'a self,
+        query: &'a harness_core::search::SessionQuery,
+    ) -> BoxFuture<'a, Result<harness_core::search::SessionHits, StoreError>> {
+        let _ = query;
+        ready(Ok(Default::default()))
+    }
 }
 
 /// How many registry rows [`all_meta`] asks for at a time.
@@ -248,6 +261,24 @@ impl SessionStore for MemoryStore {
             .cloned()
             .collect();
         ready(Ok(rows))
+    }
+
+    fn search<'a>(
+        &'a self,
+        query: &'a harness_core::search::SessionQuery,
+    ) -> BoxFuture<'a, Result<harness_core::search::SessionHits, StoreError>> {
+        let inner = self.lock();
+        let all: Vec<(SessionMeta, Vec<SessionEvent>)> = inner
+            .meta
+            .values()
+            .map(|m| {
+                (
+                    m.clone(),
+                    inner.logs.get(&m.id).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+        ready(crate::search::scan(&all, query))
     }
 
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {

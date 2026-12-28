@@ -32,6 +32,7 @@ pub mod pages;
 mod probe;
 pub mod recall;
 pub mod render;
+pub mod search;
 pub mod store;
 pub mod tokens;
 pub mod view;

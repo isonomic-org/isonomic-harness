@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
-fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
+pub(crate) fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
     SessionSummary {
         id: m.id.clone(),
         app: m.app.clone(),

@@ -289,7 +289,7 @@ fn f5_old_logs_decode() {
             "kits-shell-input.jsonl" => 5,
             "reply-cut.jsonl" => 7,
             "browser-control.jsonl" => 8,
-            "memory-context.jsonl" | "memory-forget.jsonl" => 9,
+            "memory-context.jsonl" | "memory-forget.jsonl" | "session-search-this.jsonl" => 9,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");

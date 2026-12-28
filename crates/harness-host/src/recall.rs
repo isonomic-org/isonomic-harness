@@ -173,6 +173,18 @@ impl Recall {
         }
     }
 
+    /// The seq of the `turn.start` of the session's latest turn: the open
+    /// one while a call of it runs.
+    pub(crate) fn open_turn(&self, id: &SessionId) -> Option<Seq> {
+        let all = lock(&self.sessions);
+        let said = &all.get(id)?.said;
+        let start = said
+            .iter()
+            .rev()
+            .find(|e| matches!(e.event, Event::TurnStart(_)));
+        start.map(|e| e.seq)
+    }
+
     /// The session's flags and failed saves as its next call starts.
     pub(crate) fn set_state(&self, id: &SessionId, untrusted: bool, failed: u32) {
         if let Some(m) = lock(&self.sessions).get_mut(id) {
@@ -322,12 +334,17 @@ impl Inner {
             failed: 0,
         };
         let access = memory.access(self.deps.scopes.memory_grant(app));
+        // Earlier conversations are the app's own: offered to every
+        // interactive session with memory, whatever the grant.
+        let past = (memory.class == SessionClass::Interactive)
+            .then(|| harness_core::kits::memory::SESSION_SEARCH.to_owned());
         recall.open(session, memory);
-        let Some(access) = access else {
+        if access.is_none() && past.is_none() {
             return cfg;
-        };
+        }
         let mut named: Vec<String> = cfg.tools.iter().map(|t| t.name.clone()).collect();
-        named.extend(access.tools.iter().cloned());
+        named.extend(access.iter().flat_map(|a| a.tools.iter().cloned()));
+        named.extend(past);
         let read = cfg
             .tools
             .iter()
@@ -341,7 +358,7 @@ impl Inner {
             .specs();
         cfg.tools = crate::offer::listed(specs, read, find);
         cfg.offer_display();
-        cfg.memory = Some(access);
+        cfg.memory = access;
         cfg
     }
 

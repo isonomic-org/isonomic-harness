@@ -31,6 +31,7 @@ pub mod grants;
 mod kits;
 mod now;
 pub mod services;
+pub mod sessions;
 pub mod shell;
 mod state;
 mod suite;

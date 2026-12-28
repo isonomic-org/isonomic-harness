@@ -314,6 +314,15 @@
       "fnv1a64": "8d2062ba2a4145d7",
       "name": "memory-forget",
       "sessions": 2
+    },
+    {
+      "bytes": 17578,
+      "committed": true,
+      "events": 67,
+      "file": "session-search-this.jsonl",
+      "fnv1a64": "1abc6a27d7ca4f0e",
+      "name": "session-search-this",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

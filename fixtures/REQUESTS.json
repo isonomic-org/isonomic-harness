@@ -34,6 +34,7 @@
     "browser-control": "257c6a47d47f644f",
     "browser-views": "fc4b877d5dca0f2f",
     "memory-context": "646fa53ab65b519a",
-    "memory-forget": "54fdda0f98bbc916"
+    "memory-forget": "54fdda0f98bbc916",
+    "session-search-this": "e18754f2b6ab1661"
   }
 }

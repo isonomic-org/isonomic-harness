@@ -110,6 +110,14 @@ impl<S: SessionStore> SessionStore for FaultyStore<S> {
             .unwrap_or_else(|| self.inner.list_meta(owner, after, limit))
     }
 
+    fn search<'a>(
+        &'a self,
+        query: &'a harness_core::search::SessionQuery,
+    ) -> BoxFuture<'a, Result<harness_core::search::SessionHits, StoreError>> {
+        self.fault("search")
+            .unwrap_or_else(|| self.inner.search(query))
+    }
+
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
         self.fault("purge")
             .unwrap_or_else(|| self.inner.purge(sessions))

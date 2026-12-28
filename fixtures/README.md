@@ -38,6 +38,7 @@ file or `MANIFEST.json` differs from the generator.
 | `browser-views` | 1 | One turn of seven steps that opens two pages and reads them again and again; the older views of a page are what compaction trims first, to their head |
 | `memory-context` | 2 | An earlier session saves two entries; the next places them as a block once, a save in its second turn adds no block |
 | `memory-forget` | 2 | An earlier session saves two entries; the next places them, a search lists them as references, and one is forgotten |
+| `session-search-this` | 1 | Eight turns: a word in turn 2, a summary compaction in turn 7, and in turn 8 `session_search` with `session: "this"` reads that word back from the log |
 
 `display` and `asks` each hold a turn over the per-turn limits (four
 widgets shown; four asks answered), as a host before those limits

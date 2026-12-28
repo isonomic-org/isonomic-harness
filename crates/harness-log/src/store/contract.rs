@@ -5,7 +5,10 @@
 //! [`MemoryStore`](super::MemoryStore) passes it here; the engine's store
 //! runs the same suite over its database, through [`tally`] and
 //! [`harness_core::contract::check_tally`]. [`failures`] runs every case
-//! whatever fails, and [`run_case`] one case by its name.
+//! whatever fails, and [`run_case`] one case by its name. The search
+//! cases hold an engine's text index to the rules of [`crate::search`].
+
+mod search;
 
 use super::{MemoryStore, SessionMeta, SessionStore, StoreError};
 use harness_core::contract::{check_tally, wait, Tally};
@@ -21,7 +24,7 @@ impl<S: SessionStore> Bench for S {}
 type Case<B> = (&'static str, fn(&B));
 
 /// The number of cases [`tally`] runs.
-pub const CASES: usize = 13;
+pub const CASES: usize = 27;
 
 /// Every case, each over a fresh store from `make`; panics on the first
 /// failure, with its case's name first, and when a case did not run.
@@ -43,7 +46,8 @@ pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
 
 /// The names of the cases, in run order.
 pub fn names() -> [&'static str; CASES] {
-    cases::<MemoryStore>().map(|(name, _)| name)
+    let names: Vec<&'static str> = cases::<MemoryStore>().iter().map(|(n, _)| *n).collect();
+    names.try_into().expect("CASES counts every case")
 }
 
 /// Every case, each over a fresh store from `make`, run to the end
@@ -81,8 +85,15 @@ fn message(payload: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
-/// Every case with its name, in run order.
-fn cases<B: Bench>() -> [Case<B>; CASES] {
+/// Every case with its name, in run order: the log cases, then the
+/// search cases of [`search`].
+fn cases<B: Bench>() -> Vec<Case<B>> {
+    let mut all = log_cases::<B>().to_vec();
+    all.extend(search::cases::<B>());
+    all
+}
+
+fn log_cases<B: Bench>() -> [Case<B>; 13] {
     [
         (
             "append_then_read_returns_the_events_in_order",

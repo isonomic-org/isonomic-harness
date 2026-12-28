@@ -199,6 +199,7 @@ name = "harness-toolkit"
 version = "0.1.0"
 dependencies = [
  "harness-core",
+ "harness-log",
  "harness-testkit",
  "harness-tools",
  "serde_json",
