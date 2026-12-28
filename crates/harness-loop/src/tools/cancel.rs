@@ -4,7 +4,7 @@
 //! Sealing a step's calls on cancel or a stop: every outstanding call
 //! gets a cancelled result, and its approval or question is closed.
 
-use super::{host, Calls, State};
+use super::{host, host_skipped, Calls, State};
 use crate::machine::{Phase, Session};
 use crate::*;
 use harness_tools::ToolDone;
@@ -50,14 +50,7 @@ impl Session {
                     self.emit(Some(step.clone()), Event::ApprovalDecision(d));
                 }
                 State::Question(question, _) => {
-                    let a = Answer {
-                        question,
-                        selected: Vec::new(),
-                        text: None,
-                        skipped: true,
-                        reason: None,
-                        by: host(),
-                    };
+                    let a = host_skipped(question, None);
                     self.emit(Some(step.clone()), Event::Answer(a));
                 }
                 State::Waiting | State::Resolving => {}

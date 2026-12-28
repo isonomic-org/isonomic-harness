@@ -100,14 +100,7 @@ impl Session {
             asked.collect()
         });
         for question in open {
-            self.answer(Answer {
-                question,
-                selected: Vec::new(),
-                text: None,
-                skipped: true,
-                reason: Some(AnswerReason::MovedOn),
-                by: super::host(),
-            });
+            self.answer(super::host_skipped(question, Some(AnswerReason::MovedOn)));
         }
     }
 
