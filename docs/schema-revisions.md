@@ -140,3 +140,19 @@ and tool parts:
 - The scope kind `session` (`delegate_task`, scope id `self`).
 
 A file holding any of them says 10.
+
+## Revision 11
+
+Other kits (`docs/kits-documents.md`), in the part `feedback.v1.json`
+and the attachment definition:
+
+- `width?` and `height?` on an attachment: a picture's size in pixels.
+- `feedback`: `{message?, rating?, note?, category?}`, the person's
+  judgment of one assistant reply (`positive` or `negative`; absent
+  clears an earlier rating), or a remark on the session without
+  `message`. The latest per message counts; the event
+  never reaches a model request.
+- The tools `image_read`, `present_files`, `artifact_write` and
+  `doc_convert` (`since_revision` 11).
+
+A file holding any of them says 11.

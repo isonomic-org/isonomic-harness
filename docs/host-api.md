@@ -269,7 +269,8 @@ helpers: `host-api-as-built.md`.
 
 Differences from the first publication: `host-api-as-built.md`; web
 and browser calls: `host-api-web.md`; helpers and rewind:
-`host-api-agents.md`.
+`host-api-agents.md`; feedback, read aloud and notices:
+`kits-documents.md`.
 
 ## Versioning of this API
 
