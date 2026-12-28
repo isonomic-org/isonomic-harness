@@ -7,8 +7,8 @@
 use harness_core::future::BoxFuture;
 use harness_core::kits::notify_errors;
 use harness_core::*;
-use harness_toolkit::notify::{Allowance, FakeNotifier, NotifyTool};
-use harness_tools::{Tool, ToolCtx, ToolOutput};
+use harness_toolkit::notify::{Allowance, FakeNotifier, NotifyKit, NotifyTool};
+use harness_tools::{Kit, Tool, ToolCtx, ToolOutput};
 use std::sync::Arc;
 
 const MINUTE: Millis = 60_000;
@@ -35,7 +35,7 @@ fn cx(turn: &str, now: Millis) -> ToolCtx {
     }
 }
 
-fn run(tool: &NotifyTool, input: &str, cx: &ToolCtx) -> (Option<String>, String) {
+fn run(tool: &dyn Tool, input: &str, cx: &ToolCtx) -> (Option<String>, String) {
     let input = Value::parse_json(input).unwrap();
     let ToolOutput::Done(d) = poll(tool.call(&input, cx)) else {
         panic!("notify never asks")
@@ -136,4 +136,36 @@ fn the_spec_is_321_bytes() {
     let bytes = spec.name.len() + spec.description.len() + spec.input_schema.to_json().len();
     assert_eq!(bytes, 321);
     assert!(spec.effects.is_empty() && spec.scope.is_none());
+}
+
+#[test]
+fn a_title_is_one_plain_line() {
+    let fake = Arc::new(FakeNotifier::new());
+    let tool = NotifyTool::new(fake.clone());
+    let input = r#"{"text":"Done","title":"Build\u001b[31m\nready\u0007"}"#;
+    run(&tool, input, &cx("trn_1", 0));
+    let (_, _, title, _) = fake.posts().pop().unwrap();
+    assert_eq!(title, "Build [31m ready");
+}
+
+// KIT-20 rule 6: a helper and a session a wake started are not offered
+// the tool; a purged session's allowance goes with it.
+#[test]
+fn only_a_session_a_person_works_in_is_offered_notify() {
+    let kit = NotifyKit::new(Arc::new(FakeNotifier::new()));
+    let (app, s) = (AppId::from("chat"), SessionId::from("s1"));
+    let names = |class: SessionClass| -> Vec<String> {
+        let tools = kit.tools(&app, &s, &class);
+        tools.iter().map(|t| t.spec().name).collect()
+    };
+    assert_eq!(names(SessionClass::Interactive), ["notify"]);
+    assert!(names(SessionClass::Autonomous).is_empty());
+    assert!(names(SessionClass::Delegated).is_empty());
+    let tool = kit.tools(&app, &s, &SessionClass::Interactive).remove(0);
+    let c = cx("trn_1", 0);
+    assert_eq!(run(&*tool, r#"{"text":"One"}"#, &c).1, "Shown");
+    let again = run(&*tool, r#"{"text":"Two"}"#, &c);
+    assert_eq!(again.0.as_deref(), Some(notify_errors::TOO_OFTEN));
+    kit.drop_sessions(std::slice::from_ref(&s));
+    assert_eq!(run(&*tool, r#"{"text":"Three"}"#, &c).1, "Shown");
 }

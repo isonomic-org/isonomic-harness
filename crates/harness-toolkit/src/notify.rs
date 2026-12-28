@@ -11,8 +11,9 @@ mod fake;
 use crate::engine;
 use harness_core::future::BoxFuture;
 use harness_core::kits::notify_errors as code;
+use harness_core::safe::one_line;
 use harness_core::*;
-use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
+use harness_tools::{Kit, Tool, ToolCtx, ToolDone, ToolOutput};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -97,7 +98,9 @@ impl NotifyTool {
 
     async fn run(&self, input: &Value, cx: &ToolCtx) -> ToolDone {
         let get = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("").trim();
-        let (text, title) = (get("text"), get("title"));
+        // A title is one plain line: no control or hidden characters.
+        let title = one_line(get("title"), usize::MAX);
+        let (text, title) = (get("text"), title.as_str());
         if text.is_empty() {
             return ToolDone::error(code::BLANK, "text is empty");
         }
@@ -136,6 +139,49 @@ impl NotifyTool {
 }
 
 const OFF: &str = "Off: notifications are turned off for this app";
+
+/// The `notify` tool as a kit of the host: offered to sessions a person
+/// works in, never to a helper or a session a wake started (KIT-20 rule
+/// 6). A purged session's allowance is let go.
+pub struct NotifyKit {
+    tool: Arc<NotifyTool>,
+}
+
+impl NotifyKit {
+    /// The kit over the device's notifier.
+    pub fn new(notifier: Arc<dyn Notifier>) -> Arc<Self> {
+        Arc::new(Self {
+            tool: Arc::new(NotifyTool::new(notifier)),
+        })
+    }
+}
+
+impl Kit for NotifyKit {
+    fn name(&self) -> &'static str {
+        "notify"
+    }
+
+    fn tools(&self, _: &AppId, _: &SessionId, class: &SessionClass) -> Vec<Arc<dyn Tool>> {
+        match class {
+            SessionClass::Interactive => vec![self.tool.clone()],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The allowances are in memory only: [`Kit::drop_sessions`].
+    fn forget<'a>(&'a self, _: &'a [SessionId]) -> BoxFuture<'a, Result<(), String>> {
+        harness_core::future::ready(Ok(()))
+    }
+
+    fn drop_sessions(&self, sessions: &[SessionId]) {
+        let mut all = self
+            .tool
+            .allowances
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        sessions.iter().for_each(|s| drop(all.remove(s)));
+    }
+}
 
 impl Tool for NotifyTool {
     fn spec(&self) -> ToolSpec {

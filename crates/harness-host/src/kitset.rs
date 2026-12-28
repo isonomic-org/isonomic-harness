@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 /// The kits of a host built with `deps`: those the deprecated fields
 /// stand for (files, web, browser, shell, skills, in the order the host
-/// always registered their tools), then `deps.kits`.
+/// always registered their tools), `notify` with a notifier, then
+/// `deps.kits`.
 #[allow(deprecated)]
 pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
     use harness_toolkit::{BrowserKit, FilesKit, ShellKit, WebKit};
@@ -55,6 +56,9 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
     }
     if let Some(store) = &deps.skills {
         kits.push(SkillsKit::new(store.clone()));
+    }
+    if let Some(n) = &deps.notifier {
+        kits.push(harness_toolkit::notify::NotifyKit::new(n.clone()));
     }
     kits.extend(deps.kits.iter().cloned());
     crate::web::share_private(&kits);
