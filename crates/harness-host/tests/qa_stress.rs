@@ -139,6 +139,8 @@ impl ModelClient for Chatty {
             context_tokens: 32_768,
             tokens_per_kchar: None,
             vision: false,
+            read_mtps: None,
+            write_mtps: None,
         }
     }
 

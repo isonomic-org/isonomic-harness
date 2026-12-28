@@ -29,6 +29,7 @@ use std::sync::{Arc, Mutex};
 
 mod check;
 mod control;
+mod dictation;
 mod grants;
 mod listening;
 mod marks;
@@ -38,6 +39,7 @@ mod typing;
 mod watch;
 
 pub use control::StopInput;
+pub use dictation::{DictationEntry, DictationFilter};
 pub(crate) use grants::{granted, revokes};
 use listening::{listening, Reply};
 pub(crate) use orphans::sealed;

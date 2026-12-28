@@ -114,7 +114,7 @@ pub use attention::{attention_of, AttentionFeed};
 pub use audit::AUDIT_KINDS;
 pub use browser_control::BrowserPage;
 pub use builder::MemoryHostBuilder;
-pub use captures::StopInput;
+pub use captures::{DictationEntry, DictationFilter, StopInput};
 pub use changes::{changes_of, ChangeState, ChangedFile};
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};

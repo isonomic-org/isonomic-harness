@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 /// What the log holds of a capture that is not finished in it.
 #[derive(Default)]
 struct Sealed {
-    types: bool,
     ended: bool,
     language: Option<String>,
     until: u64,
@@ -26,11 +25,13 @@ impl Session {
     /// captures.
     pub(crate) fn seal_captures(&mut self) {
         let mut open: BTreeMap<CaptureId, Sealed> = BTreeMap::new();
+        // Dictations that ended with text to type and never said what
+        // became of it.
+        let undelivered = harness_log::capture::unfinished(&self.events);
         for e in self.events.iter().filter(|e| e.session == self.id) {
             match &e.event {
                 Event::CaptureStart(s) => {
                     let sealed = Sealed {
-                        types: s.kind == CaptureKind::Dictation,
                         language: s.language.clone(),
                         ..Sealed::default()
                     };
@@ -44,15 +45,12 @@ impl Session {
                         s.language = s.language.take().or_else(|| t.language.clone());
                     }
                 }
-                Event::CaptureEnd(end) => {
-                    let goes_on = matches!(end.reason, CaptureStop::Stopped | CaptureStop::Limit);
-                    match open.get_mut(&end.capture) {
-                        Some(s) if s.types && goes_on && end.empty.is_none() => s.ended = true,
-                        _ => {
-                            open.remove(&end.capture);
-                        }
+                Event::CaptureEnd(end) => match open.get_mut(&end.capture) {
+                    Some(s) if undelivered.contains(&end.capture) => s.ended = true,
+                    _ => {
+                        open.remove(&end.capture);
                     }
-                }
+                },
                 Event::CaptureDelivered(d) => {
                     open.remove(&d.capture);
                 }

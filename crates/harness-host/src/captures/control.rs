@@ -33,7 +33,7 @@ pub struct StopInput {
 
 impl Inner {
     /// The session, for a caller that may act on its captures.
-    async fn controls(
+    pub(super) async fn controls(
         self: &Arc<Self>,
         caller: &Caller,
         session: &SessionId,

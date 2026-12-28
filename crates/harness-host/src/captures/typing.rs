@@ -46,7 +46,7 @@ impl Aim {
 
 /// The refusal a focus already shows (rule 7.18.1, as far as a read
 /// tells): a secure field, a protected app, no field.
-fn refusal(f: &Focus) -> Option<&'static str> {
+pub(super) fn refusal(f: &Focus) -> Option<&'static str> {
     if f.secure {
         Some(errors::TYPING_SECURE_FIELD)
     } else if f.protected || is_protected(&f.app.id) {

@@ -252,12 +252,24 @@ impl Session {
             matches!(&e.event, Event::CaptureStart(s) if s.capture == *capture
                 && s.kind == CaptureKind::Dictation)
         });
-        match known && !open {
-            true => self.emit_apart(Event::CaptureRedacted(CaptureRedacted {
-                capture: capture.clone(),
-            })),
-            false => self.out.push(Output::Refused(Refusal::NotOpen)),
+        if !known || open {
+            return self.out.push(Output::Refused(Refusal::NotOpen));
         }
+        self.emit_apart(Event::CaptureRedacted(CaptureRedacted {
+            capture: capture.clone(),
+        }));
+        // The session's own copy of the log holds the text no more; the
+        // host writes the same events over the stored ones.
+        for e in harness_log::capture::redaction(&self.events, capture) {
+            let at = self
+                .events
+                .iter()
+                .position(|old| old.session == e.session && old.seq == e.seq);
+            if let Some(i) = at {
+                self.events[i] = e;
+            }
+        }
+        self.rebuild_view();
     }
 
     fn start_capture(

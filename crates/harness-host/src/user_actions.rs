@@ -51,6 +51,12 @@ pub enum Target {
         /// The capture.
         capture: CaptureId,
     },
+    /// Typing a finished dictation's text again at the current focus
+    /// (`Host::redeliver_capture`, paste last), for [`CAPTURE_TOKEN_MS`].
+    Redeliver {
+        /// The dictation.
+        capture: CaptureId,
+    },
     /// Deciding a pending approval as its card showed it: the digest is
     /// `harness_policy::token::approval_digest` of the request, its tool
     /// and its input. The host verifies a decision with this target; a
@@ -134,7 +140,9 @@ impl Target {
             Target::Approval(_) | Target::Question(_) | Target::Shown { .. } => {
                 Some(APPROVAL_TOKEN_MS)
             }
-            Target::Capture { .. } | Target::Resume { .. } => Some(CAPTURE_TOKEN_MS),
+            Target::Capture { .. } | Target::Resume { .. } | Target::Redeliver { .. } => {
+                Some(CAPTURE_TOKEN_MS)
+            }
             Target::Rewind { .. } | Target::RewindUndo { .. } | Target::Undo { .. } => {
                 Some(REWIND_TOKEN_MS)
             }
@@ -242,7 +250,11 @@ impl UserActions {
             (None, _) => true,
             (Some(until), Some(now)) => until > now,
             (Some(until), None) => {
-                until > 0 && !matches!(b.target, Target::Capture { .. } | Target::Resume { .. })
+                let timed = matches!(
+                    b.target,
+                    Target::Capture { .. } | Target::Resume { .. } | Target::Redeliver { .. }
+                );
+                until > 0 && !timed
             }
         });
         live.retain(|_, b| {
