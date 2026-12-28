@@ -32,7 +32,8 @@ Deviations:
 - `RequestContext.screen` is boxed; `screen_line` (never written) carries
   a failed glance's line to the loop. The title and the selection are
   redacted too. The part is marked by its header, its lines escaped and
-  defused (`frame::defuse`), with no outside-content frame lines. The
+  defused (`frame::defuse`, then every character `text::shows` says is
+  hidden dropped), with no outside-content frame lines. The
   `App:` line and the two-line form quote the app's name
   (`App: "<name>". Window: "<title>".`).
 - The loop's capture input gained `Paused` and `Watched` instead of the
@@ -47,18 +48,28 @@ Deviations:
   `list_captures` keep their signatures. The capture id is predicted
   before the helper is asked to watch.
 - No grant change reaches the host: it sees a withdrawn screen grant on
-  its next input, quick-ask glance or watchdog tick, and then ends the
-  watch as `revoked` (the desktop first, which drops the ring). Host
-  shutdown ends a watch as `failed`; a load that seals an open watch
-  stops the desktop's too, and watch mode uses only the host's own
-  watch. A held glance never used goes at the first watchdog tick past
+  its next input, quick-ask glance, `screen_read {ago}` or watchdog
+  tick, and then ends the watch as `revoked` (the desktop first, which
+  drops the ring, and the held glance). A grant switched off and on
+  again between two of these is seen by a count the grant store keeps:
+  `Grants::revoked` (new, default 0, so an engine that keeps no count
+  is checked by `check` alone), read when the watch starts. Host
+  shutdown ends a watch as `failed`. Every load, and a failed load in
+  `recover`, stops a desktop watch of a session the host holds no watch
+  for; an `unwatch` the desktop refuses is asked again at each watchdog
+  tick. Watch mode and `screen_read {ago}` use only the host's own
+  watch: the host gives the computer kit a `RecallGate`
+  (`ComputerKit::gate_recall`); a kit with none leaves it to the
+  desktop. A held glance never used goes at the first watchdog tick past
   120 s. Glances are one at a time per session for the host's own
   calls; the computer kit's tools call the desktop on their own.
 - Extra public items: `SCREEN_WATCH_MAX_MS`, `Indicators::new`,
   `screen::picture`, `Win.selection`, four `Fault` variants, the fake's
   knobs and readers and `samples`, `WatchBench::ring_len`,
   `watch::contract::complete`, `Recorder::context_screen` (takes the
-  screen fields as a `RequestContext`). New codes:
+  screen fields as a `RequestContext`), `watch::{RecallGate, no_watch}`,
+  `ComputerKit::gate_recall`, `Grants::revoked`,
+  `ScriptedDesktop::fail_unwatch`. New codes:
   `computer.no_glance`, `computer.exclusions_full`, `senses.timeout`.
 - The preset loader names `senses.stealth` when it is given; the loop's
   watch tests are in `tests/screen.rs`.
