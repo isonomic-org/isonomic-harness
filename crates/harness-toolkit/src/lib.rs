@@ -22,6 +22,7 @@
 //!
 //! Tools never panic: bad input is a readable error result.
 
+pub mod agents;
 pub mod browser;
 mod connected;
 pub mod connectors;
@@ -37,6 +38,7 @@ mod state;
 mod suite;
 pub mod web;
 
+pub use agents::AgentsKit;
 pub use browser::BrowserKit;
 #[allow(deprecated)]
 pub use connected::connected;

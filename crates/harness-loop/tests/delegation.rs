@@ -81,8 +81,7 @@ fn narrowed_delegations_always_pass() {
         };
         let d = delegation(1, &tools, parent.tighten(&x));
         assert_eq!(check_delegation(&d, 1, &parent_tools, &parent), Ok(()));
-        let mut wider = tools.clone();
-        wider.push("outside");
+        let wider: Vec<&str> = tools.iter().copied().chain(["outside"]).collect();
         let d = delegation(1, &wider, parent.tighten(&x));
         assert_eq!(
             check_delegation(&d, 1, &parent_tools, &parent),
