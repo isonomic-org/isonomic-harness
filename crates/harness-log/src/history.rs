@@ -132,7 +132,13 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         _ => {
             let mut req = base(system_prompt(prefix), history(prefix, None));
             req.tools = reply_tools(&events[..=idx]);
-            req.prefill = is_continue_start(prefix, turn);
+            // A continue extends the partial reply the history ends on; a
+            // turn a restart cut off with none goes on from its history.
+            let on_reply = req
+                .messages
+                .last()
+                .is_some_and(|m| m.role == Role::Assistant);
+            req.prefill = on_reply && is_continue_start(prefix, turn);
             req
         }
     };

@@ -65,13 +65,24 @@ impl Session {
             self.out.push(Output::Refused(Refusal::Busy));
             return;
         }
-        match self.continuable() {
+        // A turn a restart cut off goes on from its history even with no
+        // partial reply to extend (AGT-24.3).
+        let cut = self.events.iter().rev().find_map(|e| match &e.event {
+            Event::TurnEnd(t) => Some(t.stop == TurnStop::Interrupted),
+            _ => None,
+        });
+        let from = match self.continuable() {
+            Ok(seq) => Ok(Some(seq)),
+            Err(_) if cut == Some(true) => Ok(None),
+            Err(reason) => Err(reason),
+        };
+        match from {
             Err(reason) => self
                 .out
                 .push(Output::Refused(Refusal::ContinueRefused(reason.into()))),
             Ok(seq) => {
                 let id = TurnId::new(self.next_id("trn"));
-                self.turn = Some(Turn::open(id, self.now, Some(seq)));
+                self.turn = Some(Turn::open(id, self.now, seq));
                 self.emit(
                     None,
                     Event::TurnStart(TurnStart {
