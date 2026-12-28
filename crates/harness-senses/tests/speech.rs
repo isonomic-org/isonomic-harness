@@ -171,6 +171,7 @@ fn file(total_s: u32, to_s: u32, paragraphs: &[(u32, &str)]) -> FileText {
     }
 }
 
+// T-AUD-29-1, with the hour as `transcript::render::clock` writes it.
 #[test]
 fn audio_transcribe_formats_header_and_pages() {
     let b = bench();
@@ -190,6 +191,7 @@ fn audio_transcribe_formats_header_and_pages() {
     assert_eq!(meta.get("language"), Some(&Value::from("en")));
 }
 
+// T-AUD-29-2
 #[test]
 fn audio_transcribe_leaves_cutting_to_the_shared_limit() {
     let b = bench();
@@ -203,6 +205,7 @@ fn audio_transcribe_leaves_cutting_to_the_shared_limit() {
     assert!(!out.contains("more:"));
 }
 
+// T-KIT-05-1, with the hour as `clock` writes it.
 #[test]
 fn segments_render_with_clock_stamps() {
     let b = bench();
@@ -217,6 +220,7 @@ fn segments_render_with_clock_stamps() {
     );
 }
 
+// T-KIT-05-2, at 13's page of 300 s, at most 900.
 #[test]
 fn a_range_is_clamped_and_an_empty_one_says_so() {
     let b = bench();
@@ -263,6 +267,7 @@ fn a_path_outside_the_folders_never_reaches_the_listener() {
     assert!(!b.listener.calls().contains(&"transcribe_file"));
 }
 
+// T-KIT-05-3
 #[test]
 fn busy_worker_is_reported() {
     let b = bench();
@@ -311,6 +316,7 @@ fn say(t: &str) -> Value {
     input(&[("text", Value::from(t))])
 }
 
+// T-AUD-32-1
 #[test]
 fn speak_returns_estimate_without_echoing_text() {
     let b = bench();
@@ -326,6 +332,7 @@ fn speak_returns_estimate_without_echoing_text() {
     assert_eq!(done.meta.unwrap().get("ms"), Some(&Value::from(13_130u64)));
 }
 
+// T-AUD-32-3
 #[test]
 fn speak_is_refused_while_microphone_is_captured() {
     let b = bench();
@@ -377,6 +384,7 @@ fn speak_says_only_what_can_be_said_in_the_persons_voice() {
     assert!(!access.reversible);
 }
 
+// T-AUD-30-1
 #[test]
 fn scripted_speaker_passes_contract() {
     speaking::run(&speaking::Scripted);
@@ -435,6 +443,7 @@ impl speaking::Bench for ChattyBench {
     }
 }
 
+// T-AUD-30-3
 #[test]
 fn canary_sound_after_stop_fails_contract() {
     let run = || with_wait_limit(Duration::from_millis(50), || speaking::run(&ChattyBench));
@@ -443,6 +452,7 @@ fn canary_sound_after_stop_fails_contract() {
     assert!(why.contains("item after Ended"), "{why}");
 }
 
+// T-AUD-29-4
 #[test]
 fn transcribe_file_reports_busy_beyond_four_waiting() {
     let b = bench();
@@ -471,4 +481,44 @@ fn transcribe_file_reports_busy_beyond_four_waiting() {
             .all(|j| j.as_mut().poll(&mut poll).is_pending()),
         "the four still wait"
     );
+}
+
+// T-AUD-36-1: the kit's tools only read files and speak; running both
+// never starts or resumes a capture.
+#[test]
+fn no_tool_can_start_or_resume_a_capture() {
+    let b = bench();
+    let app = AppId::new("chat");
+    let tools = b
+        .kit
+        .tools(&app, &SessionId::from("ses_a"), &SessionClass::Interactive);
+    let names: Vec<String> = tools.iter().map(|t| t.spec().name).collect();
+    assert_eq!(names, ["audio_transcribe", "speak"]);
+    b.listener
+        .file("Notes/a.m4a", Ok(file(10, 10, &[(0, "Hi.")])));
+    b.run("audio_transcribe", path("Notes/a.m4a"));
+    b.run("speak", say("Hello."));
+    let calls = b.listener.calls();
+    assert!(
+        !calls.iter().any(|c| *c == "start" || *c == "resume"),
+        "{calls:?}"
+    );
+}
+
+// T-AUD-23-2: what a listener gives holds text and numbers, never sound.
+#[test]
+fn heard_has_no_sample_bearing_variant() {
+    let none = |h: &Heard| match h {
+        Heard::Level { .. }
+        | Heard::Partial { .. }
+        | Heard::Final(_)
+        | Heard::Lost { .. }
+        | Heard::Ready { .. }
+        | Heard::Gap { .. }
+        | Heard::Trouble { .. }
+        | Heard::MicMode { .. }
+        | Heard::Short { .. }
+        | Heard::Ended(_) => true,
+    };
+    assert!(none(&Heard::Ended(EndReason::Stopped)));
 }

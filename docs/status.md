@@ -12,9 +12,83 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 December), `status-2026-12-23.md` (23 December),
 `status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December)
 `status-2026-12-27-tools.md` (the other entries of 27 December) `status-2026-12-28.md` (the memory entries of 28
-December), `status-2026-12-28-agents.md` (agents, package 09) and
-`status-2026-12-28-kits.md` (other kits, package 10).
+December), `status-2026-12-28-agents.md` (agents, package 09),
+`status-2026-12-28-kits.md` (other kits, package 10) and
+`status-2026-12-28-computer.md` (computer use, package 11).
 
+
+## 2026-12-28: audio and speech (package 13)
+
+Schema revision 14 (`docs/schema-revisions.md`). Captures hear the
+microphone and the computer's sound, write their gaps, sleep and pauses,
+show a mark while they listen, and a meeting becomes a turn of its own;
+the `speech` kit transcribes audio files and speaks; replies are read
+aloud on a speaker (`docs/captures.md`, `docs/kits-speech.md`).
+
+Deviations from the plan, where the code as it was wins:
+
+- The loop keeps the capture state machine (`harness-loop/src/capture`);
+  there is no `harness_senses::capture::Machine` or `Act`.
+  `capture.start` is written before the listener starts and the mark is
+  set right after it, not before: a mark that fails writes
+  `capture.start` and `capture.end` (`failed`, `senses.unavailable`).
+- Kept: the drain wait (2 to 20 minutes, not 45 s), the longest
+  dictation (20 minutes, not 120 s), `Heard::Ended(EndReason)`,
+  `CaptureStop`, `role` as a string, `start_capture` answering the
+  `CaptureId` and taking the token by value, `list_captures(caller)`.
+  `ready_ms` is not enforced; there is no `Output::CaptureDone`.
+- Speech text, its estimate and segments are the existing
+  `harness_core::speech_text` (no `speech/read.rs`), so the weights are
+  its own (150 for a clause mark).
+- `audio_transcribe` writes times with `transcript::render::clock`, so
+  an hour reads `1:02:10`, not `01:02:10` (T-AUD-29-1, T-KIT-05-1). A
+  capture that has the speech worker makes it `speech.busy` (T-KIT-05-3);
+  the default page is 300 s, at most 900 (T-KIT-05-2 is adapted). The
+  file path given to the worker is the folder's label and the path in
+  it. A path in no linked folder is `files.not_linked`, the files kit's
+  code.
+- `speak` follows contract C7: scope `audio:speaker`, no declared
+  effect, no `speech_output` switch, no `room`/`call` scope ids. It is
+  offered whenever a speaker is there; no voice is `speech.no_voice` at
+  the call (the voices are only known asynchronously).
+- `MemoryIndicator` is in `harness_senses::capture`, not the host. The
+  listener, mark and speaker come through `SensesKit` and the builder,
+  not new `Deps` fields.
+- `read_aloud` is for the owning app (as `read_aloud_plan`), not the
+  shell. A message that is not an assistant reply is `NotFound`.
+- A capture turn is always private and untrusted; its requests frame the
+  transcript as outside content (`transcript`).
+
+Public items not in the plan: `harness_loop::Opened`,
+`CaptureInput::{Fail, Finish}`, `Output::Indicator`,
+`CaptureDelta::{trouble, queued_ms}`, `CapturePhase::Paused`,
+`CaptureEnd::new`, `Session::set_finisher`,
+`harness_senses::capture::{MemoryIndicator, Shown}`, the third argument
+of `SensesKit::new` and `SensesKit::indicator`,
+`ScriptedListener::{calls, with_status}`, `speech::{voice,
+ScriptedSpeaker::{held, finish, spoken, calls}, SpeechKit::speaking}`,
+`harness_host::{StopInput, FolderAudio, ReadPhase, SpeechUpdate}`,
+`Update::Speech`, `Host::{read_aloud, stop_reading, voices, set_voice}`,
+`MemoryHostBuilder::speaker`, `user_actions::Target::Resume`,
+`Recorder::capture_turn`, `fixtures::{senses_meeting,
+MEETING_TURN_TEXT}`, and the preset's `CaptureSettings::{partials,
+avoid_bluetooth_input, echo_cancel, vad_start, vad_end}`.
+
+What other repositories must follow: `SensesKit::new` takes the mark
+(`Option<Arc<dyn Indicator>>`); without one nothing listens.
+`stop_capture` takes a `StopInput`. `Update` has the variant `Speech`,
+so an exhaustive match needs an arm for it. A reader of logs accepts
+revision 14.
+
+New fixture: `senses-meeting` (16 events, 3,806 bytes; skipped by
+`replay --rerun`, as the other capture fixtures). No existing fixture's
+bytes or request digests changed.
+
+Left out: T-LIV-22-2, T-LIV-22-3 and the `senses-call-screen` fixture
+(they need package 15's meetings kit); T-AUD-32-4 (asks for a call
+scope that contract C7 removed); T-AUD-01-4 (the plan's 45 s drain);
+the speak tool's `room`/`call` verdict rows of T-AUD-32-2 (replaced by
+C7's single scope).
 
 ## 2026-12-28: the screen in a turn (package 12)
 
@@ -79,66 +153,6 @@ Deviations:
   so no gateway can stand in front of it), T-LIV-22-2 and T-LIV-22-3 (no
   transcript tail in the context yet; `senses-call-screen` is not
   written), and the V2 rows.
-
-## 2026-12-28: computer use (package 11)
-
-Built: schema revision 12 (`step.start.vision`); the `computer` kit
-(`harness_senses::screen`: `Desktop`, `ComputerKit`, `ScriptedDesktop`,
-the contract suite and its canaries, nine tools) and pictures sent to a
-model that reads images (`harness_log::pictures`). Fixtures
-`senses-screen`, `senses-picture` and `senses-picture-vision`, all three
-in the rerun skip list. See `kits-computer.md`.
-
-Deviations:
-
-- Reused instead of added: `privacy::SCREEN_TOOLS` (no `SCREEN_TEXT`),
-  the senses error codes, the `contains_screen` tagging of
-  `history/outside.rs` (no `pictures::has_screen`), and package 10's
-  `ModelCaps.vision` and `ScriptedModel::with_vision`; the caps reach
-  `Config` in `start.rs`.
-- `Part::Image` keeps package 10's `width` and `height` beside `name`.
-  An image part counts 0 as a part and 1,200 tokens once per request
-  that keeps it; the view adds the kept ones per reply step.
-- New `PrefixReason::Pictures`: an older picture leaving the request is
-  a known change of its leading part.
-- A point needs the app's latest view as well as its picture (`Read the
-  window first, then look at it.`). A drag's `to` point shows as "a
-  point in picture pN". `clipboard_write` does not count toward the 30.
-- `ComputerKit::stops_calls` is true. In the fake, a later step of a
-  batch with no element goes on in a window that changed (rule 30.5).
-- On the Intel profile the 2 KiB spec budget leaves `screen_wait` out:
-  a budget of 4 offers three tools there (the core test of `admit`
-  still gives four).
-- Reading tools' cards (strict) do not resolve the app: an excluded app
-  read in strict asks, then refuses.
-- T-CMP-27-3 is a host test (`computer_turn.rs`, a restart); the testkit
-  test checks the tag on every fixture request instead.
-- `senses-screen` and `senses-picture` are revision 4 (framed sessions).
-  The fixtures are written by hand from the kit's results over the host
-  tests' desktop; the region picture's text is given in p1's pixels.
-- Extra public items: `PictureAsk::region`, `fake::Win::new`,
-  `ScriptedDesktop::{value, running}`, `screen::contract::{NOTES, KEYS,
-  wait}`, the testkit's `Ctx.vision` and fixture functions.
-- `screen/lists.rs` holds system identifiers of other makers' apps, as
-  the plan's lists do.
-- The first host test commit was not clippy-clean; the next fixes it.
-- Fix round 1. A picture's attachment text is escaped and starts with
-  the first line of rule 27.1, and a request frames and defuses the
-  attachment text of a tool that takes in outside content as it does
-  the result's text (`view/live.rs`); only the two picture fixtures'
-  requests change. A batch's meta `ran` counts the failed step as the
-  live count does (rule 30.6), and the new meta key `failed_code` lets
-  `Kit::open` find the latch of a batch that stopped after a step ran
-  (rule 28.6 reads only an error result). The first line is one
-  constant, `harness_core::kits::computer::READ_FROM_SCREEN`.
-- `senses-screen` puts the blocked key in the batch's reply and the
-  latched click in the stopped action's reply, with shorter texts, to
-  stay under the 20,480-byte limit.
-
-API changes other repositories must follow: `step.start.vision`
-(revision 12); `harness_loop::Config.vision` (struct literals must name
-it); `Part::Image.name`; the engine implements `Desktop`, registers
-`ComputerKit` and calls `changed` and `restore_clipboard`.
 
 ## What is left, in priority order
 

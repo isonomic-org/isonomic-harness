@@ -78,8 +78,9 @@ still written down), then *ended* (`capture.end`). A dictation that ended
 `stopped` or `limit` goes on: *finishing* while its text is typed, then
 done.
 
-- `Host::stop_capture(caller, session, capture, discard)` needs no token.
-  With `discard` nothing more is written down or typed, also after a first
+- `Host::stop_capture(caller, session, capture, StopInput {notes,
+  discard})` needs no token. With `discard` nothing more is written down
+  or typed, also after a first
   stop, until the text is being typed. After `capture.end`, its
   `capture.delivered` is then `refused`, without the text.
   `capture.unknown`: nothing to stop, or too late.
@@ -101,3 +102,30 @@ done.
   captures (`failed`). A purge ends them and deletes them.
 - A turn and a capture in the same session never wait for each other.
 - The activity list holds each start and end, never the text.
+
+## Sound and meetings (revision 14)
+
+- What could not be heard is written as `capture.gap`, merged and in
+  time order: sound lost or not yet transcribed (`lost`), a pause
+  (`paused`), the computer asleep (`slept`). A dictation or a spoken
+  message that slept is cancelled; a meeting that slept longer than it
+  may is ended (`limit`).
+- A meeting can be paused and resumed (`Host::pause_capture`,
+  `Host::resume_capture`; resuming needs a fresh user-action token,
+  `Target::Resume`). While paused nothing is written down and the words
+  so far are cleared. A pause that lasts too long ends it.
+- Nothing listens unseen: the mark a person sees (`Indicator`) is set as
+  the capture starts and changed as it pauses; a mark that cannot be
+  shown ends the capture with `senses.unavailable`. It is cleared at
+  `capture.end`.
+- Starting a capture stops whatever is being read aloud first.
+- A meeting stopped with `notes` (at most 20,000 characters) or ended
+  by its limit becomes a turn of its own (`turn.start` cause `capture`,
+  `fresh`): the transcript, rendered with times, is the turn's text,
+  marked private and untrusted. In requests it is framed as outside
+  content (`transcript`); the log keeps it as it was. `finish_capture`
+  asks for that turn again when it was not made; `cancel_capture` throws
+  a capture away.
+- What other people said, and the computer's sound, is outside content:
+  characters that do not show are dropped before the text is escaped.
+  Nothing is done because of something overheard alone.

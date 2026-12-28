@@ -182,3 +182,24 @@ The screen in a turn (`docs/screen.md`):
 - `glances?` and `paused_ms?` on `capture.end`, for a `screen_watch`.
 
 A file holding any of them says 13.
+
+## Revision 14
+
+Audio and speech (`docs/captures.md`, `docs/kits-speech.md`):
+
+- `capture.gap`: a stretch of a capture with no text (`lost`, `paused`,
+  `slept`, `silent`, `rebuilt`), merged and written in time order.
+- On `capture.start`: `slow`, `system_scope`, `system_path`,
+  `scope_fallback`, `mic_mode`, `device` (a name, never an identifier),
+  `device_fallback`, `channel`, `vocabulary_cut`.
+- On `transcript`: `forced` (cut at the longest a segment may be) and
+  `speaker` (reserved).
+- On `capture.end`: `gap_ms`, `corrected`, `mic_modes`,
+  `mic_modes_more`, `languages`, and `looped`, `echo`, `short` in
+  `dropped`.
+- On `turn.start`: the cause `capture`, `capture` (the capture the turn
+  finishes) and `fresh` (its requests hold the system prompt and this
+  turn only).
+- The tools `audio_transcribe` and `speak`.
+
+A file holding any of them says 14. No earlier file changes.

@@ -139,6 +139,14 @@ session tool. Two tools that declare no effect, `artifact_write` and
 helpers never get them (`QUIET_CHANGES`). All of it, with notices,
 feedback and read aloud, is in `kits-documents.md`.
 
+## The speech kit
+
+`audio_transcribe` turns an audio file in a linked folder into text with
+times, a page of at most 900 seconds at a time; `speak` says text aloud
+on the computer's speakers. Neither can start a capture. With the
+host's read aloud and the voice an app chooses, all of it is in
+`kits-speech.md`.
+
 ## The computer kit
 
 The `computer` kit reads windows as lines, pictures them, and clicks and

@@ -29,6 +29,10 @@ keys are errors.
 | `[web] allow, deny` | `[]`, `[]` | Site patterns for the web and browser kits (`docs/kits-web.md`, "Site lists"): `example.org` covers it and every name under it, `*.example.org` only the names under it. Empty `allow` means any public site; `deny` wins, and the person's own refused sites are added to it. A bad pattern fails the load, at most 256 a list. |
 | `[capture] kinds, roles, max_ms` | `[]`, all three, none | What the person may record in the session (`docs/captures.md`). `kinds`: `dictation`, `voice_input`, `meeting`, `screen_watch`; interactive presets only. `roles`: the speech models to use, best first (`accurate`, `fast`, `wide`); the first one the machine has is taken. `max_ms`: a shorter longest time than the kind's own. |
 | `[capture] screen_watch_max` | 43200 | The longest screen watch in seconds, 60 to 43,200 (`docs/screen.md`). |
+| `[capture] partials` | true | Words so far are shown while a person speaks, where the model and the speech role allow it. |
+| `[capture] avoid_bluetooth_input` | true | A wired or built-in microphone is chosen over a wireless headset's, whose input lowers its sound. |
+| `[capture] echo_cancel` | none | `auto`, `on` or `off`: whether the computer's own sound is taken out of the microphone's; none leaves it to the kind. |
+| `[capture] vad_start`, `vad_end` | 50, 35 | The voice-activity levels, in percent, at which speech starts and ends; 10 to 90, `vad_end` at most `vad_start`. |
 | `[limits] tokens, steps, wall_ms, cost_micros` | unlimited | Per turn. An app's preset may only tighten the host's ceiling. |
 | `[limits] wrap_up` | `false` | One last reply, with no tool call, when the step limit ends a turn whose last reply asked for tools (`docs/runtime.md`). |
 | `[policy] autonomy` | `supervised` | `strict` (any effect asks), `supervised`, `trusted` (outward runs unless the three-flag rule applies; code still asks). May only tighten the ceiling. |

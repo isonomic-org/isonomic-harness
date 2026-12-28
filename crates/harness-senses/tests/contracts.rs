@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+// T-AUD-01-1
 #[test]
 fn the_fakes_pass() {
     listening::run(&listening::Scripted);
@@ -121,6 +122,7 @@ impl listening::Bench for BadListeners {
     }
 }
 
+// T-AUD-01-2: a listener that gives more after a cancel is among them.
 #[test]
 fn a_listener_that_breaks_a_promise_fails() {
     for (wrong, case) in [
