@@ -16,7 +16,7 @@
 //! - [`indicators`]: what the person is shown;
 //! - [`contract`]: the suite every backend's watch passes.
 
-// pub mod contract;
+pub mod contract;
 pub mod decide;
 pub mod exclusions;
 pub mod failure;

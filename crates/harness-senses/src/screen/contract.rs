@@ -177,7 +177,7 @@ pub fn run<'a>(bench: &'a dyn Bench) -> BoxFuture<'a, Report> {
 }
 
 /// That a result is refused with `code`.
-fn refused<T>(r: SenseResult<T>, code: &str, what: &str) -> Result<(), String> {
+pub(crate) fn refused<T>(r: SenseResult<T>, code: &str, what: &str) -> Result<(), String> {
     match r {
         Err(e) if e.code == code => Ok(()),
         Err(e) => Err(format!("{what}: {} instead of {code}", e.code)),
@@ -186,7 +186,7 @@ fn refused<T>(r: SenseResult<T>, code: &str, what: &str) -> Result<(), String> {
 }
 
 /// A failed backend call, as a check's failure.
-fn failed<T>(r: SenseResult<T>, what: &str) -> Result<T, String> {
+pub(crate) fn failed<T>(r: SenseResult<T>, what: &str) -> Result<T, String> {
     r.map_err(|e| format!("{what}: {e}"))
 }
 

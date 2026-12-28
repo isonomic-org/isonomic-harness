@@ -102,9 +102,7 @@ fn read_front(s: &mut Scene, ask: &GlanceAsk, at: Millis, took: u64) -> SenseRes
         if l.states.iter().any(|x| x == "secure") && !s.has(Fault::ShowsSecret) {
             l.value = None;
         }
-        if keeps_refs {
-            l.r#ref = Some(format!("e{}", i + 1));
-        }
+        l.r#ref = keeps_refs.then(|| format!("e{}", i + 1));
         let line = format_line(&l);
         if out.len() >= glance::GLANCE_ELEMENTS || used + line.len() + 1 > ask.cap + 1 {
             g.truncated = true;
@@ -193,8 +191,7 @@ impl ScriptedDesktop {
     ) -> BoxFuture<'a, SenseResult<Glance>> {
         let (start, delay) = {
             let mut s = self.lock();
-            *s.calls.entry("glance").or_default() += 1;
-            s.watch.order.push("glance");
+            count(&mut s, "glance");
             if !s.watch.inflight.insert(id.clone()) {
                 s.watch.overlaps += 1;
             }
@@ -228,8 +225,7 @@ impl ScriptedDesktop {
         sink: Arc<dyn WatchSink>,
     ) -> SenseResult<()> {
         let mut s = self.lock();
-        *s.calls.entry("watch").or_default() += 1;
-        s.watch.order.push("watch");
+        count(&mut s, "watch");
         need(&s, Need::Access)?;
         if s.watch.no_indicator && !s.has(Fault::WatchWithoutMark) {
             return Err(refuse(SENSES_UNAVAILABLE, "The eye mark cannot be shown."));
@@ -253,7 +249,7 @@ impl ScriptedDesktop {
 
     pub(crate) fn stop_watch(&self, id: &SessionId) -> SenseResult<WatchEnd> {
         let mut s = self.lock();
-        s.watch.order.push("unwatch");
+        count(&mut s, "unwatch");
         let now = s.now;
         let run = s.watch.runs.remove(id);
         let run = run.ok_or_else(|| refuse(NO_WATCH, "No screen watch is running."))?;
@@ -263,6 +259,14 @@ impl ScriptedDesktop {
     /// Pause until a time, or end the pause with `None`.
     pub(crate) fn pause(&self, id: &SessionId, until: Option<Millis>) -> SenseResult<()> {
         let mut s = self.lock();
+        count(
+            &mut s,
+            if until.is_some() {
+                "pause_watch"
+            } else {
+                "resume_watch"
+            },
+        );
         let now = s.now;
         let keeps = s.has(Fault::PauseKeepsRing);
         let run = s.watch.runs.get_mut(id);
@@ -286,7 +290,9 @@ impl ScriptedDesktop {
     }
 
     pub(crate) fn state_of(&self, id: &SessionId) -> WatchState {
-        match self.lock().watch.runs.get(id) {
+        let mut s = self.lock();
+        count(&mut s, "watch_state");
+        match s.watch.runs.get(id) {
             None => WatchState::Off,
             Some(r) if r.paused.is_some() => WatchState::Paused,
             Some(_) => WatchState::Running,
@@ -300,6 +306,7 @@ impl ScriptedDesktop {
         app: Option<&str>,
     ) -> SenseResult<Glance> {
         let mut s = self.lock();
+        count(&mut s, "recall");
         need(&s, Need::Access)?;
         let now = s.now;
         let keeps = s.has(Fault::PauseKeepsRing);
@@ -316,11 +323,9 @@ impl ScriptedDesktop {
     }
 
     pub(crate) fn entries(&self) -> Vec<String> {
-        self.lock()
-            .excluded
-            .iter()
-            .map(Exclusion::as_entry)
-            .collect()
+        let mut s = self.lock();
+        count(&mut s, "exclusions");
+        s.excluded.iter().map(Exclusion::as_entry).collect()
     }
 
     pub(crate) fn replace_entries(&self, entries: Vec<String>) -> SenseResult<()> {
@@ -329,6 +334,7 @@ impl ScriptedDesktop {
             .map(|e| parse_exclusion(e))
             .collect::<Result<Vec<_>, _>>()?;
         let mut s = self.lock();
+        count(&mut s, "set_exclusions");
         for run in s.watch.runs.values_mut() {
             run.ring.drop_excluded(&list);
         }
@@ -337,7 +343,8 @@ impl ScriptedDesktop {
     }
 
     pub(crate) fn shown(&self) -> Indicators {
-        let s = self.lock();
+        let mut s = self.lock();
+        count(&mut s, "indicators");
         let runs = &s.watch.runs;
         let eye = match runs.values().all(|r| r.paused.is_some()) {
             _ if runs.is_empty() => EyeMark::None,
@@ -350,6 +357,7 @@ impl ScriptedDesktop {
 
     pub(crate) fn share(&self, visible: bool) -> ShareState {
         let mut s = self.lock();
+        count(&mut s, "set_share_visible");
         s.watch.share_visible = visible;
         share_of(&s)
     }
@@ -366,6 +374,12 @@ impl ScriptedDesktop {
         };
         report(ended);
     }
+}
+
+/// A call of a watch method, counted and kept in order.
+fn count(s: &mut Scene, method: &'static str) {
+    *s.calls.entry(method).or_default() += 1;
+    s.watch.order.push(method);
 }
 
 fn share_of(s: &Scene) -> ShareState {
