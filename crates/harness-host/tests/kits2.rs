@@ -172,3 +172,63 @@ fn image_read_runs_with_a_read_grant() {
     let want = "image shot.png 800x600 png 12345 bytes\ntext:\nInvoice 7\nTotal 42.10";
     assert_eq!(text(&r), want, "{:?}", code(&r));
 }
+
+/// The artifact events of a session's log.
+fn artifact_events(b: &Bench, s: &SessionId) -> Vec<ArtifactEvent> {
+    let log = b.m.log(s).into_iter();
+    log.filter_map(|e| match e.event {
+        Event::Artifact(a) => Some(a),
+        _ => None,
+    })
+    .collect()
+}
+
+fn with_artifacts() -> Bench {
+    let store = std::sync::Arc::new(harness_toolkit::services::FakeArtifacts::default());
+    bench_with(&[], None, |h| h.artifacts(store))
+}
+
+// T-KIT-10-2, on the host: the loop logs the store's events.
+#[test]
+fn artifact_versions_are_logged_with_their_calls() {
+    let b = with_artifacts();
+    let s = b.create("strict");
+    let first = r##"{"title":"Plan","kind":"markdown","text":"# A"}"##;
+    let second = r##"{"title":"Plan","kind":"markdown","text":"# B","artifact":"art_0001"}"##;
+    b.turn(&s, "Write it", &[("artifact_write", first)]);
+    b.turn(&s, "Change it", &[("artifact_write", second)]);
+    let texts: Vec<String> = b.results(&s).iter().map(text).collect();
+    let want = [
+        "Saved art_0001 version 1 (3 bytes)",
+        "Saved art_0001 version 2 (3 bytes)",
+    ];
+    assert_eq!(texts, want);
+    let ops: Vec<_> = artifact_events(&b, &s).iter().map(|a| a.op.clone()).collect();
+    assert_eq!(ops, [ArtifactOp::Create, ArtifactOp::Update]);
+    assert!(artifact_events(&b, &s).iter().all(|a| a.call.is_some()));
+}
+
+// T-KIT-10-3, on the host: a refused version writes no event.
+#[test]
+fn a_refused_version_logs_no_event() {
+    let b = with_artifacts();
+    let s = b.create("strict");
+    let first = r##"{"title":"Plan","kind":"markdown","text":"# A"}"##;
+    let csv = r#"{"title":"Plan","kind":"csv","text":"a,b","artifact":"art_0001"}"#;
+    b.turn(&s, "Write it", &[("artifact_write", first)]);
+    b.turn(&s, "As a table", &[("artifact_write", csv)]);
+    let last = b.results(&s).pop().unwrap();
+    assert_eq!(code(&last), Some("documents.kind_changed"));
+    assert_eq!(artifact_events(&b, &s).len(), 1);
+}
+
+#[test]
+fn present_files_runs_with_a_read_grant() {
+    let b = bench(&[("report.md", "# Report")]);
+    b.grant(Effect::ReadsPrivateData);
+    let s = b.create("supervised");
+    let call = r#"{"paths":"Design/report.md","note":"Done"}"#;
+    b.turn(&s, "Show me", &[("present_files", call)]);
+    let r = b.results(&s).pop().unwrap();
+    assert_eq!(text(&r), "Presented Design/report.md (8 bytes)");
+}

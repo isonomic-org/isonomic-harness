@@ -65,6 +65,14 @@ type Versions = (SessionId, Vec<Vec<u8>>);
 #[derive(Debug, Default)]
 pub struct FakeArtifacts {
     items: Mutex<BTreeMap<ArtifactId, Versions>>,
+    failing: std::sync::atomic::AtomicBool,
+}
+
+impl FakeArtifacts {
+    /// Every write fails from now on, or works again.
+    pub fn fail(&self, on: bool) {
+        self.failing.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl ArtifactStore for FakeArtifacts {
@@ -76,6 +84,12 @@ impl ArtifactStore for FakeArtifacts {
         media_type: &str,
         bytes: Vec<u8>,
     ) -> BoxFuture<'_, Result<ArtifactEvent, ServiceError>> {
+        if self.failing.load(std::sync::atomic::Ordering::Relaxed) {
+            return ready(Err(ServiceError::new(
+                "artifact.failed",
+                "The store failed.",
+            )));
+        }
         let mut items = lock(&self.items);
         let id = artifact.unwrap_or_else(|| ArtifactId::new(format!("art_{:04}", items.len() + 1)));
         let entry = items

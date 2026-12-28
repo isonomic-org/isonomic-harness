@@ -175,6 +175,13 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// Where a session's artifacts are kept: `artifact_write` is offered.
+    /// Without it the tool is left out.
+    pub fn artifacts(mut self, store: Arc<dyn harness_toolkit::services::ArtifactStore>) -> Self {
+        self.device.artifacts = Some(store);
+        self
+    }
+
     /// Where cut results are kept; a new `MemoryResults` unless set.
     pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
         self.results = Some(results);
@@ -277,7 +284,7 @@ impl MemoryHostBuilder {
         let grants = self.grants;
         let memory = self.memory.unwrap_or_default();
         let mut kits = self.kits;
-        let device = self.device.kits(&kits);
+        let device = self.device.kits(&kits, clock.clone());
         kits.extend(device);
         kits.push(MemoryKit::over(memory.clone()));
         let deps = Deps {

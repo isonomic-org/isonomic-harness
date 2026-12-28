@@ -26,6 +26,7 @@ pub mod agents;
 pub mod browser;
 mod connected;
 pub mod connectors;
+pub mod documents;
 pub mod faults;
 pub mod files;
 pub mod grants;
@@ -45,6 +46,7 @@ pub use browser::BrowserKit;
 #[allow(deprecated)]
 pub use connected::connected;
 pub use connectors::{ConnTool, ConnectorsKit};
+pub use documents::DocumentsKit;
 pub use files::FilesKit;
 pub use grants::{Grants, MemoryGrants, Standing};
 pub use media::MediaKit;
