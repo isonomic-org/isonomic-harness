@@ -127,10 +127,7 @@ pub(super) fn stop_twice<B: Bench>(b: &B, l: &B::Listener) {
     assert_eq!(l.busy(), Some((s, c)), "its `Ended` is not read yet");
     let mut f = l.start(served(l, "ses_b", "cap_0001"));
     let again = drive(b, l, &mut f, 30_000).expect("a start must answer").0;
-    assert_eq!(
-        again.err().map(|e| e.code),
-        Some(errors::CAPTURE_BUSY)
-    );
+    assert_eq!(again.err().map(|e| e.code), Some(errors::CAPTURE_BUSY));
     drop(f);
     let items = rest(b, l, &mut stream, DRAIN_MS);
     assert_eq!(ended(&items), EndReason::Stopped);

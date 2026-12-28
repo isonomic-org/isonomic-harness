@@ -6,6 +6,7 @@
 
 mod bench;
 mod faults;
+mod privacy;
 mod sound;
 
 use bench::*;

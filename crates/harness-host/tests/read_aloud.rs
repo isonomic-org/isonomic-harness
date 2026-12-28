@@ -225,3 +225,49 @@ fn audio_transcribe_refuses_paths_outside_grants() {
     );
     assert_eq!(access.scope.kind, ScopeKind::Folder);
 }
+
+// T-AUD-14-3: nothing here fetches a speech model. With none installed,
+// `audio_transcribe` answers `speech.no_model` and the listener is asked
+// only for its roles: no start, no file job, and no call to download.
+#[test]
+fn model_download_needs_a_person() {
+    use harness_senses::listener::{RoleInfo, RoleState};
+    use harness_senses::speech::SpeechKit;
+    use harness_senses::{ScriptedListener, SpeechRole};
+    use harness_tools::{Kit, ToolOutput};
+    let fs = Arc::new(MemoryFs::new());
+    fs.link("chat", "work", "work", true);
+    fs.put("work", "notes.wav", "RIFF");
+    let absent = RoleInfo {
+        installed: false,
+        state: RoleState::Unprepared,
+        ..RoleInfo::ready(SpeechRole::Accurate, false)
+    };
+    let ear = Arc::new(ScriptedListener::new(Vec::new()).with_roles(vec![absent]));
+    let kit = SpeechKit::new(FolderAudio::new(fs)).listener(ear.clone());
+    let (app, session) = (AppId::new("chat"), SessionId::from("ses_a"));
+    let tools = kit.tools(&app, &session, &SessionClass::Interactive);
+    let tool = tools.iter().find(|t| t.spec().name == "audio_transcribe");
+    let cx = harness_tools::ToolCtx {
+        session,
+        app,
+        call: CallId::new("call_1"),
+        now: 0,
+        child: None,
+        result_cap: None,
+        turn: None,
+        asker: None,
+        approved: true,
+    };
+    let input = Value::object([("path", Value::from("work/notes.wav"))]);
+    let out = harness_core::contract::wait(tool.expect("offered").call(&input, &cx));
+    let ToolOutput::Done(done) = out else {
+        panic!("no question");
+    };
+    let code = done.error.map(|e| e.code);
+    assert_eq!(
+        code.as_deref(),
+        Some(harness_core::senses::errors::SPEECH_NO_MODEL)
+    );
+    assert_eq!(ear.calls(), ["roles"]);
+}
