@@ -84,39 +84,62 @@ fn built(
     model: ScriptedModel,
 ) -> Bench {
     let desk = Arc::new(desk);
-    let results = Arc::new(MemoryResults::new());
-    let kit = ComputerKit::new(desk.clone(), results, settings);
-    let mut cfg = memory_config();
-    cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
-    let mut builder = MemoryHost::builder()
-        .config(cfg)
-        .model(Arc::new(model))
-        .kit(kit.clone());
+    let kit = ComputerKit::new(desk.clone(), Arc::new(MemoryResults::new()), settings);
+    let mut builder = host(kit.clone(), model);
     if profile.is_some() {
         builder = builder.profile(profile);
     }
-    let m = builder.build();
-    m.model.allow_empty_system();
-    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
-    let shell = m.caller(&m.shell_token());
+    let b = callers(builder.build(), desk, kit);
     for (id, class, autonomy) in [
         ("pc", "interactive", "supervised"),
         ("pc-strict", "interactive", "strict"),
         ("pc-trusted", "interactive", "trusted"),
     ] {
-        let put = m.host.put_preset(&a, preset(id, class, autonomy));
-        m.block_on(put).unwrap();
+        let put = b.m.host.put_preset(&b.a, preset(id, class, autonomy));
+        b.m.block_on(put).unwrap();
     }
-    let b = Bench {
+    b.switch(Switch::Screen, true);
+    b.switch(Switch::Control, true);
+    b
+}
+
+/// A host with the kit and `model`, whose ceiling lets presets trust.
+fn host(kit: Arc<ComputerKit>, model: ScriptedModel) -> MemoryHostBuilder {
+    let mut cfg = memory_config();
+    cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
+    MemoryHost::builder()
+        .config(cfg)
+        .model(Arc::new(model))
+        .kit(kit)
+}
+
+fn callers(m: MemoryHost, desk: Arc<ScriptedDesktop>, kit: Arc<ComputerKit>) -> Bench {
+    m.model.allow_empty_system();
+    let a = m.caller(&m.app_token("chat", AppKind::FirstParty));
+    let shell = m.caller(&m.shell_token());
+    Bench {
         m,
         desk,
         kit,
         a,
         shell,
-    };
-    b.switch(Switch::Screen, true);
-    b.switch(Switch::Control, true);
-    b
+    }
+}
+
+impl Bench {
+    /// The host started again over this one's stores, with a new kit over
+    /// the same desktop and both switches on.
+    pub fn restarted(&self) -> Bench {
+        let results = Arc::new(MemoryResults::new());
+        let kit = ComputerKit::new(self.desk.clone(), results, Default::default());
+        let builder = host(kit.clone(), ScriptedModel::default())
+            .restarted(self.m.store.clone(), self.m.presets.clone());
+        let b = callers(builder.build(), self.desk.clone(), kit);
+        b.switch(Switch::Screen, true);
+        b.switch(Switch::Control, true);
+        b.m.block_on(b.m.host.recover()).unwrap();
+        b
+    }
 }
 
 impl Bench {

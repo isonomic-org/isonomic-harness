@@ -202,3 +202,26 @@ fn cancel_withdraws_a_waiting_action() {
     assert!(b.m.block_on(late).is_err(), "the card is withdrawn");
     assert!(b.desk.sent().is_empty());
 }
+
+// T-CMP-27-3
+#[test]
+fn flags_and_tag_derived_on_resume() {
+    let b = bench();
+    let s = b.create("pc");
+    b.call(&s, "screen_read", "{}");
+    let again = b.restarted();
+    again
+        .m
+        .block_on(again.m.host.open_session(&again.a, &s))
+        .unwrap();
+    again.call(&s, "screen_act", r#"{"action":"focus","text":"Mail"}"#);
+    let card = again.asked(&s).pop().expect("the action asks");
+    assert_eq!(
+        card.rule,
+        ApprovalRule::ThreeFlag,
+        "both flags from the log"
+    );
+    let seen = again.m.model.requests.lock().unwrap().clone();
+    let first = seen.first().expect("a request after the restart");
+    assert!(first.privacy.contains(&PrivacyTag::ContainsScreen));
+}

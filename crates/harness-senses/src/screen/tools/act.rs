@@ -93,8 +93,10 @@ fn spot(
         .cloned()
         .or_else(|| core.desks.with(s, |d| d.last_app.clone()));
     let app = app.ok_or_else(|| ToolDone::error(NO_PICTURE, "Look at the window first."))?;
+    // A point is mapped into the window's current state: one that was
+    // only looked at has none yet.
     let view = latest(core, s, &app.id)
-        .ok_or_else(|| ToolDone::error(NO_PICTURE, "Look at the window first."))?;
+        .ok_or_else(|| ToolDone::error(NO_PICTURE, "Read the window first, then look at it."))?;
     let shot = core.desks.with(s, |d| {
         d.current(&app.id, &view.window)
             .map(|sh| sh.picture.clone())
