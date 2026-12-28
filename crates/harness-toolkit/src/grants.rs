@@ -13,6 +13,7 @@
 
 use harness_core::access::{DenyRule, GrantAnswer, HeldGrant, Scope};
 use harness_core::*;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 /// Grants as the harness sees them.
@@ -61,6 +62,15 @@ pub trait Grants: Send + Sync {
     fn switch(&self, _app: &AppId, _switch: &Switch) -> SwitchState {
         SwitchState::NotAsked
     }
+
+    /// How many times the app's standing grants on `scope` (its kind and
+    /// id) were revoked, a switch turned off included. A host reads it
+    /// when a capture starts and ends the capture once it moved, even
+    /// when the grant was issued again since. An engine that keeps no
+    /// count answers 0: then only `check` tells.
+    fn revoked(&self, _app: &AppId, _scope: &Scope) -> u64 {
+        0
+    }
 }
 
 /// A standing grant, as issued: `scope.id` of `*` covers every scope of its
@@ -86,6 +96,15 @@ pub struct MemoryGrants {
     denies: Mutex<Vec<(AppId, DenyRule)>>,
     /// The switches the person set, per app.
     switches: Mutex<Vec<(AppId, Switch, bool)>>,
+    /// How many times each app's grants on a scope kind and id were revoked.
+    revokes: Mutex<BTreeMap<RevokeKey, u64>>,
+}
+
+/// An app's grants on one scope kind and id.
+type RevokeKey = (AppId, ScopeKind, String);
+
+fn revoke_key(app: &AppId, scope: &Scope) -> RevokeKey {
+    (app.clone(), scope.kind.clone(), scope.id.clone())
 }
 
 fn covers(grant: &Scope, scope: &Scope) -> bool {
@@ -115,8 +134,14 @@ impl MemoryGrants {
         let same = |g: &Scope| g.kind == scope.kind && g.id == scope.id;
         let mut standing = lock(&self.standing);
         let mut approvals = lock(&self.approvals);
+        let before = standing.len();
         standing.retain(|g| !(&g.app == app && same(&g.scope)));
         approvals.retain(|(_, a, _, sc)| !(a == app && covers(scope, sc)));
+        if standing.len() < before {
+            *lock(&self.revokes)
+                .entry(revoke_key(app, scope))
+                .or_default() += 1;
+        }
     }
 }
 
@@ -125,6 +150,11 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Grants for MemoryGrants {
+    fn revoked(&self, app: &AppId, scope: &Scope) -> u64 {
+        let revokes = lock(&self.revokes);
+        revokes.get(&revoke_key(app, scope)).copied().unwrap_or(0)
+    }
+
     fn held(&self, app: &AppId, session: &SessionId) -> Vec<HeldGrant> {
         let mut out: Vec<HeldGrant> = lock(&self.standing)
             .iter()
