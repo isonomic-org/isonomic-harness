@@ -41,7 +41,7 @@ fn senses_glance_fixture_rebuilds_requests() {
     let events = fixtures::senses_glance().events;
     let all = requests(&events);
     assert_eq!(all.len(), 4);
-    assert!(text(&all[0]).contains("App: Editor. Window:"));
+    assert!(text(&all[0]).contains(r#"App: \"Editor\". Window:"#));
     assert!(text(&all[0]).contains("(cut: 12 of 40 lines shown)"));
     assert!(text(&all[1]).contains("Unchanged since the last message."));
     assert!(text(&all[3]).contains("The screen could not be read: timed out."));

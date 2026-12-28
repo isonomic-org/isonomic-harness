@@ -6,6 +6,7 @@
 //! selection when there is one.
 
 use super::glance::{escaped, glance_hash, Glance};
+use harness_core::frame::defuse;
 use harness_core::screen::{ScreenNote, SCREEN_HEADER};
 use harness_core::Profile;
 
@@ -52,16 +53,23 @@ fn shortened(text: &str, max: usize) -> String {
     format!("{}…", &text[..end])
 }
 
-/// `App: <app>. Window: "<window>".`, at most 400 bytes.
+/// Outside text made safe for the part: escaped, so it holds no quote,
+/// then defused as framed text is.
+fn clean(text: &str) -> String {
+    defuse(&escaped(text))
+}
+
+/// `App: "<app>". Window: "<window>".`, at most 400 bytes. The quotes keep
+/// an app's name from posing as more of the line.
 fn app_line(app: &str, window: &str) -> String {
-    let head = format!("App: {app}. Window: \"");
+    let head = format!("App: \"{app}\". Window: \"");
     let room = APP_LINE_BYTES.saturating_sub(head.len() + 2);
     format!("{head}{}\".", shortened(window, room))
 }
 
 /// `Selected: "<selection>"`, at most `max` bytes.
 fn selected_line(selection: &str, max: usize) -> String {
-    let flat = escaped(&selection.replace(['\n', '\r'], " "));
+    let flat = clean(&selection.replace(['\n', '\r'], " "));
     let room = max.saturating_sub("Selected: \"\"".len());
     format!("Selected: \"{}\"", shortened(&flat, room))
 }
@@ -112,28 +120,26 @@ fn keep(lines: &[&str], room: usize, longest: usize, centre: Option<usize>) -> V
 
 /// Build the part of a prepared glance within `cap` bytes.
 pub fn screen_part(g: &Glance, cap: usize) -> Part {
-    let app = escaped(&g.app);
+    let app = clean(&g.app);
     if g.excluded {
-        let text = format!("{SCREEN_HEADER}\nApp: {app} (excluded; not read)");
+        let text = format!("{SCREEN_HEADER}\nApp: \"{app}\" (excluded; not read)");
         return Part {
             text,
             shown: 0,
             lines: 0,
         };
     }
-    let mut head = vec![
-        SCREEN_HEADER.to_owned(),
-        app_line(&app, &escaped(&g.window)),
-    ];
+    let mut head = vec![SCREEN_HEADER.to_owned(), app_line(&app, &clean(&g.window))];
     let selection = g.selection.as_deref().filter(|s| !s.is_empty());
     if let Some(s) = selection {
         head.push(selected_line(s, cap / 3));
     }
-    let lines: Vec<&str> = g.text.lines().collect();
+    let text = defuse(&g.text);
+    let lines: Vec<&str> = text.lines().collect();
     let m = lines.len();
     let used: usize = head.iter().map(|l| l.len() + 1).sum();
     let room = cap.saturating_sub(used);
-    if g.text.len() <= room {
+    if text.len() <= room {
         head.extend(lines.iter().map(|l| (*l).to_owned()));
         return Part {
             text: head.join("\n"),
@@ -144,7 +150,8 @@ pub fn screen_part(g: &Glance, cap: usize) -> Part {
     let reserve = format!("(cut: {m} of {m} lines shown)").len() + 1;
     let room = room.saturating_sub(reserve);
     let needle: Option<String> = selection.map(|s| {
-        s.replace(['\n', '\r'], " ")
+        defuse(s)
+            .replace(['\n', '\r'], " ")
             .chars()
             .take(CENTRE_CHARS)
             .collect()
@@ -165,9 +172,9 @@ pub fn screen_part(g: &Glance, cap: usize) -> Part {
 pub fn note_for(g: &Glance, cap: usize, redacted: u32) -> ScreenNote {
     let part = screen_part(g, cap);
     ScreenNote {
-        app: escaped(&g.app),
+        app: clean(&g.app),
         bundle: g.bundle.clone(),
-        window: escaped(&g.window),
+        window: clean(&g.window),
         source: g.source.as_str().to_owned(),
         bytes: part.text.len() as u32,
         hash: glance_hash(g),

@@ -29,7 +29,7 @@ fn note(hash: &str, text: &str) -> ScreenNote {
 }
 
 fn part(body: &str) -> String {
-    format!("{SCREEN_HEADER}\nApp: Editor. Window: \"notes.txt\".\n{body}")
+    format!("{SCREEN_HEADER}\nApp: \"Editor\". Window: \"notes.txt\".\n{body}")
 }
 
 fn send(d: &mut Driver, context: RequestContext) {

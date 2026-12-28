@@ -70,7 +70,7 @@ impl ScreenNote {
     /// The two-line part for a screen that did not change.
     pub fn unchanged_text(&self) -> String {
         format!(
-            "{SCREEN_HEADER}\nApp: {}. Window: \"{}\". Unchanged since the last message.",
+            "{SCREEN_HEADER}\nApp: \"{}\". Window: \"{}\". Unchanged since the last message.",
             self.app, self.window
         )
     }
@@ -134,9 +134,9 @@ mod tests {
         };
         let text = note.unchanged_text();
         assert_eq!(text.lines().count(), 2);
-        assert!(
-            text.ends_with("App: Editor. Window: \"notes.txt\". Unchanged since the last message.")
-        );
+        assert!(text.ends_with(
+            "App: \"Editor\". Window: \"notes.txt\". Unchanged since the last message."
+        ));
         let wire = serde_json::to_string(&ScreenMode::OnAsk).unwrap();
         assert_eq!(wire, "\"on_ask\"");
     }

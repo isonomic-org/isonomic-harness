@@ -19,7 +19,7 @@ const PROMPT: &str = "You help with what is on the person's screen.";
 fn note(r: &Recorder) -> ScreenNote {
     let mut lines = vec![
         SCREEN_HEADER.to_owned(),
-        "App: Editor. Window: \"plan.md\".".to_owned(),
+        "App: \"Editor\". Window: \"plan.md\".".to_owned(),
         "Selected: \"the second step\"".to_owned(),
     ];
     for i in 1..=11 {

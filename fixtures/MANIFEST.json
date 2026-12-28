@@ -415,11 +415,11 @@
       "sessions": 1
     },
     {
-      "bytes": 7160,
+      "bytes": 7168,
       "committed": true,
       "events": 32,
       "file": "senses-glance.jsonl",
-      "fnv1a64": "887f44d57c46bb32",
+      "fnv1a64": "bfa7d0122581a458",
       "name": "senses-glance",
       "sessions": 1
     }

@@ -81,7 +81,7 @@ fn excluded_app_is_never_read() {
     let part = screen_part(&g, 1_200);
     assert_eq!(
         part.text.lines().nth(1),
-        Some("App: Vault (excluded; not read)")
+        Some("App: \"Vault\" (excluded; not read)")
     );
     assert!(!part.text.contains("hunter2"));
     for name in ["vault", "VAULT"] {
