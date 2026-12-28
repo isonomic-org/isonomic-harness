@@ -147,7 +147,9 @@ fn safe_line(raw: &str) -> Option<String> {
         true => None,
         false => l.value.map(|v| keep(v, VALUE_MAX.min(LINE_VALUE_CHARS))),
     };
-    Some(format_line(&l))
+    // The line grammar writes brackets as parentheses; the stand-in
+    // stays as it is, so it can be counted.
+    Some(format_line(&l).replace("(hidden)", HIDDEN))
 }
 
 /// Clean the header fields, cut the selection, make the lines safe, and
