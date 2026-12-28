@@ -58,6 +58,23 @@ Deviations from the plan, where the code as it was wins:
   shell. A message that is not an assistant reply is `NotFound`.
 - A capture turn is always private and untrusted; its requests frame the
   transcript as outside content (`transcript`).
+- Privacy (review round 1): a final that starts inside a pause, or after
+  the stop (a dictation keeps a 600 ms tail), is dropped, not written;
+  the drain stays 2 to 20 minutes. A resume checks the grants before it
+  spends the person's token (AUD-28.2 asks the other order). A capture
+  sealed as interrupted on load is cancelled at the listener and its mark
+  cleared, again at each tick until that works.
+- The listener contract has 20 cases and the speaker contract 8; both
+  report through `contract::Tally` (no `Report`), `CASES` stays a
+  `usize` beside `names()`. `ScriptedListener` runs on a virtual clock
+  (`pass`). The two-source and pause cases fall back to one source when
+  the system source is absent. The tests are in `tests/listener.rs` and
+  `tests/speech.rs`, not `speaker.rs`/`speech_tools.rs`; T-AUD-01-4 is
+  `listener_without_ended_is_cut_off_after_its_drain` (the drain is not
+  45 s).
+- `text::shows` is `!safe::is_hidden`, so U+FE0F (emoji style) still
+  shows. `audio_transcribe` text goes through `transcript::clean`, and
+  its paths through `Place::readable` (no version-control metadata).
 
 Public items not in the plan: `harness_loop::Opened`,
 `CaptureInput::{Fail, Finish}`, `Output::Indicator`,
@@ -72,11 +89,19 @@ ScriptedSpeaker::{held, finish, spoken, calls}, SpeechKit::speaking}`,
 `MemoryHostBuilder::speaker`, `user_actions::Target::Resume`,
 `Recorder::capture_turn`, `fixtures::{senses_meeting,
 MEETING_TURN_TEXT}`, and the preset's `CaptureSettings::{partials,
-avoid_bluetooth_input, echo_cancel, vad_start, vad_end}`.
+avoid_bluetooth_input, echo_cancel, vad_start, vad_end}`,
+`harness_senses::{Hearing, HearingHold}`, `SensesKit::hearing`,
+`SpeechKit::hearing`, `transcript::clean`, `Place::readable`,
+`harness_core::contract::drive`, `speech::contract::Bench::pass`,
+`ScriptedListener::{queued, ready_after, swallow_stop, marker, planted,
+pass, elapsed, decode_now}`, `listener::contract::{check, run_case,
+names}` and `speech::contract::names`.
 
 What other repositories must follow: `SensesKit::new` takes the mark
 (`Option<Arc<dyn Indicator>>`); without one nothing listens.
-`stop_capture` takes a `StopInput`. `Update` has the variant `Speech`,
+`stop_capture` takes a `StopInput`. The listener contract's `Bench` has
+`say`, `unplug`, `file` and `ran` to write; a `Speaker` refuses an
+unknown voice at `speak`. `Update` has the variant `Speech`,
 so an exhaustive match needs an arm for it. A reader of logs accepts
 revision 14.
 
@@ -86,7 +111,7 @@ bytes or request digests changed.
 
 Left out: T-LIV-22-2, T-LIV-22-3 and the `senses-call-screen` fixture
 (they need package 15's meetings kit); T-AUD-32-4 (asks for a call
-scope that contract C7 removed); T-AUD-01-4 (the plan's 45 s drain);
+scope that contract C7 removed);
 the speak tool's `room`/`call` verdict rows of T-AUD-32-2 (replaced by
 C7's single scope).
 

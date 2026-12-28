@@ -21,7 +21,6 @@ use harness_core::capture::{CaptureKind, EchoCancel, Trouble};
 use harness_core::contract::{check_tally, Tally};
 use harness_core::future::{BoxFuture, BoxStream};
 use harness_core::{CaptureId, SessionId};
-use std::task::{Context, Poll, Waker};
 
 pub use order::check;
 
@@ -276,18 +275,7 @@ fn drive<B: Bench, T>(
     f: &mut BoxFuture<'_, T>,
     within: u64,
 ) -> Option<(T, u64)> {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut waited = 0;
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return Some((v, waited));
-        }
-        if waited >= within {
-            return None;
-        }
-        b.pass(l, STEP_MS);
-        waited += STEP_MS;
-    }
+    harness_core::contract::drive(f, within, STEP_MS, |ms| b.pass(l, ms))
 }
 
 /// Start `spec` on `l`; it must start once loaded.

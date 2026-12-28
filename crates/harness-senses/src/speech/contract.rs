@@ -6,7 +6,7 @@
 //! with a recording sink in place of the speakers.
 
 use super::{voice, ScriptedSpeaker, SpeakSpec, Speaker, Spoken, SpokenEnd};
-use harness_core::contract::{check_tally, Tally};
+use harness_core::contract::{check_tally, drive, Tally};
 use harness_core::future::{next, BoxFuture, BoxStream};
 use harness_core::senses::errors;
 use harness_core::SessionId;
@@ -24,6 +24,11 @@ pub trait Bench {
     /// Let what is playing now play to its end. Time does that for an
     /// engine; a fake is told.
     fn play(&self, _speaker: &Self::Speaker) {}
+
+    /// Let `ms` pass: a real wait unless the bench has a clock of its own.
+    fn pass(&self, _speaker: &Self::Speaker, ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
 
     /// Run a future of the speaker to its end.
     fn wait<T>(&self, f: BoxFuture<'_, T>) -> T {
@@ -186,11 +191,27 @@ fn stopped(b: &impl Bench) {
     let s = b.speaker();
     let mut sound = speak(b, &s, &spec("ses_a", 1));
     started(b, &mut sound);
-    let since = std::time::Instant::now();
-    b.wait(s.stop(&SessionId::from("ses_a")));
-    assert_eq!(end(b, &mut sound), SpokenEnd::Stopped);
-    let took = since.elapsed().as_millis();
-    assert!(took <= 200, "a stop took {took} ms");
+    let pass = |ms| b.pass(&s, ms);
+    let ses = SessionId::from("ses_a");
+    let mut stop = s.stop(&ses);
+    let stopping = drive(&mut stop, 200, 10, pass).map(|(_, ms)| ms);
+    drop(stop);
+    let stopping = stopping.expect("a stop took more than 200 ms");
+    let mut ending: BoxFuture<'_, Option<SpokenEnd>> = Box::pin(async {
+        loop {
+            match next(&mut sound).await {
+                Some(Spoken::Ended(how)) => break Some(how),
+                Some(_) => {}
+                None => break None,
+            }
+        }
+    });
+    let ended = drive(&mut ending, 200 - stopping, 10, pass);
+    drop(ending);
+    let (how, _) = ended.expect("missing Ended within 200 ms of a stop");
+    assert_eq!(how, Some(SpokenEnd::Stopped));
+    let after = b.wait(Box::pin(next(&mut sound)));
+    assert!(after.is_none(), "item after Ended: {after:?}");
     assert_eq!(b.wait(s.busy()), None, "quiet once stopped");
 }
 

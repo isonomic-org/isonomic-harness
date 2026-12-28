@@ -200,6 +200,29 @@ pub fn wait<T>(mut f: BoxFuture<'_, T>) -> T {
     }
 }
 
+/// Poll `f` while time passes, for at most `within` ms: its answer and the
+/// time it took. Between polls `pass` lets `step` ms go by, on the bench's
+/// clock, so a suite measures time without reading one.
+pub fn drive<T>(
+    f: &mut BoxFuture<'_, T>,
+    within: u64,
+    step: u64,
+    mut pass: impl FnMut(u64),
+) -> Option<(T, u64)> {
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut waited = 0;
+    loop {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return Some((v, waited));
+        }
+        if waited >= within {
+            return None;
+        }
+        pass(step);
+        waited += step;
+    }
+}
+
 /// Run `body` with [`wait`] bounded by `limit` on this thread, then put the
 /// bound back as it was, also when `body` panics.
 pub fn with_wait_limit<R>(limit: Duration, body: impl FnOnce() -> R) -> R {

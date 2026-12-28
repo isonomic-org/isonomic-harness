@@ -21,8 +21,7 @@ fn ask(path: &str, call: &str) -> FileAsk {
 }
 
 fn pending<T>(f: &mut BoxFuture<'_, T>) -> bool {
-    let mut cx = Context::from_waker(Waker::noop());
-    f.as_mut().poll(&mut cx).is_pending()
+    harness_core::contract::drive(f, 0, 0, |_| {}).is_none()
 }
 
 /// A dropped job answers within a second, with an error.

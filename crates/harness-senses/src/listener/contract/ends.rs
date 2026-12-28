@@ -7,7 +7,6 @@
 
 use super::*;
 use harness_core::senses::errors;
-use std::time::Instant;
 
 pub(super) fn failed_start<B: Bench>(b: &B, l: &B::Listener) {
     let served = l.roles();
@@ -91,13 +90,11 @@ pub(super) fn drain<B: Bench>(b: &B, l: &B::Listener) {
     let (s, c) = ids();
     let mut stream = start(b, l);
     let mut all = vec![first(b, l, &mut stream)];
-    let since = Instant::now();
-    b.wait(l.stop(&s, &c));
-    let items = rest(b, l, &mut stream, DRAIN_MS);
-    assert!(
-        since.elapsed().as_millis() < u128::from(DRAIN_MS),
-        "the drain took too long"
-    );
+    let mut stop = l.stop(&s, &c);
+    let (_, stopping) = drive(b, l, &mut stop, DRAIN_MS).expect("a stop must answer");
+    drop(stop);
+    let (items, took) = rest_in(b, l, &mut stream, DRAIN_MS - stopping);
+    assert!(stopping + took < DRAIN_MS, "the drain took too long");
     assert_eq!(ended(&items), EndReason::Stopped);
     let more = finals(&items);
     assert!(!more.is_empty(), "a stop still gives what it owes");
