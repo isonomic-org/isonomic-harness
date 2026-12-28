@@ -77,7 +77,7 @@ fn no_memory_reminder_in_a_long_session() {
             sys.memory_policy = Some(MemoryPolicy::Used);
             if n == 1 {
                 sys.memory = block.memory.clone();
-                sys.memory_layout = block.memory_layout.clone();
+                sys.memory_layout = block.memory_layout;
             }
         }
         r.step(&mut s, Purpose::Reply, None);

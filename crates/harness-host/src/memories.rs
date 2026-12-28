@@ -187,7 +187,7 @@ impl Host {
             let recall = me.recall_or_off()?.clone();
             let reach = me.reach(&caller)?;
             let current = me.changeable(&reach, &id).await?;
-            let (place, kind) = (current.place.clone(), current.kind.clone());
+            let (place, kind) = (current.place.clone(), current.kind);
             let wrote = me
                 .person_write(&recall, place, &text, kind, Some(id.clone()))
                 .await;
