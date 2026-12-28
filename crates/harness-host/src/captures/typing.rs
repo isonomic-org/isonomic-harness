@@ -223,19 +223,20 @@ impl Inner {
         let (me, slot) = (self.clone(), slot.clone());
         self.deps.spawner.spawn(Box::pin(async move {
             let aim = me.take_aim(&slot, &capture);
-            let at = pick(&aim.reads, &slot.cfg.preset.capture.target);
+            let at = typed_at(&aim.reads, &slot.cfg.preset.capture.target);
+            let focus = match &at {
+                Ok(f) => Some(*f),
+                Err((_, f)) => *f,
+            };
             let report = match (me.sink(), at) {
                 (None, _) => untyped(text, &typing_off(), None),
                 _ if !me.may_type(&slot, &capture) => {
                     let why = "A permission of the app was withdrawn.";
                     let e = SinkError::new(errors::CAPTURE_NOT_GRANTED, why);
-                    untyped(text, &e, at)
+                    untyped(text, &e, focus)
                 }
-                (Some(_), None) => {
-                    let e = SinkError::new(errors::TYPING_NO_FIELD, "No field takes text.");
-                    untyped(text, &e, None)
-                }
-                (Some(sink), Some(at)) => {
+                (Some(_), Err((e, at))) => untyped(text, &e, at),
+                (Some(sink), Ok(at)) => {
                     let vocabulary = &aim.vocabulary;
                     let place = Place {
                         style,
@@ -324,6 +325,26 @@ fn pick<'a>(reads: &'a [Option<Focus>], target: &CaptureTarget) -> Option<&'a Fo
     read.and_then(Option::as_ref)
 }
 
+/// Where the text is typed: the read the preset names, judged again as
+/// it is typed (rule 7.18.1). The loop may have judged another read, as
+/// when the stop's read came after its wait.
+fn typed_at<'a>(
+    reads: &'a [Option<Focus>],
+    target: &CaptureTarget,
+) -> Result<&'a Focus, (SinkError, Option<&'a Focus>)> {
+    let Some(at) = pick(reads, target) else {
+        let e = SinkError::new(errors::TYPING_NO_FIELD, "No field takes text.");
+        return Err((e, None));
+    };
+    match refusal(at) {
+        Some(code) => {
+            let e = SinkError::new(code, "The text was not typed there.");
+            Err((e, Some(at)))
+        }
+        None => Ok(at),
+    }
+}
+
 /// A copy that failed is outcome `failed`, whatever the sink said.
 fn failed_as(e: SinkError) -> SinkError {
     SinkError {
@@ -335,3 +356,7 @@ fn failed_as(e: SinkError) -> SinkError {
 fn copy_broke() -> SinkError {
     SinkError::new(errors::TYPING_FAILED, "The clipboard could not be written.")
 }
+
+#[cfg(test)]
+#[path = "typing_tests.rs"]
+mod tests;
