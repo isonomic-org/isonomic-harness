@@ -122,4 +122,13 @@ impl<S: SessionStore> SessionStore for FaultyStore<S> {
         self.fault("purge")
             .unwrap_or_else(|| self.inner.purge(sessions))
     }
+
+    fn replace<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> BoxFuture<'a, Result<(), StoreError>> {
+        self.fault("replace")
+            .unwrap_or_else(|| self.inner.replace(session, events))
+    }
 }

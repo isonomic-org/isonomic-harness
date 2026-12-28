@@ -23,6 +23,7 @@
 //!   whose requests equal [`request_for`]'s.
 //! - [`faults::FaultyStore`], a store that follows a fault plan, for tests.
 
+pub mod capture;
 pub mod check;
 pub mod export;
 pub mod faults;
