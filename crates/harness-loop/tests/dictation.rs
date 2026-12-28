@@ -187,7 +187,29 @@ fn a_microphone_that_sends_nothing_in_two_seconds_fails() {
     assert!(deliveries(d.s.events()).is_empty());
 }
 
-/// T-DIC-08-3, T-DIC-18-3
+/// T-DIC-08-3
+#[test]
+fn refused_insert_emits_not_inserted_notice() {
+    for code in [
+        errors::TYPING_MOVED,
+        errors::TYPING_FAILED,
+        errors::TYPING_NO_FIELD,
+    ] {
+        let mut d = driver();
+        let (id, outs) = dictated(&mut d, "hello");
+        let (generation, text) = handed(&outs).pop().expect("handed over");
+        let refused = DeliveryReport {
+            method: None,
+            chars: 0,
+            error: Some(ErrorInfo::new(code, "No.")),
+            ..report(outcome_of(code), &text)
+        };
+        let outs = answered(&mut d, &id, generation, refused);
+        assert_eq!(notices(&outs), ["not_inserted"], "{code}");
+    }
+}
+
+/// T-DIC-18-3
 #[test]
 fn refused_insert_is_logged_with_code() {
     for code in [errors::TYPING_SECURE_FIELD, errors::TYPING_PROTECTED_APP] {

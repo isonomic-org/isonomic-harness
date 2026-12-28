@@ -75,8 +75,15 @@ fn clipboard_content_never_logged() {
     assert_eq!(done.method, Some(Method::Paste));
     assert!(!log_text(&b).contains("SECRET-OLD-CLIP"));
     let audit = b.m.host.activity(&b.m.caller(&b.m.shell_token()), None);
-    let audit = format!("{:?}", b.m.block_on(audit).unwrap());
+    let audit = b.m.block_on(audit).unwrap();
+    let row = audit.iter().find(|r| r.kind == "capture.delivered");
+    // The outcome, method and count only: never the text, app or field.
+    let chars = done.text.as_deref().unwrap().chars().count();
+    let want = format!("inserted by paste, {chars} characters");
+    assert_eq!(row.expect("audited").detail, want);
+    let audit = format!("{audit:?}");
     assert!(!audit.contains("SECRET-OLD-CLIP"));
+    assert!(!audit.to_lowercase().contains("friday") && !audit.contains("Mail"));
 }
 
 /// T-DIC-23-4
