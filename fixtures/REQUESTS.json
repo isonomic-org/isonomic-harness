@@ -38,6 +38,8 @@
     "session-search-this": "4300f18c2b9fe309",
     "lists": "126b744a0772b708",
     "lists-compacted": "ac29bab096664c77",
-    "rewind": "97c1ac71f116a293"
+    "rewind": "97c1ac71f116a293",
+    "delegate-basic": "43f9182b2389cb51",
+    "delegate-child": "ef3a9e3e1a524222"
   }
 }

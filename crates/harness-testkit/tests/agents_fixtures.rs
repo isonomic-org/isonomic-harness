@@ -87,3 +87,44 @@ fn compacted_session_with_notice_replays() {
         "{last}"
     );
 }
+
+// T-AGT-02-4
+#[test]
+fn fixture_delegate_basic_replays() {
+    let parent = fixtures::delegate_basic();
+    let child = fixtures::delegate_child();
+    let asked = parent.events.iter().find_map(|e| match &e.event {
+        Event::User(u) => u.content.first().cloned(),
+        _ => None,
+    });
+    let Some(Block::Text { text: asked }) = asked else {
+        panic!("the parent's first user text")
+    };
+    for f in [&parent, &child] {
+        let all = requests(&f.events);
+        assert!(!all.is_empty(), "{} has requests", f.name);
+        for (step, req) in &all {
+            let again = harness_log::history::request_for(&f.events, step).unwrap();
+            assert_eq!(again.bytes(), req.bytes(), "{} step {step}", f.name);
+        }
+    }
+    let bytes = |r: &harness_log::ModelRequest| String::from_utf8(r.bytes()).unwrap();
+    let child_requests = requests(&child.events);
+    assert_eq!(child_requests.len(), 3);
+    for (_, r) in &child_requests {
+        assert!(
+            !bytes(r).contains(&asked),
+            "a helper request holds the person's words"
+        );
+    }
+    let start = child.events.iter().find_map(|e| match &e.event {
+        Event::SessionStart(s) => Some(s.clone()),
+        _ => None,
+    });
+    let start = start.expect("the helper's start");
+    assert_eq!((start.class, start.depth), (SessionClass::Delegated, 1));
+    assert_eq!(
+        start.parent.map(|p| p.session),
+        Some(parent.events[0].session.clone())
+    );
+}

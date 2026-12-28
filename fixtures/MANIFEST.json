@@ -350,6 +350,24 @@
       "fnv1a64": "fabe29de16048ada",
       "name": "rewind",
       "sessions": 2
+    },
+    {
+      "bytes": 3946,
+      "committed": true,
+      "events": 15,
+      "file": "delegate-basic.jsonl",
+      "fnv1a64": "23929a6710be6895",
+      "name": "delegate-basic",
+      "sessions": 1
+    },
+    {
+      "bytes": 4812,
+      "committed": true,
+      "events": 18,
+      "file": "delegate-child.jsonl",
+      "fnv1a64": "d488ba2f1170c377",
+      "name": "delegate-child",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

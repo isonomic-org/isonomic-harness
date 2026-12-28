@@ -42,6 +42,8 @@ file or `MANIFEST.json` differs from the generator.
 | `lists` | 1 | On the built-in `test` preset: `todo` adds two items, starts the first and checks it off; `plan` records two steps, and a plan with no steps is refused, so the recorded plan stays |
 | `lists-compacted` | 1 | Thirteen short turns on the built-in `test` preset with one open to-do item: a summary step after turn 6 whose kept summary ends with the `Open items:` block the harness writes, and twelve reply steps after the list call, the stale list notice before the next one |
 | `rewind` | 2 | Header revision 10: a second turn writes `Design/b.txt` (result meta `pre_image`, `created`, `added`); then the person rewinds to before that turn in mode `both`: a fork with reason `rewind` whose `session.rewind` names the call put back |
+| `delegate-basic` | 1 | Header revision 10: the person asks where a port is set; the model calls `delegate_task {task, title}`; the call's result is the three lines of a finished helper, with meta `child`, `steps`, `usage`, `stop` and `needed_person`; the model answers from it |
+| `delegate-child` | 1 | The helper of `delegate-basic`: `session.start` of class `delegated` at depth 1 with `parent` naming that call, on the built-in `delegate` preset; the task as a `user` event in a turn of cause `delegate`; `read_file` on two files; the report. No request holds the parent's first user text |
 
 `display` and `asks` each hold a turn over the per-turn limits (four
 widgets shown; four asks answered), as a host before those limits

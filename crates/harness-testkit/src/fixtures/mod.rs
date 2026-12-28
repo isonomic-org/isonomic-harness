@@ -40,6 +40,8 @@
 //! | lists | A to-do list added to, started and checked off; a plan recorded and an empty one refused |
 //! | lists-compacted | Thirteen turns with one open item: a summary that keeps the `Open items:` block, and the stale list notice |
 //! | rewind | A turn that wrote a file, then a rewind to before it: the fork and its `session.rewind` (revision 10) |
+//! | delegate-basic | A parent that hands a search to a helper and answers from its report (revision 10) |
+//! | delegate-child | That helper: a delegated session that reads two files and reports, given only its task |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -52,6 +54,7 @@ mod chat_basic;
 mod client_gone;
 mod compact_request;
 mod components;
+mod delegate;
 mod dictation;
 mod display;
 mod faults_model;
@@ -154,6 +157,8 @@ pub fn all() -> Vec<Fixture> {
         lists(),
         lists_compacted(),
         rewind(),
+        delegate_basic(),
+        delegate_child(),
     ]
 }
 
@@ -447,6 +452,24 @@ pub fn rewind() -> Fixture {
         name: "rewind",
         committed: true,
         events: rewind::record(),
+    }
+}
+
+/// delegate-basic.
+pub fn delegate_basic() -> Fixture {
+    Fixture {
+        name: "delegate-basic",
+        committed: true,
+        events: delegate::record().0,
+    }
+}
+
+/// delegate-child.
+pub fn delegate_child() -> Fixture {
+    Fixture {
+        name: "delegate-child",
+        committed: true,
+        events: delegate::record().1,
     }
 }
 
