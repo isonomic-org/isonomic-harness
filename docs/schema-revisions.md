@@ -156,3 +156,16 @@ and the attachment definition:
   `doc_convert` (`since_revision` 11).
 
 A file holding any of them says 11.
+
+## Revision 12
+
+The computer kit (`docs/kits-computer.md`):
+
+- `vision?` on `step.start`: true on a reply step whose model reads
+  images; its request carries the newest two pictures by reference.
+  Absent when false, so no earlier file changes.
+- The tools `screen_read`, `screen_act`, `screen_apps`, `screen_wait`,
+  `screen_look`, `screen_steps`, `screen_point`, `clipboard_write` and
+  `clipboard_read`.
+
+A file holding a `vision` step says 12.

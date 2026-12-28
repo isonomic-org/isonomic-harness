@@ -139,6 +139,13 @@ session tool. Two tools that declare no effect, `artifact_write` and
 helpers never get them (`QUIET_CHANGES`). All of it, with notices,
 feedback and read aloud, is in `kits-documents.md`.
 
+## The computer kit
+
+The `computer` kit reads windows as lines, pictures them, and clicks and
+types in other apps (`harness_senses::screen` over the engine's
+`Desktop`). Every action asks, at every level; reading marks the session
+private and outside. All of it is in `kits-computer.md`.
+
 ## Tests
 
 - The verdict table row by row at each autonomy level, and every existing
