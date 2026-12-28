@@ -101,3 +101,73 @@ fn literal_delivery_is_one_line() {
         }
     }
 }
+
+// T-DIC-01-4
+#[test]
+fn random_edges_never_double_start() {
+    use harness_senses::dictation::keys::*;
+    let mut rng = Rng(104);
+    let modes = [Mode::Hold, Mode::Toggle, Mode::HoldOrTap];
+    let bindings = [Binding::Dictate, Binding::DictatePolish];
+    for round in 0..1_000 {
+        let settings = KeySettings {
+            mode: modes[round % 3],
+            double_tap_lock: rng.next(2) == 0,
+            ..KeySettings::default()
+        };
+        let mut m = KeyMachine::new(settings);
+        let mut now = 0u64;
+        let mut down = [false; 2];
+        let mut open: Option<Binding> = None;
+        let mut check = |effects: Vec<KeyEffect>, m: &mut KeyMachine, now: u64| {
+            for e in effects {
+                match e {
+                    KeyEffect::Start { binding, .. } => {
+                        assert_eq!(open, None, "round {round}: a second start");
+                        open = Some(binding);
+                    }
+                    KeyEffect::Stop { binding } => {
+                        assert_eq!(
+                            open.take(),
+                            Some(binding),
+                            "round {round}: stop without start"
+                        );
+                        let again = m.finished(now);
+                        assert!(again.len() <= 1);
+                        if let Some(KeyEffect::Start { binding, .. }) = again.first() {
+                            open = Some(*binding);
+                        }
+                    }
+                    KeyEffect::Discard { binding } | KeyEffect::Cancel { binding } => {
+                        assert_eq!(
+                            open.take(),
+                            Some(binding),
+                            "round {round}: end without start"
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        };
+        for _ in 0..(1 + rng.next(40)) {
+            let gap = rng.next(2_001);
+            let until = now + gap;
+            while now + 10 <= until {
+                now += 10;
+                let t = m.tick(now);
+                check(t, &mut m, now);
+            }
+            now = until;
+            let k = rng.next(2) as usize;
+            down[k] = !down[k];
+            let edge = KeyEdge {
+                binding: bindings[k],
+                down: down[k],
+                at_ms: now,
+                external: false,
+            };
+            let e = m.edge(edge);
+            check(e, &mut m, now);
+        }
+    }
+}

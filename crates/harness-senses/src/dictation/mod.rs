@@ -34,6 +34,7 @@ mod fit;
 mod gate;
 mod guard;
 mod join;
+pub mod keys;
 mod language;
 mod polish;
 mod replace;
