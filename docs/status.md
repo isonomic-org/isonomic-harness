@@ -83,6 +83,44 @@ session event schema or the SDK wire.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
 
+## 2026-12-28 — Memory: saves on the person's quote, shelves with limits, the person's pause [nm]
+
+Schema revision 9: `session.start` carries `memory_off`, a context
+record carries `instructions` and `system.memory_layout`, and a `user`
+event can hold a `skill` block. The memory tools take the plan's inputs
+(`text`, `quote`, `scope`, `replaces`; `memory_forget` takes `id`) and
+answer `Saved m_7 (user). 12 of 64 kept.`, `Revised`, `Already kept as`,
+`Forgot`; search lines end in a reference. Shelves hold 64 entries and
+8,192 bytes (notes 32 and 4,096); a full shelf lists the five least
+used. Entries are one line of at most 400 bytes; 8 revisions are kept;
+ids are `m_N`. Never-store gains hidden orders and runs on the quote too.
+An agent's note written under untrusted content is stored tainted and
+never placed. Three failed saves in a turn give `memory.try_later`. The
+person's pause stops an open session at its next call and turn.
+
+Deviations: the memory tools keep the `ReadsPrivateData` effect and no
+scope (no `ScopeKind::Memory`); the loop's memory check stays the ask
+path, and an agent's note no longer asks. The quote must still share a
+word with the text, as before. The approval card shows the call's input,
+not the plan's four preview items. The block keeps the earlier
+`<user_notes>` frame in requests: the plan's block text
+(`harness_core::memory::block_text`) is in core and chooses what is
+placed, but the log's fill is not changed yet. Not built yet: session
+search, titles' word guard, export, instruction files, the skill block,
+the `memories_*` host calls, `[memory]` preset fields.
+
+API changes other repositories must follow:
+
+- `MemoryStore::used` is `touch(ids, now)`; `find` and `delete_all` have
+  defaults. `MemoryResolver` gains `switches` and `pause` with defaults.
+  `Memory` gains `used` and `tainted`, `Write` gains `tainted`.
+- `MAX_CHARS`, `MAX_PER_SCOPE`, `errors::SCOPE_FULL` and
+  `block::{Budget, place, refs, FRAME_TOKENS}` are gone; `block::budget`
+  gives tokens and `block::build` the block.
+- `harness_policy::memory::check_evidence` takes the person's messages
+  (`harness_memory::evidence::said`), `check_never_store` the write, and
+  `asks` the change. `never_store::Category` names are the plan's.
+
 ## 2026-12-27 — Web and browser: site lists, cached parts, saved files, dialogs, takeover, change reports [nm]
 
 The second web and browser round (`docs/kits-web.md`,
@@ -211,49 +249,6 @@ API changes other repositories must follow:
 - `Host::undo_change`, `Host::session_changes`, `UndoReport`,
   `ChangedFile`, `ChangeState`, `HostError::Tool`, `Target::Undo`;
   `FilesKit::protect`, `reader`, `attached`, `has_attachments`, `undone`.
-
-## 2026-12-27 — Shell: input to running commands, waits, notices, limits and the person's own controls [nm]
-
-The shell package (`docs/kits-shell.md`). `process_write` types text and
-a key into a running command started with `input`, and asks like a
-command; a password prompt is refused for the model and left to the
-person. `run_command` takes `wait_seconds` 0 to start in the background
-and returns as soon as a command is seen waiting for input;
-`process_read` waits up to 60 s for output and ends when the person
-writes. Processes have a life, silence and kept-time limit. Output is
-cleaned, cut 40 to 60 around a line that names the kept result, and kept
-whole in the result store. A process that ends unread becomes a notice
-line in the next request; a restart's lost processes are named once. The
-person lists, stops, interrupts, reads and types into processes through
-the host and sees live output. The system text names the shell. The
-contract has 32 cases over capabilities, with canaries.
-
-**Schema revision 5** (`docs/schema.md`): `process.ended`,
-`process.stopped`, `process.typed`. The fixture `kits-shell-input` is new;
-`kits-shell`, `tools-contract` and `tools-find` change where the shell
-specs, the new result meta (`limits`, `terminal`, `waiting`, `ended`) or
-the tool list are recorded (`fixtures/CHANGES.json`).
-
-Deviations: the person's token target is `user_actions::Target::ProcessInput`
-(the host's token type), not a policy action kind; a held notice is
-written when its step ends, not only before the next `step.start`; the
-host takes notices after each fed input in `apply` and in `tick`; a kept
-result's id is the call id; `ShellKit::shell_tools` names the four tools
-(`Kit::tools` gives them as `dyn Tool`).
-
-API changes other repositories must follow:
-
-- `ExecBackend` gains `shell`, `platform`, `limits`, `read_within`,
-  `write`, `peek`, `glance`, `take_ended`, `watch` and `heard`, each with a
-  default;
-  `Command.env` and `Command.input`; `Confinement.read_only`; `Ran::Running`
-  gains `terminal` and `waiting`; `Progress`, `Ended` and `Process` gain
-  fields; `shell_kit` is deprecated (`ShellKit::builder`); `wait_seconds` 0
-  is the background.
-- `harness_loop::Config.shell`, `Input::Notice(Event)`.
-- `Host::{processes, stop_process, interrupt_process, read_process,
-  type_to_process}`, `ProcessRow`, `TYPED_MAX`, `Update::Output`,
-  `Target::ProcessInput`, `MemoryHostBuilder::exec`.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

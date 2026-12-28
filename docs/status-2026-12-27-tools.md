@@ -2,6 +2,49 @@
 
 Moved from `status.md` unchanged. Newest first.
 
+## 2026-12-27 — Shell: input to running commands, waits, notices, limits and the person's own controls [nm]
+
+The shell package (`docs/kits-shell.md`). `process_write` types text and
+a key into a running command started with `input`, and asks like a
+command; a password prompt is refused for the model and left to the
+person. `run_command` takes `wait_seconds` 0 to start in the background
+and returns as soon as a command is seen waiting for input;
+`process_read` waits up to 60 s for output and ends when the person
+writes. Processes have a life, silence and kept-time limit. Output is
+cleaned, cut 40 to 60 around a line that names the kept result, and kept
+whole in the result store. A process that ends unread becomes a notice
+line in the next request; a restart's lost processes are named once. The
+person lists, stops, interrupts, reads and types into processes through
+the host and sees live output. The system text names the shell. The
+contract has 32 cases over capabilities, with canaries.
+
+**Schema revision 5** (`docs/schema.md`): `process.ended`,
+`process.stopped`, `process.typed`. The fixture `kits-shell-input` is new;
+`kits-shell`, `tools-contract` and `tools-find` change where the shell
+specs, the new result meta (`limits`, `terminal`, `waiting`, `ended`) or
+the tool list are recorded (`fixtures/CHANGES.json`).
+
+Deviations: the person's token target is `user_actions::Target::ProcessInput`
+(the host's token type), not a policy action kind; a held notice is
+written when its step ends, not only before the next `step.start`; the
+host takes notices after each fed input in `apply` and in `tick`; a kept
+result's id is the call id; `ShellKit::shell_tools` names the four tools
+(`Kit::tools` gives them as `dyn Tool`).
+
+API changes other repositories must follow:
+
+- `ExecBackend` gains `shell`, `platform`, `limits`, `read_within`,
+  `write`, `peek`, `glance`, `take_ended`, `watch` and `heard`, each with a
+  default;
+  `Command.env` and `Command.input`; `Confinement.read_only`; `Ran::Running`
+  gains `terminal` and `waiting`; `Progress`, `Ended` and `Process` gain
+  fields; `shell_kit` is deprecated (`ShellKit::builder`); `wait_seconds` 0
+  is the background.
+- `harness_loop::Config.shell`, `Input::Notice(Event)`.
+- `Host::{processes, stop_process, interrupt_process, read_process,
+  type_to_process}`, `ProcessRow`, `TYPED_MAX`, `Update::Output`,
+  `Target::ProcessInput`, `MemoryHostBuilder::exec`.
+
 ## 2026-12-27 — Permissions: deny rules, bound approval tokens, a command floor and framed outside content [nm]
 
 The permissions package (`docs/permissions.md`). Deny rules from the
