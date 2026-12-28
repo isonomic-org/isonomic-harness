@@ -268,6 +268,13 @@ impl Session {
             Input::Capture(c) => self.capture(c),
             Input::Notice(event) => self.notice(event),
             Input::TextNotice(n) => self.queue_notice(n),
+            Input::Delegate { task } => {
+                self.inbox.push_back((vec![Block::text(task)], None, None));
+                if self.turn.is_none() {
+                    self.claim();
+                }
+            }
+            Input::Mode(mode) => self.set_mode(mode),
         }
         std::mem::take(&mut self.out)
     }

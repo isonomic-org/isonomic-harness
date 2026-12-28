@@ -60,6 +60,7 @@ mod memories;
 mod memory;
 mod memory_api;
 mod memory_tools;
+mod mode;
 pub mod model_contract;
 mod notes;
 mod offer;

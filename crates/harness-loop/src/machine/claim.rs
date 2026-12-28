@@ -35,13 +35,12 @@ impl Session {
         };
         let id = TurnId::new(self.next_id("trn"));
         self.turn = Some(Turn::open(id.clone(), self.now, None));
-        self.emit(
-            None,
-            Event::TurnStart(TurnStart {
-                cause: Cause::User,
-                wake: None,
-            }),
-        );
+        // A helper takes no input from a caller: its turns are its task.
+        let cause = match self.cfg.preset.class {
+            SessionClass::Delegated => Cause::Delegate,
+            _ => Cause::User,
+        };
+        self.emit(None, Event::TurnStart(TurnStart { cause, wake: None }));
         self.emit(
             None,
             Event::User(User {

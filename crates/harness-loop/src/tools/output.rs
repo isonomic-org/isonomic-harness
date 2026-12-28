@@ -31,9 +31,10 @@ impl Session {
         }
         // Answered while shown awaiting the app: say so before going on.
         self.settle_awaiting();
+        let output = self.plan_review(&id, output);
         match output {
             ToolOutput::Done(done) => self.finish(&id, done, true),
-            ToolOutput::Ask(_) if self.questions_dismissed() => {
+            ToolOutput::Ask(_) if self.tool_of(&id) == "ask_user" && self.questions_dismissed() => {
                 let done = ToolDone::error(ask::ASK_DISMISSED, ask::DISMISSED);
                 self.finish(&id, done, true);
             }
@@ -58,6 +59,32 @@ impl Session {
         }
     }
 
+    /// The tool name of an open call.
+    fn tool_of(&mut self, id: &CallId) -> String {
+        let call = self.calls_mut().and_then(|c| c.calls.get(id));
+        call.map(|c| c.record.tool.clone()).unwrap_or_default()
+    }
+
+    /// An ok `plan` result in plan mode becomes the person's review; in a
+    /// session where nobody can review, the call fails and the mode stays.
+    fn plan_review(&mut self, id: &CallId, output: ToolOutput) -> ToolOutput {
+        let ToolOutput::Done(done) = &output else {
+            return output;
+        };
+        let reviewed = done.outcome == ToolOutcome::Ok
+            && self.tool_of(id) == "plan"
+            && crate::mode::mode_of(&self.events) == Mode::Plan;
+        if !reviewed {
+            return output;
+        }
+        if self.cfg.preset.class != SessionClass::Interactive {
+            let code = harness_core::kits::agents::errors::PLAN_NO_REVIEWER;
+            let text = "Nobody can review the plan here. Plan mode stays on.";
+            return ToolOutput::Done(ToolDone::error(code, text));
+        }
+        ToolOutput::Ask(crate::mode::review_question())
+    }
+
     pub(crate) fn answer(&mut self, a: Answer) {
         let found = self.calls_mut().and_then(|c| {
             c.calls.iter().find_map(|(id, x)| match &x.state {
@@ -71,6 +98,14 @@ impl Session {
         };
         let step = self.calls_mut().map(|c| c.step.clone());
         self.emit(step, Event::Answer(a.clone()));
+        if spec.prompt == crate::mode::REVIEW_PROMPT && self.tool_of(&id) == "plan" {
+            let (text, approved) = crate::mode::review_result(&a);
+            self.finish(&id, ToolDone::ok(text), true);
+            if approved {
+                self.write_mode(Mode::Normal);
+            }
+            return;
+        }
         let text = if a.reason == Some(AnswerReason::MovedOn) {
             runtime::MOVED_ON.to_string()
         } else if a.skipped {
