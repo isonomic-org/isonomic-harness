@@ -64,6 +64,7 @@
     {"fixture": "asks", "digest": "c2e58bac4f6e3c76", "release": "0.1.0", "reason": "agents: the ask widgets are offered with short schemas; the strict schemas still check every call"},
     {"fixture": "components", "digest": "77ddd213b415599f", "release": "0.1.0", "reason": "agents: the ask widgets are offered with short schemas; the strict schemas still check every call"},
     {"fixture": "delegate-basic", "digest": "23929a6710be6895", "release": "0.1.0", "reason": "agents: new: a parent hands a search to a helper and answers from its report (schema revision 10)"},
-    {"fixture": "delegate-child", "digest": "d488ba2f1170c377", "release": "0.1.0", "reason": "agents: new: the helper of delegate-basic reads two files and reports, given only its task"}
+    {"fixture": "delegate-child", "digest": "d488ba2f1170c377", "release": "0.1.0", "reason": "agents: new: the helper of delegate-basic reads two files and reports, given only its task"},
+    {"fixture": "media-attach-image", "digest": "c88d76054d249a35", "release": "0.1.0", "reason": "documents and media: new: a picture sent with the text the window found in it; the request holds its one line (schema revision 11)"}
   ]
 }

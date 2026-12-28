@@ -30,7 +30,10 @@ pub(crate) fn too_long(what: &str, bytes: usize) -> Result<(), HostError> {
 
 impl Host {
     /// Send input; a turn opens when it is claimed. Content over
-    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`.
+    /// [`MESSAGE_MAX`] as JSON is `InvalidInput`, and so are pictures over
+    /// their limits (`"<code>: <text>"`), before anything is logged. Up
+    /// to five documents attached without text get it from the files
+    /// kit's reader.
     pub fn send(&self, caller: &Caller, id: &SessionId, input: Input) -> Fut<'_, Accepted> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
@@ -46,20 +49,8 @@ impl Host {
             too_long("message", harness_log::json_len(&input.content))?;
             let slot = me.owned(&caller, &id).await?;
             me.refuse_child(&slot)?;
-            for b in &input.content {
-                if let Block::Attachment(a) = b {
-                    // Its owner only: the bytes are not read here.
-                    let blob = me
-                        .deps
-                        .blobs
-                        .meta(&a.blob)
-                        .await
-                        .map_err(|_| HostError::NotFound)?;
-                    if blob.owner != slot.app {
-                        return Err(HostError::NotFound);
-                    }
-                }
-            }
+            let mut input = input;
+            me.take_attachments(&slot, &mut input.content).await?;
             // A component action is the person's: one shown call, an
             // action its spec lists, and a token for it, checked last. The
             // component is frozen from here, before the loop records it,

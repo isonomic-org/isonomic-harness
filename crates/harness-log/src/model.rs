@@ -180,6 +180,19 @@ pub enum Part {
         /// What the model sees.
         content: Vec<Part>,
     },
+    /// A picture, by its blob: only for a model that takes pictures. The
+    /// bytes are loaded at request time, never written into a request's
+    /// text.
+    Image {
+        /// The picture in the blob store.
+        blob: BlobId,
+        /// Its media type.
+        media_type: String,
+        /// Its width in pixels.
+        width: u32,
+        /// Its height in pixels.
+        height: u32,
+    },
 }
 
 /// What a model streams back.

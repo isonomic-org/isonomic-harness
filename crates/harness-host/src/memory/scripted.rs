@@ -129,6 +129,8 @@ pub struct ScriptedModel {
     cached: AtomicBool,
     /// The clock a slow or paced reply waits on.
     pub(crate) clock: Mutex<Option<Arc<dyn Clock>>>,
+    /// It reports that it takes pictures.
+    vision: AtomicBool,
 }
 
 impl std::fmt::Debug for ScriptedModel {
@@ -142,6 +144,13 @@ impl std::fmt::Debug for ScriptedModel {
 }
 
 impl ScriptedModel {
+    /// The same model, reporting that it takes pictures
+    /// (`ModelCaps::vision`).
+    pub fn with_vision(self) -> Self {
+        self.vision.store(true, SeqCst);
+        self
+    }
+
     /// Queue a reply.
     pub fn push(&self, events: Vec<Result<ModelEvent, ErrorInfo>>) {
         self.push_on(REPLY, Reply::Events(events));
@@ -410,6 +419,7 @@ impl ModelClient for ScriptedModel {
                 n => n,
             },
             tokens_per_kchar: *lock(&self.rate),
+            vision: self.vision.load(SeqCst),
         }
     }
 

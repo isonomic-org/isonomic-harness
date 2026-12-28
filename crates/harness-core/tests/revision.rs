@@ -292,6 +292,7 @@ fn f5_old_logs_decode() {
             "browser-control.jsonl" => 8,
             "memory-context.jsonl" | "memory-forget.jsonl" | "session-search-this.jsonl" => 9,
             "rewind.jsonl" | "delegate-basic.jsonl" | "delegate-child.jsonl" => 10,
+            "media-attach-image.jsonl" => 11,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");

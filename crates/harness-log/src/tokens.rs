@@ -114,7 +114,9 @@ fn json_twelfths<T: serde::Serialize + ?Sized>(value: &T, rate: Rate) -> u64 {
 /// count by their canonical JSON text; a tool call adds its name and
 /// call id as text. An attachment or a mention counts the text the
 /// request holds for it (its name, media type and text; its target, id
-/// and label). A memory reference is `MEMORY_REF_TWELFTHS`.
+/// and label). A memory reference is `MEMORY_REF_TWELFTHS`; a picture
+/// counts its reference (blob id and media type) here, its pixels are
+/// the model's to count.
 pub fn part_twelfths(part: &Part, rate: Rate) -> u64 {
     let t = |s: &str| text_twelfths(s, rate);
     match part {
@@ -131,6 +133,9 @@ pub fn part_twelfths(part: &Part, rate: Rate) -> u64 {
             t(call.as_str()) + t(tool) + json_twelfths(input, rate)
         }
         Part::ToolResult { content, .. } => content.iter().map(|p| part_twelfths(p, rate)).sum(),
+        Part::Image {
+            blob, media_type, ..
+        } => t(blob.as_str()) + t(media_type),
     }
 }
 

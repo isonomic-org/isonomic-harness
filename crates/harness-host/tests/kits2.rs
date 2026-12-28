@@ -1,0 +1,129 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Pictures and documents sent with a message: the limits of a message's
+//! pictures, and the text of its documents filled before the turn.
+
+mod files_bench;
+
+use files_bench::*;
+use harness_core::*;
+use harness_host::*;
+use harness_toolkit::files::{DocText, FsError};
+
+/// A message with these attachments, each stored as a blob of the app.
+fn message(b: &Bench, s: &SessionId, files: &[(&str, &str, u64)]) -> Input {
+    let mut content = vec![Block::text("Look at these.")];
+    for (name, media_type, bytes) in files {
+        let put = b.m.blobs.put(&AppId::from("chat"), s, media_type, vec![0]);
+        let blob = b.m.block_on(put).unwrap();
+        content.push(Block::Attachment(Attachment {
+            blob,
+            name: (*name).into(),
+            media_type: (*media_type).into(),
+            bytes: *bytes,
+            text: None,
+            width: None,
+            height: None,
+        }));
+    }
+    Input {
+        content,
+        client_ref: None,
+        user_action: None,
+    }
+}
+
+/// The attachments the session's log holds, in order.
+fn logged(b: &Bench, s: &SessionId) -> Vec<Attachment> {
+    let users = b.m.log(s).into_iter().filter_map(|e| match e.event {
+        Event::User(u) => Some(u.content),
+        _ => None,
+    });
+    let blocks = users.flatten();
+    blocks
+        .filter_map(|b| match b {
+            Block::Attachment(a) => Some(a),
+            _ => None,
+        })
+        .collect()
+}
+
+fn doc(text: &str) -> DocText {
+    DocText {
+        text: text.into(),
+        kind: "PDF".into(),
+        units: 1,
+        blank: Vec::new(),
+        cut: false,
+    }
+}
+
+#[test]
+fn a_refused_picture_message_appends_nothing() {
+    let b = bench(&[]);
+    let s = b.create("supervised");
+    let before = b.m.log(&s).len();
+    let pictures: Vec<(String, &str, u64)> = (0..21)
+        .map(|i| (format!("{i}.png"), "image/png", 1 << 20))
+        .collect();
+    let refs: Vec<(&str, &str, u64)> = pictures
+        .iter()
+        .map(|(n, m, x)| (n.as_str(), *m, *x))
+        .collect();
+    let input = message(&b, &s, &refs);
+    let sent = b.m.block_on(b.m.host.send(&b.app, &s, input));
+    let want = "attachment.too_many: at most 20 images a message";
+    assert_eq!(sent.unwrap_err(), HostError::InvalidInput(want.into()));
+    assert_eq!(b.m.log(&s).len(), before);
+}
+
+// T-KIT-07-1
+#[test]
+fn document_attachment_text_is_filled_on_send() {
+    let b = bench(&[]);
+    let s = b.create("supervised");
+    let folder = format!("attachments:{s}");
+    b.reader.script(&folder, "r.pdf", Ok(doc("Alpha Beta")));
+    b.send(&s, message(&b, &s, &[("r.pdf", "application/pdf", 9)]), &[]);
+    assert_eq!(logged(&b, &s)[0].text.as_deref(), Some("Alpha Beta"));
+    assert_eq!(b.reader.calls(), 1);
+}
+
+// T-KIT-07-2
+#[test]
+fn unreadable_document_does_not_fail_send() {
+    let b = bench(&[]);
+    let s = b.create("supervised");
+    let folder = format!("attachments:{s}");
+    let locked = FsError::new("files.encrypted", "the file is protected");
+    b.reader.script(&folder, "locked.pdf", Err(locked));
+    let input = message(&b, &s, &[("locked.pdf", "application/pdf", 9)]);
+    b.send(&s, input, &[]);
+    let want = "[locked.pdf could not be read: the file is protected]";
+    assert_eq!(logged(&b, &s)[0].text.as_deref(), Some(want));
+}
+
+// T-KIT-07-3: six documents of a kind the reader lists (pdf here).
+#[test]
+fn only_five_documents_a_message_are_extracted() {
+    let b = bench(&[]);
+    let s = b.create("supervised");
+    let folder = format!("attachments:{s}");
+    let names: Vec<String> = (1..=6).map(|i| format!("d{i}.pdf")).collect();
+    for n in &names {
+        b.reader.script(&folder, n, Ok(doc(n)));
+    }
+    let files: Vec<(&str, &str, u64)> = names
+        .iter()
+        .map(|n| (n.as_str(), "application/pdf", 9))
+        .collect();
+    b.send(&s, message(&b, &s, &files), &[]);
+    assert_eq!(b.reader.calls(), 5);
+    let texts: Vec<Option<String>> = logged(&b, &s).into_iter().map(|a| a.text).collect();
+    let want: Vec<Option<String>> = (1..=5)
+        .map(|i| Some(format!("d{i}.pdf")))
+        .chain([None])
+        .collect();
+    assert_eq!(texts, want);
+}

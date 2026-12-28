@@ -29,6 +29,7 @@ mod admin;
 mod agent_types;
 mod allows;
 mod api;
+mod attach;
 mod attention;
 mod audit;
 mod browser_control;

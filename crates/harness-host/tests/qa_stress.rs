@@ -138,6 +138,7 @@ impl ModelClient for Chatty {
             tools: true,
             context_tokens: 32_768,
             tokens_per_kchar: None,
+            vision: false,
         }
     }
 

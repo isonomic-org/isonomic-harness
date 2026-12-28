@@ -37,6 +37,7 @@
     {"fixture": "rewind", "reason": "its fork is made by a rewind, a host call with a user-action token that a re-run does not make; the request replay checks its requests and the rewind tests make the call"},
     {"fixture": "lists-compacted", "reason": "its summary step is scripted where the budget of a re-run on the test preset would not call for one; the request replay checks its requests and a loop test writes the stale list notice"},
     {"fixture": "delegate-basic", "reason": "its result is a helper's report, which a re-run on the test preset cannot start; the request replay checks its requests and the host's helper tests run the call"},
-    {"fixture": "delegate-child", "reason": "it is started by its parent's call, never by a person's message; the request replay checks its requests and the host's helper tests run a helper"}
+    {"fixture": "delegate-child", "reason": "it is started by its parent's call, never by a person's message; the request replay checks its requests and the host's helper tests run a helper"},
+    {"fixture": "media-attach-image", "reason": "scripted on version 1 of the built-in chat preset, as chat-basic is, which the harness no longer ships; the picture's text came from the person's window, which a re-run does not have. The request replay checks its request"}
   ]
 }
