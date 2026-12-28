@@ -267,3 +267,24 @@ fn a_revision_by_the_person_places_the_block_again_with_a_line() {
     let json = String::from_utf8(reqs.last().unwrap().bytes()).unwrap();
     assert!(json.contains("- Lives in Lisbon.\\n"), "{json}");
 }
+
+#[test]
+fn a_conversation_exports_without_its_memory_and_only_to_its_app() {
+    let b = bench();
+    user(&b, "Lives in Porto.", 0);
+    let s = b.create();
+    b.say(&s, "Hello there.");
+    let md = b.m.host.export_session(&b.a, &s, ExportFormat::Markdown);
+    let md = b.m.block_on(md).unwrap();
+    assert_eq!(md.media_type, "text/markdown");
+    assert!(md.text.contains("Hello there."));
+    assert!(!md.text.contains("Porto"), "no memory text in a transcript");
+    assert!(md.children.is_empty());
+    let log = b.m.host.export_session(&b.a, &s, ExportFormat::Log);
+    let log = b.m.block_on(log).unwrap();
+    assert_eq!(log.media_type, "application/jsonl");
+    assert_eq!(log.text.lines().count(), b.m.log(&s).len());
+    let other = b.m.caller(&b.m.app_token("a2", AppKind::View));
+    let denied = b.m.host.export_session(&other, &s, ExportFormat::Log);
+    assert_eq!(b.m.block_on(denied).map(|_| ()), Err(HostError::NotFound));
+}

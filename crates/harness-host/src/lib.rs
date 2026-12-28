@@ -47,6 +47,7 @@ mod deps;
 mod early;
 mod events;
 pub mod exec;
+mod export;
 mod files_undo;
 mod flush;
 mod host;

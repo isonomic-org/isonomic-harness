@@ -22,6 +22,7 @@
 //! - [`faults::FaultyStore`], a store that follows a fault plan, for tests.
 
 pub mod check;
+pub mod export;
 pub mod faults;
 pub mod history;
 pub mod jsonl;
