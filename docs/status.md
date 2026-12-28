@@ -57,6 +57,18 @@ Deviations:
 - `screen/lists.rs` holds system identifiers of other makers' apps, as
   the plan's lists do.
 - The first host test commit was not clippy-clean; the next fixes it.
+- Fix round 1. A picture's attachment text is escaped and starts with
+  the first line of rule 27.1, and a request frames and defuses the
+  attachment text of a tool that takes in outside content as it does
+  the result's text (`view/live.rs`); only the two picture fixtures'
+  requests change. A batch's meta `ran` counts the failed step as the
+  live count does (rule 30.6), and the new meta key `failed_code` lets
+  `Kit::open` find the latch of a batch that stopped after a step ran
+  (rule 28.6 reads only an error result). The first line is one
+  constant, `harness_core::kits::computer::READ_FROM_SCREEN`.
+- `senses-screen` puts the blocked key in the batch's reply and the
+  latched click in the stopped action's reply, with shorter texts, to
+  stay under the 20,480-byte limit.
 
 API changes other repositories must follow: `step.start.vision`
 (revision 12); `harness_loop::Config.vision` (struct literals must name
