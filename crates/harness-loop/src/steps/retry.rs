@@ -80,6 +80,8 @@ impl Session {
             step.early.clear();
             step.refusal = None;
             step.text_watch = Default::default();
+            step.texted.clear();
+            step.live.clear();
         }
         if let Some(u) = &reported {
             self.meter_attempt(u);

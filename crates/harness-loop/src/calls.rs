@@ -5,7 +5,8 @@
 //! its name matched to an offered tool, its input text read, a
 //! `find_tool` call answered or forwarded to the tool it found, and its
 //! input coerced to the tool's schema. What the model sent is logged;
-//! the call handed on is the one that runs.
+//! the call handed on is the one that runs. Calls written as reply text
+//! are taken in `calls/text.rs`.
 
 use crate::machine::Session;
 use crate::*;
@@ -14,6 +15,7 @@ use harness_tools::{coerce, find, hint, parse_input, repair_name, InputText, Too
 
 mod forward;
 pub(crate) mod strikes;
+pub(crate) mod text;
 
 /// A call after the checks that need no host.
 pub(crate) enum Prepared {

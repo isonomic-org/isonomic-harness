@@ -240,9 +240,13 @@ impl Session {
         reply_cut: bool,
     ) -> Vec<(Prepared, Concurrency)> {
         let mut out = Vec::new();
+        let written = step.calls.len() - step.texted.len();
         for (n, (tool, raw)) in step.calls.iter().enumerate() {
             let id = self.call_id(&step.early, n, tool);
-            let p = self.prepare(id, tool, raw, reply_cut);
+            let p = match n.checked_sub(written).map(|k| &step.texted[k]) {
+                Some(unread) => self.prepare_written(id, tool, raw, unread.as_deref(), reply_cut),
+                None => self.prepare(id, tool, raw, reply_cut),
+            };
             let conc = match &p {
                 Prepared::Run { spec, .. } => spec.concurrency.clone(),
                 Prepared::Answered { logged, .. } => {
