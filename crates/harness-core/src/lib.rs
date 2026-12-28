@@ -34,6 +34,7 @@ pub mod hash;
 pub mod ids;
 pub mod injection;
 pub mod kits;
+pub mod lists;
 pub mod live;
 pub mod memory;
 pub mod notes;

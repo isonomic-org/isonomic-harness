@@ -323,6 +323,15 @@
       "fnv1a64": "892fe4811e4fd6be",
       "name": "session-search-this",
       "sessions": 1
+    },
+    {
+      "bytes": 8727,
+      "committed": true,
+      "events": 40,
+      "file": "lists.jsonl",
+      "fnv1a64": "b099d6d08de88bfc",
+      "name": "lists",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",

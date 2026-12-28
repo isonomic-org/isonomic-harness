@@ -37,6 +37,7 @@
 //! | files-guard | A whole rewrite allowed by a full read the log shows |
 //! | files-attachment | A 10,000-byte attachment named in the request and read in two pages from `Attachments` |
 //! | reply-cut | A reply saved while it streams, one sealed from its save after a kill, a continue that extends it (revision 7) |
+//! | lists | A to-do list added to, started and checked off; a plan recorded and an empty one refused |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -62,6 +63,7 @@ mod kits_offer;
 pub mod kits_shell;
 mod kits_shell_input;
 pub mod kits_web;
+mod lists;
 mod long_thread;
 pub mod memory;
 pub mod memory_block;
@@ -145,6 +147,7 @@ pub fn all() -> Vec<Fixture> {
         memory_context(),
         memory_forget(),
         session_search_this(),
+        lists(),
     ]
 }
 
@@ -411,6 +414,15 @@ pub fn retry_overflow() -> Fixture {
         name: "retry-overflow",
         committed: true,
         events: retry_overflow::record(),
+    }
+}
+
+/// lists.
+pub fn lists() -> Fixture {
+    Fixture {
+        name: "lists",
+        committed: true,
+        events: lists::record(),
     }
 }
 

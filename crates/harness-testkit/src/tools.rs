@@ -281,3 +281,15 @@ pub fn kit_fakes() -> Vec<(ToolSpec, &'static str, bool)> {
         ),
     ]
 }
+
+/// `todo` as the toolkit offers it now (the fixtures before it keep
+/// [`todo`]).
+pub fn todo_list() -> ToolSpec {
+    harness_core::lists::todo_spec()
+}
+
+/// `plan` as the toolkit offers it now (the fixtures before it keep
+/// [`plan`]).
+pub fn plan_record() -> ToolSpec {
+    harness_core::lists::plan_spec()
+}
