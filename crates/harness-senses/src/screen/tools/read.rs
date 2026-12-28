@@ -370,7 +370,12 @@ async fn wait(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
             let hits: Vec<String> = (lines.iter())
                 .filter(|l| format_line(l).to_ascii_lowercase().contains(&t))
                 .take(3)
-                .map(format_line)
+                .map(|l| {
+                    format_line(&Line {
+                        depth: 0,
+                        ..l.clone()
+                    })
+                })
                 .collect();
             own.push(("state", Value::from(view.state)));
             core.desks

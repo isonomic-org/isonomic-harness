@@ -193,7 +193,8 @@ pub(super) async fn ask_of(
         }
     };
     if let Some(end) = &step.to {
-        let (sp, end_view) = spot(core, s, end, Some(&view.app))?;
+        let end_app = (!is_ref(end)).then_some(&view.app);
+        let (sp, end_view) = spot(core, s, end, end_app)?;
         if end_view.app.id != view.app.id || end_view.window != view.window {
             return no(ToolDone::error(
                 OUT_OF_BOUNDS,

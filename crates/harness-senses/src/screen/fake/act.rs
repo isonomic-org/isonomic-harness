@@ -367,9 +367,9 @@ impl ScriptedDesktop {
         }
         let start = s.now;
         let busy = |t: u64| {
-            let low = t.saturating_sub(quiet);
-            let listed = s.person_input.iter().any(|i| *i > low && *i <= t);
-            let every = s.person_every.is_some_and(|e| t / e > low / e || t == 0);
+            let low = t as i64 - quiet as i64;
+            let listed = (s.person_input.iter()).any(|i| *i as i64 > low && *i <= t);
+            let every = s.person_every.is_some_and(|e| ((t / e) * e) as i64 > low);
             listed || every
         };
         let mut t = start;
