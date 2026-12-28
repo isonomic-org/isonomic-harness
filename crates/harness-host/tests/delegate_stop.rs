@@ -105,7 +105,8 @@ fn only_the_owner_or_the_shell_may_stop_a_child() {
     let child = b.children().pop().expect("a helper");
     let other = b.m.caller(&b.m.app_token("other", AppKind::FirstParty));
     let stopped = b.m.block_on(b.m.host.stop_child(&other, &s, &call));
-    assert_eq!(stopped, Err(HostError::Unauthorized));
+    // Another app's session is not found, as for every other call.
+    assert_eq!(stopped, Err(HostError::NotFound));
     b.m.run();
     assert!(turn_end(&b.m.log(&child)).is_none());
     b.m.block_on(b.m.host.stop_child(&b.shell, &s, &call))

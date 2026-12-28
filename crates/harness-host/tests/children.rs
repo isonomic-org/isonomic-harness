@@ -93,3 +93,26 @@ fn restart_seals_parent_call_and_child_turn() {
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].outcome, ToolOutcome::Cancelled);
 }
+
+// A helper is archived with its parent (AGT-10), and unarchived with it.
+#[test]
+fn children_are_archived_with_their_parent() {
+    let b = bench(&[], "");
+    let s = delegated(&b, 2);
+    let archived = |on: bool| {
+        let filter = SessionFilter {
+            class: Some(SessionClass::Delegated),
+            archived: Some(on),
+            ..SessionFilter::default()
+        };
+        let page = b.m.block_on(b.m.host.list_sessions(&b.app, filter));
+        page.unwrap().items.len()
+    };
+    assert_eq!(archived(true), 0);
+    b.m.block_on(b.m.host.archive_session(&b.app, &s, true))
+        .unwrap();
+    assert_eq!(archived(true), 2);
+    b.m.block_on(b.m.host.archive_session(&b.app, &s, false))
+        .unwrap();
+    assert_eq!(archived(false), 2);
+}

@@ -8,15 +8,16 @@ types are in `harness_host`. What a helper is and does is in
 
 | Call | Shape | What it does |
 | --- | --- | --- |
-| `stop_child` | `(caller, &SessionId, &CallId) -> ()` | Stop the helper started by this `delegate_task` call. The shell or the owning app, past `may_answer`; another app gets `Unauthorized`, a call with no running helper `NotFound`. The parent's call ends with `delegate.stopped` and what the helper said so far; the parent's turn goes on. |
+| `stop_child` | `(caller, &SessionId, &CallId) -> ()` | Stop the helper started by this `delegate_task` call. The shell or the owning app, past `may_answer`; another app's session, or a call with no running helper, is `NotFound`. The parent's call ends with `delegate.stopped` and what the helper said so far; the parent's turn goes on. |
 | `list_sessions` | `SessionFilter.class` | Helpers are listed only when `class` is `Some(Delegated)`. `SessionSummary.parent` names the parent session and call. |
 
 A helper session takes no input: `send`, `continue_reply`,
 `fork_session`, `rename_session` and `set_mode` on it are
 `Unauthorized`. `cancel` on a parent first cancels its helpers' turns,
-deepest first; archiving does the same. A helper runs on its parent's
-model; its usage goes on its parent's meter, its parent's turn and its
-app's. While it
+deepest first; archiving does the same and archives the helper
+sessions with it (unarchiving unarchives them). A helper runs on its
+parent's model; its usage goes on its parent's meter, its parent's turn
+and its app's. While it
 runs, the parent's subscribers get `Update::ChildProgress` (child, call,
 title, steps, tokens, elapsed), which is never stored.
 

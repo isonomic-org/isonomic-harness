@@ -363,17 +363,11 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
-            if slot.purged.load(SeqCst) {
-                return Err(HostError::NotFound);
-            }
-            let meta = {
-                let mut m = lock(&slot.meta);
-                m.archived = archived;
-                m.clone()
-            };
-            // A purge that comes as the row is written takes the row.
-            if !me.put_row(&slot, &meta).await? {
-                return Err(HostError::NotFound);
+            me.set_archived(&slot, archived).await?;
+            // Its helpers go with it (AGT-10).
+            for child in me.helpers_of(&slot.app, &id).await? {
+                let child = me.load(&caller, &child).await?;
+                me.set_archived(&child, archived).await?;
             }
             if archived {
                 me.stop_helpers(&id).await;
