@@ -169,3 +169,16 @@ The computer kit (`docs/kits-computer.md`):
   `clipboard_read`.
 
 A file holding a `vision` step says 12.
+
+## Revision 13
+
+The screen in a turn (`docs/screen.md`):
+
+- `screen?` on the context record: the note of a glance (`app`,
+  `bundle`, `window`, `source`, `bytes`, `hash`, `unchanged`,
+  `excluded`, `redacted`, `at`) with its `text` empty; the part itself is
+  in the record's `text`. `screen_skipped?` names why a wanted glance
+  was not taken; `screen_failed?` is the code of one that failed.
+- `glances?` and `paused_ms?` on `capture.end`, for a `screen_watch`.
+
+A file holding any of them says 13.
