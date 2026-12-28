@@ -78,7 +78,7 @@ impl Host {
     ) -> Fut<'_, Seq> {
         let (me, caller, session) = (self.0.clone(), caller.clone(), session.clone());
         Box::pin(async move {
-            let slot = me.load(&caller, &session).await?;
+            let slot = me.owned(&caller, &session).await?;
             let asked = Feedback {
                 message,
                 rating,
@@ -100,7 +100,7 @@ impl Host {
     pub fn list_feedback(&self, caller: &Caller, session: &SessionId) -> Fut<'_, FeedbackNow> {
         let (me, caller, session) = (self.0.clone(), caller.clone(), session.clone());
         Box::pin(async move {
-            let slot = me.load(&caller, &session).await?;
+            let slot = me.owned(&caller, &session).await?;
             let lp = lock(&slot.lp);
             let own: Vec<SessionEvent> = (lp.events().iter())
                 .filter(|e| e.session == slot.id)

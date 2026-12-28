@@ -85,4 +85,10 @@ fn read_aloud_writes_nothing_to_the_log() {
         .unwrap();
     let not = m.block_on(m.host.read_aloud_plan(&a, &id, user));
     assert_eq!(not, Err(HostError::NotFound));
+    // The owner only: the shell and another app are refused.
+    let shell = m.caller(&m.shell_token());
+    let other = m.caller(&m.app_token("notes", AppKind::FirstParty));
+    let plan = |c: &Caller| m.block_on(m.host.read_aloud_plan(c, &id, replies[1]));
+    assert_eq!(plan(&shell), Err(HostError::Unauthorized));
+    assert_eq!(plan(&other), Err(HostError::NotFound));
 }

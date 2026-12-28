@@ -447,3 +447,24 @@ fn feedback_is_kept_and_the_latest_holds() {
     let last = serde_json::to_string(&reqs.last().unwrap().messages).unwrap();
     assert!(!last.contains("slow today"));
 }
+
+// KIT-26 rule 1: the owner only; the shell and another app are refused.
+#[test]
+fn feedback_is_the_owners_only() {
+    let b = bench(&[]);
+    let s = b.create("trusted");
+    b.turn(&s, "Hi", &[]);
+    let reply = seq_of(&b, &s, "assistant");
+    let other = b.m.caller(&b.m.app_token("notes", AppKind::FirstParty));
+    let before = b.m.log(&s).len();
+    for (who, want) in [
+        (&b.shell, HostError::Unauthorized),
+        (&other, HostError::NotFound),
+    ] {
+        let host = &b.m.host;
+        let rate = host.record_feedback(who, &s, Some(reply), Some(Rating::Positive), None, None);
+        assert_eq!(b.m.block_on(rate), Err(want.clone()));
+        assert_eq!(b.m.block_on(host.list_feedback(who, &s)).err(), Some(want));
+    }
+    assert_eq!(b.m.log(&s).len(), before);
+}

@@ -37,7 +37,7 @@ impl Host {
     ) -> Fut<'_, ReadAloud> {
         let (me, caller, session) = (self.0.clone(), caller.clone(), session.clone());
         Box::pin(async move {
-            let slot = me.load(&caller, &session).await?;
+            let slot = me.owned(&caller, &session).await?;
             let markdown = {
                 let lp = lock(&slot.lp);
                 let reply = lp.events().iter().find_map(|e| match &e.event {
