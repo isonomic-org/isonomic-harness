@@ -226,10 +226,7 @@ fn a_reply_cut_by_a_crash_keeps_what_was_saved_and_reads_as_cut_off() {
         });
         saves.collect::<Vec<_>>()
     };
-    assert_eq!(
-        saved(&m),
-        [vec![Block::text("1, 2, 3, 4, 5, 6, 7, 8, 9, ")]]
-    );
+    assert_eq!(saved(&m), [vec![Block::text("1, 2, 3, 4, 5, 6, 7, 8, 9,")]]);
     assert_eq!(last_stop(&m, &s), None, "the reply is still streaming");
 
     let m = restart(m, Vec::new());
@@ -239,6 +236,6 @@ fn a_reply_cut_by_a_crash_keeps_what_was_saved_and_reads_as_cut_off() {
     });
     let cut = cut.expect("the saved reply is kept");
     assert_eq!(cut.stop, StopReason::Interrupted);
-    assert_eq!(cut.content, [Block::text("1, 2, 3, 4, 5, 6, 7, 8, 9, ")]);
+    assert_eq!(cut.content, [Block::text("1, 2, 3, 4, 5, 6, 7, 8, 9,")]);
     assert_eq!(last_stop(&m, &s), Some(TurnStop::Interrupted));
 }

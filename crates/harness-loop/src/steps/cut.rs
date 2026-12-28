@@ -35,16 +35,12 @@ impl Session {
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(ErrorInfo::new(runtime::errors::MODEL_EMPTY, EMPTY)),
-            content: std::mem::take(&mut step.blocks),
+            content: step.restart(),
             usage: Some(usage),
             retry: step.retry,
             will_retry: true,
         };
         step.empties += 1;
-        step.text_watch = Default::default();
-        step.live.clear();
-        step.stream.clear();
-        step.early.clear();
         let purpose = step.purpose.clone();
         if let Some(t) = self.turn.as_mut() {
             t.phase = Phase::Model(step);

@@ -11,36 +11,63 @@ use super::build::*;
 use super::script::*;
 use harness_core::*;
 
-/// A save of the running reply, `ms` after the last event.
-fn save(x: &mut Script, ms: u64, said: &str) {
-    x.r.advance(ms);
+/// A save of the running reply that began at `began`, `ms` into it.
+fn save(x: &mut Script, began: Millis, ms: u64, said: &str) {
+    x.r.advance((began + ms).saturating_sub(x.r.now()));
     let partial = AssistantPartial {
         content: text(said),
     };
     x.r.emit(&x.s, Event::AssistantPartial(partial));
 }
 
+/// The reply of the step that began at `began`, streamed as `parts`, each
+/// with its time into the step, its end 100 ms after the last.
+fn streamed(x: &mut Script, began: Millis, parts: &[(&str, u32)], used: Usage) {
+    let said: String = parts.iter().map(|(t, _)| *t).collect();
+    let stream = parts.iter().map(|(t, at)| Chunk(0, t.len() as u32, *at));
+    let last = parts.last().map_or(0, |(_, at)| u64::from(*at));
+    x.r.advance((began + last + 100).saturating_sub(x.r.now()));
+    let reply = Assistant {
+        content: text(&said),
+        stop: StopReason::End,
+        stream: stream.collect(),
+        usage: Some(used),
+        continues: None,
+    };
+    x.r.emit(&x.s, Event::Assistant(reply));
+    x.turn_usage = x.turn_usage.plus(used);
+    x.end_step(began, StepOutcome::Complete, Some(used));
+}
+
 pub fn record() -> Vec<SessionEvent> {
     let mut x = Script::on_test(Profile::Intel);
     x.ask("Count to ten.");
+    // A part every 1.5 s: each save is at the first part 3 s after the
+    // last, and holds what showed, the white space at its end held back.
     let began = x.step(None, true);
-    save(&mut x, 3_000, "1, 2, 3, 4, 5, 6, ");
-    save(&mut x, 3_000, "7, 8, 9, 10.");
-    x.answer(began, "1, 2, 3, 4, 5, 6, 7, 8, 9, 10.", usage(100, 10));
+    save(&mut x, began, 3_000, "1, 2, 3, 4, 5, 6,");
+    save(&mut x, began, 6_000, " 7, 8, 9, 10.");
+    let parts = [
+        ("1, 2, 3, ", 1_500),
+        ("4, 5, 6, ", 3_000),
+        ("7, 8, 9, ", 4_500),
+        ("10.", 6_000),
+    ];
+    streamed(&mut x, began, &parts, usage(100, 10));
     x.end_turn();
     x.r.emit_title(&mut x.s, "Count to ten", TitleSource::Heuristic);
 
-    // The engine is killed after the first save; what streamed after it
-    // is lost.
+    // The engine is killed after the first save; the part that streamed
+    // after it, at 4.5 s, is lost.
     x.ask("Now count to forty.");
-    x.step(None, true);
-    save(&mut x, 3_000, "1, 2, 3, 4, 5, 6, ");
+    let began = x.step(None, true);
+    save(&mut x, began, 3_000, "1, 2, 3, 4, 5, 6,");
     // A minute later the session loads and seals the turn from the save.
     x.r.advance(61_500);
     let cut = Assistant {
-        content: text("1, 2, 3, 4, 5, 6, "),
+        content: text("1, 2, 3, 4, 5, 6,"),
         stop: StopReason::Interrupted,
-        stream: vec![Chunk(0, 18, 3_000)],
+        stream: vec![Chunk(0, 17, 3_000)],
         usage: None,
         continues: None,
     };
@@ -81,9 +108,9 @@ pub fn record() -> Vec<SessionEvent> {
     let began = x.step(None, true);
     x.r.advance(200);
     let rest = Assistant {
-        content: text("7, 8, 9, 10."),
+        content: text(" 7, 8, 9, 10."),
         stop: StopReason::End,
-        stream: vec![Chunk(0, 12, 100)],
+        stream: vec![Chunk(0, 13, 100)],
         usage: Some(usage(100, 10)),
         continues: Some(sealed),
     };

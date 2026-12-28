@@ -14,6 +14,7 @@
 
 mod drive;
 mod normalise;
+mod paced;
 mod written;
 
 pub use drive::{rerun, ReplayTool};
@@ -156,7 +157,8 @@ struct Open {
 /// engine call whose input parsed is kept in call order, unless the loop
 /// itself gave it (a refused input, an unknown tool, a denial). A call
 /// whose result says it was written as reply text goes back into the
-/// reply's text.
+/// reply's text. A reply saved as it streamed is paced so the re-run
+/// saves it at the same times.
 pub fn derive(events: &[SessionEvent]) -> Result<Script, DeriveError> {
     let mut d = Deriving::default();
     for (n, e) in events.iter().enumerate() {
@@ -166,6 +168,10 @@ pub fn derive(events: &[SessionEvent]) -> Result<Script, DeriveError> {
     let as_text = with_result.filter_map(|c| c.written.take());
     let names: Vec<String> = d.script.specs.iter().map(|s| s.name.clone()).collect();
     written::restore(&mut d.script.replies, as_text.collect(), &names);
+    for (at, saved) in &d.saved {
+        let events = &mut d.script.replies[*at].1;
+        *events = paced::pace(std::mem::take(events), saved);
+    }
     let results = d.calls.into_iter().filter(|c| c.replayed);
     d.script.results = results.filter_map(|c| Some((c.tool, c.done?))).collect();
     Ok(d.script)
@@ -178,6 +184,8 @@ struct Deriving {
     /// Per step: the index in `replies` of its open request.
     open: BTreeMap<(SessionId, StepId), usize>,
     calls: Vec<Open>,
+    /// Per index in `replies`: what the log saved of it as it streamed.
+    saved: BTreeMap<usize, paced::Saved>,
     artifacts: Vec<ArtifactEvent>,
     /// Per session: the place in `steps` a cancel of its turn goes.
     cancel_at: BTreeMap<SessionId, usize>,
@@ -229,8 +237,20 @@ impl Deriving {
                     }
                 }
             }
-            Event::Attempt(a) => self.attempt(e, a),
-            Event::Assistant(a) => self.assistant(e, a),
+            Event::AssistantPartial(p) => {
+                if let Some(at) = self.open_of(e) {
+                    let saved = self.saved.entry(at).or_default();
+                    saved.saves.push((e.at, p.content.clone()));
+                }
+            }
+            Event::Attempt(a) => {
+                self.ended(e, true);
+                self.attempt(e, a)
+            }
+            Event::Assistant(a) => {
+                self.ended(e, false);
+                self.assistant(e, a)
+            }
             Event::ToolCall(c) => self.call(e, c),
             Event::Artifact(a) => self.artifacts.push(a.clone()),
             Event::ToolResult(r) => self.result(line, s, r)?,
@@ -272,16 +292,29 @@ impl Deriving {
         self.open.insert((e.session.clone(), step), at);
     }
 
-    fn reply_of(&mut self, e: &SessionEvent) -> Option<&mut Events> {
+    /// The index in `replies` of `e`'s open request.
+    fn open_of(&self, e: &SessionEvent) -> Option<usize> {
         let key = (e.session.clone(), e.step.clone()?);
-        let at = *self.open.get(&key)?;
+        self.open.get(&key).copied()
+    }
+
+    fn reply_of(&mut self, e: &SessionEvent) -> Option<&mut Events> {
+        let at = self.open_of(e)?;
         self.script.replies.get_mut(at).map(|(_, ev)| ev)
     }
 
+    /// The request of `e`, an `assistant` or (`attempt`) an `attempt`,
+    /// ended now: a reply saved as it streamed ends at this time.
+    fn ended(&mut self, e: &SessionEvent, attempt: bool) {
+        let saved = self.open_of(e).and_then(|at| self.saved.get_mut(&at));
+        if let Some(saved) = saved {
+            saved.end = e.at;
+            saved.split = attempt;
+        }
+    }
+
     fn lane_of(&self, e: &SessionEvent) -> String {
-        let key = e.step.clone().map(|s| (e.session.clone(), s));
-        let at = key.and_then(|k| self.open.get(&k).copied());
-        let lane = at.and_then(|n| self.script.replies.get(n));
+        let lane = self.open_of(e).and_then(|n| self.script.replies.get(n));
         lane.map_or(REPLY.to_owned(), |(l, _)| l.clone())
     }
 

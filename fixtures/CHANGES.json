@@ -48,6 +48,6 @@
     {"fixture": "kits-web", "digest": "326a91dc03a6e0eb", "release": "0.1.0", "reason": "read and change results tell the version, the lines shown and the change's counts and diff; a short text search shows context; a binary file names its kind"},
     {"fixture": "files-guard", "digest": "8193e6b305f4f88e", "release": "0.1.0", "reason": "new"},
     {"fixture": "files-attachment", "digest": "250687b22e4d2ea4", "release": "0.1.0", "reason": "new"},
-    {"fixture": "reply-cut", "digest": "8e807d688e26a6a2", "release": "0.1.0", "reason": "new: replies saved while they stream (schema revision 7), one sealed from its save after a kill and then continued, driven through the loop by a test"}
+    {"fixture": "reply-cut", "digest": "ec65ae4a287c7049", "release": "0.1.0", "reason": "new: replies saved while they stream (schema revision 7), one sealed from its save after a kill and then continued, driven through the loop by a test"}
   ]
 }

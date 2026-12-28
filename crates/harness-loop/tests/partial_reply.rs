@@ -73,7 +73,8 @@ fn a_streaming_reply_is_saved_every_few_seconds_and_the_reply_replaces_it() {
     for p in &saved {
         extend_reply(&mut so_far, &p.content);
     }
-    assert_eq!(so_far, [Block::text("1, 2, 3, 4, 5, 6, ")]);
+    // What showed: the white space at the end waits for what follows.
+    assert_eq!(so_far, [Block::text("1, 2, 3, 4, 5, 6,")]);
     d.done(ModelStop::End);
     let reply = assistants(&d);
     assert_eq!(reply[0].content, [Block::text("1, 2, 3, 4, 5, 6, 7")]);
@@ -113,8 +114,8 @@ fn a_reply_cut_by_a_kill_keeps_what_was_saved_and_reads_as_cut_off() {
     assert_eq!(tail, ["turn.end", "step.end", "attempt", "assistant"]);
     let cut = assistants(&d).pop().expect("the cut reply is kept");
     assert_eq!(cut.stop, StopReason::Interrupted);
-    assert_eq!(cut.content, [Block::text("1, 2, 3, 4, 5, 6, ")]);
-    assert_eq!(cut.stream.iter().map(|c| c.1).sum::<u32>(), 18);
+    assert_eq!(cut.content, [Block::text("1, 2, 3, 4, 5, 6,")]);
+    assert_eq!(cut.stream.iter().map(|c| c.1).sum::<u32>(), 17);
     let sealed = d.own().into_iter().rev().find_map(|e| match &e.event {
         Event::Assistant(_) => e.step.clone(),
         _ => None,
@@ -131,7 +132,7 @@ fn a_reply_cut_by_a_kill_keeps_what_was_saved_and_reads_as_cut_off() {
     // The cut reply is history, and continue extends it.
     assert_eq!(
         texts(&d.history()),
-        ["Count to forty.", "1, 2, 3, 4, 5, 6, "]
+        ["Count to forty.", "1, 2, 3, 4, 5, 6,"]
     );
     let outs = d.send(Input::Continue);
     assert!(
@@ -143,7 +144,7 @@ fn a_reply_cut_by_a_kill_keeps_what_was_saved_and_reads_as_cut_off() {
         d.last_request().messages.last().unwrap().role,
         Role::Assistant
     );
-    d.reply("7, 8");
+    d.reply(" 7, 8");
     assert_eq!(
         texts(&d.history()).last().unwrap(),
         "1, 2, 3, 4, 5, 6, 7, 8"
@@ -211,16 +212,16 @@ fn the_reply_cut_fixture_is_what_the_loop_writes() {
     stream(
         &mut d,
         &["1, 2, 3, ", "4, 5, 6, ", "7, 8, 9, ", "10."],
-        1_400,
+        1_500,
     );
     d.done(ModelStop::End);
     d.advance(30_000);
     say(&mut d, "Now count to forty.");
-    stream(&mut d, &["1, 2, 3, ", "4, 5, 6, ", "7, 8, 9, "], 1_400);
+    stream(&mut d, &["1, 2, 3, ", "4, 5, 6, ", "7, 8, 9, "], 1_500);
     let mut d = kill_and_reload(d);
     d.advance(30_000);
     d.send(Input::Continue);
-    d.reply("7, 8, 9, 10.");
+    d.reply(" 7, 8, 9, 10.");
     let ran = timeless(d.s.events());
     for (n, (want, ran)) in timeless(&want).iter().zip(&ran).enumerate() {
         assert_eq!(ran, want, "event {}", n + 1);

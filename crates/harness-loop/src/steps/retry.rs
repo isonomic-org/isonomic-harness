@@ -67,22 +67,13 @@ impl Session {
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(err.clone()),
-            content: std::mem::take(&mut step.blocks),
+            content: step.restart(),
             usage: reported,
             retry: step.retry,
             will_retry,
         };
         let (id, purpose) = (step.id.clone(), step.purpose.clone());
-        if will_retry {
-            step.retry += 1;
-            step.stream.clear();
-            step.calls.clear();
-            step.early.clear();
-            step.refusal = None;
-            step.text_watch = Default::default();
-            step.texted.clear();
-            step.live.clear();
-        }
+        step.retry += u32::from(will_retry);
         if let Some(u) = &reported {
             self.meter_attempt(u);
         }
@@ -117,7 +108,7 @@ impl Session {
         let attempt = Attempt {
             outcome: AttemptOutcome::Error,
             error: Some(err),
-            content: std::mem::take(&mut step.blocks),
+            content: step.restart(),
             usage: reported,
             retry: step.retry,
             will_retry: again,

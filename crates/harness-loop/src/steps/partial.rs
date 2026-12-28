@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A reply saved while it streams: every `PARTIAL_SAVE_MS` by the
-//! session's clock, what was added since the last save is written as an
-//! `assistant.partial`. The step's `assistant` or `attempt` replaces the
+//! session's clock, what the live channel showed since the last save is
+//! written as an `assistant.partial`. The step's `assistant` or `attempt` replaces the
 //! saves; a restart that finds them alone seals the reply from them as
 //! `interrupted`, so what was written is kept.
 
@@ -22,11 +22,14 @@ impl Session {
         if step.purpose != Purpose::Reply || !due {
             return;
         }
-        let content = unsaved_reply(&step.blocks, step.saved.1);
+        // Only what the live channel showed: a call written as text, or
+        // a reply that may yet be one, is never saved as reply text.
+        let shown = step.live.shown();
+        let content = unsaved_reply(shown, step.saved.1);
         if content.is_empty() {
             return;
         }
-        step.saved = (now, reply_mark(&step.blocks));
+        step.saved = (now, reply_mark(shown));
         let id = step.id.clone();
         self.emit(
             Some(id),

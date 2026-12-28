@@ -385,6 +385,12 @@ impl MemoryHost {
         self.run();
     }
 
+    /// The earliest time a session waits to be woken at (a retry that
+    /// waits), if any.
+    pub fn next_wake(&self) -> Option<Millis> {
+        lock(&self.inner().state).wakes.values().min().copied()
+    }
+
     /// Run pending work until nothing is left to do.
     pub fn run(&self) {
         self.spawner.run();

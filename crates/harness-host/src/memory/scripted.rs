@@ -19,7 +19,7 @@ use super::faults::ModelFault;
 use crate::exec::lock;
 use crate::traits::{CancelToken, ModelCaps, ModelClient};
 use harness_core::future::{iter, BoxStream, Stream};
-use harness_core::{Clock, ErrorInfo, Usage};
+use harness_core::{Clock, ErrorInfo, Millis, Usage};
 use harness_log::check::check_request;
 use harness_log::history::{is_summary_ask, SUMMARY_PROMPT, TITLE_PROMPT};
 use harness_log::{ModelEvent, ModelRequest, ModelStop, RequestHints};
@@ -49,6 +49,9 @@ const EMPTY_SYSTEM: &str = "empty system text";
 /// A scripted reply's events.
 pub type Events = Vec<Result<ModelEvent, ErrorInfo>>;
 
+/// A paced reply's events, each with the clock time it is yielded at.
+pub type Timed = Vec<(Millis, Result<ModelEvent, ErrorInfo>)>;
+
 /// One scripted reply.
 pub enum Reply {
     /// Yield these events and end.
@@ -59,6 +62,14 @@ pub enum Reply {
     From(Box<dyn FnOnce(&ModelRequest) -> Events + Send>),
     /// Yield what this stream yields, when it yields it.
     Stream(BoxStream<'static, Result<ModelEvent, ErrorInfo>>),
+    /// Yield each event once the model's clock reads its time, then end,
+    /// or, when `hangs`, never yield again nor end.
+    Paced {
+        /// The events, each with the clock time it is yielded at.
+        events: Timed,
+        /// Whether the reply then hangs.
+        hangs: bool,
+    },
 }
 
 impl std::fmt::Debug for Reply {
@@ -68,6 +79,10 @@ impl std::fmt::Debug for Reply {
             Reply::Hang(v) => f.debug_tuple("Hang").field(v).finish(),
             Reply::From(_) => f.write_str("From(..)"),
             Reply::Stream(_) => f.write_str("Stream(..)"),
+            Reply::Paced { events, hangs } => (f.debug_struct("Paced"))
+                .field("events", events)
+                .field("hangs", hangs)
+                .finish(),
         }
     }
 }
@@ -112,7 +127,7 @@ pub struct ScriptedModel {
     /// Whether it reports the prefix a request shares with the last one
     /// of its cache key.
     cached: AtomicBool,
-    /// The clock a slow reply waits on.
+    /// The clock a slow or paced reply waits on.
     pub(crate) clock: Mutex<Option<Arc<dyn Clock>>>,
 }
 
@@ -249,9 +264,7 @@ impl ScriptedModel {
     /// Queue a model fault on the reply lane. A `Slow` fault waits on the
     /// clock of [`ScriptedModel::use_clock`], which a `MemoryHost` sets.
     pub fn fault(&self, fault: ModelFault) {
-        let clock = lock(&self.clock).clone();
-        let clock = clock.unwrap_or_else(|| Arc::new(harness_core::clock::FixedClock(0)));
-        self.push_on(REPLY, fault.reply(&clock));
+        self.push_on(REPLY, fault.reply(&self.clock()));
     }
 
     /// How many replies are queued on a lane.
@@ -286,6 +299,12 @@ impl ScriptedModel {
     /// The clock a slow reply waits on; a `MemoryHost` gives its own.
     pub fn use_clock(&self, clock: Arc<dyn Clock>) {
         *lock(&self.clock) = Some(clock);
+    }
+
+    /// The clock of [`ScriptedModel::use_clock`], else one stopped at 0.
+    fn clock(&self) -> Arc<dyn Clock> {
+        let clock = lock(&self.clock).clone();
+        clock.unwrap_or_else(|| Arc::new(harness_core::clock::FixedClock(0)))
     }
 
     /// The lane a request belongs to.
@@ -419,6 +438,15 @@ impl ModelClient for ScriptedModel {
             Some(Reply::Hang(v)) => Box::pin(Hangs(self.metered(v, cached).into())),
             Some(Reply::From(f)) => iter(self.metered(f(&req), cached)),
             Some(Reply::Stream(s)) => s,
+            Some(Reply::Paced { events, hangs }) => {
+                let (times, events): (Vec<_>, Vec<_>) = events.into_iter().unzip();
+                let events = times.into_iter().zip(self.metered(events, cached));
+                Box::pin(Paced {
+                    clock: self.clock(),
+                    events: events.collect(),
+                    hangs,
+                })
+            }
             None if strict => {
                 let message = format!("No scripted reply is left on lane {lane}.");
                 iter(vec![Err(ErrorInfo::new(SCRIPT_EXHAUSTED, message))])
@@ -447,3 +475,25 @@ impl<T> Stream for Hangs<T> {
 }
 
 impl<T> Unpin for Hangs<T> {}
+
+/// The stream of a [`Reply::Paced`]. Like the slow fault's, it does not
+/// keep or wake the waker: its driver polls it again on its own.
+struct Paced {
+    clock: Arc<dyn Clock>,
+    events: VecDeque<(Millis, Result<ModelEvent, ErrorInfo>)>,
+    hangs: bool,
+}
+
+impl Stream for Paced {
+    type Item = Result<ModelEvent, ErrorInfo>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let me = self.get_mut();
+        match me.events.front() {
+            Some((at, _)) if *at > me.clock.now_ms() => Poll::Pending,
+            Some(_) => Poll::Ready(me.events.pop_front().map(|(_, e)| e)),
+            None if me.hangs => Poll::Pending,
+            None => Poll::Ready(None),
+        }
+    }
+}
