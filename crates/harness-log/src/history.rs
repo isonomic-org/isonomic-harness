@@ -130,7 +130,7 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
             req
         }
         _ => {
-            let mut req = base(system_prompt(prefix), history(prefix, None));
+            let mut req = base(system_prompt(prefix), history(fresh(prefix, turn), None));
             req.tools = reply_tools(&events[..=idx]);
             // A continue extends the partial reply the history ends on; a
             // turn a restart cut off with none goes on from its history.
@@ -148,6 +148,18 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
         outside::apply(&mut req, outside::marks(prefix).1);
     }
     Ok(req)
+}
+
+/// The part of `prefix` a turn's requests read: from its `turn.start` when
+/// that is marked fresh (a capture's turn), else all of it.
+fn fresh<'a>(prefix: &'a [SessionEvent], turn: Option<&TurnId>) -> &'a [SessionEvent] {
+    let start = prefix.iter().rposition(|e| {
+        e.turn.as_ref() == turn && matches!(&e.event, Event::TurnStart(t) if t.fresh)
+    });
+    match (turn, start) {
+        (Some(_), Some(i)) => &prefix[i..],
+        _ => prefix,
+    }
 }
 
 /// Withholds the memory of a request whose step withholds it, else tags

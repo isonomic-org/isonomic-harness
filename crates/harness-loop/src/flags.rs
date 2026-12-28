@@ -49,7 +49,14 @@ mod tests {
     // fields of the screen, instruction and transcript packages)
     #[test]
     fn a_turn_a_capture_started_sets_both_flags() {
-        let start = |cause| Event::TurnStart(TurnStart { cause, wake: None });
+        let start = |cause| {
+            Event::TurnStart(TurnStart {
+                cause,
+                wake: None,
+                capture: None,
+                fresh: false,
+            })
+        };
         let mut f = Flags::default();
         from_event(&mut f, &start(Cause::User));
         assert!(!f.private && !f.untrusted);

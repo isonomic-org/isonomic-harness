@@ -29,6 +29,15 @@ impl Revised for Event {
     fn revision(&self) -> u32 {
         match self {
             Event::Compacted(p) => p.revision(),
+            Event::CaptureGap(_) => 14,
+            Event::CaptureStart(s) if s.is_later() => 14,
+            Event::Transcript(t) if t.forced || t.speaker.is_some() => 14,
+            Event::CaptureEnd(e) if e.is_later() => 14,
+            Event::TurnStart(t)
+                if t.capture.is_some() || t.fresh || t.cause == crate::Cause::Capture =>
+            {
+                14
+            }
             Event::System(s) if s.context.as_ref().is_some_and(screened) => 13,
             Event::CaptureEnd(e) if e.glances.is_some() || e.paused_ms.is_some() => 13,
             Event::Attempt(p) => p.revision(),

@@ -107,6 +107,13 @@ pub struct TurnStart {
     /// For a wake: what woke the session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wake: Option<Wake>,
+    /// For cause `capture`: the capture this turn finishes (revision 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<crate::CaptureId>,
+    /// Requests of this turn hold the system prompt and this turn only
+    /// (revision 14).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
 }
 
 /// What woke a session.

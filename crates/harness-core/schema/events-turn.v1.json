@@ -37,12 +37,14 @@
       "required": ["type", "cause"],
       "properties": {
         "type": { "const": "turn.start" },
-        "cause": { "enum": ["user", "continue", "wake", "delegate"] },
+        "cause": { "enum": ["user", "continue", "wake", "delegate", "capture"], "description": "capture: revision 14." },
         "wake": {
           "type": "object",
           "required": ["source", "id"],
           "properties": { "source": { "enum": ["schedule", "heartbeat", "channel", "webhook"] }, "id": { "type": "string" } }
-        }
+        },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id", "description": "For cause capture: the capture this turn finishes. Revision 14." },
+        "fresh": { "const": true, "description": "Requests of this turn hold the system prompt and this turn only. Revision 14." }
       }
     },
     "user": {

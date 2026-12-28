@@ -182,6 +182,15 @@ impl Session {
             language: spec.language.clone(),
             title: spec.title,
             by,
+            slow: false,
+            system_scope: None,
+            system_path: None,
+            scope_fallback: false,
+            mic_mode: None,
+            device: None,
+            device_fallback: false,
+            channel: None,
+            vocabulary_cut: false,
         }));
         self.captures.push(Capture {
             id: id.clone(),
@@ -252,6 +261,8 @@ impl Session {
                     text: s.text.clone(),
                     said: (s.said != s.text).then(|| s.said.clone()),
                     language: s.language.clone(),
+                    forced: false,
+                    speaker: None,
                 };
                 if c.kind == CaptureKind::Dictation {
                     c.said.push(s);
@@ -354,6 +365,9 @@ impl Session {
             empty: heard.empty,
             stock: heard.stock,
             repeat: heard.repeat,
+            looped: 0,
+            echo: 0,
+            short: 0,
         };
         let event = CaptureEnd {
             capture: c.id.clone(),
@@ -367,6 +381,11 @@ impl Session {
             glances: c.watch.as_ref().map(|w| w.glances),
             paused_ms: c.watch.as_ref().map(|w| w.paused_ms(now)),
             error,
+            gap_ms: None,
+            corrected: None,
+            mic_modes: Vec::new(),
+            mic_modes_more: false,
+            languages: Vec::new(),
         };
         c.state = State::Ended(now);
         let types = c.kind == CaptureKind::Dictation

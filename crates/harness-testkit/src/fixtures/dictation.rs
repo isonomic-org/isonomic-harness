@@ -45,6 +45,15 @@ impl<'a> Take<'a> {
                 scope: DeciderScope::Shell,
                 app: None,
             },
+            slow: false,
+            system_scope: None,
+            system_path: None,
+            scope_fallback: false,
+            mic_mode: None,
+            device: None,
+            device_fallback: false,
+            channel: None,
+            vocabulary_cut: false,
         }));
         take
     }
@@ -79,6 +88,8 @@ impl<'a> Take<'a> {
             text: text.into(),
             said: said.map(Into::into),
             language: Some("en".into()),
+            forced: false,
+            speaker: None,
         }));
     }
 
@@ -95,6 +106,11 @@ impl<'a> Take<'a> {
             glances: None,
             paused_ms: None,
             error: None,
+            gap_ms: None,
+            corrected: None,
+            mic_modes: Vec::new(),
+            mic_modes_more: false,
+            languages: Vec::new(),
         }
     }
 

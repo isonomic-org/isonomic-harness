@@ -40,7 +40,15 @@ impl Session {
             SessionClass::Delegated => Cause::Delegate,
             _ => Cause::User,
         };
-        self.emit(None, Event::TurnStart(TurnStart { cause, wake: None }));
+        self.emit(
+            None,
+            Event::TurnStart(TurnStart {
+                cause,
+                wake: None,
+                capture: None,
+                fresh: false,
+            }),
+        );
         self.emit(
             None,
             Event::User(User {
@@ -88,6 +96,8 @@ impl Session {
                     Event::TurnStart(TurnStart {
                         cause: Cause::Continue,
                         wake: None,
+                        capture: None,
+                        fresh: false,
                     }),
                 );
                 self.reply_step();

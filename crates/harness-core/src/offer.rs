@@ -73,6 +73,9 @@ pub struct Offer {
     /// 400 intel, 1,000 standard and high, 0 (neither is written)
     /// otherwise.
     pub open_items_chars: usize,
+    /// Whether a capture may ask for live partial text: false intel, true
+    /// standard and high, false otherwise.
+    pub partials: bool,
 }
 
 /// Effective settings for trimming old tool results.
@@ -101,6 +104,7 @@ impl Offer {
         helpers: 0,
         helper_wall_ms: 0,
         open_items_chars: 0,
+        partials: false,
     };
 
     /// The trim rule for this offer and a preset's three numbers.
@@ -173,6 +177,7 @@ pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer
         helpers,
         helper_wall_ms,
         open_items_chars,
+        partials: !matches!(profile, Some(Profile::Intel)),
     }
 }
 

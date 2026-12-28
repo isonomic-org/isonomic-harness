@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 13; only the header rule keeps old
+    // The writer's own revision is 14; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 13);
+    assert_eq!(SCHEMA_REVISION, 14);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 13);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 14);
     // A reply saved while it streams, and one a restart cut off, are 7.
     let partial = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,

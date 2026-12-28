@@ -149,7 +149,15 @@ impl Recorder {
         cx.turn_at = self.now;
         cx.turn_steps = 0;
         cx.turn_usage = Usage::default();
-        self.emit(cx, Event::TurnStart(TurnStart { cause, wake }));
+        self.emit(
+            cx,
+            Event::TurnStart(TurnStart {
+                cause,
+                wake,
+                capture: None,
+                fresh: false,
+            }),
+        );
     }
 
     /// `user` with text.

@@ -65,6 +65,8 @@ impl Log {
         let start = Event::TurnStart(TurnStart {
             cause: Cause::User,
             wake: None,
+            capture: None,
+            fresh: false,
         });
         let user = Event::User(User {
             content: vec![Block::text(says)],

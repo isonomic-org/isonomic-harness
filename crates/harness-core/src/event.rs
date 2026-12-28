@@ -7,7 +7,7 @@
 //! saw. One JSON object per event: the envelope (`session`, `seq`, `at`,
 //! `turn`, `step`), then `type`, then the payload fields.
 
-use crate::capture::{CaptureDelivered, CaptureEnd, CaptureStart, Transcript};
+use crate::capture::{CaptureDelivered, CaptureEnd, CaptureGap, CaptureStart, Transcript};
 use crate::ids::{Millis, Seq, SessionId, StepId, TurnId};
 use crate::memory::MemoryEvent;
 use crate::value::Value;
@@ -114,6 +114,9 @@ pub enum Event {
     /// One finished stretch of a capture's speech (revision 3).
     #[serde(rename = "transcript")]
     Transcript(Transcript),
+    /// A stretch of a capture with no text (revision 14).
+    #[serde(rename = "capture.gap")]
+    CaptureGap(CaptureGap),
     /// A capture stopped listening (revision 3).
     #[serde(rename = "capture.end")]
     CaptureEnd(CaptureEnd),
@@ -170,6 +173,7 @@ pub const EVENT_TYPES: &[&str] = &[
     "memory",
     "capture.start",
     "transcript",
+    "capture.gap",
     "capture.end",
     "capture.delivered",
     "process.ended",
@@ -208,6 +212,7 @@ impl Event {
             Event::Memory(_) => "memory",
             Event::CaptureStart(_) => "capture.start",
             Event::Transcript(_) => "transcript",
+            Event::CaptureGap(_) => "capture.gap",
             Event::CaptureEnd(_) => "capture.end",
             Event::CaptureDelivered(_) => "capture.delivered",
             Event::ProcessEnded(_) => "process.ended",
