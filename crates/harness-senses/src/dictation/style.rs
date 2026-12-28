@@ -31,7 +31,7 @@ pub fn style_for(app_id: &str, overrides: &[(String, Style)]) -> Style {
 
 /// A line break or a control character that an app could take for the
 /// end of a command.
-fn breaks(c: char) -> bool {
+pub(crate) fn breaks(c: char) -> bool {
     c < ' ' || matches!(c, '\u{7f}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 

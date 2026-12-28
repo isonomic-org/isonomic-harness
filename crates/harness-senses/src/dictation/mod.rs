@@ -39,6 +39,7 @@ mod language;
 mod polish;
 mod replace;
 mod retract;
+pub mod sink;
 mod spoken;
 mod style;
 mod terms;
@@ -53,6 +54,7 @@ pub use polish::polish;
 pub use replace::{mask, replace, unmask, Masked};
 pub use retract::retract;
 pub use spoken::spoken;
+pub(crate) use style::breaks;
 pub use style::{deliverable, style_for, STYLES};
 pub use terms::{apply_terms, key, score};
 
