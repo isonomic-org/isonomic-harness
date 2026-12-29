@@ -3,8 +3,8 @@
 
 //! `cargo xtask smoke`: one two-step turn with a tool call, through the
 //! loop, against a local model server: the llama.cpp server that
-//! isonomic-inference's local provider launches (OpenAI-style chat
-//! completions on loopback, with a bearer secret).
+//! isonomic-inference's local provider launches. It sends a request to
+//! `POST /v1/chat/completions` on loopback, with a bearer token if configured.
 //!
 //! Environment:
 //! - `ISONOMIC_SMOKE_URL`: the server, default `http://127.0.0.1:8080`.
