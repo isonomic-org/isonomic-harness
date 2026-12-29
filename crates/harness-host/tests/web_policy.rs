@@ -310,3 +310,40 @@ fn a_later_part_is_not_served_once_its_site_is_refused() {
     let done = r.results(&s).pop().expect("a result");
     assert_eq!(code(&done), Some("web.site_blocked"), "{done:?}");
 }
+
+#[test]
+fn browser_without_reader_applies_initial_and_updated_refusals() {
+    let mut r = rig(false);
+    let deps = WebDeps {
+        surface: Some(r.surface.clone()),
+        deny: vec!["first.example".into()],
+        ..Default::default()
+    };
+    r.m = MemoryHost::with_web(memory_config(), None, None, deps);
+    r.app = r.m.caller(&r.m.app_token("chat", AppKind::FirstParty));
+    r.shell = r.m.caller(&r.m.shell_token());
+    for grant in harness_toolkit::web::web_grants("chat") {
+        r.m.grants.issue(grant);
+    }
+    let preset = preset_with("strict", "[web]\ndeny = [\"preset.example\"]\n")
+        .replace("\"web\", \"browser\", \"files\"", "\"browser\"");
+    r.m.block_on(r.m.host.put_preset(&r.app, preset)).unwrap();
+    let s = r.create("strict");
+    let blocked = |host: &str| {
+        let count = r.results(&s).len();
+        let input = format!("{{\"url\":\"https://{host}/\"}}");
+        r.turn(&s, "Open it.", &[("page_open", &input)]);
+        assert_eq!(r.results(&s).len(), count + 1);
+        let result = r.results(&s).pop().unwrap();
+        assert_eq!(code(&result), Some("browser.site_blocked"), "{result:?}");
+    };
+    blocked("first.example");
+    let token =
+        r.m.action_token(&r.shell, &s, harness_host::user_actions::Target::WebDeny);
+    let update =
+        r.m.host
+            .set_web_deny(&r.shell, &s, vec!["next.example".into()], &token);
+    r.m.block_on(update).unwrap();
+    blocked("next.example");
+    blocked("preset.example");
+}

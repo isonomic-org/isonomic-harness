@@ -349,33 +349,96 @@ fn a_log_export_leaves_out_a_write_answered_already_kept_once_forgotten() {
     assert!(!text.contains("The book club meets"), "{text}");
 }
 
-#[test]
-fn a_log_export_leaves_a_forgotten_memory_out_of_its_approval_too() {
-    let b = bench();
-    let s = b.create();
-    b.say(&s, SAID);
-    b.call(&s, "fetch_page", Value::object::<&str>([]), "Look it up.");
-    let input = write_input(FACT, 0, "first Thursday of each month");
-    b.call(&s, "memory_write", input, "Remember it.");
-    let req = b.m.log(&s).into_iter().rev().find_map(|e| match e.event {
-        Event::ApprovalRequest(r) => Some(r),
-        _ => None,
-    });
+fn approve_write(b: &Bench, session: &SessionId, text: &str) -> ApprovalRequest {
+    let input = write_input(text, 0, "first Thursday of each month");
+    b.call(session, "memory_write", input, "Remember it.");
+    let req =
+        b.m.log(session)
+            .into_iter()
+            .rev()
+            .find_map(|e| match e.event {
+                Event::ApprovalRequest(r) => Some(r),
+                _ => None,
+            });
     let req = req.expect("the write asks");
-    let t = b.m.user_action(&b.shell, &s, &req.approval);
+    let t = b.m.user_action(&b.shell, session, &req.approval);
     let decided = b.m.host.decide_approval(
         &b.shell,
-        &s,
+        session,
         &req.approval,
         DecisionInput::Allow,
         None,
         Some(t),
     );
     b.m.block_on(decided).unwrap();
+    req
+}
+
+fn check_approval_export(duplicate: bool) {
+    let b = bench();
+    let s = b.create();
+    b.say(&s, SAID);
+    if duplicate {
+        let input = write_input(FACT, 0, "first Thursday of each month");
+        b.call(&s, "memory_write", input, "Remember it.");
+    }
+    b.call(&s, "fetch_page", Value::object::<&str>([]), "Look it up.");
+    let raw = FACT.replace("club meets", "club\nmeets");
+    let approval = approve_write(&b, &s, &raw);
+    assert!(approval.preview.iter().any(|item| item.value == FACT));
+    assert!(approval.summary.contains("The book club"));
     let reference = b.memory_events(&s).pop().expect("saved").reference;
+    if duplicate {
+        let result = b.results(&s).pop().unwrap();
+        assert_eq!(
+            all_text(&result),
+            format!("Already kept as {}.", reference.id)
+        );
+    }
+    let export = || {
+        let log = b.m.host.export_session(&b.a, &s, ExportFormat::Log);
+        b.m.block_on(log).unwrap().text
+    };
+    assert!(export().contains(FACT));
     b.m.block_on(b.m.host.memory_forget(&b.shell, &reference.id))
         .unwrap();
-    let log = b.m.host.export_session(&b.a, &s, ExportFormat::Log);
-    let text = b.m.block_on(log).unwrap().text;
-    assert!(!text.contains("The book club meets"), "{text}");
+    let text = export();
+    assert!(!text.contains("The book club"), "{text}");
+    let events: Vec<SessionEvent> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let card = events
+        .iter()
+        .find_map(|e| match &e.event {
+            Event::ApprovalRequest(a) if a.approval == approval.approval => Some(a),
+            _ => None,
+        })
+        .unwrap();
+    let deleted = harness_log::recall::MEMORY_DELETED;
+    assert_eq!(card.summary, deleted);
+    assert!(card.preview.iter().all(|item| item.value == deleted));
+    let step = events
+        .iter()
+        .rev()
+        .find_map(|e| match &e.event {
+            Event::StepStart(_) => e.step.as_ref(),
+            _ => None,
+        })
+        .unwrap();
+    let replay = harness_log::request_for(&events, step).unwrap();
+    let json = String::from_utf8(replay.bytes()).unwrap();
+    assert!(json.contains(deleted));
+    assert!(!json.contains("The book club"));
+    assert_eq!(b.m.log(&s).len(), events.len());
+}
+
+#[test]
+fn a_log_export_leaves_a_forgotten_memory_out_of_its_approval_too() {
+    check_approval_export(false);
+}
+
+#[test]
+fn a_duplicate_write_approval_is_redacted_after_forgetting() {
+    check_approval_export(true);
 }

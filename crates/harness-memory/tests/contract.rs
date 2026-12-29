@@ -324,7 +324,8 @@ fn app_scope_is_invisible_to_another_app() {
 
 #[test]
 fn reference_hash_is_salted_sha256() {
-    let salt = [1u8; 16];
+    let mut salt = [0u8; 16];
+    getrandom::fill(&mut salt).expect("random salt for the reference hash test");
     let mut bytes = salt.to_vec();
     bytes.extend_from_slice(b"abc");
     assert_eq!(bytes.len(), 19);

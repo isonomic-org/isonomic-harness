@@ -5,8 +5,8 @@
 //! `memory` event after a `memory_write` result names the revision the
 //! call wrote; when the store no longer keeps that revision (the memory
 //! was forgotten, or the revision is older than those kept), the call's
-//! `text` and `quote`, and its approval's summary and preview, read
-//! [`MEMORY_DELETED`] where they held them. A call answered
+//! `text` and `quote`, and the approval summary and all preview values, read
+//! [`MEMORY_DELETED`] in the exported copy. A call answered
 //! [`KEPT_AS`] wrote no event; its text is left out when the store no
 //! longer keeps the memory it named.
 
@@ -97,42 +97,29 @@ pub fn without_forgotten(
         .into_iter()
         .filter(|(_, id)| forgotten.contains(id));
     let calls: BTreeSet<CallId> = wrote.map(|(c, _)| c).chain(named.map(|(c, _)| c)).collect();
-    let mut texts: BTreeMap<CallId, Vec<String>> = BTreeMap::new();
     let mut out = events.to_vec();
     for e in &mut out {
         match &mut e.event {
             Event::ToolCall(c) if calls.contains(&c.call) => {
-                let found = texts.entry(c.call.clone()).or_default();
                 if let Value::Object(map) = &mut c.input {
                     for field in FIELDS {
                         if let Some(Value::String(s)) = map.get_mut(field) {
-                            if !s.is_empty() {
-                                found.push(std::mem::take(s));
-                            }
                             *s = MEMORY_DELETED.to_owned();
                         }
                     }
                 }
                 c.input_raw = c.input_raw.as_ref().map(|_| MEMORY_DELETED.to_owned());
             }
-            Event::ApprovalRequest(a) => {
-                let Some(said) = a.call.as_ref().and_then(|c| texts.get(c)) else {
-                    continue;
-                };
-                a.summary = scrub(&a.summary, said);
+            Event::ApprovalRequest(a) if a.call.as_ref().is_some_and(|id| calls.contains(id)) => {
+                // The card can normalize whitespace and its summary can contain
+                // escaped or truncated JSON. Neither is a copy of the raw input.
+                a.summary = MEMORY_DELETED.to_owned();
                 for item in &mut a.preview {
-                    item.value = scrub(&item.value, said);
+                    item.value = MEMORY_DELETED.to_owned();
                 }
             }
             _ => {}
         }
     }
     out
-}
-
-/// `text` with each of `said` as [`MEMORY_DELETED`].
-fn scrub(text: &str, said: &[String]) -> String {
-    said.iter().fold(text.to_owned(), |t, s| {
-        t.replace(s.as_str(), MEMORY_DELETED)
-    })
 }
