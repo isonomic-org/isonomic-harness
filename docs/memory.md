@@ -258,6 +258,10 @@ with the ids of its delegated tasks; a transcript holds no memory, and
 a log leaves out the text of each memory the store no longer keeps
 (in its `memory_write` call and approval) as `[memory deleted]`, also
 for a write answered `Already kept as m_7.` once m_7 is forgotten.
+The exported approval keeps its labels, decision and call ID. Its
+summary and all preview values are replaced together, including text
+that was shortened or displayed on one line. Replaying the exported
+log uses the redacted call arguments. The original log is unchanged.
 
 `session_search` marks its result as outside content (`untrusted`) when
 a passage, or the start and end of a conversation, comes from after
