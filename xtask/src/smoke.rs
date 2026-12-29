@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `cargo xtask smoke`: one two-step turn with a tool call, through the
-//! loop, against a local model server: the llama.cpp server that
-//! isonomic-inference's local provider launches. It sends a request to
-//! `POST /v1/chat/completions` on loopback, with a bearer token if configured.
+//! loop, against the configured model server. The smoke test sends
+//! `POST /v1/chat/completions` to the loopback address by default.
+//! Set `ISONOMIC_SMOKE_URL` to use another server. The request includes
+//! a bearer token when `ISONOMIC_SMOKE_KEY` is set.
 //!
 //! Environment:
 //! - `ISONOMIC_SMOKE_URL`: the server, default `http://127.0.0.1:8080`.
