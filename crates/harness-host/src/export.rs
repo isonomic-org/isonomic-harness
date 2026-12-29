@@ -35,20 +35,7 @@ impl Host {
             let events = me.history(&meta).await?;
             let (media_type, text) = match format {
                 ExportFormat::Log => {
-                    let (mut gone, mut forgotten) = (Vec::new(), Vec::new());
-                    if let Some(recall) = me.recall() {
-                        for r in redact::written(&events).into_values() {
-                            if recall.store().get(&r).await.is_none() {
-                                gone.push(r);
-                            }
-                        }
-                        for id in redact::kept(&events).into_values() {
-                            if recall.store().revisions(&id).await.is_empty() {
-                                forgotten.push(id);
-                            }
-                        }
-                    }
-                    let events = redact::without_forgotten(&events, &gone, &forgotten);
+                    let events = for_export(&events, me.recall.as_deref()).await;
                     let mut out = String::new();
                     for e in &events {
                         let line = serde_json::to_string(e)
@@ -86,5 +73,51 @@ impl Host {
                 children,
             })
         })
+    }
+}
+
+// A log can outlive the host that wrote it. Without a memory store we
+// cannot confirm that any recorded write is still kept.
+async fn for_export(
+    events: &[SessionEvent],
+    recall: Option<&crate::recall::Recall>,
+) -> Vec<SessionEvent> {
+    let (mut gone, mut forgotten) = (Vec::new(), Vec::new());
+    for r in redact::written(events).into_values() {
+        if let Some(recall) = recall {
+            if recall.store().get(&r).await.is_some() {
+                continue;
+            }
+        }
+        gone.push(r);
+    }
+    for id in redact::kept(events).into_values() {
+        if let Some(recall) = recall {
+            if !recall.store().revisions(&id).await.is_empty() {
+                continue;
+            }
+        }
+        forgotten.push(id);
+    }
+    redact::without_forgotten(events, &gone, &forgotten)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use harness_testkit::fixtures;
+
+    #[test]
+    fn log_without_a_memory_store_withholds_recorded_writes() {
+        let events = fixtures::by_name("memory-forget").unwrap().events;
+        let session = &events[0].session;
+        let same = |e: &&SessionEvent| &e.session == session;
+        let log: Vec<_> = events.iter().filter(same).cloned().collect();
+        assert_eq!(redact::written(&log).len(), 2);
+        let exported = crate::MemoryHost::new().block_on(for_export(&log, None));
+        let text = serde_json::to_string(&exported).unwrap();
+        assert!(text.contains("[memory deleted]"));
+        assert!(!text.contains("Has two cats."));
+        assert!(!text.contains("Plays chess on Sundays."));
     }
 }
