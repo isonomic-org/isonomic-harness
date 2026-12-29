@@ -43,6 +43,15 @@ fn body_of(page: &Page, browser: bool, budget: usize) -> String {
     }
 }
 
+impl State {
+    fn keep_page(&mut self, sites: &SiteRules, url: &str, now: harness_core::Millis, page: &Page) {
+        // A rule update during the read already cleared the cache.
+        if &self.open.sites == sites {
+            self.cache.put(url, now, page.clone());
+        }
+    }
+}
+
 impl WebTool {
     pub(super) fn resolve_read(
         &self,
@@ -115,8 +124,9 @@ impl WebTool {
             sites: &sites,
         };
         let page = self.kit.egress.read_with(&at, how).await?;
-        self.kit
-            .with(&cx.session, |s| s.cache.put(url, cx.now, page.clone()));
+        self.kit.with(&cx.session, |s| {
+            s.keep_page(&sites, url, cx.now, &page);
+        });
         Ok((page, false))
     }
 
@@ -186,5 +196,21 @@ impl WebTool {
             ("cut", Value::from(page.cut)),
         ]));
         done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_finishing_after_a_rule_change_stays_out_of_the_cache() {
+        let mut state = State::default();
+        let original = state.open.sites.clone();
+        let url = "https://a.example/";
+        let page = Page::new("https://b.example/", "B", "Text");
+        state.open.sites = original.with_denied(&["b.example".into()]).unwrap();
+        state.keep_page(&original, url, 1, &page);
+        assert!(state.cache.is_empty());
     }
 }
