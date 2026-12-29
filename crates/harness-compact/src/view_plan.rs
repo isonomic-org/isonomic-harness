@@ -48,6 +48,19 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
     let target = cfg
         .window()
         .map_or(cfg.low_water(), |w| w.min(cfg.low_water()));
+    // Older page views first, to their head (rule 19.9).
+    for cand in view.page_views() {
+        if after <= target {
+            break;
+        }
+        chosen.push(cand);
+        after = reply(&chosen, None);
+    }
+    let fresh = |list: Vec<TrimCandidate>, chosen: &[TrimCandidate]| -> Vec<TrimCandidate> {
+        let taken = |c: &TrimCandidate| chosen.iter().any(|t| t.call == c.call);
+        list.into_iter().filter(|c| !taken(c)).collect()
+    };
+    let (early, late) = (fresh(early, &chosen), fresh(late, &chosen));
     for cand in early {
         if after <= target {
             break;
@@ -57,7 +70,7 @@ pub fn plan_view(view: &HistoryView, probe: &Probe, cfg: &Config) -> Plan {
     }
     let compacted = |chosen: &[TrimCandidate], summary: Option<Summary>, after: u64| Compacted {
         through_seq: view.last_seq(),
-        trimmed: chosen.iter().map(|t| trim(t, rule)).collect(),
+        trimmed: chosen.iter().map(trim).collect(),
         summary,
         tokens_before: before,
         tokens_after: after,
@@ -155,7 +168,14 @@ pub fn expected_after(view: &HistoryView, probe: &Probe, cfg: &Config) -> u64 {
         head_bytes: cfg.head_bytes,
         tail_bytes: cfg.tail_bytes,
     };
-    let (mut chosen, _) = view.candidates(rule, &probe.turn);
+    let (early, late) = view.candidates(rule, &probe.turn);
+    let views = view.page_views();
+    let rest = early
+        .into_iter()
+        .chain(late)
+        .filter(|c| chosen_not(&views, c));
+    let mut chosen: Vec<TrimCandidate> = rest.collect();
+    chosen.splice(0..0, views);
     chosen.retain(|c| trims.iter().any(|t| t.call == c.call));
     let summary = Summary {
         text: "x".repeat(SUMMARY_BYTES),
@@ -173,11 +193,15 @@ pub fn expected_after(view: &HistoryView, probe: &Probe, cfg: &Config) -> u64 {
     view.weigh(&w).saturating_add(cfg.bias)
 }
 
-fn trim(t: &TrimCandidate, rule: TrimRule) -> Trim {
+fn trim(t: &TrimCandidate) -> Trim {
     Trim {
         call: t.call.to_owned(),
         original_bytes: t.original_bytes,
-        head_bytes: rule.head_bytes,
-        tail_bytes: rule.tail_bytes,
+        head_bytes: t.head_bytes,
+        tail_bytes: t.tail_bytes,
     }
+}
+
+fn chosen_not(chosen: &[TrimCandidate], c: &TrimCandidate) -> bool {
+    !chosen.iter().any(|t| t.call == c.call)
 }

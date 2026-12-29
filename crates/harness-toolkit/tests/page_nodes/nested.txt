@@ -1,0 +1,8 @@
+- navigation "Main"
+  - list
+    - listitem
+      - link "Home" [ref=e1]
+    - listitem
+      - link "About" [ref=e2]
+- main
+  - text: Welcome.

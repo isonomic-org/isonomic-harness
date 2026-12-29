@@ -17,7 +17,9 @@ use std::sync::Arc;
 
 #[test]
 fn the_scripted_surface_passes_the_contract() {
-    contract::run(ScriptedSurface::new);
+    let ran = contract::run(ScriptedSurface::new);
+    ran.assert_complete(contract::SURFACE_ROWS, &[]);
+    assert_eq!(ran.rows.len(), contract::SURFACE_ROWS.len());
 }
 
 struct Kit {
@@ -49,6 +51,7 @@ fn cx_in(session: &str, call: &str, cap: Option<usize>) -> ToolCtx {
         result_cap: cap,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 
@@ -142,7 +145,7 @@ fn open_read_act_close() {
     let found = k.ok("page_read", args([("page", "p1"), ("find", "SEARCH")]));
     assert_eq!(
         found,
-        "Page p1: Shop\nhttps://shop.example.org/\n- textbox \"Search\" [ref=e2]\nOpen pages: p1 Shop (example.org).\n"
+        "Page p1: Shop\nhttps://shop.example.org/\n- textbox \"Search\" = \"\" [ref=e2]\nOpen pages: p1 Shop (example.org).\n"
     );
     let nothing = k.ok("page_read", args([("page", "p1"), ("find", "zebra")]));
     assert!(nothing.contains("Nothing on the page contains \"zebra\".\n"));
@@ -179,8 +182,12 @@ fn open_read_act_close() {
     assert!(!access.reversible);
     assert_eq!(access.remember, Remember::Session);
     let typed = text(&done);
-    assert!(typed.starts_with("Typed into textbox \"Search\".\nPage p1: Shop\n"));
-    assert!(typed.contains("- textbox \"Search\" [ref=e2]: green tea\n"));
+    // The report holds what is new on the page, under its context.
+    assert!(
+        typed.starts_with("The page changed.\nPage p1: Shop\n"),
+        "{typed}"
+    );
+    assert!(typed.contains("+ - textbox \"Search\" = \"green tea\" [ref=e2]\n"));
     assert_eq!(
         done.meta
             .as_ref()
@@ -194,9 +201,7 @@ fn open_read_act_close() {
         "page_act",
         args([("page", "p1"), ("ref", &field), ("action", "submit")]),
     );
-    assert!(moved.starts_with(&format!(
-        "Submitted from textbox \"Search\". The page is now {RESULTS}.\nPage p1: Results\n"
-    )));
+    assert!(moved.starts_with(&format!("Went to {RESULTS}.\nPage p1: Results\n")));
     // The old ref is stale now, with a sentence that says what to do.
     let (access, done) = k.run(
         "page_act",
@@ -208,21 +213,21 @@ fn open_read_act_close() {
 
     // Back and scroll need no ref.
     let back = k.ok("page_act", args([("page", "p1"), ("action", "back")]));
-    assert!(back.starts_with(&format!("Went back. The page is now {HOME}.\n")));
+    assert!(back.starts_with(&format!("Went to {HOME}.\n")));
     let scrolled = k.ok(
         "page_act",
         args([("page", "p1"), ("action", "scroll"), ("text", "down")]),
     );
-    assert!(scrolled.starts_with("Scrolled down.\nPage p1: Shop\n"));
+    assert!(scrolled.starts_with("Nothing changed.\nPage p1: Shop\n"));
 
     // Another site is another scope.
-    let link = ref_in(&scrolled, "Checkout");
+    let link = ref_in(&back, "Checkout");
     let (access, done) = k.run(
         "page_act",
         args([("page", "p1"), ("ref", &link), ("action", "click")]),
     );
     assert_eq!(access.expect("resolved").scope.id, "example.org");
-    assert!(text(&done).contains(&format!("The page is now {ELSEWHERE}.")));
+    assert!(text(&done).starts_with(&format!("Went to {ELSEWHERE}.")));
     let pay = ref_in(text(&done), "Pay now");
     let (access, _) = k.run(
         "page_act",
@@ -271,7 +276,10 @@ fn a_fourth_page_is_refused_and_reuse_is_not_a_fourth() {
         "the address is fine; the service refuses the page"
     );
     assert_eq!(code_of(&done), Some(code::TOO_MANY));
-    assert!(text(&done).contains("page_close"));
+    assert_eq!(
+        text(&done),
+        "Three pages are open: p1, p2, p3. Close one or reuse one with page."
+    );
     let reused = k.ok("page_open", args([("url", RESULTS), ("page", "p2")]));
     assert!(reused.starts_with("Page p2: Results\n"));
     assert!(reused.ends_with(
@@ -293,13 +301,13 @@ fn every_browser_error_and_bad_field_is_a_result() {
         ("page_open", args([("url", " ")]), "tool.input"),
         (
             "page_open",
-            args([("url", "http://shop.example.org/")]),
-            code::BLOCKED_ADDRESS,
+            args([("url", "ftp://shop.example.org/")]),
+            "tool.input",
         ),
         (
             "page_open",
-            args([("url", "shop.example.org")]),
-            code::BLOCKED_ADDRESS,
+            args([("url", "javascript:alert(1)")]),
+            "tool.input",
         ),
         (
             "page_open",
@@ -357,7 +365,7 @@ fn every_browser_error_and_bad_field_is_a_result() {
         ),
         (
             "page_act",
-            args([("page", "p1"), ("ref", &link), ("action", "hover")]),
+            args([("page", "p1"), ("ref", &link), ("action", "evaluate")]),
             "tool.input",
         ),
         (
@@ -368,7 +376,7 @@ fn every_browser_error_and_bad_field_is_a_result() {
         (
             "page_act",
             args([("page", "p1"), ("ref", &link), ("action", "type")]),
-            "tool.input",
+            code::FAILED,
         ),
         (
             "page_act",
@@ -407,7 +415,7 @@ fn every_browser_error_and_bad_field_is_a_result() {
         ),
         (
             "page_act",
-            args([("page", "p1"), ("action", "back")]),
+            args([("page", "p1"), ("action", "accept")]),
             code::FAILED,
         ),
     ];
@@ -428,7 +436,7 @@ fn every_browser_error_and_bad_field_is_a_result() {
         ]),
     );
     assert_eq!(code_of(&done), Some(code::FAILED));
-    assert!(text(&done).contains("Price, Name"));
+    assert_eq!(text(&done), "No option contains \"Colour\".");
     assert_eq!(k.surface.pages(&SessionId::from("s1")).len(), 1);
 }
 

@@ -149,6 +149,18 @@ fn every_engine_spec_is_at_most_400_bytes() {
     }
 }
 
+/// The seven web and browser specs, at the sizes the kits were planned
+/// at: 836 bytes for the web kit, 1,154 for the browser kit.
+#[test]
+fn web_and_browser_specs_have_their_planned_sizes() {
+    let sizes: Vec<usize> = WEB_SPECS
+        .iter()
+        .chain(BROWSER_SPECS)
+        .map(|k| spec_bytes(&k.tool_spec()))
+        .collect();
+    assert_eq!(sizes, [312, 260, 264, 265, 354, 396, 139]);
+}
+
 #[test]
 fn runtime_specs_match_their_snapshot() {
     let specs: Vec<ToolSpec> = RUNTIME_SPECS
@@ -300,7 +312,8 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(files_errors::ALL.len(), 25);
     assert_eq!(files_errors::ALL[0], files_errors::NOT_LINKED);
     assert_eq!(*files_errors::ALL.last().unwrap(), files_errors::NOT_KEPT);
-    assert_eq!(web_errors::ALL.len(), 6);
+    assert_eq!(web_errors::ALL.len(), 10);
+    assert_eq!(harness_core::kits::browser_errors::ALL.len(), 9);
     assert_eq!(shell::errors::ALL.len(), 9);
     assert_eq!(policy_codes::ALL.len(), 8);
     assert_eq!(runtime::errors::ALL.len(), 17);

@@ -111,8 +111,9 @@ pattern subsets, documents, attachments and the two suites are in
 
 ## The web and browser kits
 
-`read_url` and `web_search` over `Egress` and a `SearchProvider`, and four
-page tools over a `Surface`: `kits-web.md`. One rule of the frame changes
+`read_url`, `web_search` and `save_url` over `Egress` and a
+`SearchProvider`: `kits-web.md`; four page tools over a `Surface`:
+`kits-browser.md`. One rule of the frame changes
 with them: an approval for an action on a site may be remembered for the
 session although the action cannot be undone.
 

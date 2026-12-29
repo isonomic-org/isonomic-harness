@@ -1,0 +1,40 @@
+[
+ {
+  "depth": 0,
+  "role": "combobox",
+  "name": "Size",
+  "options": [
+   "Small",
+   "Medium",
+   "Large"
+  ],
+  "value": "Medium",
+  "id": 1
+ },
+ {
+  "depth": 0,
+  "role": "combobox",
+  "name": "Country",
+  "options": [
+   "Austria",
+   "Belgium",
+   "Canada",
+   "Denmark",
+   "Egypt",
+   "France",
+   "Ghana",
+   "Haiti"
+  ],
+  "id": 2
+ },
+ {
+  "depth": 0,
+  "role": "listbox",
+  "name": "Colour",
+  "options": [
+   "A shade of blue that has a remarkably long name",
+   "Red"
+  ],
+  "id": 3
+ }
+]

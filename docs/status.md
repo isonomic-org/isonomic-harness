@@ -35,13 +35,15 @@ session event schema or the SDK wire.
    fake and counted); the shell's view of the person's process controls
    and of `Update::Output`; a preset that names `shell` in `[kits]` is the
    app's.
-4. **Web and browser kits, follow-ups** (#53 shipped the kits; see its
-   entry in `status-2026-12-06.md`): no built-in preset names `web` or
-   `browser` yet.
-   **Spec size, over the limit**: the kit and skill specs are 6362
-   bytes for 20 tools, 1754 over the 4.5 KiB allowed. The check in
-   harness-core `tests/specs.rs` holds them at 6362 so none grows; the
-   specs need shortening (which changes the fixtures' bytes).
+4. **Web and browser kits, what is left**: the engine's services keep
+   the rules marked as the service's in `docs/kits-web.md` and
+   `docs/kits-browser.md` and run the three suites; isonomic-sdk carries
+   the `browser.*` and `web.set_deny` calls; no built-in preset names
+   `web` or `browser` yet. File attach, saved sign-ins, page pictures,
+   the network view and local addresses by grant are not built.
+   **Spec size, over the limit**: the check in harness-core
+   `tests/specs.rs` holds the kit and skill specs at their size so none
+   grows; they need shortening (which changes the fixtures' bytes).
 5. **The component catalog in the system text** (#69) [nm]: the harness
    takes it as `components` on creation (13 December, below); isonomic-sdk
    must carry it on `sessions.create`, and the app must send it.
@@ -80,6 +82,48 @@ session event schema or the SDK wire.
     new audit kinds.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
+
+## 2026-12-27 — Web and browser: site lists, cached parts, saved files, dialogs, takeover, change reports [nm]
+
+The second web and browser round (`docs/kits-web.md`,
+`docs/kits-browser.md`). Addresses are read over https when written
+without it; presets and the person refuse or allow sites; a read the
+person allowed stays on its site; parts and `find` come from a page
+cache; crawler rules follow who chose the address, across a reload;
+searches take a recency word; `save_url` saves a file into a linked
+folder. Pages report what changed after an action, hold dialogs until
+the model answers, name a foreign frame's site (which is its own
+approval), show the console, refuse downloads and hand-offs, and say
+what a call is doing while it runs. The person can take over a page to
+sign in and hand it back; a page of a site they signed in to reads
+private data. Older views of a page are trimmed first in compaction.
+
+**Schema revision 8**: the event `browser.person_control` and the live
+delta kind `activity` (`docs/schema-revisions.md`). Fixtures `web-chosen`,
+`browser-control` and `browser-views` are new; `kits-web` and
+`kits-browser` change (`fixtures/CHANGES.json`). Deviations:
+`docs/kits-deviations-web.md`. Host calls: `docs/host-api-web.md`.
+
+API changes other repositories must follow:
+
+- `Page` gains `cut`, `redirects`, `needs_scripts`; `SearchHit` gains
+  `published`; `Egress::read_with`, `save`, `saves` and
+  `SearchProvider::search_recent` are what the tools call.
+- `Action::ALL` has 11 actions; `Surface` gains `text`, `console`,
+  `sites`, `hold`, `release`, `held`, `show`, and `View.text` must be
+  written by `browser::text::render` from decoded nodes.
+- The suites return `Ran`; the engine calls `assert_complete` naming
+  every skipped row.
+- `Access.adds` and `ToolCtx.approved` are new fields; every struct
+  literal sets them (`Vec::new()`, `false`).
+- `http://` and bare hosts are upgraded to https, not refused; the
+  result cap of web and page results is 4,096 bytes at most.
+- `Host::browser_take_over`, `browser_hand_back`, `browser_show`,
+  `browser_pages`, `set_web_deny`, `BrowserPage`, `WebDeps.deny`,
+  `Target::BrowserTakeOver`, `BrowserShow`, `WebDeny`; the engine calls
+  `browser_hand_back(.., None)` when a hold ends by itself.
+- `harness_compact::older_page_views`, `PAGE_HEAD_BYTES`;
+  `TrimCandidate` gains `head_bytes` and `tail_bytes`.
 
 ## 2026-12-27 — A question left for a new message reads as moved on (#172) [nm]
 

@@ -220,6 +220,9 @@ fn read_meta(address: &str) -> Value {
         ("part", Value::from(1u64)),
         ("parts", Value::from(1u64)),
         ("chosen_by", Value::from("model")),
+        ("redirects", Value::from(0u64)),
+        ("cached", Value::from(false)),
+        ("cut", Value::from(false)),
     ])
 }
 
@@ -230,7 +233,7 @@ pub fn record() -> Vec<SessionEvent> {
     let offered: Vec<ToolSpec> = FILES_SPECS
         .iter()
         .filter(|k| k.core)
-        .chain(WEB_SPECS)
+        .chain(WEB_SPECS.iter().filter(|k| k.core))
         .map(|k| k.tool_spec())
         .collect();
     let green = "https://tea.example.org/green";
@@ -256,6 +259,7 @@ pub fn record() -> Vec<SessionEvent> {
             ("backend", Value::from("host")),
             ("query", Value::from("green tea")),
             ("results", Value::from(2u64)),
+            ("recent_applied", Value::from(false)),
         ]),
     );
     again(&mut r, &mut s);

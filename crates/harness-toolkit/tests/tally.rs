@@ -89,7 +89,7 @@ fn every_suite_tally_is_complete_on_its_fake() {
     let egress = web::tally(FakeEgress::new);
     complete(&egress, web::EGRESS_CASES, "web egress");
     let surface = browser::tally(ScriptedSurface::new);
-    complete(&surface, browser::CASES, "browser");
+    complete(&surface, browser::CASES_RUN, "browser");
     complete(&grants::tally(MemoryGrants::new), grants::CASES, "grants");
     let revoked = revoking::tally(MemoryGrants::new, MemoryGrants::issue, MemoryGrants::revoke);
     complete(&revoked, revoking::CASES, "grants revoking");

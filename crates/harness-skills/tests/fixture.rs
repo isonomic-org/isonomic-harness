@@ -86,6 +86,7 @@ fn the_fixture_is_what_the_catalog_and_the_tools_return() {
             result_cap: Some(seed::CAP),
             turn: None,
             asker: None,
+            approved: false,
         };
         match e.event {
             Event::ToolCall(c) => {

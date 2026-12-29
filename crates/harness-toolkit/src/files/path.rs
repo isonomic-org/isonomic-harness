@@ -260,6 +260,7 @@ mod tests {
             result_cap: None,
             turn: None,
             asker: None,
+            approved: false,
         };
         let mut f = read.access(&input, &cx).expect("a files tool resolves");
         let mut poll = std::task::Context::from_waker(std::task::Waker::noop());

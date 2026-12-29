@@ -76,6 +76,7 @@ impl Tool for PlaceTool {
                 confined: false,
                 effects: None,
                 also: Vec::new(),
+                adds: Vec::new(),
             })
         }))
     }

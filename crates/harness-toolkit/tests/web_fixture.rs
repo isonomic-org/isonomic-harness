@@ -84,6 +84,7 @@ fn replay(fixture: Fixture, w: &World) -> (usize, usize) {
                     result_cap: Some(kits_web::CAP),
                     turn: None,
                     asker: None,
+                    approved: false,
                 };
                 let access = wait(t.access(&c.input, &cx).unwrap());
                 open.insert(c.call.clone(), (c, cx, access));

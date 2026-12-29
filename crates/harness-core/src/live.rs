@@ -48,6 +48,9 @@ pub enum DeltaKind {
     ToolInput,
     /// A running tool's output, before its result.
     ToolOutput,
+    /// One line saying what a page tool call is doing (revision 8);
+    /// `block` is 0. Never logged.
+    Activity,
     /// A kind from a newer revision.
     #[serde(untagged)]
     Other(String),

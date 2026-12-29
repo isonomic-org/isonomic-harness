@@ -266,3 +266,7 @@ the size limit for a doc. The numbering runs on.
 ## The files kit, second round
 
 Entries 53 on are in `docs/kits-deviations-files.md`.
+
+## The web and browser kits, second round
+
+Entries 65 on are in `docs/kits-deviations-web.md`.

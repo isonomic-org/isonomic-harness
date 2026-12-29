@@ -40,6 +40,8 @@ mod approval;
 mod asks;
 mod asks_script;
 mod autonomous_run;
+mod browser_control;
+mod browser_views;
 mod chat_basic;
 mod client_gone;
 mod compact_request;
@@ -68,6 +70,7 @@ mod tool_heavy;
 mod tools_coerce;
 mod tools_contract;
 pub mod tools_find;
+pub mod web_chosen;
 mod wrap_up;
 
 use harness_core::*;
@@ -131,6 +134,9 @@ pub fn all() -> Vec<Fixture> {
         files_guard(),
         files_attachment(),
         reply_cut(),
+        web_chosen(),
+        browser_control(),
+        browser_views(),
     ]
 }
 
@@ -257,6 +263,33 @@ pub fn skills_basic() -> Fixture {
         name: "skills-basic",
         committed: true,
         events: skills_basic::record(),
+    }
+}
+
+/// web-chosen.
+pub fn web_chosen() -> Fixture {
+    Fixture {
+        name: "web-chosen",
+        committed: true,
+        events: web_chosen::record(),
+    }
+}
+
+/// browser-control.
+pub fn browser_control() -> Fixture {
+    Fixture {
+        name: "browser-control",
+        committed: true,
+        events: browser_control::record(),
+    }
+}
+
+/// browser-views.
+pub fn browser_views() -> Fixture {
+    Fixture {
+        name: "browser-views",
+        committed: true,
+        events: browser_views::record(),
     }
 }
 

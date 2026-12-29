@@ -221,6 +221,12 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     let display = display_settings(c, &f.display, &class);
     let ask = ask_settings(c, &f.ask, &class);
     let kits = kit_settings(c, &f.kits.kits);
+    for (which, list) in [("allow", &f.web.allow), ("deny", &f.web.deny)] {
+        if let Err(e) = harness_core::kits::sites::check_sites(list, which) {
+            c.error(&format!("web.{which}"), e);
+        }
+    }
+    let web = f.web.clone();
     let skills = skill_settings(c, &f.skills);
     let memory = memory_settings(c, &f.memory);
     let capture = crate::captures::settings(c, &f.capture, &class);
@@ -383,6 +389,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         display,
         ask,
         kits,
+        web,
         skills,
         memory,
         capture,

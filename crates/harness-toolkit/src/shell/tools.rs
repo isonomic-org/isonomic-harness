@@ -270,6 +270,7 @@ impl Shared {
             confined,
             effects,
             also: Vec::new(),
+            adds: Vec::new(),
         }
     }
 

@@ -1,0 +1,6 @@
+- form "Sign up"
+  - textbox "Name" = "Ada" [required] [ref=e1]
+  - textbox "Email" = "ada@example.org" [ref=e2]
+  - radio "Monthly" [checked] [ref=e3]
+  - radio "Yearly" [ref=e4]
+  - button "Create account" [ref=e5]

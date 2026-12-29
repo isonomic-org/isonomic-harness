@@ -27,15 +27,15 @@
   "browser": {
     "specs": [
       {
-        "bytes": 252,
+        "bytes": 265,
         "name": "page_open"
       },
       {
-        "bytes": 281,
+        "bytes": 354,
         "name": "page_read"
       },
       {
-        "bytes": 379,
+        "bytes": 396,
         "name": "page_act"
       },
       {
@@ -43,7 +43,7 @@
         "name": "page_close"
       }
     ],
-    "total": 1051
+    "total": 1154
   },
   "computer": {
     "specs": [
@@ -187,15 +187,19 @@
   "web": {
     "specs": [
       {
-        "bytes": 244,
+        "bytes": 312,
         "name": "read_url"
       },
       {
-        "bytes": 192,
+        "bytes": 260,
         "name": "web_search"
+      },
+      {
+        "bytes": 264,
+        "name": "save_url"
       }
     ],
-    "total": 436
+    "total": 836
   },
   "widgets": {
     "specs": [

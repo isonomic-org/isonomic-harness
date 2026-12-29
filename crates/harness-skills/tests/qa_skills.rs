@@ -205,6 +205,7 @@ fn cx(session: &str) -> ToolCtx {
         result_cap: None,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 

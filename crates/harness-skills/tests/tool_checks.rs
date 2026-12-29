@@ -117,6 +117,7 @@ fn save(kit: &Arc<SkillKit>, session: &str, name: &str, text: &str) -> (ToolDone
         result_cap: None,
         turn: None,
         asker: None,
+        approved: false,
     };
     let input = Value::object([
         ("name", Value::from(name)),
@@ -173,6 +174,7 @@ fn view(kit: &Arc<SkillKit>, file: &str, cap: Option<usize>) -> ToolDone {
         result_cap: cap,
         turn: None,
         asker: None,
+        approved: false,
     };
     let input = Value::object([("name", Value::from("tidy")), ("file", Value::from(file))]);
     match wait(t.call(&input, &cx)) {

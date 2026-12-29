@@ -1,0 +1,5 @@
+### Prices
+
+Tea | Price
+Green | 4.50
+Black | 3.75

@@ -25,7 +25,17 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
         kits.push(FilesKit::new(fs.clone()));
     }
     if let Some(egress) = &deps.web.egress {
-        kits.push(WebKit::new(egress.clone(), deps.web.search.clone()));
+        let files = deps
+            .files
+            .clone()
+            .map(|f| f as Arc<dyn harness_toolkit::files::FileSystem>);
+        let kit = WebKit::with_files(
+            egress.clone(),
+            deps.web.search.clone(),
+            files,
+            deps.grants.clone(),
+        );
+        kits.push(kit);
     }
     if let Some(surface) = &deps.web.surface {
         kits.push(Arc::new(BrowserKit::new(surface.clone())));
@@ -46,11 +56,21 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
         kits.push(SkillsKit::new(store.clone()));
     }
     kits.extend(deps.kits.iter().cloned());
+    crate::web::share_private(&kits);
     kits
 }
 
+/// `Err` for the first name two kits share, or with the text of the first
+/// bad pattern of the person's refused sites: one is never dropped, which
+/// would let its site through.
+#[allow(deprecated)]
+pub(crate) fn check(deps: &Deps, kits: &[Arc<dyn Kit>]) -> Result<(), String> {
+    names_free(kits)?;
+    harness_core::kits::sites::check_sites(&deps.web.deny, "deny")
+}
+
 /// `Err("kit name taken: <name>")` for the first name two kits share.
-pub(crate) fn names_free(kits: &[Arc<dyn Kit>]) -> Result<(), String> {
+fn names_free(kits: &[Arc<dyn Kit>]) -> Result<(), String> {
     for (i, k) in kits.iter().enumerate() {
         if kits[..i].iter().any(|o| o.name() == k.name()) {
             return Err(format!("kit name taken: {}", k.name()));
@@ -163,6 +183,7 @@ impl Inner {
     /// holds.
     pub(crate) fn heard(&self, session: &SessionId, outs: &[Output]) {
         self.live.done(session, outs);
+        self.web_logged(session, outs);
         for o in outs {
             if let Output::Event(
                 e @ SessionEvent {
@@ -219,6 +240,7 @@ impl Inner {
 
     /// What the kits hold in memory for the sessions goes.
     pub(crate) fn drop_in_kits(&self, ids: &[SessionId]) {
+        crate::exec::lock(&self.site_policy).forget(ids);
         for k in &self.kits {
             k.drop_sessions(ids);
         }

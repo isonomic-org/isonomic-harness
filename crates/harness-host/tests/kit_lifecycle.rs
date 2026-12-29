@@ -94,10 +94,8 @@ fn kit_revision_change_applies_at_turn_boundary() {
     assert!(!has(&m));
 }
 
-#[test]
-fn duplicate_kit_name_is_refused() {
-    let m = MemoryHost::new();
-    let mut deps = Deps::new(
+fn bare_deps(m: &MemoryHost) -> Deps {
+    Deps::new(
         Arc::new(harness_log::MemoryStore::new()),
         m.model.clone(),
         m.clients.clone(),
@@ -107,13 +105,34 @@ fn duplicate_kit_name_is_refused() {
         m.clock.clone(),
         Arc::new(InProcessExecutor::new(m.spawner.clone())),
         Arc::new(FixedLocale),
-    );
+    )
+}
+
+#[test]
+fn duplicate_kit_name_is_refused() {
+    let m = MemoryHost::new();
+    let mut deps = bare_deps(&m);
     deps.kits = vec![ProbeKit::new("files"), ProbeKit::new("files")];
     let got = Host::try_new(deps, memory_config()).err();
     assert_eq!(
         got,
         Some(HostError::InvalidInput("kit name taken: files".into()))
     );
+}
+
+/// A refused site whose host form is not certain stops the host: it is
+/// never dropped, which would let the site through.
+#[test]
+#[allow(deprecated)]
+fn an_uncertain_refused_site_is_refused() {
+    let m = MemoryHost::new();
+    let mut deps = bare_deps(&m);
+    deps.web.deny = vec!["straße.example".into()];
+    let got = Host::try_new(deps, memory_config()).err();
+    let Some(HostError::InvalidInput(why)) = got else {
+        panic!("{got:?}");
+    };
+    assert!(why.starts_with("[web] deny: \"straße.example\""), "{why}");
 }
 
 #[test]

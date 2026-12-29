@@ -10,7 +10,7 @@ another file reads `"<file>#/$defs/<name>"`. A bundler copies every part's
 `$defs` into the root's and rewrites those references to
 `"#/$defs/<name>"`; a name defined twice is an error
 (`harness_testkit::schema_check::bundle`). The bundle validates what the
-single file did. Version 1, revision 7.
+single file did. Version 1, revision 8.
 
 Status: **published, not yet frozen.** It freezes at the Milestone 0 gate.
 Until then any change is additive where possible and is listed in
@@ -20,7 +20,7 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (7) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (8) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
@@ -91,6 +91,7 @@ Ids are opaque strings. Compare them; never parse them.
 | `transcript` | `capture`, `n`, `source`, `start_ms`, `end_ms`, `text`, `said?`, `language?` | One finished stretch of speech; `n` is 1, 2, 3, … per capture. `said` is what the recogniser first wrote, where `text` differs. |
 | `capture.end` | `capture`, `reason` (`stopped`, `cancelled`, `limit`, `revoked`, `failed`), `duration_ms`, `speech_ms`, `segments`, `lost_ms?`, `dropped? {empty?, stock?, repeat?}`, `cut?`, `error?` | Exactly one per `capture.start`. |
 | `capture.delivered` | `capture`, `app? {id, name}`, `method?` (`element`, `paste`, `keys`), `chars?`, `outcome` (`ok`, `empty`, `refused`, `failed`, `unknown`), `polish?` (`rules`, `model`, `rules_fallback`), `text?`, `error?` | Where a dictation's text went. |
+| `browser.person_control` | `page`, `on`, `site?`, `signed_in?` | Revision 7. The person took over a page of the browser, or handed it back. Never model history. |
 
 ### Blocks
 
@@ -112,12 +113,14 @@ player synthesizes live deltas from them.
 ### Live deltas (not stored)
 
 `LiveDelta {session, turn, step, after_seq, block, kind (text, reasoning,
-tool_input, tool_output), text, call?, tool?}` on a separate, lossy
-channel. The durable `assistant` event that follows replaces them. A
+tool_input, tool_output, activity), text, call?, tool?}` on a separate,
+lossy channel. The durable `assistant` event that follows replaces them. A
 `tool_input` delta is a show or ask call's input while the model writes
 it, a `tool_output` delta a running call's output; both name `call` (the
 id the call is recorded with) and `tool`, and `block` is the call's
 place in its step. The call's `tool.call` and `tool.result` replace them.
+An `activity` delta is a page tool call's one-line status (revision 8);
+nothing replaces it and it is never logged.
 
 ## Order within a session
 

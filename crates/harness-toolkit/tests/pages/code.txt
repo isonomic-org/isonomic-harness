@@ -1,0 +1,9 @@
+Run this:
+
+```
+fn main() {
+    println!("tea");
+}
+```
+
+Then cargo run.

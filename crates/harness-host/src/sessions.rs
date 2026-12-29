@@ -62,7 +62,7 @@ impl Inner {
         let result_cap = self.result_cap(&cfg);
         let registry = self.slot_registry(preset, (&meta.app, &meta.id), &cfg);
         let lp = self.gated(lp, &meta.id);
-        self.opened(&meta.id, from, lp.events());
+        self.open_kits(&meta.id, from, lp.events(), (preset, &cfg));
         Arc::new(Slot {
             id: meta.id.clone(),
             app: meta.app.clone(),

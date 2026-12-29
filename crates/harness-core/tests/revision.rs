@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 7; only the header rule keeps old
+    // The writer's own revision is 8; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 7);
+    assert_eq!(SCHEMA_REVISION, 8);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 7);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 8);
     // A reply saved while it streams, and one a restart cut off, are 7.
     let partial = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,
@@ -57,6 +57,11 @@ fn f1_header_revision_is_lowest_that_covers() {
         r#"{"session":"ses_1","seq":4,"at":1,"type":"assistant","content":[],"stop":"interrupted","stream":[]}"#,
     );
     assert_eq!(cut.revision(), 7);
+    // The browser control event is revision 8.
+    let control = line(
+        r#"{"session":"ses_1","seq":3,"at":1,"type":"browser.person_control","page":"p1","on":true}"#,
+    );
+    assert_eq!(control.revision(), 8);
     // The process events are revision 5.
     let ended = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"process.ended","process":"p1","code":0,"reason":"exit"}"#,
@@ -175,6 +180,7 @@ fn f2_schema_parts_bundle_without_duplicates() {
             "blocks.v1.json",
             "capture.v1.json",
             "process.v1.json",
+            "browser.v1.json",
         ]
     );
     let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
@@ -264,6 +270,7 @@ fn f5_old_logs_decode() {
             "dictation.jsonl" => 3,
             "kits-shell-input.jsonl" => 5,
             "reply-cut.jsonl" => 7,
+            "browser-control.jsonl" => 8,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");

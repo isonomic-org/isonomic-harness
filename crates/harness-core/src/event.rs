@@ -129,6 +129,10 @@ pub enum Event {
     /// The person typed into a process; the length only (revision 5).
     #[serde(rename = "process.typed")]
     ProcessTyped(crate::process::ProcessTyped),
+    /// The person took over the session's browser or handed it back
+    /// (revision 8). Never part of a model request.
+    #[serde(rename = "browser.person_control")]
+    BrowserControl(crate::control::BrowserControl),
     /// An event type from a newer schema revision. Render it generically.
     #[serde(untagged)]
     Unknown(UnknownEvent),
@@ -165,6 +169,7 @@ pub const EVENT_TYPES: &[&str] = &[
     "process.stopped",
     "process.typed",
     "assistant.partial",
+    "browser.person_control",
 ];
 
 impl Event {
@@ -200,6 +205,7 @@ impl Event {
             Event::ProcessStopped(_) => "process.stopped",
             Event::ProcessTyped(_) => "process.typed",
             Event::AssistantPartial(_) => "assistant.partial",
+            Event::BrowserControl(_) => "browser.person_control",
             Event::Unknown(u) => &u.kind.0,
         }
     }

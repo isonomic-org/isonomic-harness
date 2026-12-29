@@ -17,6 +17,7 @@ mod file;
 mod validate;
 
 pub use builtin::{builtin, builtins, BUILTIN_IDS};
+pub use file::WebTable;
 
 use harness_core::*;
 use harness_policy::{Autonomy, Limits, Policy};
@@ -314,6 +315,9 @@ pub struct Preset {
     /// Tool kit families, in priority order (`docs/kits.md`). Kit tools
     /// are not listed in `tools.allow`.
     pub kits: Vec<String>,
+    /// The sites the web and browser kits may and may not go to
+    /// (`docs/kits-web.md`, "Site lists").
+    pub web: WebTable,
     /// Skills (`docs/skills.md`).
     pub skills: SkillSettings,
     /// Memory (`docs/presets.md`).

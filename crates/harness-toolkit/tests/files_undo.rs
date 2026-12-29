@@ -51,6 +51,7 @@ fn cx(session: &str, app: &str, call: &str, cap: Option<usize>) -> ToolCtx {
         result_cap: cap,
         turn: None,
         asker: None,
+        approved: false,
     }
 }
 

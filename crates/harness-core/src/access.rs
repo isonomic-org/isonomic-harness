@@ -82,6 +82,10 @@ pub struct Access {
     /// grant on any one of these scopes covers everything the call
     /// touches. Usually empty.
     pub also: Vec<Scope>,
+    /// Effects this one call has beside the tool's declared ones (a page
+    /// on a site the person signed in to also reads private data). Always
+    /// honoured, confined or not.
+    pub adds: Vec<Effect>,
     /// The target usually holds secrets (a key file, an environment file).
     /// Policy asks every time, whatever grant is held.
     pub sensitive: bool,
@@ -90,8 +94,19 @@ pub struct Access {
 impl Access {
     /// The effects a call to a tool with `declared` effects is judged on:
     /// the access's, when it is confined and reports any, kept only where
-    /// the tool declares them. An access never adds an effect.
+    /// the tool declares them; then every effect of `adds` not yet in the
+    /// list, in the order of `adds`.
     pub fn narrow(access: Option<&Access>, declared: &[Effect]) -> Vec<Effect> {
+        let mut effects = Self::narrowed(access, declared);
+        for e in access.map_or(&[][..], |a| &a.adds) {
+            if !effects.contains(e) {
+                effects.push(e.clone());
+            }
+        }
+        effects
+    }
+
+    fn narrowed(access: Option<&Access>, declared: &[Effect]) -> Vec<Effect> {
         match access {
             Some(Access {
                 confined: true,
@@ -281,6 +296,7 @@ mod tests {
                         confined,
                         effects: Some(subset(reported)),
                         also: Vec::new(),
+                        adds: Vec::new(),
                     };
                     let tool = subset(declared);
                     let got = Access::narrow(Some(&a), &tool);
@@ -291,6 +307,36 @@ mod tests {
                 }
             }
             assert_eq!(Access::narrow(None, &subset(declared)), subset(declared));
+        }
+    }
+
+    /// What an access adds is judged too, confined or not, after the
+    /// declared effects and only once.
+    #[test]
+    fn an_access_adds_its_effects_after_the_declared_ones() {
+        use Effect::*;
+        for confined in [false, true] {
+            let a = Access {
+                sensitive: false,
+                scope: Scope {
+                    kind: ScopeKind::Web,
+                    id: "pages".into(),
+                    label: "Web pages".into(),
+                },
+                preview: vec![],
+                reversible: false,
+                remember: Remember::Once,
+                confined,
+                effects: confined.then(|| vec![IngestsUntrustedContent]),
+                also: Vec::new(),
+                adds: vec![ReadsPrivateData, IngestsUntrustedContent, ReadsPrivateData],
+            };
+            let got = Access::narrow(Some(&a), &[IngestsUntrustedContent, ActsOutward]);
+            let want = match confined {
+                true => vec![IngestsUntrustedContent, ReadsPrivateData],
+                false => vec![IngestsUntrustedContent, ActsOutward, ReadsPrivateData],
+            };
+            assert_eq!(got, want);
         }
     }
 

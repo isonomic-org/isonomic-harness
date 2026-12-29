@@ -6,8 +6,10 @@
 //! Before a reply step, the loop asks [`plan`] whether the request it is
 //! about to make fits the budget. If not:
 //!
-//! 1. **Trim first.** Tool results longer than the threshold are cut to
-//!    head and tail, oldest first, until the request fits.
+//! 1. **Trim first.** Older views of a page ([`older_page_views`]) are
+//!    cut to their head, oldest first; then tool results longer than the
+//!    threshold are cut to head and tail, oldest first, until the request
+//!    fits.
 //! 2. **Then summarize,** only when the hardware profile allows it: older
 //!    completed turns are replaced by a summary that a `summary` step writes.
 //!
@@ -36,6 +38,8 @@ use harness_log::tokens::Rate;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod guard;
+mod pages;
+pub use pages::{older_page_views, PAGE_HEAD_BYTES};
 mod summary;
 pub mod view_plan;
 #[allow(deprecated)]
@@ -177,7 +181,7 @@ pub enum Plan {
 }
 
 /// The text of a result as harness-log renders it for trimming.
-fn result_text(blocks: &[Block]) -> String {
+pub(crate) fn result_text(blocks: &[Block]) -> String {
     blocks
         .iter()
         .filter_map(|b| match b {
@@ -268,7 +272,7 @@ fn candidates(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Candidate
 }
 
 /// The calls whose results the probed request shows.
-fn shown_results(events: &[SessionEvent], probe: &Probe) -> BTreeSet<CallId> {
+pub(crate) fn shown_results(events: &[SessionEvent], probe: &Probe) -> BTreeSet<CallId> {
     let step = StepId::from("probe");
     let extra = vec![(Some(step.clone()), Event::StepStart(probe.start.clone()))];
     let Ok(req) = request_for(&with(events, probe, extra), &step) else {
@@ -354,6 +358,27 @@ pub fn plan(events: &[SessionEvent], probe: &Probe, cfg: &Config) -> Plan {
     let target = cfg
         .window()
         .map_or(cfg.low_water(), |w| w.min(cfg.low_water()));
+    // Older page views first, to their head (rule 19.9).
+    let views = pages::page_views(events, probe);
+    for (call, len) in &views {
+        if c.tokens_after <= target {
+            break;
+        }
+        c.trimmed.push(Trim {
+            call: call.clone(),
+            original_bytes: *len,
+            head_bytes: PAGE_HEAD_BYTES,
+            tail_bytes: 0,
+        });
+        c.tokens_after = estimate(Some(&c));
+    }
+    let done: BTreeSet<CallId> = c.trimmed.iter().map(|t| t.call.clone()).collect();
+    let fresh = |list: Vec<(CallId, u64)>| -> Vec<(CallId, u64)> {
+        list.into_iter()
+            .filter(|(k, _)| !done.contains(k))
+            .collect()
+    };
+    let (early, late) = (fresh(early), fresh(late));
     for (call, len) in early {
         if c.tokens_after <= target {
             break;

@@ -115,22 +115,11 @@ impl Report {
 
     /// [`assert_complete`](Self::assert_complete) against `rows`.
     pub fn check(&self, rows: &[&str], may_skip: &[&str]) {
-        let canary = rows[0];
-        assert!(
-            self.ran.contains(&canary),
-            "the canary {canary} did not run"
-        );
-        assert!(!may_skip.contains(&canary), "the canary cannot be skipped");
-        for row in rows {
-            let ran = self.ran.contains(row);
-            let skipped = self.skipped.iter().any(|(r, _)| r == row);
-            assert!(ran || skipped, "row {row} neither ran nor was skipped");
-            assert_eq!(
-                skipped,
-                may_skip.contains(row),
-                "row {row}: skipped is {skipped}"
-            );
-        }
+        let ran = crate::suite::Ran {
+            rows: self.ran.clone(),
+            skipped: self.skipped.clone(),
+        };
+        ran.assert_complete(rows, may_skip);
     }
 
     pub(crate) fn row(&mut self, name: &'static str, needs: Option<&'static str>) {
@@ -187,17 +176,13 @@ pub fn run_v2<B: BenchV2>(make: impl Fn() -> B) -> Report {
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&bench)));
         match out {
             Ok(needs) => report.row(name, needs),
-            Err(e) => std::panic::resume_unwind(Box::new(format!("{name}: {}", reason(&*e)))),
+            Err(e) => std::panic::resume_unwind(Box::new(format!(
+                "{name}: {}",
+                crate::suite::reason(&*e)
+            ))),
         }
     }
     report
-}
-
-fn reason(e: &(dyn std::any::Any + Send)) -> String {
-    e.downcast_ref::<String>()
-        .cloned()
-        .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-        .unwrap_or_default()
 }
 
 /// Design (writable, `f1`) and Archive (read only, `f2`) for `chat`.

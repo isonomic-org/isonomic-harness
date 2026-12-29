@@ -1,0 +1,51 @@
+[
+ {
+  "depth": 0,
+  "role": "checkbox",
+  "name": "Remember me",
+  "states": [
+   "checked"
+  ],
+  "id": 1
+ },
+ {
+  "depth": 0,
+  "role": "button",
+  "name": "Pay",
+  "states": [
+   "disabled"
+  ],
+  "id": 2
+ },
+ {
+  "depth": 0,
+  "role": "button",
+  "name": "Menu",
+  "states": [
+   "expanded",
+   "active",
+   "unknownword"
+  ],
+  "id": 3
+ },
+ {
+  "depth": 0,
+  "role": "tab",
+  "name": "Details",
+  "states": [
+   "selected"
+  ],
+  "id": 4
+ },
+ {
+  "depth": 0,
+  "role": "textbox",
+  "name": "Code",
+  "states": [
+   "required",
+   "disabled"
+  ],
+  "value": "",
+  "id": 5
+ }
+]

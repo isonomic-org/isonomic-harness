@@ -1,0 +1,3 @@
+- text: Article text.
+- frame (ads.example) not shown
+- button "Next" [ref=e2]

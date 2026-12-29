@@ -174,6 +174,7 @@ fn engine_tools_run() {
         result_cap: None,
         turn: None,
         asker: None,
+        approved: false,
         session: SessionId::from("s"),
         app: AppId::from("chat"),
         call: CallId::from("c"),

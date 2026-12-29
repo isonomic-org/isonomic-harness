@@ -445,6 +445,7 @@ impl Tool for FilesTool {
                     true => places[1..].iter().map(Place::scope).collect(),
                     false => Vec::new(),
                 },
+                adds: Vec::new(),
             };
             self.hold(cx, places, undoable, None);
             Ok(access)

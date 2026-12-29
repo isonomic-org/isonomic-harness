@@ -76,10 +76,26 @@ pub enum Target {
         /// The process id, like `p1`.
         process: String,
     },
+    /// Taking over this page of the session's browser, for the person
+    /// (`Host::browser_take_over`), for [`BROWSER_TOKEN_MS`].
+    BrowserTakeOver {
+        /// The page id, like `p1`.
+        page: String,
+    },
+    /// Showing the window of this page (`Host::browser_show`), for
+    /// [`BROWSER_TOKEN_MS`].
+    BrowserShow {
+        /// The page id, like `p1`.
+        page: String,
+    },
+    /// Replacing the person's refused sites (`Host::set_web_deny`), for
+    /// [`WEB_DENY_TOKEN_MS`].
+    WebDeny,
 }
 
 pub use harness_policy::token::{
-    APPROVAL_TOKEN_MS, CAPTURE_TOKEN_MS, PROCESS_INPUT_TOKEN_MS, REWIND_TOKEN_MS,
+    APPROVAL_TOKEN_MS, BROWSER_TOKEN_MS, CAPTURE_TOKEN_MS, PROCESS_INPUT_TOKEN_MS, REWIND_TOKEN_MS,
+    WEB_DENY_TOKEN_MS,
 };
 
 impl Target {
@@ -93,6 +109,8 @@ impl Target {
             Target::Capture { .. } => Some(CAPTURE_TOKEN_MS),
             Target::Rewind { .. } | Target::Undo { .. } => Some(REWIND_TOKEN_MS),
             Target::ProcessInput { .. } => Some(PROCESS_INPUT_TOKEN_MS),
+            Target::BrowserTakeOver { .. } | Target::BrowserShow { .. } => Some(BROWSER_TOKEN_MS),
+            Target::WebDeny => Some(WEB_DENY_TOKEN_MS),
             Target::Result(_) | Target::Action(_) => None,
         }
     }

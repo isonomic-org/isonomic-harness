@@ -83,6 +83,7 @@ fn screen_action_is_remembered_once_only() {
         confined: false,
         effects: None,
         also: Vec::new(),
+        adds: Vec::new(),
     };
     for rule in [ApprovalRule::ExecutesCode, ApprovalRule::ActsOutward] {
         assert_eq!(rememberable(&rule, Some(&access)), Remember::Once);

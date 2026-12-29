@@ -42,6 +42,7 @@ impl Revised for Event {
             Event::AssistantPartial(_) => 7,
             Event::Answer(a) if a.reason.is_some() => 7,
             Event::Assistant(a) if a.stop == crate::StopReason::Interrupted => 7,
+            Event::BrowserControl(_) => 8,
             // A type this build does not know was written by a newer
             // revision; the file must say at least this build's.
             Event::Unknown(_) => SCHEMA_REVISION,

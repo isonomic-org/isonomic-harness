@@ -22,12 +22,14 @@ impl Kit for WebKit {
         self.me().map(|me| me.tools()).unwrap_or_default()
     }
 
-    /// The addresses the person wrote in the session's log are theirs.
+    /// The addresses the person wrote in the session's log are theirs, and
+    /// its private results teach their values.
     fn open(&self, session: &SessionId, _: Option<&SessionId>, log: &[SessionEvent]) {
         for e in log {
             if let Event::User(user) = &e.event {
                 Kit::heard(self, session, &user.content);
             }
+            self.private_store().loaded(session, e);
         }
     }
 
@@ -60,8 +62,9 @@ impl Kit for BrowserKit {
         "browser"
     }
 
-    fn tools(&self, _: &AppId, _: &SessionId, _: &SessionClass) -> Vec<Arc<dyn Tool>> {
-        BrowserKit::tools(self)
+    /// A helper session is never offered `page_act`.
+    fn tools(&self, _: &AppId, _: &SessionId, class: &SessionClass) -> Vec<Arc<dyn Tool>> {
+        self.tools_for(*class == SessionClass::Delegated)
     }
 
     /// Their pages are closed and their profiles destroyed.

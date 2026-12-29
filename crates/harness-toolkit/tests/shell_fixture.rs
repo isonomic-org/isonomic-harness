@@ -58,6 +58,7 @@ fn the_fixture_is_what_the_tools_return() {
                     result_cap: Some(kits_shell::CAP),
                     turn: None,
                     asker: None,
+                    approved: false,
                 };
                 let access = k.access(&c.tool, &c.input, &cx);
                 open.insert(c.call.clone(), (c, cx, access));

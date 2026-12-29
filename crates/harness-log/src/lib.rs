@@ -27,6 +27,7 @@ pub mod history;
 pub mod jsonl;
 pub mod migrate;
 pub mod model;
+pub mod pages;
 mod probe;
 pub mod recall;
 pub mod render;

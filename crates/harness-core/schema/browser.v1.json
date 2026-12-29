@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/browser.v1.json",
+  "title": "Isonomic session event, schema v1: browser events",
+  "description": "The payload of the browser event (revision 8): the person took over a page of the session's browser, or handed it back. It holds nothing the person typed or saw, carries no turn and no step, and never enters a model request.",
+  "$defs": {
+    "browser.person_control": {
+      "type": "object",
+      "required": ["type", "page", "on"],
+      "properties": {
+        "type": { "const": "browser.person_control" },
+        "page": { "type": "string", "description": "The page taken over, like p1." },
+        "on": { "type": "boolean", "description": "True when the person took over, false when they handed back." },
+        "site": { "type": "string", "description": "On hand back: the site the page was on." },
+        "signed_in": { "type": "boolean", "description": "On hand back: whether the person signed in." }
+      }
+    }
+  }
+}

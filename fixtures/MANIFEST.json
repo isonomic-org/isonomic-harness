@@ -127,20 +127,20 @@
       "sessions": 1
     },
     {
-      "bytes": 19921,
+      "bytes": 20162,
       "committed": true,
       "events": 72,
       "file": "kits-web.jsonl",
-      "fnv1a64": "326a91dc03a6e0eb",
+      "fnv1a64": "fd5cf4963d8fa6f6",
       "name": "kits-web",
       "sessions": 1
     },
     {
-      "bytes": 18704,
+      "bytes": 18821,
       "committed": true,
       "events": 66,
       "file": "kits-browser.jsonl",
-      "fnv1a64": "52b24322ac62dbed",
+      "fnv1a64": "40c2f59f8d92b8e9",
       "name": "kits-browser",
       "sessions": 1
     },
@@ -269,10 +269,37 @@
       "fnv1a64": "ec65ae4a287c7049",
       "name": "reply-cut",
       "sessions": 1
+    },
+    {
+      "bytes": 3888,
+      "committed": true,
+      "events": 14,
+      "file": "web-chosen.jsonl",
+      "fnv1a64": "74fa6a754dbce0ce",
+      "name": "web-chosen",
+      "sessions": 1
+    },
+    {
+      "bytes": 10160,
+      "committed": true,
+      "events": 35,
+      "file": "browser-control.jsonl",
+      "fnv1a64": "b5302a3798c70772",
+      "name": "browser-control",
+      "sessions": 1
+    },
+    {
+      "bytes": 17056,
+      "committed": true,
+      "events": 39,
+      "file": "browser-views.jsonl",
+      "fnv1a64": "aa80fd36d104c100",
+      "name": "browser-views",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 7,
+  "revision": 8,
   "version": 1
 }

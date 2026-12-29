@@ -4,6 +4,10 @@
     "description": "Read a web page as text, in parts. No scripts run.",
     "input_schema": {
       "properties": {
+        "find": {
+          "description": "Only lines containing this",
+          "type": "string"
+        },
         "part": {
           "description": "Part to show, from 1",
           "type": "integer"
@@ -34,6 +38,10 @@
         "query": {
           "description": "Words to search for",
           "type": "string"
+        },
+        "recent": {
+          "description": "day, week, month or year",
+          "type": "string"
         }
       },
       "required": [
@@ -50,8 +58,37 @@
     "scope": "web"
   },
   {
+    "name": "save_url",
+    "description": "Save the file at a web address into a linked folder.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "description": "New file path in a linked folder",
+          "type": "string"
+        },
+        "url": {
+          "description": "Full address, starting https://",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "path"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "acts_outward",
+      "ingests_untrusted_content",
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
     "name": "page_open",
-    "description": "Open a web page. Lines with [ref=e3] can be acted on.",
+    "description": "Open a web page in a browser. Lines with [ref=e3] can be acted on.",
     "input_schema": {
       "properties": {
         "page": {
@@ -92,6 +129,10 @@
         "part": {
           "description": "Part to show, from 1",
           "type": "integer"
+        },
+        "show": {
+          "description": "page, controls, text or console",
+          "type": "string"
         }
       },
       "required": [
@@ -108,11 +149,11 @@
   },
   {
     "name": "page_act",
-    "description": "Act on an open page, by a ref from its latest text.",
+    "description": "Act on a page by ref: click, type, select, submit, press, hover, scroll, back, wait, accept, dismiss.",
     "input_schema": {
       "properties": {
         "action": {
-          "description": "click/type/select/submit/back/scroll",
+          "description": "One named above",
           "type": "string"
         },
         "page": {
@@ -120,11 +161,11 @@
           "type": "string"
         },
         "ref": {
-          "description": "Element, like e3",
+          "description": "Like e3",
           "type": "string"
         },
         "text": {
-          "description": "Text to type or select",
+          "description": "Text, option or key",
           "type": "string"
         }
       },

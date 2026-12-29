@@ -10,18 +10,30 @@ use crate::payload::ToolSpec;
 
 const FETCH: &[Effect] = &[Effect::IngestsUntrustedContent, Effect::ActsOutward];
 const READ: &[Effect] = &[Effect::IngestsUntrustedContent];
+const SAVE: &[Effect] = &[
+    Effect::ActsOutward,
+    Effect::IngestsUntrustedContent,
+    Effect::ModifiesData,
+];
 
 const URL: KitField = field("url", "string", "Full address, starting https://", true);
 const PAGE: KitField = field("page", "string", "Page id, like p1", true);
 const PART: KitField = field("part", "integer", "Part to show, from 1", false);
+const FIND: KitField = field("find", "string", "Only lines containing this", false);
 
+/// A spec of these kits, with its scope kind and how it runs beside
+/// other calls.
+#[allow(clippy::too_many_arguments)]
 const fn spec(
     kit: &'static str,
     name: &'static str,
     description: &'static str,
     fields: &'static [KitField],
     effects: &'static [Effect],
+    scope: ScopeKind,
+    concurrency: Concurrency,
     core: bool,
+    since_revision: u32,
 ) -> KitSpec {
     KitSpec {
         kit,
@@ -29,56 +41,77 @@ const fn spec(
         description,
         fields,
         effects,
-        concurrency: if matches!(kit.as_bytes(), b"web") {
-            Concurrency::Parallel
-        } else {
-            Concurrency::Serial
-        },
-        scope: if matches!(name.as_bytes(), b"page_act") {
-            ScopeKind::Site
-        } else {
-            ScopeKind::Web
-        },
+        concurrency,
+        scope,
         core,
-        since_revision: 1,
+        since_revision,
     }
 }
 
-/// The web kit: `read_url`, which needs no outside service, then
-/// `web_search`, which is registered only when the host has a search
-/// provider. Both run beside other calls.
+/// The web kit: `read_url`, which needs no outside service; `web_search`,
+/// registered only when the host has a search provider; and `save_url`,
+/// registered only when the service saves files and the host has a file
+/// service. Reading and searching run beside other calls; saving runs
+/// alone and acts on the folder the file goes to.
 pub const WEB_SPECS: &[KitSpec] = &[
     spec(
         "web",
         "read_url",
         "Read a web page as text, in parts. No scripts run.",
-        &[URL, PART],
+        &[URL, PART, FIND],
         FETCH,
+        ScopeKind::Web,
+        Concurrency::Parallel,
         true,
+        1,
     ),
     spec(
         "web",
         "web_search",
         "Search the web: up to five results with title, address and extract.",
-        &[field("query", "string", "Words to search for", true)],
+        &[
+            field("query", "string", "Words to search for", true),
+            field("recent", "string", "day, week, month or year", false),
+        ],
         FETCH,
+        ScopeKind::Web,
+        Concurrency::Parallel,
         true,
+        1,
+    ),
+    spec(
+        "web",
+        "save_url",
+        "Save the file at a web address into a linked folder.",
+        &[
+            URL,
+            field("path", "string", "New file path in a linked folder", true),
+        ],
+        SAVE,
+        ScopeKind::Folder,
+        Concurrency::Serial,
+        false,
+        2,
     ),
 ];
 
 /// The browser kit: open, read and act are core; every tool runs alone.
-/// `page_act` acts on the site its page is on; the others on the web.
+/// `page_act` acts on the site of the frame its element is in; the others
+/// on the web.
 pub const BROWSER_SPECS: &[KitSpec] = &[
     spec(
         "browser",
         "page_open",
-        "Open a web page. Lines with [ref=e3] can be acted on.",
+        "Open a web page in a browser. Lines with [ref=e3] can be acted on.",
         &[
             URL,
             field("page", "string", "Page id to reuse, like p1", false),
         ],
         FETCH,
+        ScopeKind::Web,
+        Concurrency::Serial,
         true,
+        1,
     ),
     spec(
         "browser",
@@ -86,29 +119,31 @@ pub const BROWSER_SPECS: &[KitSpec] = &[
         "Show an open page as it is now.",
         &[
             PAGE,
-            field("find", "string", "Only lines containing this", false),
+            field("show", "string", "page, controls, text or console", false),
+            FIND,
             PART,
         ],
         READ,
+        ScopeKind::Web,
+        Concurrency::Serial,
         true,
+        1,
     ),
     spec(
         "browser",
         "page_act",
-        "Act on an open page, by a ref from its latest text.",
+        "Act on a page by ref: click, type, select, submit, press, hover, scroll, back, wait, accept, dismiss.",
         &[
             PAGE,
-            field("ref", "string", "Element, like e3", false),
-            field(
-                "action",
-                "string",
-                "click/type/select/submit/back/scroll",
-                true,
-            ),
-            field("text", "string", "Text to type or select", false),
+            field("ref", "string", "Like e3", false),
+            field("action", "string", "One named above", true),
+            field("text", "string", "Text, option or key", false),
         ],
         FETCH,
+        ScopeKind::Site,
+        Concurrency::Serial,
         true,
+        1,
     ),
     spec(
         "browser",
@@ -116,7 +151,10 @@ pub const BROWSER_SPECS: &[KitSpec] = &[
         "Close an open page.",
         &[PAGE],
         &[],
+        ScopeKind::Web,
+        Concurrency::Serial,
         false,
+        1,
     ),
 ];
 
@@ -149,7 +187,10 @@ const SCREEN: &[KitSpec] = &[
             PART,
         ],
         &[Effect::ReadsPrivateData, Effect::IngestsUntrustedContent],
+        ScopeKind::Web,
+        Concurrency::Serial,
         true,
+        1,
     ),
     spec(
         "computer",
@@ -161,7 +202,10 @@ const SCREEN: &[KitSpec] = &[
             field("text", "string", "What to type or select", false),
         ],
         &[Effect::ActsOutward, Effect::ModifiesData],
+        ScopeKind::Web,
+        Concurrency::Serial,
         true,
+        1,
     ),
 ];
 
@@ -181,6 +225,14 @@ pub mod web_errors {
     pub const NOT_TEXT: &str = "web.not_text";
     /// The request failed, timed out, or redirected too often.
     pub const FAILED: &str = "web.failed";
+    /// The app's or the person's site list refuses the host.
+    pub const SITE_BLOCKED: &str = "web.site_blocked";
+    /// Ten requests went to the host in the last minute.
+    pub const RATE_LIMITED: &str = "web.rate_limited";
+    /// An approved call was redirected to another site.
+    pub const REDIRECTED: &str = "web.redirected";
+    /// The address or the query carries what looks like a key or token.
+    pub const SECRET_IN_ADDRESS: &str = "web.secret_in_address";
     /// Every code of this module.
     pub const ALL: &[&str] = &[
         BLOCKED_ADDRESS,
@@ -189,6 +241,10 @@ pub mod web_errors {
         TOO_LARGE,
         NOT_TEXT,
         FAILED,
+        SITE_BLOCKED,
+        RATE_LIMITED,
+        REDIRECTED,
+        SECRET_IN_ADDRESS,
     ];
 }
 
@@ -206,6 +262,12 @@ pub mod browser_errors {
     pub const SECRET_FIELD: &str = "browser.secret_field";
     /// The page did not load, or the element cannot take that action.
     pub const FAILED: &str = "browser.failed";
+    /// The app's or the person's site list refuses the host.
+    pub const SITE_BLOCKED: &str = "browser.site_blocked";
+    /// A dialog is waiting on the page and the action does not answer it.
+    pub const DIALOG_OPEN: &str = "browser.dialog_open";
+    /// The person is using the browser.
+    pub const PERSON_CONTROL: &str = "browser.person_control";
     /// Every code of this module.
     pub const ALL: &[&str] = &[
         UNKNOWN_PAGE,
@@ -214,6 +276,9 @@ pub mod browser_errors {
         BLOCKED_ADDRESS,
         SECRET_FIELD,
         FAILED,
+        SITE_BLOCKED,
+        DIALOG_OPEN,
+        PERSON_CONTROL,
     ];
 }
 
@@ -226,7 +291,7 @@ mod tests {
     #[test]
     fn specs_are_flat_short_and_scoped() {
         let names = |specs: &[KitSpec]| specs.iter().map(|s| s.name).collect::<Vec<_>>();
-        assert_eq!(names(WEB_SPECS), ["read_url", "web_search"]);
+        assert_eq!(names(WEB_SPECS), ["read_url", "web_search", "save_url"]);
         assert_eq!(
             names(BROWSER_SPECS),
             ["page_open", "page_read", "page_act", "page_close"]
@@ -237,8 +302,10 @@ mod tests {
             assert!(s.description.chars().count() <= 140, "{}", s.name);
             for f in s.fields {
                 assert!(["string", "integer", "boolean"].contains(&f.kind));
-                assert!(f.description.chars().count() <= 80, "{}.{}", s.name, f.name);
+                assert!(f.description.chars().count() <= 40, "{}.{}", s.name, f.name);
             }
+            let spec = s.tool_spec();
+            assert!(crate::offer::bytes::spec_bytes(&spec) <= 400, "{}", s.name);
             assert_eq!(kit_spec(s.name).map(|k| k.name), Some(s.name));
             assert_eq!(s.tool_spec().kind, ToolKind::Engine);
         }
@@ -250,7 +317,13 @@ mod tests {
     #[test]
     fn effects_scopes_and_concurrency() {
         use Effect::{ActsOutward, IngestsUntrustedContent};
-        for name in ["read_url", "web_search", "page_open", "page_act"] {
+        for name in [
+            "read_url",
+            "web_search",
+            "save_url",
+            "page_open",
+            "page_act",
+        ] {
             let s = kit_spec(name).unwrap();
             assert!(s.effects.contains(&ActsOutward), "{name}");
             assert!(s.effects.contains(&IngestsUntrustedContent), "{name}");
@@ -260,10 +333,18 @@ mod tests {
             [IngestsUntrustedContent]
         );
         assert!(kit_spec("page_close").unwrap().effects.is_empty());
-        for s in WEB_SPECS {
+        for s in &WEB_SPECS[..2] {
             assert_eq!(s.concurrency, Concurrency::Parallel);
             assert_eq!(s.scope, ScopeKind::Web);
         }
+        // Saving acts on the folder the file goes to, alone, and changes
+        // data besides fetching.
+        let save = kit_spec("save_url").unwrap();
+        assert_eq!(save.scope, ScopeKind::Folder);
+        assert_eq!(save.concurrency, Concurrency::Serial);
+        assert_eq!(save.effects.len(), 3);
+        assert!(save.effects.contains(&Effect::ModifiesData));
+        assert!(!save.core);
         for s in BROWSER_SPECS {
             assert_eq!(s.concurrency, Concurrency::Serial);
             let site = s.name == "page_act";

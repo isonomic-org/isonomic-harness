@@ -199,6 +199,7 @@ impl FilesTool {
             confined: false,
             effects: None,
             also: Vec::new(),
+            adds: Vec::new(),
         };
         Ok((access, places, change.clone()))
     }

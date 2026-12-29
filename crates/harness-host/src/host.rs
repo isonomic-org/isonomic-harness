@@ -185,6 +185,7 @@ pub(crate) struct Inner {
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
     /// The kits: those of the deprecated fields, then `deps.kits`.
     pub(crate) kits: Vec<Arc<dyn harness_tools::Kit>>,
+    pub(crate) site_policy: Mutex<crate::web::SitePolicy>,
     /// Memory, when one of the kits is the memory kit.
     pub(crate) recall: Option<Arc<crate::recall::Recall>>,
     /// Hearing and typing, when one of the kits is the senses kit.
@@ -214,10 +215,10 @@ impl Host {
     }
 
     /// A host, or `InvalidInput("kit name taken: <name>")` when two kits
-    /// have one name.
+    /// have one name, or with the text of a bad pattern in `deps.web.deny`.
     pub fn try_new(deps: Deps, cfg: HostConfig) -> Result<Self, HostError> {
         let kits = crate::kitset::kits(&deps);
-        crate::kitset::names_free(&kits).map_err(HostError::InvalidInput)?;
+        crate::kitset::check(&deps, &kits).map_err(HostError::InvalidInput)?;
         let mut presets = BTreeMap::new();
         for (text, parsed) in harness_preset::builtins() {
             if let Some(p) = parsed.preset.clone() {
@@ -234,6 +235,7 @@ impl Host {
             }
         }
         let inner = Arc::new(Inner {
+            site_policy: Mutex::new(crate::web::SitePolicy::new(&deps, &kits)),
             deps,
             cfg,
             state: Mutex::new(State {

@@ -1,0 +1,6 @@
+- heading "Checkout" [level=1]
+- frame "Help"
+  - link "Contact us" [ref=e1]
+- frame "Payment" (pay.example)
+  - textbox "Card number" = "" [ref=e2]
+  - button "Pay" [ref=e3]
