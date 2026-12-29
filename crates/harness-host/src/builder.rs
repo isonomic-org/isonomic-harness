@@ -34,6 +34,7 @@ pub struct MemoryHostBuilder {
     cfg: HostConfig,
     profile: Option<Option<Profile>>,
     kits: Vec<Arc<dyn Kit>>,
+    deny: Vec<String>,
     model: Option<Arc<ScriptedModel>>,
     clock: Option<Arc<ManualClock>>,
     grants: Arc<MemoryGrants>,
@@ -52,6 +53,7 @@ impl MemoryHost {
             cfg: memory_config(),
             profile: None,
             kits: Vec::new(),
+            deny: Vec::new(),
             model: None,
             clock: None,
             grants: Arc::new(MemoryGrants::default()),
@@ -128,9 +130,9 @@ impl MemoryHost {
         if let Some(fs) = files {
             b = b.kit(FilesKit::new(fs));
         }
+        b.deny = web.deny;
         if let Some(egress) = web.egress {
             let kit = WebKit::with_files(egress, web.search, saves, None);
-            kit.set_person_deny(web.deny);
             b = b.kit(kit);
         }
         if let Some(surface) = web.surface {
@@ -289,7 +291,10 @@ impl MemoryHostBuilder {
                 .unwrap_or_else(|| Arc::new(harness_tools::MemoryResults::new())),
             files: None,
             skills: None,
-            web: Default::default(),
+            web: crate::WebDeps {
+                deny: self.deny,
+                ..Default::default()
+            },
             exec: None,
         };
         let host = Host::new(deps, cfg);

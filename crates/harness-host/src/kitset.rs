@@ -35,7 +35,6 @@ pub(crate) fn kits(deps: &Deps) -> Vec<Arc<dyn Kit>> {
             files,
             deps.grants.clone(),
         );
-        kit.set_person_deny(deps.web.deny.clone());
         kits.push(kit);
     }
     if let Some(surface) = &deps.web.surface {
@@ -237,6 +236,7 @@ impl Inner {
 
     /// What the kits hold in memory for the sessions goes.
     pub(crate) fn drop_in_kits(&self, ids: &[SessionId]) {
+        crate::exec::lock(&self.site_policy).forget(ids);
         for k in &self.kits {
             k.drop_sessions(ids);
         }
