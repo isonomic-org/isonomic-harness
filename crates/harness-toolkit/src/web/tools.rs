@@ -355,12 +355,9 @@ impl WebKit {
     /// person's refused sites are added to its site lists, and no page is
     /// kept from before.
     pub fn opened(&self, session: &SessionId, open: WebOpen) {
-        let person = self
-            .person
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
         self.with(session, |s| {
+            // Match set_person_deny's lock order so opening cannot restore old rules.
+            let person = self.person.lock().unwrap_or_else(|e| e.into_inner());
             s.base = open.sites.clone();
             s.open = open;
             s.open.sites = s.base.with_denied_lenient(&person);
