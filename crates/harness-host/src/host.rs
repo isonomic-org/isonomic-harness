@@ -127,6 +127,7 @@ pub(crate) struct Inner {
     pub(crate) minted: Mutex<Option<BTreeSet<SessionId>>>,
     /// The kits: those of the deprecated fields, then `deps.kits`.
     pub(crate) kits: Vec<Arc<dyn harness_tools::Kit>>,
+    pub(crate) site_policy: Mutex<crate::web::SitePolicy>,
     /// Memory, when one of the kits is the memory kit.
     pub(crate) recall: Option<Arc<crate::recall::Recall>>,
     /// Hearing and typing, when one of the kits is the senses kit.
@@ -186,6 +187,7 @@ impl Host {
         }
         let screen = crate::screen::Screen::find(deps.desktop.as_ref(), &kits);
         let inner = Arc::new_cyclic(|me| Inner {
+            site_policy: Mutex::new(crate::web::SitePolicy::new(&deps, &kits)),
             deps,
             cfg,
             state: Mutex::new(State {

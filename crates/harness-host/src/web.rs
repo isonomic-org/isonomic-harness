@@ -60,6 +60,45 @@ pub(crate) fn share_private(kits: &[Arc<dyn harness_tools::Kit>]) {
     }
 }
 
+/// Serialize session setup and rule changes, including browser-only hosts.
+pub(crate) struct SitePolicy {
+    deny: Vec<String>,
+    presets: std::collections::BTreeMap<SessionId, SiteRules>,
+}
+
+impl SitePolicy {
+    #[allow(deprecated)]
+    pub(crate) fn new(deps: &crate::Deps, kits: &[Arc<dyn harness_tools::Kit>]) -> Self {
+        let deny = deps.web.deny.clone();
+        if !deny.is_empty() {
+            if let Some(web) = kits
+                .iter()
+                .find_map(|k| k.as_any()?.downcast_ref::<WebKit>())
+            {
+                web.set_person_deny(deny.clone());
+            }
+        }
+        Self {
+            deny,
+            presets: Default::default(),
+        }
+    }
+
+    fn browser_sites(&self, id: &SessionId) -> SiteRules {
+        self.presets
+            .get(id)
+            .cloned()
+            .unwrap_or_default()
+            .with_denied_lenient(&self.deny)
+    }
+
+    pub(crate) fn forget(&mut self, ids: &[SessionId]) {
+        for id in ids {
+            self.presets.remove(id);
+        }
+    }
+}
+
 impl Inner {
     /// The web kit, when the host has one.
     pub(crate) fn web_kit(&self) -> Option<&WebKit> {
@@ -87,14 +126,20 @@ impl Inner {
                 .chain(&cfg.findable)
                 .any(|t| t.name == name)
         };
+        let mut policy = lock(&self.site_policy);
         if let Some(kit) = self.web_kit() {
             let browser = offered("page_open");
             let sites = sites.clone();
             kit.opened(session, WebOpen { sites, browser });
         }
         if let Some(kit) = self.browser_kit() {
-            // The web kit's rules hold the person's refused sites too.
-            let sites = self.web_kit().map_or(sites, |w| w.sites(session));
+            let sites = match self.web_kit() {
+                Some(web) => web.sites(session),
+                None => {
+                    policy.presets.insert(session.clone(), sites);
+                    policy.browser_sites(session)
+                }
+            };
             // A log whose last takeover was not handed back counts as
             // handed back: the pages are gone after a restart.
             kit.opened(session, &sites, log);
@@ -180,11 +225,14 @@ impl Host {
                 return Err(HostError::MissingUserAction);
             }
             check_sites(&deny, "deny").map_err(HostError::InvalidInput)?;
-            if let Some(kit) = me.web_kit() {
-                kit.set_person_deny(deny);
-                if let Some(browser) = me.browser_kit() {
-                    browser.resite(|s| kit.sites(s));
-                }
+            let mut policy = lock(&me.site_policy);
+            policy.deny = deny;
+            let web = me.web_kit();
+            if let Some(kit) = web {
+                kit.set_person_deny(policy.deny.clone());
+            }
+            if let Some(browser) = me.browser_kit() {
+                browser.resite(|s| web.map_or_else(|| policy.browser_sites(s), |kit| kit.sites(s)));
             }
             Ok(())
         })
