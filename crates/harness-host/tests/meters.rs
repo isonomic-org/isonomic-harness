@@ -78,6 +78,7 @@ fn meters_rebuild_from_log() {
         content: vec![Block::text("What time is it?")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &id, input)).unwrap();
     m.run();

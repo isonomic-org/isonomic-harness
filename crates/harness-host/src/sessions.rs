@@ -135,6 +135,7 @@ impl Inner {
                 let slot = self.admit_loaded(slot, &used, (since, read_at))?;
                 if Arc::ptr_eq(&slot, &made) {
                     self.still_asked(id, asked);
+                    self.unwatch_orphan(&slot.id).await;
                 }
                 // The row is written only once the session is held, where
                 // a purge finds it: one that comes meanwhile takes the row.
@@ -371,6 +372,8 @@ impl Host {
             }
             if archived {
                 me.stop_helpers(&id).await;
+                me.end_watch(&slot, harness_core::capture::CaptureStop::Cancelled)
+                    .await;
                 me.interrupt_captures(&slot).await;
                 me.end_processes(std::slice::from_ref(&id)).await;
             }

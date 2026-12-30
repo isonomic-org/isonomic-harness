@@ -135,6 +135,7 @@ fn rig(legacy: bool) -> Rig {
         },
         exec: legacy.then_some(exec),
         notifier: None,
+        desktop: None,
     };
     let mut cfg = memory_config();
     cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
@@ -162,6 +163,7 @@ impl Rig {
             content: vec![Block::text(says)],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         self.block_on(self.host.send(&self.app, s, input)).unwrap();
     }
@@ -310,6 +312,7 @@ fn the_builder_takes_kits_model_profile_and_clock() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, hi)).unwrap();
     let reqs = model.requests.lock().unwrap();

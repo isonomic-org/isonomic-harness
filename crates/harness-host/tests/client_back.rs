@@ -74,6 +74,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
         exec: None,
         notifier: None,
         presets: Arc::new(harness_host::MemoryPresets::default()),
+        desktop: None,
     };
     let host = Host::new(deps, memory_config());
     let app = Caller::app("chat", AppKind::FirstParty);
@@ -88,6 +89,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     spawner.block_on(host.send(&app, &idle, hi)).unwrap();
     spawner.run();
@@ -107,6 +109,7 @@ fn only_a_session_awaiting_the_app_is_told_it_came_back() {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     spawner.block_on(host.send(&app, &waiting, add)).unwrap();
     spawner.run();
@@ -176,6 +179,7 @@ fn start(store: Arc<MemoryStore>, connected: bool) -> Rig {
         exec: None,
         notifier: None,
         presets: Arc::new(harness_host::MemoryPresets::default()),
+        desktop: None,
     };
     Rig {
         host: Host::new(deps, memory_config()),
@@ -210,6 +214,7 @@ fn awaiting(r: &Rig) -> SessionId {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     r.spawner.block_on(r.host.send(&app, &s, add)).unwrap();
     r.spawner.run();
@@ -335,6 +340,7 @@ fn a_session_with_a_call_still_open_names_only_that_one() {
         content: vec![Block::text("Add two headings.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     r.spawner.block_on(r.host.send(&app, &s, add)).unwrap();
     r.spawner.run();

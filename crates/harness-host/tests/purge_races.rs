@@ -226,6 +226,7 @@ fn start(store: Arc<Racy>, cfg: HostConfig) -> Rig {
         presets: Arc::new(MemoryPresets::default()),
         exec: None,
         notifier: None,
+        desktop: None,
     };
     Rig {
         host: Host::new(deps, cfg),
@@ -260,6 +261,7 @@ impl Rig {
             content: vec![Block::text(text)],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         self.block_on(self.host.send(&self.app, s, input)).unwrap();
     }

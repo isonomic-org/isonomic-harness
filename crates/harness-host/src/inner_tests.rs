@@ -75,6 +75,7 @@ fn a_failed_session_starts_no_tool() {
         content: vec![Block::text("What time is it?")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     // A call the loop asked for before the session failed is not run.
@@ -204,6 +205,7 @@ fn a_session_a_purge_refuses_leaves_no_skills_state() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     let turn = m.log(&s).into_iter().find_map(|e| e.turn).unwrap();
@@ -355,6 +357,7 @@ fn a_hang_with_no_request_open_fails_the_session_at_the_first_fire() {
         content: vec![Block::text("Hi")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, hi)).unwrap();
     m.run();

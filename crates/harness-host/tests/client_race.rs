@@ -116,6 +116,7 @@ fn answered_as_logged(n: usize) {
         web: Default::default(),
         exec: None,
         notifier: None,
+        desktop: None,
     };
     let host = Host::new(deps, memory_config());
     let _ = store.host.set(host.clone());
@@ -142,6 +143,7 @@ fn answered_as_logged(n: usize) {
         content: vec![Block::text("Add a heading.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     spawner.block_on(host.send(&app, &s, input)).unwrap();
     spawner.run();

@@ -89,6 +89,7 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
         kits: Vec::new(),
         results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         presets: Arc::new(harness_host::MemoryPresets::default()),
+        desktop: None,
     };
     let host = Host::new(deps, memory_config());
     let chat = Caller::app("chat", AppKind::FirstParty);
@@ -115,6 +116,7 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
         content,
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     let r = spawner.block_on(host.send(&chat, &s, input));
     (r, blobs.gets.load(SeqCst))

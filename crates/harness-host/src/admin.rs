@@ -94,15 +94,19 @@ impl Host {
             for m in &metas {
                 match me.load(&shell, &m.id).await {
                     Ok(_) => loaded += 1,
-                    Err(e) => lock(&me.state).audit.push(AuditRecord {
-                        session: m.id.clone(),
-                        app: m.app.clone(),
-                        seq: 0,
-                        at: me.now(),
-                        kind: "session.recover_failed".into(),
-                        call: None,
-                        detail: format!("{e:?}"),
-                    }),
+                    Err(e) => {
+                        // A watch the desktop runs for it is stopped all the same.
+                        me.unwatch_orphan(&m.id).await;
+                        lock(&me.state).audit.push(AuditRecord {
+                            session: m.id.clone(),
+                            app: m.app.clone(),
+                            seq: 0,
+                            at: me.now(),
+                            kind: "session.recover_failed".into(),
+                            call: None,
+                            detail: format!("{e:?}"),
+                        });
+                    }
                 }
             }
             Ok(loaded)

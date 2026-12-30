@@ -46,6 +46,7 @@ pub mod listener;
 pub mod screen;
 pub mod sink;
 pub mod transcript;
+pub mod watch;
 mod words;
 
 pub use error::{SenseError, SenseResult};

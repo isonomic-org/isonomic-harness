@@ -106,6 +106,7 @@ impl Rig {
             presets: Arc::new(MemoryPresets::default()),
             exec: None,
             notifier: None,
+            desktop: None,
         };
         let mut cfg = memory_config();
         cfg.watchdog_ms = 1_000_000;
@@ -139,6 +140,7 @@ impl Rig {
             content: vec![Block::text(t)],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         self.block_on(self.host.send(&self.app, s, input))
             .map(|_| ())

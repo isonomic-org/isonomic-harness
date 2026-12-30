@@ -42,6 +42,7 @@
     {"fixture": "documents-artifact", "reason": "scripted on version 1 of the built-in chat preset, as chat-basic is, which the harness no longer ships. The request replay checks its requests and the host's documents tests run the tool"},
     {"fixture": "senses-screen", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"},
     {"fixture": "senses-picture", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"},
-    {"fixture": "senses-picture-vision", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"}
+    {"fixture": "senses-picture-vision", "reason": "its session uses the computer kit, which no built-in preset uses, over a desktop a re-run does not have; the request replay checks its requests and the host's computer tests drive the same calls"},
+    {"fixture": "senses-glance", "reason": "its turns carry what a desktop showed, which a re-run does not have; the request replay checks its requests and the host's screen tests drive the same turns"}
   ]
 }

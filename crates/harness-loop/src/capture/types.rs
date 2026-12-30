@@ -84,6 +84,29 @@ pub enum CaptureInput {
     /// End every capture of the session as interrupted: the session is
     /// archived, or the engine stops.
     Interrupt,
+    /// A screen watch is paused until this time, or resumed with `None`.
+    /// Not an event: the pauses' sum goes in its `capture.end`.
+    Paused {
+        /// The capture.
+        capture: CaptureId,
+        /// The end of the pause.
+        until: Option<Millis>,
+    },
+    /// The desktop ended a screen watch: its `capture.end` is written. A
+    /// watch the loop stopped (at its limit) keeps the stop's reason.
+    Watched {
+        /// The capture.
+        capture: CaptureId,
+        /// Why it ended.
+        reason: CaptureStop,
+        /// The glances the desktop took.
+        glances: u32,
+        /// The time the desktop paused it, its own pauses (a locked
+        /// screen) included.
+        paused_ms: u64,
+        /// What failed, for `failed` and `revoked`.
+        error: Option<ErrorInfo>,
+    },
 }
 
 /// What a capture is doing.
@@ -130,6 +153,8 @@ pub struct CaptureInfo {
     pub sources: Vec<CaptureSource>,
     /// When it started.
     pub started_at: Millis,
+    /// When a screen watch's pause ends, while it is paused.
+    pub paused_until: Option<Millis>,
     /// How many `transcript` events it has.
     pub segments: u32,
     /// What it is doing.

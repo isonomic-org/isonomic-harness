@@ -13,6 +13,9 @@
 //! - The loop's overhead per step after 400 turns: at most 12 times that
 //!   after 50, so a long thread's steps do not cost its whole log.
 //!
+//! - The screen part of each of twelve sample windows on the Intel
+//!   profile: at most 1,200 bytes (`screen_context`).
+//!
 //! Each figure is the median of five runs. The report also prints, for
 //! each fixture, how many replies kept the prefix of the request before
 //! them and why the others did not; that part has no budget.
@@ -26,6 +29,7 @@ use std::time::Instant;
 
 mod overhead;
 mod prefix;
+mod screen;
 
 const TURNS: usize = 17;
 
@@ -57,6 +61,7 @@ fn host_run() -> (f64, usize, usize) {
             content: vec![Block::text(format!("Question {i}: what time is it?"))],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         m.block_on(m.host.send(&a, &s, input)).expect("send");
     }
@@ -218,6 +223,9 @@ pub fn run() -> Result<(), String> {
     let step = overhead::measure();
     ok &= step.linear();
     println!("\n{step}");
+    let (screen, fits) = screen::table();
+    ok &= fits;
+    println!("\n{screen}");
     println!("\n{}", prefix::table()?);
     if ok {
         Ok(())

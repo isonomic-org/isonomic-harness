@@ -11,6 +11,7 @@ mod batch;
 pub mod card;
 mod look;
 mod read;
+mod recall;
 mod said;
 pub(crate) mod text;
 

@@ -10,8 +10,10 @@
 mod act;
 mod bench;
 mod desk;
+mod samples;
 mod script;
 mod view;
+mod watch;
 
 pub use script::{hostile, Effect, Fault, Sent, Win};
 
@@ -67,7 +69,8 @@ impl ScriptedDesktop {
 
     /// An app on the person's never-read list.
     pub fn excluded(self, app: &str) -> Self {
-        self.with(|s| s.excluded.push(app.into()))
+        let entry = crate::watch::Exclusion::App(app.to_lowercase());
+        self.with(|s| s.excluded.push(entry))
     }
 
     /// A security prompt: takes no input.
@@ -215,9 +218,12 @@ impl ScriptedDesktop {
         }
     }
 
-    /// Let time pass.
+    /// Let time pass: held glances wake, pauses end, a due watch glance
+    /// is taken.
     pub fn advance(&self, ms: u64) {
-        self.lock().now += ms;
+        let mut s = self.lock();
+        s.now += ms;
+        watch::tick(&mut s);
     }
 
     /// The fake's time.

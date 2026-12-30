@@ -130,6 +130,7 @@ fn asks(m: &MemoryHost, a: &Caller, s: &SessionId, tool: &str, at: &str) -> bool
         content: vec![Block::text("Go.")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(a, s, input)).unwrap();
     pending(m, s).len() > before

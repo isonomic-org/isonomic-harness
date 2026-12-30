@@ -7,7 +7,9 @@
 use super::script::{Effect, Scene, Win};
 use super::ScriptedDesktop;
 use crate::screen::contract::{Bench, KEYS, NOTES};
-use crate::screen::{AppRef, Clip, Desktop, ScreenAction};
+use crate::screen::{AppRef, Clip, Desktop, Recognised, ScreenAction};
+use crate::watch::contract::WatchBench;
+use crate::watch::WatchEvent;
 use harness_core::SessionId;
 
 const SHOPPING: &[&str] = &[
@@ -71,5 +73,57 @@ impl Bench for ScriptedDesktop {
 
     fn calls(&self) -> usize {
         ScriptedDesktop::calls(self, "*")
+    }
+}
+
+impl WatchBench for ScriptedDesktop {
+    fn show(&self, title: &str, lines: &[&str]) {
+        let notes = AppRef {
+            id: NOTES.into(),
+            name: "Notes".into(),
+        };
+        ScriptedDesktop::show(self, notes, title, lines);
+    }
+
+    fn emit_focus(&self) {
+        let window = self.lock().front.clone();
+        let at = self.now_ms();
+        self.emit(WatchEvent::Focus { window, at });
+    }
+
+    fn emit_text(&self) {
+        let window = self.lock().front.clone();
+        let at = self.now_ms();
+        self.emit(WatchEvent::Text { window, at });
+    }
+
+    fn advance(&self, ms: u64) {
+        ScriptedDesktop::advance(self, ms);
+    }
+
+    fn glances(&self) -> u32 {
+        ScriptedDesktop::glances(self)
+    }
+
+    fn ring_len(&self, s: &SessionId) -> usize {
+        ScriptedDesktop::ring_len(self, s)
+    }
+
+    fn set_restart(&self) {
+        ScriptedDesktop::set_restart(self);
+    }
+
+    fn break_indicator(&self) {
+        ScriptedDesktop::break_indicator(self);
+    }
+
+    fn mark(&self, label: &str) {
+        ScriptedDesktop::mark(self, label);
+        let mut s = self.lock();
+        let front = s.front.clone();
+        if let Some(h) = s.wins.iter_mut().find(|h| h.win.app.id == front) {
+            let text = "Plain words".to_owned();
+            h.win.no_tree = Some(vec![Recognised { text, x: 10, y: 10 }]);
+        }
     }
 }

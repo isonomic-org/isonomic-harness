@@ -167,9 +167,10 @@ pub struct MemorySettings {
 
 /// What the preset's sessions may record (`docs/captures.md`): nothing by
 /// default.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaptureSettings {
-    /// `[capture] kinds`: `dictation`, `voice_input`, `meeting`.
+    /// `[capture] kinds`: `dictation`, `voice_input`, `meeting`,
+    /// `screen_watch`.
     pub kinds: Vec<harness_core::capture::CaptureKind>,
     /// `[capture] roles`: the speech models to use, best first; the first
     /// one the machine has is taken.
@@ -177,7 +178,24 @@ pub struct CaptureSettings {
     /// `[capture] max_ms`: a shorter longest time than the kind's own
     /// (`harness_policy::capture::longest`).
     pub max_ms: Option<u64>,
+    /// `[capture] screen_watch_max`: the longest screen watch, in seconds,
+    /// from 60 to [`SCREEN_WATCH_MAX_S`].
+    pub screen_watch_max: u32,
 }
+
+impl Default for CaptureSettings {
+    fn default() -> Self {
+        CaptureSettings {
+            kinds: Vec::new(),
+            roles: Vec::new(),
+            max_ms: None,
+            screen_watch_max: SCREEN_WATCH_MAX_S,
+        }
+    }
+}
+
+/// The longest screen watch, in seconds: twelve hours.
+pub const SCREEN_WATCH_MAX_S: u32 = 43_200;
 
 /// The policy profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,6 +241,8 @@ pub struct ContextSettings {
     pub instructions: bool,
     /// The names an instruction file may have, in order of preference.
     pub instruction_names: Vec<String>,
+    /// When the screen goes in the context. Key `[context] screen`.
+    pub screen: harness_core::screen::ScreenMode,
 }
 
 /// The instruction file names when a preset names none.

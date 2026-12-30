@@ -195,6 +195,12 @@ pub struct CaptureEnd {
     /// What broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ErrorInfo>,
+    /// A screen watch's glances (revision 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glances: Option<u32>,
+    /// A screen watch's pauses, added up (revision 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_ms: Option<u64>,
 }
 
 /// An app on the person's computer.

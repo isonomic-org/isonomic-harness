@@ -29,6 +29,7 @@ pub const AUDIT_KINDS: &[&str] = &[
     "secrets.withheld",
     "capture.start",
     "capture.end",
+    "screen.context",
     "session.rewind",
     "tool.result.late",
 ];

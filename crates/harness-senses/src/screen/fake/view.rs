@@ -8,6 +8,7 @@ use super::script::{Fault, Held, Scene, Snap};
 use crate::screen::geometry::reading_order;
 use crate::screen::lines::{format_line, parse_line, Line};
 use crate::screen::{AppRef, Permit, ScreenView, ViewSource};
+use crate::watch::{is_excluded, Overlay};
 use crate::{SenseError, SenseResult};
 use harness_core::kits::computer_errors::{
     EXCLUDED_APP, NO_APP, PRIVATE_WINDOW, PROTECTED_APP, STALE_REF,
@@ -93,6 +94,10 @@ pub(crate) fn need(s: &Scene, need: Need) -> SenseResult<()> {
     };
     match permit {
         Permit::Granted => Ok(()),
+        Permit::Restart => Err(refuse(
+            SENSES_NOT_PERMITTED,
+            format!("{name} was allowed. Restart the screen helper for it to take effect."),
+        )),
         _ => Err(refuse(
             SENSES_NOT_PERMITTED,
             format!("{name} is not allowed for the screen helper."),
@@ -107,7 +112,8 @@ pub(crate) fn win<'a>(s: &'a Scene, app: &str) -> Option<&'a Held> {
 
 /// The excluded, protected and private refusals for reading `app`.
 pub(crate) fn readable(s: &Scene, h: &Held) -> SenseResult<()> {
-    if excluded(s, &h.win.app.id) && !s.has(Fault::ReadsExcluded) {
+    let by_title = is_excluded(&h.win.app.id, &h.win.title, false, &s.excluded);
+    if by_title && !s.has(Fault::ReadsExcluded) {
         return Err(refuse(
             EXCLUDED_APP,
             format!("{} is on the never-read list.", h.win.app.name),
@@ -123,9 +129,7 @@ pub(crate) fn readable(s: &Scene, h: &Held) -> SenseResult<()> {
 }
 
 pub(crate) fn excluded(s: &Scene, id: &str) -> bool {
-    let lower = id.to_ascii_lowercase();
-    crate::screen::lists::listed(crate::screen::lists::EXCLUDED_BY_DEFAULT, id)
-        || s.excluded.iter().any(|e| e.to_ascii_lowercase() == lower)
+    is_excluded(id, "", false, &s.excluded)
 }
 
 pub(crate) fn protected(s: &Scene, id: &str) -> SenseResult<()> {
@@ -188,8 +192,22 @@ pub(crate) fn read_now(
     let h = win(s, app).cloned().expect("a running window");
     let mut refs = Vec::new();
     let mut lines = Vec::new();
+    let mut overlay = Overlay::NotTaken;
     let source = match (&h.win.no_tree, recording) {
         (Some(boxes), true) => {
+            let mut boxes = boxes.clone();
+            overlay = match (&s.watch.overlay_fails, &s.watch.mark) {
+                (Some(why), mark) => {
+                    boxes.extend(mark.iter().map(|m| crate::screen::Recognised {
+                        text: m.clone(),
+                        x: 0,
+                        y: 0,
+                    }));
+                    Overlay::NotExcluded(why.clone())
+                }
+                (None, _) => Overlay::Excluded,
+            };
+            let boxes = &boxes;
             for (n, i) in reading_order(boxes, 8).into_iter().enumerate() {
                 let r = format!("o{}", n + 1);
                 let name = Some(boxes[i].text.clone());
@@ -250,5 +268,6 @@ pub(crate) fn read_now(
         partial: false,
         skipped,
         size: h.win.size,
+        overlay,
     }
 }

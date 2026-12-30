@@ -201,10 +201,10 @@ async fn answer(
         Some(l) if l.is_empty() => body.push("(no text found in the picture)".into()),
         Some(l) => body.extend(l.iter().cloned()),
     }
-    let mut whole = screen_text(&body.join("\n"));
+    let (mut whole, mut hidden) = screen_text(&body.join("\n"));
     if whole.len() > cx.result_cap.unwrap_or(8_192) {
         body.insert(1, "(more text: use region)".into());
-        whole = screen_text(&body.join("\n"));
+        (whole, hidden) = screen_text(&body.join("\n"));
     }
     let (text, _) = fitted(core, cx, whole).await;
     let attachment = Attachment {
@@ -225,6 +225,7 @@ async fn answer(
         ("lines", n_of(lines.as_ref())),
     ];
     own.extend(from.map(|(k, _)| ("region_of", Value::from(format!("p{k}")))));
+    own.extend(safety_keys(hidden, &pic.overlay));
     let mut done = ToolDone::ok(text);
     done.content.push(Block::Attachment(attachment));
     with_meta(
@@ -244,7 +245,7 @@ fn attached_text(pic: &Picture) -> String {
         .collect();
     match boxes.is_empty() {
         true => String::new(),
-        false => screen_text(&boxes.join("\n")),
+        false => screen_text(&boxes.join("\n")).0,
     }
 }
 

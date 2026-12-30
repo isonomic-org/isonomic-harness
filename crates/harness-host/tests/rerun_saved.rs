@@ -68,6 +68,7 @@ fn run_and_rerun(m: &MemoryHost, say: &str) -> Vec<SessionEvent> {
         content: vec![Block::text(say)],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, input)).unwrap();
     for _ in 0..60 {

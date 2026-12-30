@@ -116,6 +116,14 @@ impl Inner {
                 let detail = format!("{op} {} revision {} ({scope})", r.id, r.revision);
                 st.audit.push(audit("memory", None, detail));
             }
+            // The size of a turn's screen part; never its text, title or app.
+            Event::System(s) if s.origin == SystemOrigin::Context => {
+                let screen = s.context.as_ref().and_then(|c| c.screen.as_ref());
+                if let Some(note) = screen {
+                    let detail = format!("{} bytes", note.bytes);
+                    st.audit.push(audit("screen.context", None, detail));
+                }
+            }
             Event::CaptureStart(c) => {
                 let detail = format!("{:?} from {:?}", c.kind, c.sources).to_lowercase();
                 st.audit.push(audit("capture.start", None, detail));
@@ -198,6 +206,11 @@ impl Inner {
                 .chain(st.wakes.keys().cloned())
                 .collect()
         };
+        // A held glance goes after 120 s even when no input uses it.
+        if let Some(screen) = &self.screen {
+            screen.expire(now);
+            self.retry_orphans();
+        }
         for s in &slots {
             self.tick_captures(s);
             if s.failed.load(SeqCst) || !lock(&s.lp).running() {

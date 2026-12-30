@@ -140,6 +140,8 @@ pub enum HostError {
     /// A turn is running and the call needs the session idle, or as many
     /// messages wait for it as may.
     Busy,
+    /// A sense failed: its code (`senses.unavailable`, ...) and message.
+    Sense(String, String),
     /// A compaction was asked for and there is nothing to gain.
     NothingToCompact,
 }
@@ -309,6 +311,22 @@ pub struct Input {
     /// For a message that holds a component action: the token the window
     /// minted when the person acted (`MemoryHost::component_action`).
     pub user_action: Option<UserActionToken>,
+    /// The person asked to include their screen. Honoured only from the
+    /// session's own first-party app or the shell (`docs/kits-senses.md`).
+    pub screen: bool,
+}
+
+/// What a prepared glance will add, for the quick-ask panel.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GlancePreview {
+    /// The next flagged input will carry it.
+    pub included: bool,
+    /// The app's name.
+    pub app: String,
+    /// The window's title; empty for an excluded app.
+    pub window: String,
+    /// When not included: a skip reason or a failure code.
+    pub reason: Option<String>,
 }
 
 /// `send`'s answer.

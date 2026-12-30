@@ -89,6 +89,7 @@ fn send(
         content,
         client_ref: None,
         user_action: token,
+        screen: false,
     };
     m.block_on(m.host.send(c, s, input))
 }
@@ -248,6 +249,7 @@ fn of_two_actions_sent_at_once_one_is_taken() {
             ],
             client_ref: None,
             user_action: Some(b.token()),
+            screen: false,
         }
     };
     b.m.model.text("Noted.");

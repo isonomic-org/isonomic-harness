@@ -27,7 +27,10 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 
 mod listening;
+mod watch;
+
 use listening::{listening, Reply};
+pub(crate) use watch::Gate;
 
 /// How long a start waits to learn what has the keyboard.
 const FOCUS_AT_START_MS: u64 = 2_000;
@@ -126,19 +129,29 @@ fn heard_from(source: &CaptureSource) -> Option<Source> {
 }
 
 /// The app's own permission for each of `scopes` stands, without asking.
-fn granted(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> bool {
+pub(crate) fn granted(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> bool {
     let Some(grants) = &inner.deps.grants else {
         return false;
     };
     let Some(effect) = access::grant_effect(Some(kind), &[]) else {
         return false;
     };
-    let scope = access::Scope {
+    grants.check(&slot.app, &slot.id, &effect, &scope_of(kind, id)) == access::GrantAnswer::Allow
+}
+
+/// How often the app's grant on the scope was revoked, as the engine
+/// counts; 0 with no grants.
+pub(crate) fn revokes(inner: &Inner, slot: &Slot, kind: &ScopeKind, id: &str) -> u64 {
+    let grants = inner.deps.grants.as_ref();
+    grants.map_or(0, |g| g.revoked(&slot.app, &scope_of(kind, id)))
+}
+
+fn scope_of(kind: &ScopeKind, id: &str) -> access::Scope {
+    access::Scope {
         kind: kind.clone(),
         id: id.into(),
         label: id.into(),
-    };
-    grants.check(&slot.app, &slot.id, &effect, &scope) == access::GrantAnswer::Allow
+    }
 }
 
 impl Inner {
@@ -168,6 +181,9 @@ impl Inner {
         spec: CaptureSpec,
         token: Option<UserActionToken>,
     ) -> Result<CaptureId, HostError> {
+        if spec.kind == CaptureKind::ScreenWatch {
+            return self.start_watch(caller, slot, spec, token).await;
+        }
         let senses = self.senses.as_ref();
         let senses = senses.ok_or_else(|| failed(unavailable("Recording is not available.")))?;
         let spec = checked(spec)?;
@@ -277,6 +293,9 @@ impl Inner {
         cancel: bool,
         focus: bool,
     ) {
+        if self.let_go_watch(slot, &capture, cancel) {
+            return;
+        }
         if cancel {
             // The task drops the stream, which cancels the capture.
             if let Some(token) = lock(&slot.captures).remove(&capture) {
@@ -382,7 +401,8 @@ impl Inner {
     }
 
     fn may_go_on(&self, slot: &Slot, c: &CaptureInfo) -> bool {
-        needs(&c.kind, &c.sources).all(|(kind, id)| granted(self, slot, &kind, id))
+        let screen = c.kind != CaptureKind::ScreenWatch || self.watch_stands(slot);
+        screen && needs(&c.kind, &c.sources).all(|(kind, id)| granted(self, slot, &kind, id))
     }
 
     /// End every capture of the session: it is archived, or the engine

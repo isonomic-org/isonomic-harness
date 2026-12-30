@@ -35,6 +35,7 @@ fn says(text: &str) -> Input {
         content: vec![Block::text(text)],
         client_ref: None,
         user_action: None,
+        screen: false,
     }
 }
 
@@ -162,6 +163,7 @@ fn a_kit_hears_what_the_web_kit_hears_and_nothing_else() {
         ],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(&a, &s, first)).unwrap();
 

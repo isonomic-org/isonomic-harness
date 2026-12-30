@@ -95,7 +95,7 @@ impl Bed {
             session: self.session.clone(),
             app: AppId::new("chat"),
             call: CallId::new(format!("call_{}", self.calls.get())),
-            now: 0,
+            now: self.desk.now_ms(),
             child: None,
             result_cap: self.cap.get(),
             turn: None,

@@ -329,6 +329,9 @@ impl Inner {
             g.forget(sessions);
         }
         self.drop_in_kits(sessions);
+        if let Some(screen) = &self.screen {
+            screen.forget(sessions);
+        }
     }
 }
 

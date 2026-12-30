@@ -103,6 +103,7 @@ impl Rig {
             notifier: None,
             kits: Vec::new(),
             results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
+            desktop: None,
         };
         let mut cfg = memory_config();
         cfg.profile = Some(Profile::Standard);
@@ -132,6 +133,7 @@ impl Rig {
             content: vec![Block::text(text)],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         self.spawner
             .block_on(self.host.send(caller, s, input))
@@ -222,6 +224,7 @@ fn the_memory_host_withholds_skill_save_per_app() {
             content: vec![Block::text("Hi")],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         m.block_on(m.host.send(&a, &s, input)).unwrap();
         let reqs = m.model.requests.lock().unwrap();

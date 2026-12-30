@@ -527,6 +527,7 @@ dependencies = [
  "harness-loop",
  "harness-memory",
  "harness-preset",
+ "harness-senses",
  "harness-testkit",
  "harness-toolkit",
  "harness-tools",

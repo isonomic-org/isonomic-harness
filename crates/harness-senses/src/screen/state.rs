@@ -43,6 +43,8 @@ pub(crate) struct Desk {
     pub actions: u32,
     pub latched: bool,
     pub kept: HashMap<CallId, Vec<ScreenTarget>>,
+    /// Points shown in this turn.
+    pub points: u32,
 }
 
 impl Default for Desk {
@@ -58,6 +60,7 @@ impl Default for Desk {
             actions: 0,
             latched: false,
             kept: HashMap::new(),
+            points: 0,
         }
     }
 }

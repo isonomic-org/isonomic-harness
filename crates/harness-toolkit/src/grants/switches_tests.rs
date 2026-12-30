@@ -150,3 +150,18 @@ impl SwitchBench for AllowsApps {
 fn a_service_that_allows_an_app_after_an_answer_fails() {
     run(|| AllowsApps(MemoryGrants::default(), Mutex::default()));
 }
+
+#[test]
+fn turning_a_switch_off_counts_a_revoke_that_turning_it_on_keeps() {
+    let g = MemoryGrants::default();
+    let app = AppId::from("chat");
+    let own = AppKindHint::FirstParty;
+    let screen = switch_grants(&app, &Switch::Screen).remove(0).scope;
+    assert_eq!(g.revoked(&app, &screen), 0);
+    g.set_switch(&app, &Switch::Screen, true, own).unwrap();
+    assert_eq!(g.revoked(&app, &screen), 0, "nothing stood to revoke");
+    g.set_switch(&app, &Switch::Screen, false, own).unwrap();
+    g.set_switch(&app, &Switch::Screen, true, own).unwrap();
+    assert_eq!(g.revoked(&app, &screen), 1);
+    assert_eq!(g.revoked(&AppId::from("notes"), &screen), 0);
+}

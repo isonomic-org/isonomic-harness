@@ -11,7 +11,7 @@ use crate::screen::kit::Core;
 use crate::screen::lines::{escape, format_line, is_ref, parse_view, Caps, Line};
 use crate::screen::{AppWindows, Clip, Permit, WaitAsk, WindowPlace};
 use harness_core::access::{Access, PreviewItem};
-use harness_core::kits::computer_errors::{NO_APP, STALE_REF, TOO_LONG};
+use harness_core::kits::computer_errors::{STALE_REF, TOO_MANY};
 use harness_core::senses::errors::SENSES_NOT_PERMITTED;
 use harness_core::Value;
 use harness_tools::{ToolCtx, ToolDone};
@@ -52,6 +52,9 @@ pub(super) fn access(name: &str, input: &Value) -> Access {
     screen_access(preview)
 }
 
+/// The most points one turn shows.
+const POINTS_PER_TURN: u32 = 10;
+
 /// Either result as the call's result.
 fn either(r: Answer<ToolDone>) -> ToolDone {
     r.unwrap_or_else(|e| *e)
@@ -75,7 +78,7 @@ async fn read(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
         if !(1..=10).contains(&ago) {
             return Err(bad("ago must be from 1 to 10 (minutes).").into());
         }
-        return recall(core, cx, app.as_deref(), needle.as_deref(), ago as u32).await;
+        return super::recall::recall(core, cx, app.as_deref(), needle.as_deref(), ago as u8).await;
     }
     let id = match app {
         Some(a) => Some(named(core, cx, &a, false).await?.app.id),
@@ -132,12 +135,13 @@ async fn read(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
         }
         false => view_body(&view, &lines, needle.as_deref(), caps, recording),
     };
-    let (out, cut) = fitted(core, cx, screen_text(&body)).await;
+    let (body, hidden) = screen_text(&body);
+    let (out, cut) = fitted(core, cx, body).await;
     let source = match view.source {
         crate::screen::ViewSource::Tree => "tree",
         crate::screen::ViewSource::Recognised => "recognised",
     };
-    let own = vec![
+    let mut own = vec![
         ("source", Value::from(source)),
         ("state", Value::from(view.state)),
         ("elements", n(lines.len())),
@@ -146,53 +150,11 @@ async fn read(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
         ("truncated", Value::from(cut)),
         ("dropped", n(dropped)),
     ];
+    own.extend(safety_keys(hidden, &view.overlay));
     Ok(with_meta(
         ToolDone::ok(out),
         meta(core, "screen", at, true, own),
     ))
-}
-
-/// `ago`: the glance a watch kept, with no ref anyone can use.
-async fn recall(
-    core: &Core,
-    cx: &ToolCtx,
-    app: Option<&str>,
-    needle: Option<&str>,
-    ago: u32,
-) -> Answer<ToolDone> {
-    let g = core.desktop.recall(&cx.session, ago).await.map_err(fail)?;
-    if let Some(a) = app {
-        let a = a.trim();
-        if !g.app.name.eq_ignore_ascii_case(a) && !g.app.id.eq_ignore_ascii_case(a) {
-            let m = format!("Nothing is kept for {} from then.", cut_name(a));
-            return Err(ToolDone::error(NO_APP, &m).into());
-        }
-    }
-    let (mut lines, _) = parse_view(&g.text);
-    lines.iter_mut().for_each(|l| l.r#ref = None);
-    let mut out = vec![format!(
-        "{}: \"{}\" (as it was {ago} minutes ago; refs cannot be used)",
-        escape(&g.app.name),
-        cut_name(&g.window)
-    )];
-    let picked: Vec<&Line> = match needle {
-        Some(f) => crate::screen::lines::find(&lines, f)
-            .into_iter()
-            .map(|i| &lines[i])
-            .collect(),
-        None => lines.iter().collect(),
-    };
-    let cap = Caps::of(cx.result_cap).lines;
-    out.extend(picked.iter().take(cap).map(|l| format_line(l)));
-    let (text, _) = fitted(core, cx, screen_text(&out.join("\n"))).await;
-    let m = meta(
-        core,
-        "screen",
-        Some((&g.app, &g.window)),
-        true,
-        vec![("ago", Value::from(u64::from(ago)))],
-    );
-    Ok(with_meta(ToolDone::ok(text), m))
 }
 
 pub(super) async fn screen_apps(core: &Core, input: &Value, cx: &ToolCtx) -> ToolDone {
@@ -205,6 +167,7 @@ fn permission_line(core: &Core) -> String {
         Permit::Granted => "yes",
         Permit::Denied => "no",
         Permit::Unknown => "unknown",
+        Permit::Restart => "restart",
     };
     let (a, r, e) = (
         w(st.accessibility),
@@ -288,14 +251,14 @@ async fn apps(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
         lines.push(format!("({} more apps)", list.len() - 20));
     }
     let body = format!("{}\n{perms}", lines.join("\n"));
-    let whole = screen_text(&body);
+    let whole = screen_text(&body).0;
     let text = match whole.len() > cx.result_cap.unwrap_or(8_192) {
         false => whole,
         true => {
             fitted(
                 core,
                 cx,
-                screen_text(&format!("{perms}\n{}", lines.join("\n"))),
+                screen_text(&format!("{perms}\n{}", lines.join("\n"))).0,
             )
             .await
             .0
@@ -380,7 +343,7 @@ async fn wait(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
             own.push(("state", Value::from(view.state)));
             core.desks
                 .with(&cx.session, |d| d.keep(view.clone(), lines.clone()));
-            let body = screen_text(&hits.join("\n"));
+            let body = screen_text(&hits.join("\n")).0;
             let text = format!("Found after {}:\n{body}", secs(w.after_ms, true));
             let m = meta(core, "screen", Some((&view.app, &view.window)), true, own);
             return Ok(with_meta(ToolDone::ok(text), m));
@@ -414,11 +377,12 @@ async fn point(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
         return Err(bad("ref looks like e7.").into());
     }
     let label = text(input, "label")?.filter(|l| !l.is_empty());
-    if label.as_ref().is_some_and(|l| l.chars().count() > 80) {
-        return no(ToolDone::error(
-            TOO_LONG,
-            "A label is at most 80 characters.",
-        ));
+    let label = label
+        .map(|l| crate::watch::point_label(&l))
+        .transpose()
+        .map_err(fail)?;
+    if core.desks.with(&cx.session, |d| d.points) >= POINTS_PER_TURN {
+        return no(ToolDone::error(TOO_MANY, "At most 10 points in one turn."));
     }
     let stale = || ToolDone::error(STALE_REF, "Read the window again: it changed.");
     let found = core.desks.with(&cx.session, |d| {
@@ -436,6 +400,7 @@ async fn point(core: &Core, input: &Value, cx: &ToolCtx) -> Answer<ToolDone> {
     });
     let (state, element, app, window) = found.ok_or_else(stale)?;
     let shown = label.unwrap_or_else(|| element.clone());
+    core.desks.with(&cx.session, |d| d.points += 1);
     let p = core
         .desktop
         .point(&cx.session, state, &r, &shown)
@@ -465,11 +430,11 @@ pub(super) async fn clipboard_read(core: &Core, cx: &ToolCtx) -> ToolDone {
         Clip::Text(t) => {
             let count = t.chars().count();
             let body = format!("Clipboard (text, {count} characters):\n{t}");
-            let (text, _) = fitted(core, cx, screen_text(&body)).await;
-            with_meta(
-                ToolDone::ok(text),
-                meta(core, "screen", None, true, vec![("characters", n(count))]),
-            )
+            let (body, hidden) = screen_text(&body);
+            let (text, _) = fitted(core, cx, body).await;
+            let mut own = vec![("characters", n(count))];
+            own.extend(safety_keys(hidden, &crate::watch::Overlay::NotTaken));
+            with_meta(ToolDone::ok(text), meta(core, "screen", None, true, own))
         }
         Clip::Other(kinds) => {
             let text = match kinds.is_empty() {

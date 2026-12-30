@@ -7,6 +7,7 @@
 use super::state::Desks;
 use super::tools::ScreenTool;
 use super::{Desktop, Front, Permit};
+use crate::watch::RecallGate;
 use crate::SenseResult;
 use harness_core::future::BoxFuture;
 use harness_core::kits::computer_errors::INTERRUPTED;
@@ -16,7 +17,7 @@ use harness_tools::{Kit, ResultStore, Tool};
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Engine settings of the computer kit. Not preset keys: a kit is opened
 /// without a preset.
@@ -49,6 +50,20 @@ pub(crate) struct Core {
     pub results: Arc<dyn ResultStore>,
     pub settings: ComputerSettings,
     pub desks: Desks,
+    /// Who says whether a session's ring may be read; with none, the
+    /// desktop alone does.
+    pub gate: Mutex<Option<Arc<dyn RecallGate>>>,
+}
+
+impl Core {
+    /// Whether `screen_read {ago}` may read the session's ring.
+    pub(crate) async fn may_recall(&self, s: &SessionId) -> bool {
+        let gate = self.gate.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        match gate {
+            None => true,
+            Some(gate) => gate.allows(s).await,
+        }
+    }
 }
 
 /// The computer kit: nine tools over one `Desktop`.
@@ -69,11 +84,23 @@ impl ComputerKit {
             results,
             settings,
             desks: Desks::default(),
+            gate: Mutex::default(),
         };
         Arc::new(ComputerKit {
             core: Arc::new(core),
             revision: AtomicU64::new(0),
         })
+    }
+
+    /// The desktop the kit's tools use.
+    pub fn desktop(&self) -> &Arc<dyn Desktop> {
+        &self.core.desktop
+    }
+
+    /// From now on `screen_read {ago}` reads a session's ring only when
+    /// `gate` allows it: the host that starts the watches sets it.
+    pub fn gate_recall(&self, gate: Arc<dyn RecallGate>) {
+        *self.core.gate.lock().unwrap_or_else(|e| e.into_inner()) = Some(gate);
     }
 
     /// The helper reported a permission change, started or died: the next
@@ -211,6 +238,7 @@ impl Kit for ComputerKit {
     fn heard(&self, session: &SessionId, _content: &[Block]) {
         self.core.desks.with(session, |d| {
             d.actions = 0;
+            d.points = 0;
             d.latched = false;
             d.last_acted = None;
         });

@@ -109,6 +109,7 @@ impl Bench {
             content: vec![Block::text(text)],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         self.m
             .block_on(self.m.host.send(&self.a, s, input))

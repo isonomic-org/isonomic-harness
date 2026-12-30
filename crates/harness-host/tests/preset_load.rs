@@ -48,6 +48,7 @@ fn f6_session_loads_without_its_preset() {
         content: vec![Block::text("Still there?")],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     second.block_on(second.host.send(&app, &s, input)).unwrap();
     let requests = second.model.requests.lock().unwrap();

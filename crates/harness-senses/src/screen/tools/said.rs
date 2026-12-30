@@ -120,5 +120,5 @@ pub(super) async fn view_part(
                 .to_owned()
         }
     };
-    fitted(core, cx, screen_text(&body)).await.0
+    fitted(core, cx, screen_text(&body).0).await.0
 }

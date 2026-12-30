@@ -28,6 +28,11 @@ pub(crate) fn from_event(flags: &mut Flags, event: &Event) {
     if let Event::System(s) = event {
         // A notice that quotes outside content (revision 10).
         flags.untrusted |= s.untrusted;
+        // The screen part: private, and from outside.
+        if s.context.as_ref().is_some_and(|c| c.screen.is_some()) {
+            flags.private = true;
+            flags.untrusted = true;
+        }
         for e in s.context.iter().flat_map(|c| &c.instructions) {
             flags.private |= e.shown > 0;
             flags.untrusted |= e.untrusted();

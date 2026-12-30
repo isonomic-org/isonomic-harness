@@ -59,14 +59,36 @@ impl Session {
     /// The turn's context record: the context link's text, and the memory
     /// the host placed. Nothing when both are empty and memory has no
     /// policy for the session.
-    pub(crate) fn emit_context(&mut self, context: Option<RequestContext>, memory: Option<Placed>) {
+    pub(crate) fn emit_context(
+        &mut self,
+        mut context: Option<RequestContext>,
+        memory: Option<Placed>,
+    ) {
+        if let Some(c) = context.as_mut() {
+            let keep = self.cfg.preset.compaction.keep_turns;
+            let now = self.turn.as_ref().map(|t| &t.id);
+            crate::screen::settle(c, &self.events, now, keep, self.compact_mark);
+        }
         let linked = context
             .as_ref()
             .and_then(|c| context_text(&self.cfg.preset.context, c));
-        let (mut text, kept) = match linked {
+        let (mut text, mut kept) = match linked {
             Some((text, kept)) => (text, Some(kept)),
-            None => (String::new(), None),
+            None => (
+                String::new(),
+                context.as_ref().and_then(crate::screen::kept),
+            ),
         };
+        // The screen part follows the link's line, or stands alone.
+        if let Some(part) = context.as_ref().and_then(crate::screen::text) {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(part);
+        }
+        if let Some(k) = kept.as_mut() {
+            crate::screen::blank(k);
+        }
         // A session no one can be asked in says so after the date. Only
         // sessions whose start records the revision-4 fields: a log written
         // before them is written again as it was.
@@ -114,14 +136,7 @@ impl Session {
             (kept, true) => kept,
             (kept, false) => Some(RequestContext {
                 instructions: entries,
-                ..kept.unwrap_or_else(|| RequestContext {
-                    date: String::new(),
-                    time_zone: String::new(),
-                    language: String::new(),
-                    location: None,
-                    folders: Vec::new(),
-                    instructions: Vec::new(),
-                })
+                ..kept.unwrap_or_default()
             }),
         };
         if text.is_empty() && refs.is_empty() && policy.is_none() && kept.is_none() {

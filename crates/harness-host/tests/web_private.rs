@@ -152,6 +152,7 @@ fn what_private_results_showed_is_learned_again_on_load() {
             content: vec![Block::text("Send it.")],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         after.block_on(after.host.send(&app, &s, input)).unwrap();
         let last = after.log(&s).into_iter().rev().find_map(|e| match e.event {

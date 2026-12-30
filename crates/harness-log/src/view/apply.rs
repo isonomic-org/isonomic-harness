@@ -39,19 +39,14 @@ impl HistoryView {
             }
         }
         self.last = Some((event.session.clone(), event.seq));
-        match &event.event {
-            Event::SessionStart(s) => {
-                self.framed = s.outside_frame;
-                self.live.set_frame(s.outside_frame);
-                // A request built from the log alone (a summary or title
-                // step) reads the framing from it.
-                self.log.push(event.clone());
-            }
-            Event::TurnStart(t) => {
-                self.captured |= crate::history::outside::is_capture(&t.cause);
-            }
-            _ => {}
+        if let Event::SessionStart(s) = &event.event {
+            self.framed = s.outside_frame;
+            self.live.set_frame(s.outside_frame);
+            // A request built from the log alone (a summary or title
+            // step) reads the framing from it.
+            self.log.push(event.clone());
         }
+        self.outside.see(&event.event);
         self.track_session(event);
         self.count_overflow(event);
         if !read_by_history(&event.event) {

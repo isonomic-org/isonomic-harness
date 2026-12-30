@@ -32,6 +32,7 @@ fn run(context: u64, model: Option<&str>) -> (usize, u64) {
             content: vec![Block::text(format!("Question {i}. {long}"))],
             client_ref: None,
             user_action: None,
+            screen: false,
         };
         m.block_on(m.host.send(&a, &s, input)).unwrap();
     }

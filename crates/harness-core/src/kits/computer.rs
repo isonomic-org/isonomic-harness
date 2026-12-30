@@ -204,6 +204,10 @@ pub mod computer_errors {
     pub const MIXED_APPS: &str = "computer.mixed_apps";
     /// The clipboard entry is marked concealed or transient.
     pub const SECRET_CLIP: &str = "computer.secret_clip";
+    /// A screen watch kept nothing near the time asked for.
+    pub const NO_GLANCE: &str = "computer.no_glance";
+    /// The person's list of apps never read is full.
+    pub const EXCLUSIONS_FULL: &str = "computer.exclusions_full";
     /// Every code above.
     pub const ALL: &[&str] = &[
         NO_APP,
@@ -227,6 +231,8 @@ pub mod computer_errors {
         INTERRUPTED,
         MIXED_APPS,
         SECRET_CLIP,
+        NO_GLANCE,
+        EXCLUSIONS_FULL,
     ];
 }
 

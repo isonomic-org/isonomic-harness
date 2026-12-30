@@ -130,6 +130,7 @@ pub struct CaptureFile {
     pub kinds: Vec<String>,
     pub roles: Option<Vec<String>>,
     pub max_ms: Option<i64>,
+    pub screen_watch_max: Option<i64>,
 }
 
 /// `[display]`.
@@ -226,6 +227,7 @@ pub struct ContextFile {
     pub location: String,
     pub instructions: bool,
     pub instruction_names: Option<Vec<String>>,
+    pub screen: String,
 }
 
 impl Default for ContextFile {
@@ -237,6 +239,7 @@ impl Default for ContextFile {
             location: "opt_in".into(),
             instructions: false,
             instruction_names: None,
+            screen: "off".into(),
         }
     }
 }
@@ -287,4 +290,23 @@ impl Default for CompactionFile {
 pub struct WakeFile {
     pub on: String,
     pub spec: String,
+}
+
+/// An unknown table's error names the keys it holds, as dotted paths, so
+/// the person sees `senses.stealth` and not only `senses`.
+pub(crate) fn named_keys(text: &str, message: &str) -> String {
+    let name = message
+        .strip_prefix("unknown field `")
+        .and_then(|m| m.split('`').next());
+    let table = name.and_then(|n| {
+        let doc: toml::Table = toml::from_str(text).ok()?;
+        Some((n, doc.get(n)?.as_table()?.clone()))
+    });
+    match table {
+        Some((n, t)) if !t.is_empty() => {
+            let keys: Vec<String> = t.keys().map(|k| format!("{n}.{k}")).collect();
+            format!("{message}; it holds {}", keys.join(", "))
+        }
+        _ => message.to_owned(),
+    }
 }

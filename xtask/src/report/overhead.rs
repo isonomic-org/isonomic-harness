@@ -130,12 +130,12 @@ pub fn loop_run(turns: usize) -> (f64, usize, usize) {
     };
     for i in 0..turns {
         let ctx = RequestContext {
-            instructions: Vec::new(),
             folders: Vec::new(),
             date: "2026-11-15".into(),
             time_zone: "America/New_York".into(),
             language: "en".into(),
             location: None,
+            ..Default::default()
         };
         feed(
             &mut s,

@@ -89,6 +89,7 @@ fn send(m: &MemoryHost, a: &Caller, s: &SessionId, text: &str) {
         content: vec![Block::text(text)],
         client_ref: None,
         user_action: None,
+        screen: false,
     };
     m.block_on(m.host.send(a, s, input)).unwrap();
 }
