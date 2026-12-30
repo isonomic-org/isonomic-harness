@@ -33,6 +33,7 @@ fn row(n: usize, app: &str) -> SessionMeta {
         created_at: n as Millis,
         updated_at: n as Millis,
         model: None,
+        parent: None,
     }
 }
 

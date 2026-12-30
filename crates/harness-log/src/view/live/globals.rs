@@ -148,3 +148,19 @@ pub(crate) fn texts(blocks: &[Block]) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+/// A notice of a turn as the model reads it, where it stands in the log:
+/// the wrap-up notice as a context part, its text alone (as the logs
+/// before revision 10 hold it); any other as `[Notice] <text>`.
+pub(crate) fn notice_part(e: &SessionEvent, s: &System) -> Option<Part> {
+    if s.origin != SystemOrigin::Notice || e.turn.is_none() {
+        return None;
+    }
+    let text = s.text.clone();
+    Some(match text == harness_core::runtime::WRAP_UP_NOTICE {
+        true => Part::Context { text },
+        false => Part::Text {
+            text: format!("[Notice] {text}"),
+        },
+    })
+}

@@ -179,6 +179,9 @@ impl Inner {
         for e in &own {
             slot.hub.event(e);
         }
+        self.helper_saved(slot, &own);
+        hits.extend(self.helpers.hit_for(&slot.id, &own));
+        hits.extend(self.helped_hit(slot, &own));
         if let Some(hit) = hits.into_iter().next() {
             self.feed(slot, LoopInput::BudgetStop(hit));
         }

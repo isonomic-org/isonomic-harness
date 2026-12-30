@@ -86,7 +86,8 @@ fn ask_user_becomes_a_question() {
     };
     assert_eq!(q.prompt, "Which day?");
     assert_eq!(q.options[0].id, "1");
-    assert_eq!(q.options[1].id, "wed");
+    assert_eq!(q.options[1].id, "2");
+    assert_eq!(q.options[1].label, "Wednesday");
     assert!(q.free_text && !q.multiple);
     let bad = input(vec![("prompt", Value::from(" "))]);
     assert_eq!(text(poll(tool.call(&bad, &cx("s")))).0, ToolOutcome::Error);

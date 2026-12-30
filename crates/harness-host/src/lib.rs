@@ -26,8 +26,10 @@
 
 mod actions;
 mod admin;
+mod agent_types;
 mod allows;
 mod api;
+mod attention;
 mod audit;
 mod browser_control;
 mod builder;
@@ -42,6 +44,9 @@ mod connector_gate;
 mod create_at;
 mod deadline;
 mod decide;
+mod delegate;
+#[cfg(test)]
+mod delegate_tests;
 mod deny;
 mod deps;
 mod early;
@@ -50,15 +55,19 @@ pub mod exec;
 mod export;
 mod files_undo;
 mod flush;
+mod fork;
 mod host;
 #[cfg(test)]
 mod inner_tests;
+mod interrupted;
 mod kits;
 mod kitset;
+mod listing;
 mod memories;
 mod memory;
 mod memory_api;
 mod memory_tools;
+mod mode;
 pub mod model_contract;
 mod notes;
 mod offer;
@@ -71,6 +80,7 @@ mod purge;
 mod recall;
 pub mod rerun;
 mod results;
+mod rewind;
 mod running;
 mod sessions;
 mod skills;
@@ -91,15 +101,18 @@ mod web;
 #[cfg(test)]
 mod web_tests;
 
+pub use agent_types::*;
+pub use attention::{attention_of, AttentionFeed};
 pub use audit::AUDIT_KINDS;
 pub use browser_control::BrowserPage;
 pub use builder::MemoryHostBuilder;
-pub use changes::{ChangeState, ChangedFile};
+pub use changes::{changes_of, ChangeState, ChangedFile};
 pub use events::{Subscription, Update};
 pub use exec::{InProcessExecutor, ManualClock, MemorySpawner};
 pub use files_undo::UndoReport;
 pub use harness_loop::{CaptureDelta, CaptureInfo, CapturePhase, CaptureSpec};
 pub use host::{Deps, Host};
+pub use interrupted::repeated;
 pub use memory::scripted;
 pub use memory::{
     memory_config, mix, FixedLocale, Lane, Lcg, MemoryBlobs, MemoryClients, MemoryHost, MixEntry,

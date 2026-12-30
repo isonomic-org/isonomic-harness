@@ -32,6 +32,11 @@
     {"fixture": "browser-views", "reason": "its session uses the browser kit, which no built-in preset uses; a re-run runs only on built-in presets and replays engine tools without their access step, so the page tools' asks would not be made. The request replay checks its trimmed page views"},
     {"fixture": "memory-context", "reason": "its sessions read memory that a store holds, which a re-run of the loop alone does not have; the request replay checks its requests and the memory tests drive the host through the same turns"},
     {"fixture": "memory-forget", "reason": "its sessions read memory that a store holds, which a re-run of the loop alone does not have; the request replay checks its requests and the memory tests drive the host through the same turns"},
-    {"fixture": "session-search-this", "reason": "its session searches its own log through session_search, which no built-in preset offers; the request replay checks its requests and the session search tests read the same log"}
+    {"fixture": "session-search-this", "reason": "its session searches its own log through session_search, which no built-in preset offers; the request replay checks its requests and the session search tests read the same log"},
+    {"fixture": "lists", "reason": "its refused plan call is the tool's own input error, which a re-run reads as one the loop writes and does not hand back; the request replay checks its requests and the list tests read its calls back"},
+    {"fixture": "rewind", "reason": "its fork is made by a rewind, a host call with a user-action token that a re-run does not make; the request replay checks its requests and the rewind tests make the call"},
+    {"fixture": "lists-compacted", "reason": "its summary step is scripted where the budget of a re-run on the test preset would not call for one; the request replay checks its requests and a loop test writes the stale list notice"},
+    {"fixture": "delegate-basic", "reason": "its result is a helper's report, which a re-run on the test preset cannot start; the request replay checks its requests and the host's helper tests run the call"},
+    {"fixture": "delegate-child", "reason": "it is started by its parent's call, never by a person's message; the request replay checks its requests and the host's helper tests run a helper"}
   ]
 }

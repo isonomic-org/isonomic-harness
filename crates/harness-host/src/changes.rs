@@ -4,6 +4,7 @@
 //! The files a turn changed, from the log alone (rule 21.6 of the files
 //! doc), for the person's list of changes and its Undo control.
 
+use crate::agent_types::{ChangeKind, TurnChange, TurnChanges};
 use crate::exec::lock;
 use crate::host::Host;
 use crate::types::*;
@@ -75,13 +76,9 @@ fn text_of(r: &ToolResult) -> String {
         .collect()
 }
 
-/// The changed files of `log` (of `turn` only, when given), with the
-/// calls in `undone` reported not undoable.
-pub(crate) fn changed_files(
-    log: &[SessionEvent],
-    turn: Option<&TurnId>,
-    undone: &BTreeSet<CallId>,
-) -> Vec<ChangedFile> {
+/// The files `log` changed (in `turn` only, when given), one group per
+/// file in the order first changed, with the calls in `undone` not kept.
+fn groups(log: &[SessionEvent], turn: Option<&TurnId>, undone: &BTreeSet<CallId>) -> Vec<Group> {
     let mut tools: BTreeMap<&CallId, &str> = BTreeMap::new();
     let mut groups: Vec<Group> = Vec::new();
     let in_turn = |e: &SessionEvent| turn.is_none() || e.turn.as_ref() == turn;
@@ -97,7 +94,7 @@ pub(crate) fn changed_files(
         let Some(tool) = tools.get(&r.call).copied() else {
             continue;
         };
-        if !["write_file", "edit_file", "move_path", "trash_path"].contains(&tool) {
+        if !CHANGING.contains(&tool) {
             continue;
         }
         let meta = r.meta.clone().unwrap_or(Value::Null);
@@ -107,7 +104,8 @@ pub(crate) fn changed_files(
         let at = match groups.iter().position(|g| g.path == path) {
             Some(i) => i,
             None => {
-                let created = tool == "write_file" && text_of(r).starts_with("Created");
+                let made = meta.get("created") == Some(&Value::Bool(true));
+                let created = tool == "write_file" && (made || text_of(r).starts_with("Created"));
                 groups.push(Group {
                     path: path.to_owned(),
                     created,
@@ -134,7 +132,20 @@ pub(crate) fn changed_files(
             }
         }
     }
-    let mut rows: Vec<ChangedFile> = groups
+    groups
+}
+
+/// The tools whose results change files.
+const CHANGING: [&str; 4] = ["write_file", "edit_file", "move_path", "trash_path"];
+
+/// The changed files of `log` (of `turn` only, when given), with the
+/// calls in `undone` reported not undoable.
+pub(crate) fn changed_files(
+    log: &[SessionEvent],
+    turn: Option<&TurnId>,
+    undone: &BTreeSet<CallId>,
+) -> Vec<ChangedFile> {
+    let mut rows: Vec<ChangedFile> = groups(log, turn, undone)
         .into_iter()
         .map(|g| ChangedFile {
             state: match () {
@@ -153,6 +164,49 @@ pub(crate) fn changed_files(
         .collect();
     rows.sort_by(|a, b| (a.state, &a.path).cmp(&(b.state, &b.path)));
     rows
+}
+
+/// The most entries of [`TurnChanges`].
+const MOST_CHANGES: usize = 200;
+
+/// The files one turn's events changed, by path, with line counts summed
+/// from the calls' meta, and how many commands the turn ran.
+pub fn changes_of(turn: &[SessionEvent]) -> TurnChanges {
+    let small = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+    let mut changes: Vec<TurnChange> = groups(turn, None, &BTreeSet::new())
+        .into_iter()
+        .map(|g| TurnChange {
+            kind: match () {
+                _ if g.created => ChangeKind::Created,
+                _ if g.trashed => ChangeKind::Deleted,
+                _ if g.moved => ChangeKind::Moved,
+                _ => ChangeKind::Edited,
+            },
+            added: small(g.added),
+            removed: small(g.removed),
+            call: g.by.last().cloned().unwrap_or_else(|| CallId::from("")),
+            path: g.path,
+        })
+        .collect();
+    changes.sort_by(|a, b| a.path.cmp(&b.path));
+    let more = small(changes.len().saturating_sub(MOST_CHANGES) as u64);
+    changes.truncate(MOST_CHANGES);
+    let commands: BTreeSet<&CallId> = turn
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ToolCall(c) if c.tool == "run_command" => Some(&c.call),
+            _ => None,
+        })
+        .collect();
+    let ran = turn.iter().filter(|e| match &e.event {
+        Event::ToolResult(r) => commands.contains(&r.call) && r.outcome == ToolOutcome::Ok,
+        _ => false,
+    });
+    TurnChanges {
+        changes,
+        more,
+        commands: small(ran.count() as u64),
+    }
 }
 
 impl Host {
@@ -177,6 +231,39 @@ impl Host {
                 .collect();
             undone.extend(crate::files_undo::undone_by_model(lp.events()));
             Ok(changed_files(lp.events(), turn, &undone))
+        })
+    }
+
+    /// The files a turn changed, with line counts, and how many commands
+    /// it ran (AGT-20).
+    pub fn turn_changes(
+        &self,
+        caller: &Caller,
+        session: &SessionId,
+        turn: &TurnId,
+    ) -> Fut<'_, TurnChanges> {
+        let (me, caller, session, turn) = (
+            self.0.clone(),
+            caller.clone(),
+            session.clone(),
+            turn.clone(),
+        );
+        Box::pin(async move {
+            // Another app's session is refused, not hidden.
+            let row = me.deps.store.get_meta(&session).await?;
+            if row.is_some_and(|m| !caller.scope.sees(&m.app)) {
+                return Err(HostError::Unauthorized);
+            }
+            let slot = me.load(&caller, &session).await?;
+            let lp = lock(&slot.lp);
+            let events: Vec<SessionEvent> = (lp.events().iter())
+                .filter(|e| e.turn.as_ref() == Some(&turn))
+                .cloned()
+                .collect();
+            if events.is_empty() {
+                return Err(HostError::NotFound);
+            }
+            Ok(changes_of(&events))
         })
     }
 }

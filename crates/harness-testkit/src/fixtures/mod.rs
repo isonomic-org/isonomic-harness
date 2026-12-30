@@ -37,6 +37,11 @@
 //! | files-guard | A whole rewrite allowed by a full read the log shows |
 //! | files-attachment | A 10,000-byte attachment named in the request and read in two pages from `Attachments` |
 //! | reply-cut | A reply saved while it streams, one sealed from its save after a kill, a continue that extends it (revision 7) |
+//! | lists | A to-do list added to, started and checked off; a plan recorded and an empty one refused |
+//! | lists-compacted | Thirteen turns with one open item: a summary that keeps the `Open items:` block, and the stale list notice |
+//! | rewind | A turn that wrote a file, then a rewind to before it: the fork and its `session.rewind` (revision 10) |
+//! | delegate-basic | A parent that hands a search to a helper and answers from its report (revision 10) |
+//! | delegate-child | That helper: a delegated session that reads two files and reports, given only its task |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -49,6 +54,7 @@ mod chat_basic;
 mod client_gone;
 mod compact_request;
 mod components;
+mod delegate;
 mod dictation;
 mod display;
 mod faults_model;
@@ -62,11 +68,14 @@ mod kits_offer;
 pub mod kits_shell;
 mod kits_shell_input;
 pub mod kits_web;
+mod lists;
+mod lists_compacted;
 mod long_thread;
 pub mod memory;
 pub mod memory_block;
 mod reply_cut;
 mod retry_overflow;
+mod rewind;
 mod script;
 pub mod session_search;
 pub mod skills_basic;
@@ -145,6 +154,11 @@ pub fn all() -> Vec<Fixture> {
         memory_context(),
         memory_forget(),
         session_search_this(),
+        lists(),
+        lists_compacted(),
+        rewind(),
+        delegate_basic(),
+        delegate_child(),
     ]
 }
 
@@ -414,6 +428,51 @@ pub fn retry_overflow() -> Fixture {
     }
 }
 
+/// lists.
+pub fn lists() -> Fixture {
+    Fixture {
+        name: "lists",
+        committed: true,
+        events: lists::record(),
+    }
+}
+
+/// lists-compacted.
+pub fn lists_compacted() -> Fixture {
+    Fixture {
+        name: "lists-compacted",
+        committed: true,
+        events: lists_compacted::record(),
+    }
+}
+
+/// rewind.
+pub fn rewind() -> Fixture {
+    Fixture {
+        name: "rewind",
+        committed: true,
+        events: rewind::record(),
+    }
+}
+
+/// delegate-basic.
+pub fn delegate_basic() -> Fixture {
+    Fixture {
+        name: "delegate-basic",
+        committed: true,
+        events: delegate::record().0,
+    }
+}
+
+/// delegate-child.
+pub fn delegate_child() -> Fixture {
+    Fixture {
+        name: "delegate-child",
+        committed: true,
+        events: delegate::record().1,
+    }
+}
+
 /// wrap-up.
 pub fn wrap_up() -> Fixture {
     Fixture {
@@ -537,6 +596,8 @@ pub(crate) mod build {
     /// The `session.start` of [`interactive`].
     pub fn interactive_start(app: &str, preset: &str, profile: Profile) -> SessionStart {
         SessionStart {
+            depth: 0,
+            flags: None,
             memory_off: false,
             outside_frame: false,
             policy: None,

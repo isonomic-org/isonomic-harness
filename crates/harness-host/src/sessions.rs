@@ -22,32 +22,6 @@ use std::sync::{Arc, Mutex};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
-pub(crate) fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
-    SessionSummary {
-        id: m.id.clone(),
-        app: m.app.clone(),
-        class: m.class.clone(),
-        preset: m.preset.clone(),
-        title: m.title.clone(),
-        status: m.status.clone(),
-        archived: m.archived,
-        forked_from: m.forked_from.clone(),
-        created_at: m.created_at,
-        updated_at: m.updated_at,
-        last_seq,
-        model: m.model.clone(),
-    }
-}
-
-fn last_seq(slot: &Slot) -> Seq {
-    let lp = lock(&slot.lp);
-    lp.events()
-        .iter()
-        .rev()
-        .find(|e| e.session == slot.id)
-        .map_or(0, |e| e.seq)
-}
-
 impl Inner {
     pub(crate) fn new_slot(
         &self,
@@ -83,6 +57,7 @@ impl Inner {
             inject_hang: AtomicBool::new(false),
             registry: Mutex::new(registry),
             meter: Mutex::new(Meter::start(now)),
+            helped: Mutex::default(),
             scopes: Mutex::default(),
             result_cap,
             tools: Default::default(),
@@ -261,6 +236,8 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
+                depth: 0,
+                flags: None,
                 memory_off: opts.memory == Some(false),
                 outside_frame: me.cfg.start_fields,
                 policy: me
@@ -292,19 +269,7 @@ impl Host {
             let cfg = me.with_memory(cfg, &start.app, &id, (view, start.memory_off));
             let model = start.model.clone();
             let (lp, outs) = Session::create(cfg.clone(), id.clone(), start, now);
-            let meta = SessionMeta {
-                id: id.clone(),
-                app: owner,
-                class: p.class.clone(),
-                preset: p.reference.clone(),
-                title: None,
-                status: Status::Active,
-                archived: false,
-                forked_from: None,
-                created_at: now,
-                updated_at: now,
-                model,
-            };
+            let meta = crate::start::new_meta(&id, owner, &p, model, None, now);
             let slot = me.new_slot(meta, lp, cfg, opts.location_opt_in, &p, None);
             lock(&slot.outbox).extend(outs);
             let slot = me.admit(&id, slot, Read::Preset(at))?;
@@ -313,49 +278,6 @@ impl Host {
                 me.apply(&slot, LoopInput::Rename(t)).await;
             }
             Ok(id)
-        })
-    }
-
-    /// Registry rows the caller may see.
-    pub fn list_sessions(
-        &self,
-        caller: &Caller,
-        filter: SessionFilter,
-    ) -> Fut<'_, Page<SessionSummary>> {
-        let (me, caller) = (self.0.clone(), caller.clone());
-        Box::pin(async move {
-            let owner = caller.scope.app().cloned();
-            let mut metas = harness_log::all_meta(&*me.deps.store, owner.as_ref()).await?;
-            metas.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
-            let text = filter.text.as_ref().map(|t| t.to_lowercase());
-            let rows: Vec<SessionMeta> = metas
-                .into_iter()
-                .filter(|m| filter.archived.is_none_or(|a| a == m.archived))
-                .filter(|m| filter.preset.as_ref().is_none_or(|p| p == &m.preset.id))
-                .filter(|m| {
-                    text.as_ref()
-                        .is_none_or(|t| m.title.as_deref().unwrap_or("").to_lowercase().contains(t))
-                })
-                .collect();
-            let start: usize = filter
-                .cursor
-                .as_deref()
-                .and_then(|c| c.parse().ok())
-                .unwrap_or(0);
-            let limit = if filter.limit == 0 {
-                50
-            } else {
-                filter.limit as usize
-            };
-            let items = rows
-                .iter()
-                .skip(start)
-                .take(limit)
-                .map(|m| summary(m, me.slot(&m.id).map_or(0, |s| last_seq(&s))))
-                .collect();
-            let end = start.saturating_add(limit);
-            let next = (end < rows.len()).then(|| end.to_string());
-            Ok(Page { items, next })
         })
     }
 
@@ -408,7 +330,7 @@ impl Host {
                 Vec::new()
             };
             Ok(SessionSnapshot {
-                summary: summary(&meta, seq),
+                summary: crate::listing::summary(&meta, seq),
                 turn_open,
                 approvals,
                 questions,
@@ -430,61 +352,8 @@ impl Host {
             // A purge that ends while the fork is made takes the fork too.
             let read_at = me.purges();
             let slot = me.owned(&caller, &id).await?;
-            let events = lock(&slot.lp).events().to_vec();
-            let own: Vec<&SessionEvent> = events.iter().filter(|e| e.session == id).collect();
-            let seq = match &at {
-                ForkPoint::AfterTurn(t) => own
-                    .iter()
-                    .find(|e| e.turn.as_ref() == Some(t) && matches!(e.event, Event::TurnEnd(_)))
-                    .map(|e| e.seq),
-                ForkPoint::BeforeTurn(t) => own
-                    .iter()
-                    .find(|e| e.turn.as_ref() == Some(t) && matches!(e.event, Event::TurnStart(_)))
-                    .map(|e| e.seq - 1)
-                    .filter(|s| boundary(&own, *s)),
-            }
-            .ok_or(HostError::NotAtTurnBoundary)?;
-            let end = events
-                .iter()
-                .position(|e| e.session == id && e.seq == seq)
-                .ok_or(HostError::NotAtTurnBoundary)?;
-            let prefix = &events[..=end];
-            let parent_meta = lock(&slot.meta).clone();
-            let start = events
-                .iter()
-                .find_map(|e| match (&e.event, e.session == id) {
-                    (Event::SessionStart(s), true) => Some(s.clone()),
-                    _ => None,
-                })
-                .ok_or(HostError::NotFound)?;
-            let child = me.new_id().await?;
-            let now = me.now();
-            let forked = Forked {
-                from: id.clone(),
-                at_seq: seq,
-                after_turn: match &at {
-                    ForkPoint::AfterTurn(t) => Some(t.clone()),
-                    ForkPoint::BeforeTurn(_) => None,
-                },
-                reason,
-            };
-            let (lp, outs) =
-                Session::fork(slot.cfg.clone(), child.clone(), start, prefix, forked, now);
-            let meta = SessionMeta {
-                id: child.clone(),
-                forked_from: Some((id.clone(), seq)),
-                created_at: now,
-                updated_at: now,
-                title: parent_meta.title.clone(),
-                ..parent_meta
-            };
-            me.forked(&id, seq, &child, prefix).await;
-            let (cfg, opt_in) = (slot.cfg.clone(), slot.location_opt_in);
-            let new = me.new_slot(meta, lp, cfg, opt_in, &slot.cfg.preset, Some(&id));
-            lock(&new.outbox).extend(outs);
-            let new = me.admit(&child, new, Read::Log(read_at))?;
-            me.flush(&new).await;
-            Ok(child)
+            me.refuse_child(&slot)?;
+            me.fork_at(&slot, &at, reason, read_at).await
         })
     }
 
@@ -494,19 +363,14 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
-            if slot.purged.load(SeqCst) {
-                return Err(HostError::NotFound);
-            }
-            let meta = {
-                let mut m = lock(&slot.meta);
-                m.archived = archived;
-                m.clone()
-            };
-            // A purge that comes as the row is written takes the row.
-            if !me.put_row(&slot, &meta).await? {
-                return Err(HostError::NotFound);
+            me.set_archived(&slot, archived).await?;
+            // Its helpers go with it (AGT-10).
+            for child in me.helpers_of(&slot.app, &id).await? {
+                let child = me.load(&caller, &child).await?;
+                me.set_archived(&child, archived).await?;
             }
             if archived {
+                me.stop_helpers(&id).await;
                 me.interrupt_captures(&slot).await;
                 me.end_processes(std::slice::from_ref(&id)).await;
             }
@@ -520,6 +384,7 @@ impl Host {
         Box::pin(async move {
             let title = titled(title)?;
             let slot = me.load(&caller, &id).await?;
+            me.refuse_child(&slot)?;
             me.apply(&slot, LoopInput::Rename(title)).await;
             Ok(())
         })

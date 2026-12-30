@@ -13,6 +13,7 @@
 //! not one of them: it stays an engine tool.
 
 mod cross;
+pub mod user;
 
 use crate::display::{json, validate as schema, ActionSpec, Tier};
 use crate::value::Value;
@@ -37,6 +38,9 @@ pub struct AskSpec {
     pub tier: Tier,
     /// Actions besides the answer; none for every ask today.
     pub actions: &'static [ActionSpec],
+    /// The short input schema offered to the model, as JSON text. The
+    /// strict `schema` still checks every call.
+    pub offer: &'static str,
 }
 
 /// Every ask widget this build knows, in a fixed order: the core widgets,
@@ -44,31 +48,35 @@ pub struct AskSpec {
 pub const ASK_SPECS: &[AskSpec] = &[
     AskSpec {
         name: "ask_form",
-        description:
-            "Ask the person to fill in a short form. Use when you need two to six facts at once.",
+        description: "Ask the person to fill in a short form of 1 to 6 fields. \
+A field's kind: text, email, number, note, select, choice or checkbox.",
         schema: include_str!("../../schema/ask/ask_form.v1.json"),
         answer: include_str!("../../schema/ask/ask_form.answer.v1.json"),
         since_revision: 1,
         tier: Tier::Core,
         actions: &[],
+        offer: include_str!("../../schema/ask/ask_form.offer.v1.json"),
     },
     AskSpec {
         name: "ask_decisions",
-        description: "Ask the person to make one to five quick either-or decisions.",
+        description: "Ask the person to make one to five quick either-or decisions. \
+primary and secondary are the two button texts.",
         schema: include_str!("../../schema/ask/ask_decisions.v1.json"),
         answer: include_str!("../../schema/ask/ask_decisions.answer.v1.json"),
         since_revision: 1,
         tier: Tier::Core,
         actions: &[],
+        offer: include_str!("../../schema/ask/ask_decisions.offer.v1.json"),
     },
     AskSpec {
         name: "ask_time_slot",
-        description: "Ask the person to pick a start time on one day.",
+        description: "Ask the person to pick a start time.",
         schema: include_str!("../../schema/ask/ask_time_slot.v1.json"),
         answer: include_str!("../../schema/ask/ask_time_slot.answer.v1.json"),
         since_revision: 1,
         tier: Tier::Core,
         actions: &[],
+        offer: include_str!("../../schema/ask/ask_time_slot.offer.v1.json"),
     },
     AskSpec {
         name: "ask_period",
@@ -78,6 +86,7 @@ pub const ASK_SPECS: &[AskSpec] = &[
         since_revision: 1,
         tier: Tier::Core,
         actions: &[],
+        offer: include_str!("../../schema/ask/ask_period.offer.v1.json"),
     },
     AskSpec {
         name: "ask_amount",
@@ -87,6 +96,7 @@ pub const ASK_SPECS: &[AskSpec] = &[
         since_revision: 1,
         tier: Tier::Core,
         actions: &[],
+        offer: include_str!("../../schema/ask/ask_amount.offer.v1.json"),
     },
     AskSpec {
         name: "ask_review",
@@ -97,6 +107,7 @@ pub const ASK_SPECS: &[AskSpec] = &[
         since_revision: 1,
         tier: Tier::Found,
         actions: &[],
+        offer: include_str!("../../schema/ask/ask_review.v1.json"),
     },
 ];
 
@@ -105,20 +116,23 @@ pub fn ask_spec(name: &str) -> Option<&'static AskSpec> {
     ASK_SPECS.iter().find(|s| s.name == name)
 }
 
-/// Each spec's input schema and answer schema, read once.
-fn schemas() -> &'static [(Value, Value)] {
-    static SCHEMAS: OnceLock<Vec<(Value, Value)>> = OnceLock::new();
+/// Each spec's input schema, answer schema and offered schema, read once.
+fn schemas() -> &'static [(Value, Value, Value)] {
+    static SCHEMAS: OnceLock<Vec<(Value, Value, Value)>> = OnceLock::new();
     SCHEMAS.get_or_init(|| {
         let read =
             |name: &str, text: &str| json::parse(text).unwrap_or_else(|e| panic!("{name}: {e}"));
         ASK_SPECS
             .iter()
-            .map(|s| (read(s.name, s.schema), read(s.name, s.answer)))
+            .map(|s| {
+                let offer = read(s.name, s.offer);
+                (read(s.name, s.schema), read(s.name, s.answer), offer)
+            })
             .collect()
     })
 }
 
-fn schemas_of(name: &str) -> Option<&'static (Value, Value)> {
+fn schemas_of(name: &str) -> Option<&'static (Value, Value, Value)> {
     let i = ASK_SPECS.iter().position(|s| s.name == name)?;
     schemas().get(i)
 }
@@ -131,6 +145,13 @@ impl AskSpec {
             .unwrap_or_default()
     }
 
+    /// The offered schema as a value.
+    pub fn offer_value(&self) -> Value {
+        schemas_of(self.name)
+            .map(|s| s.2.clone())
+            .unwrap_or_default()
+    }
+
     /// The answer schema as a value.
     pub fn answer_value(&self) -> Value {
         schemas_of(self.name)
@@ -140,13 +161,13 @@ impl AskSpec {
 }
 
 /// The tool for `spec`, as the owning app registers it and the model is
-/// offered it: kind `client`, no effects, serial, so the person never
+/// offered it, with the short offered schema: kind `client`, no effects, serial, so the person never
 /// faces two cards at once.
 pub fn ask_tool_spec(spec: &AskSpec) -> ToolSpec {
     ToolSpec {
         name: spec.name.to_owned(),
         description: spec.description.to_owned(),
-        input_schema: spec.schema_value(),
+        input_schema: spec.offer_value(),
         kind: ToolKind::Client,
         effects: Vec::new(),
         concurrency: Concurrency::Serial,
@@ -175,7 +196,7 @@ impl std::error::Error for AskError {}
 /// display calls use, then the tool's cross-field rules. Pure and
 /// deterministic.
 pub fn validate(name: &str, input: &Value) -> Result<(), AskError> {
-    let Some((input_schema, _)) = schemas_of(name) else {
+    let Some((input_schema, _, _)) = schemas_of(name) else {
         let quoted = schema::quote(name);
         return Err(AskError {
             reason: format!("There is no ask widget named {quoted}."),
@@ -196,7 +217,7 @@ pub fn validate(name: &str, input: &Value) -> Result<(), AskError> {
 /// card's answer), never neither and never both. For the app that builds answers and for
 /// tests; the loop records what the app returns as it is.
 pub fn validate_answer(name: &str, answer: &Value) -> Result<(), AskError> {
-    let Some((_, answer_schema)) = schemas_of(name) else {
+    let Some((_, answer_schema, _)) = schemas_of(name) else {
         let quoted = schema::quote(name);
         return Err(AskError {
             reason: format!("There is no ask widget named {quoted}."),

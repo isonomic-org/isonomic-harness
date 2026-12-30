@@ -199,6 +199,8 @@ pub fn run() -> Result<(), String> {
     preset.tools.allow = vec!["now".into()];
     let cfg = Config::new(preset.clone(), Some(Profile::Intel), vec![now_tool.spec()]);
     let start = SessionStart {
+        depth: 0,
+        flags: None,
         memory_off: false,
         outside_frame: false,
         policy: None,

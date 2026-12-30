@@ -28,6 +28,7 @@ pub fn record() -> Vec<SessionEvent> {
     x.r.emit(
         &x.s,
         Event::System(System {
+            untrusted: false,
             memory_layout: None,
             origin: SystemOrigin::Notice,
             memory: Vec::new(),

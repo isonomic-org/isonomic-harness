@@ -5,7 +5,6 @@
 //! only what happened.
 
 use crate::block::{Block, MemoryRef};
-use crate::class::SessionClass;
 use crate::error::{is_false, ErrorInfo};
 use crate::ids::*;
 use crate::kinds::*;
@@ -14,137 +13,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod partial;
+mod session;
 mod usage;
 pub use partial::{extend_reply, reply_mark, unsaved_reply, AssistantPartial, PARTIAL_SAVE_MS};
+pub use session::*;
 pub use usage::Usage;
 
 fn is_zero32(n: &u32) -> bool {
     *n == 0
-}
-
-/// `session.start`: what the session is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionStart {
-    /// Interactive, autonomous or delegated.
-    pub class: SessionClass,
-    /// The owner app.
-    pub app: AppId,
-    /// Who the session acts for.
-    pub principal: Principal,
-    /// The preset it was created from.
-    pub preset: PresetRef,
-    /// For a delegated session: the parent session and the call that made it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<ParentRef>,
-    /// The hardware profile, which picks the title and compaction paths.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<Profile>,
-    /// The model the person picked for this session, replacing the
-    /// preset's. Absent: the preset's model.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// The limits the session was created with, which tighten its
-    /// preset's for every turn. Absent: the preset's limits alone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limits: Option<StartLimits>,
-    /// The UI components the app offered the session at creation
-    /// (`docs/components.md`). Absent: the preset's, as listed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub components: Option<crate::components::Components>,
-    /// Whether this session's requests frame outside content
-    /// (`harness_core::frame`). Left out when false: a log without it
-    /// builds its requests as before.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub outside_frame: bool,
-    /// The preset's policy as it was at creation. On load the session
-    /// runs on the stricter of this and the host's ceiling.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy: Option<StartPolicy>,
-    /// The session was created with memory off (revision 9).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub memory_off: bool,
-}
-
-/// A preset's policy, as a session's start records it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StartPolicy {
-    /// The autonomy level: `strict`, `supervised` or `trusted`.
-    pub autonomy: String,
-    /// Tools pre-approved for outward action.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub allow_outward: Vec<String>,
-    /// The preset's deny rules.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub deny: Vec<crate::access::DenyRule>,
-}
-
-/// Limits a session was created with: each one given is the most a turn
-/// of the session may use, where it is tighter than the preset's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StartLimits {
-    /// Tokens (input plus output).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tokens: Option<u64>,
-    /// Model steps.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steps: Option<u64>,
-    /// Wall time, in milliseconds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wall_ms: Option<u64>,
-    /// Cost, in micro-units.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cost_micros: Option<u64>,
-}
-
-impl StartLimits {
-    /// Whether it sets no limit at all.
-    pub fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-/// Who a session acts for.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Principal {
-    /// A person or an agent.
-    pub kind: PrincipalKind,
-    /// The agent's key id, for an agent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-}
-
-/// A preset and its version.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PresetRef {
-    /// The preset.
-    pub id: PresetId,
-    /// Its version.
-    pub version: u32,
-}
-
-/// The parent of a delegated session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ParentRef {
-    /// The parent session.
-    pub session: SessionId,
-    /// The parent's tool call that created this session.
-    pub call: CallId,
-}
-
-/// `session.status`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionStatus {
-    /// The new status.
-    pub status: Status,
-    /// Why, in a short sentence.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    /// For awaiting client: the calls waiting on the app.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub calls: Vec<CallId>,
-    /// For awaiting client: when those calls time out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub deadline: Option<Millis>,
 }
 
 /// `forked`: the session's history starts with the parent's events up to
@@ -181,6 +57,10 @@ pub struct System {
     /// For context: how `memory` is laid out as the block (revision 9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_layout: Option<crate::memory::MemoryLayout>,
+    /// The text quotes untrusted content (a command's output); it sets the
+    /// untrusted flag as a tool result would (revision 10).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub untrusted: bool,
 }
 
 /// What the context link adds to a turn.
@@ -380,6 +260,13 @@ pub struct ToolResult {
     /// part of model history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<Value>,
+}
+
+impl ToolResult {
+    /// A string field of the result's meta.
+    pub fn meta_str(&self, key: &str) -> Option<&str> {
+        self.meta.as_ref()?.get(key)?.as_str()
+    }
 }
 
 /// Output kept from a long result: the first and last bytes.

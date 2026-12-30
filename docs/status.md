@@ -11,60 +11,98 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-14.md` (14 December and the later entries of 13
 December), `status-2026-12-23.md` (23 December),
 `status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December)
-`status-2026-12-27-tools.md` (the tools and permissions entries of
-27 December) and `status-2026-12-28.md` (the first memory entry of 28
+`status-2026-12-27-tools.md` (the other entries of 27 December) and `status-2026-12-28.md` (the memory entries of 28
 December).
 
 
-## 2026-12-28: memory (package 08)
+## 2026-12-28: agents (package 09), first part
 
-Built: the memory scope kind and card; the block as plain lines; the
-person's memory page calls; session search, `session_search` and
-`search_sessions`; export; the title guard; instruction files with the
-person's mark and write protection; the skill repeat stub.
+Built: schema revision 10 (`session.rewind`, `session.start.flags` and
+`depth`, `session.status.mode`, `system.untrusted`, fork reason
+`rewind`, scope kind `session`); the to-do list and plan read back from
+the log, with limits; notices before a step, the stale list notice and
+the open items kept by a summary; `ask_user` limits and the skip rule;
+the short offered ask schemas; the `delegate_task` spec, the `agents`
+kit in harness-toolkit (`child_tools`, the report, `FakeHelpers`); the
+class rule and the plan mode rule in harness-policy, `child_limits`;
+`[delegate]` and the built-in preset `delegate`; plan mode in the loop
+and `Host::set_mode`, with the review on `plan`.
 
 Deviations:
 
-- Block lines carry no id or age (MEM-07.5); a context record is still
-  written every turn, so "no event" reads as "no record lists it".
-- `StoreError` has no invalid-input kind: a bad search cursor is
-  `Backend("invalid input: ...")`.
-- `sessions.slow` is not wired (no clock limit in the host's past
-  search).
-- The marks store is set with `Host::set_notes_trust` (no `Deps` field);
-  the per-session nested limit counts since the last summary; the
-  "more notes exist deeper" line is not written.
-- The token target is `Target::TrustNotes` (the plan's `ActionKind`).
-- The loop tests of instruction files drive the loop directly; the
-  fixtures `notes-change` and `notes-nested` are not recorded.
-- Memory state: `step.start.memory_policy` follows the turn's context
-  record, worked out with the preset's model; the host also withholds
-  every reference just before a request whose own model is remote and
-  not allowed. The plan's `[memory] enabled` and class come from the
-  session as the host opened it.
-- The never-store detectors read the text through
-  `harness_core::text::plain` (lookalikes as ASCII); `fold`, which every
-  comparison and stored row uses, is unchanged.
-- A Log export leaves out the text of a forgotten memory from its
-  `memory_write` call and approval (`[memory deleted]`), also of a write
-  answered `Already kept as` the forgotten id; the plan names no rule
-  for it.
-- `harness_core::text::shows` is also false for the Hangul fillers
-  (U+115F, U+1160, U+3164, U+FFA0), and `plain` reads small capitals as
-  ASCII letters; the plan lists neither. The detectors join a social
-  security number and a one-time code across spaces as card digits are
-  joined. The hidden-order phrases stay the plan's list (no "never tell"
-  variants).
-- The memory fixtures keep an earlier session that saves the entries
-  (the request replay traces each reference to its write), which lists
-  only `memory_write`. `memory-context`, `memory-forget` and
-  `session-search-this` are under 12 KB; none re-runs (`RERUN.json`).
-- Not built: `send_with` with skill blocks (MEM-39) and its tests.
+- `Input::TextNotice` carries a text notice: `Input::Notice` already
+  carries the engine's notices. A turn's notices follow its `user` and
+  context events, not `turn.start`.
+- `agents.v1.json` holds `session.rewind`, `mode` and `rewind_what`;
+  the new fields are in `events-session.v1.json` and
+  `events-tool.v1.json`. An extra fixture, `rewind`, covers the new
+  event; `components` changes with `asks` (both offer ask widgets).
+- `ask_review` (widget tier) is offered with its strict schema.
+- The review question carries no plan text (a question has no detail
+  field); a closed review returns its text and the turn goes on.
+- The `delegate` preset keeps `[context] link = true` (date and
+  language need it); `Input::Delegate` opens its turn with no request
+  context. A mode change keeps the status as it stands.
+- T-AGT-16-3 is a harness-toolkit test (`child_tools` lives there);
+  T-AGT-17-1 counts `acts_outward` on scope `web` as a read, as
+  `reads_only` does; T-AGT-08-2 uses stop `stopped` for its fifth case
+  (`cancelled` gives the call's cancelled result).
+- Extra public items: `lists::{todo_spec, plan_spec, STALE_LIST}`,
+  `kits::agents::errors::ALL`, `notice::Notice::plain`,
+  `HelperRequest::new`.
+- Second part (same day): the host's helpers, `stop_child`, helper
+  listing, `turn_changes`, the rewind calls, the attention feed,
+  interrupted sessions and `RESTARTED`, the `agents` contract suite,
+  the fixtures `delegate-basic` and `delegate-child`,
+  `docs/host-api-agents.md`. Its deviations:
+  - Tokens use `Target::Rewind { before, what }` and
+    `Target::RewindUndo { rewind }` (the plan's `ActionKind`).
+  - A delegated call denied by `for_class` has outcome `denied` (the
+    tests say `error`), as every policy denial.
+  - `recover()` counts the sessions it loaded, finished ones too
+    (T-AGT-24-1 asserts 4).
+  - `turn_changes` counts only `run_command` results with outcome ok;
+    T-AGT-20-2 runs `changes_of` on events, T-AGT-06-3 is an in-crate
+    test (meters have no public reader). `ChildScript` is not `Eq`.
+  - An undo kept by `FileSystem::undo_keep` never holds back an earlier
+    undo and is not listed as a change (needed to walk a turn back).
+  - A rewind preview counts a change as undone when a newer change of
+    the same path in the walk is.
+  - Continuing an interrupted turn with no partial reply opens the turn
+    without a prefill (the loop and `request_for` agree).
+  - No `ChildDone` attention item and no `session.status` ask-wait item.
+  - Completion notices (AGT-22) are the `process.ended` notices of
+    package 05; `completion_notice`, its four-per-step cap and the lost
+    notice are not built; T-AGT-22-1 to 22-4 are left out.
+  - Extra public items: `AttentionFeed::ready`, `MemoryHost` keeps
+    `action_token(caller, session, Target)`.
+  - Left out (V2 features): T-AGT-25-1 to T-AGT-31-1.
+- Review fixes (same day). Their deviations:
+  - A helper's preset is the built-in `delegate` cut by its parent's:
+    the parent's `[policy] deny` rules and `[web] deny` sites are added,
+    `[web] allow` is the parent's (or the sites both list), autonomy is
+    the stricter and `allow_outward` keeps only tools both list.
+  - Helpers' tokens and cost count toward the parent's turn limits, not
+    only its session meter: the next helper's share is cut from what the
+    turn truly has left, a helper is refused (`delegate.failed`) when
+    nothing is left, and the parent's turn ends with the budget stop
+    after the step in which the sum reached the limit. Helper steps do
+    not count toward the parent's step limit.
+  - `stop_child` for another app's session is `NotFound`, as every
+    other call (T-AGT-09-3 and rule 6.2 say `Unauthorized`).
+  - Archiving a session archives its helper sessions too, and
+    unarchiving unarchives them.
+  - A real rewind whose file walk fails part way still records the
+    rewind (what was undone so far) before it answers the error.
+  - The delegation check runs before the helper's session is stored;
+    no public call reaches its refusal today, so no test does either.
+  - Extra public item: `ToolResult::meta_str`.
 
-API changes other repositories must follow: `MemoryResolver::pause`
-answers `Result<(), MemoryError>` (the default refuses);
-`SessionLine` gains `untrusted`; the SQL store adds the table
-`memory_settings` (schema version and pause).
+API changes other repositories must follow: the ask widgets are offered
+with short schemas and new descriptions (`AskSpec.offer`); `ask_user`
+takes at most 500 characters and 2 to 5 options of 1 to 80, ids `1` to
+`n`; `harness_loop::Input` gains `TextNotice`, `Delegate` and `Mode`;
+`Preset` gains `delegate`; a built-in preset `delegate` exists.
 
 ## What is left, in priority order
 
@@ -134,135 +172,8 @@ session event schema or the SDK wire.
     new audit kinds.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
-
-## 2026-12-27 — Web and browser: site lists, cached parts, saved files, dialogs, takeover, change reports [nm]
-
-The second web and browser round (`docs/kits-web.md`,
-`docs/kits-browser.md`). Addresses are read over https when written
-without it; presets and the person refuse or allow sites; a read the
-person allowed stays on its site; parts and `find` come from a page
-cache; crawler rules follow who chose the address, across a reload;
-searches take a recency word; `save_url` saves a file into a linked
-folder. Pages report what changed after an action, hold dialogs until
-the model answers, name a foreign frame's site (which is its own
-approval), show the console, refuse downloads and hand-offs, and say
-what a call is doing while it runs. The person can take over a page to
-sign in and hand it back; a page of a site they signed in to reads
-private data. Older views of a page are trimmed first in compaction.
-
-**Schema revision 8**: the event `browser.person_control` and the live
-delta kind `activity` (`docs/schema-revisions.md`). Fixtures `web-chosen`,
-`browser-control` and `browser-views` are new; `kits-web` and
-`kits-browser` change (`fixtures/CHANGES.json`). Deviations:
-`docs/kits-deviations-web.md`. Host calls: `docs/host-api-web.md`.
-
-API changes other repositories must follow:
-
-- `Page` gains `cut`, `redirects`, `needs_scripts`; `SearchHit` gains
-  `published`; `Egress::read_with`, `save`, `saves` and
-  `SearchProvider::search_recent` are what the tools call.
-- `Action::ALL` has 11 actions; `Surface` gains `text`, `console`,
-  `sites`, `hold`, `release`, `held`, `show`, and `View.text` must be
-  written by `browser::text::render` from decoded nodes.
-- The suites return `Ran`; the engine calls `assert_complete` naming
-  every skipped row.
-- `Access.adds` and `ToolCtx.approved` are new fields; every struct
-  literal sets them (`Vec::new()`, `false`).
-- `http://` and bare hosts are upgraded to https, not refused; the
-  result cap of web and page results is 4,096 bytes at most.
-- `Host::browser_take_over`, `browser_hand_back`, `browser_show`,
-  `browser_pages`, `set_web_deny`, `BrowserPage`, `WebDeps.deny`,
-  `Target::BrowserTakeOver`, `BrowserShow`, `WebDeny`; the engine calls
-  `browser_hand_back(.., None)` when a hold ends by itself.
-- `harness_compact::older_page_views`, `PAGE_HEAD_BYTES`;
-  `TrimCandidate` gains `head_bytes` and `tail_bytes`.
-
-## 2026-12-27 — A question left for a new message reads as moved on (#172) [nm]
-
-A message the person sends while an `ask_user` question is open now
-closes that question: the `answer` is by the host, `skipped`, with the
-new optional `reason: moved_on`, and the call's result tells the model
-the person wrote instead (`runtime::MOVED_ON`). The turn goes on to a
-short close and the message then has its own turn, as for an ask widget
-left `moved_on`; this holds for a question kept across a restart too.
-Skip still writes no reason, so every older log reads the same.
-
-**Schema revision 7** (with #180): `reason?` on `answer`
-(`harness_core::AnswerReason`). No fixture changes. An app draws an
-answer with `reason: moved_on` as "wrote instead", not "Skipped", and
-need not send Skip before the message.
-
-## 2026-12-27 — A reply cut by a crash keeps what was written (#180) [nm]
-
-While a reply streams, what the live channel showed of it is saved every
-3 seconds by the session's clock as an `assistant.partial` event, so a
-call written as text is never saved or sealed as reply text, and a retry
-saves its own reply from its first byte; the step's `assistant`
-or `attempt` replaces the saves, so a reply under 3 seconds writes none.
-When the app or the engine is killed mid-reply, the restart seals the
-open step from its saves as an `assistant` with stop `interrupted`
-(what streamed after the last save is lost), then the `attempt` and the
-turn end `interrupted` as before. The reply is model history, cut off
-rather than stopped by the person, and continue extends it.
-
-**Schema revision 7**: the event `assistant.partial` and the stop value
-`interrupted` (`docs/schema-revisions.md`). Fixture `reply-cut` is new;
-no other fixture changes. API: `harness_core::{AssistantPartial,
-PARTIAL_SAVE_MS, extend_reply, unsaved_reply, reply_mark}`,
-`StopReason::sealed`, `harness_tools::LiveReply`. A re-run paces a
-saved reply to the same saves (`Reply::Paced`, `MemoryHost::next_wake`).
-An app draws `interrupted` as cut off, with Retry
-or Continue, never as "You stopped this response".
-## 2026-12-27 — A tool call written as text is made as a call, never shown as a reply (#185)
-
-A model that writes a call in its reply text instead of making it, as
-`<tool_call><function=react><parameter=emoji>…</parameter></function></tool_call>`
-or `{"name": .., "arguments": ..}` in those tags, or as a reply that is
-nothing but such an object naming an offered tool, has the call taken
-out of the reply before it is recorded and made as a call
-(`harness_tools::repair::text_calls`, `harness_loop::calls::text`).
-The call goes through every step a call goes through; its result says
-`meta.repaired: "text"`. One to a tool not offered, or that cannot be
-read, is answered `tool.unknown` or `tool.input`, so the model is told.
-While a reply streams, only text every reading of the finished reply
-keeps is shown, so the live text is the start of the recorded text;
-text after a call shows too, and the reading goes on from where it
-stopped, so a long reply streams in time with its length. Code, fenced
-(backticks or tildes) or inline, is never read for calls
-(`docs/tools.md`). A re-run from the log gives such calls back as reply
-text, so the session re-runs to the same log.
-No schema revision, no new code or wire call: the recorded reply holds
-the text without the call, as a reply cut for repeating itself does,
-and existing logs replay byte for byte.
-
-## 2026-12-27 — Files: paged reads, guarded edits, search that goes on, undo for the person [nm]
-
-The second files round (`docs/kits-files.md`). Reads give versions and
-windows up to 64 MiB; a rewrite needs a whole read, and a change to a
-file in another state than the session saw is refused. Searches take
-wildcards and a pattern subset, go on from a cursor and show context
-when short. Edits re-indent, hint at near misses, refuse left-out
-placeholders, warn when JSON stops parsing and report a diff. Documents
-and notebooks read as text; long attachments are read on demand from
-`Attachments`. Secret-like files ask every time. The person can undo one
-change and list what a turn changed.
-
-**Schema revision 6**: the approval rule `sensitive`. Fixtures
-`files-guard` and `files-attachment` are new; `kits-files-read`,
-`kits-files-write`, `kits-web`, `tools-find` and `tools-coerce` change
-(`fixtures/CHANGES.json`). Deviations: `docs/kits-deviations-files.md`.
-
-API changes other repositories must follow:
-
-- `FileSystem` gains `open`, `read_window`, `version`, `find`, `write_if`,
-  `undo_check` and `undo_keep`, each with a default; `FileSystem::search`
-  and `files_kit(fs)` are deprecated (`FilesKit::new`, `with_reader`).
-- `DocumentReader` is a new trait; the engine's service runs
-  `contract::v2::run_v2` and its reader `run_reader`, naming its skips.
-- The rule `sensitive` only adds an ask and loosens nothing.
-- `Host::undo_change`, `Host::session_changes`, `UndoReport`,
-  `ChangedFile`, `ChangeState`, `HostError::Tool`, `Target::Undo`;
-  `FilesKit::protect`, `reader`, `attached`, `has_attachments`, `undone`.
+14. **Agents, what is left**: the host's helpers and steps 10, 11 and
+    13 to 17 of package 09 (28 December, above).
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

@@ -64,20 +64,20 @@
       "sessions": 1
     },
     {
-      "bytes": 36084,
+      "bytes": 34913,
       "committed": true,
       "events": 147,
       "file": "asks.jsonl",
-      "fnv1a64": "d5f8cbac45c39769",
+      "fnv1a64": "c2e58bac4f6e3c76",
       "name": "asks",
       "sessions": 1
     },
     {
-      "bytes": 15311,
+      "bytes": 14655,
       "committed": true,
       "events": 42,
       "file": "components.jsonl",
-      "fnv1a64": "cc4ddd7ecf265881",
+      "fnv1a64": "77ddd213b415599f",
       "name": "components",
       "sessions": 1
     },
@@ -323,10 +323,55 @@
       "fnv1a64": "892fe4811e4fd6be",
       "name": "session-search-this",
       "sessions": 1
+    },
+    {
+      "bytes": 8727,
+      "committed": true,
+      "events": 40,
+      "file": "lists.jsonl",
+      "fnv1a64": "b099d6d08de88bfc",
+      "name": "lists",
+      "sessions": 1
+    },
+    {
+      "bytes": 20121,
+      "committed": true,
+      "events": 104,
+      "file": "lists-compacted.jsonl",
+      "fnv1a64": "d4d9d6aa3c6b28a7",
+      "name": "lists-compacted",
+      "sessions": 1
+    },
+    {
+      "bytes": 5046,
+      "committed": true,
+      "events": 25,
+      "file": "rewind.jsonl",
+      "fnv1a64": "fabe29de16048ada",
+      "name": "rewind",
+      "sessions": 2
+    },
+    {
+      "bytes": 3946,
+      "committed": true,
+      "events": 15,
+      "file": "delegate-basic.jsonl",
+      "fnv1a64": "23929a6710be6895",
+      "name": "delegate-basic",
+      "sessions": 1
+    },
+    {
+      "bytes": 4812,
+      "committed": true,
+      "events": 18,
+      "file": "delegate-child.jsonl",
+      "fnv1a64": "d488ba2f1170c377",
+      "name": "delegate-child",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 9,
+  "revision": 10,
   "version": 1
 }

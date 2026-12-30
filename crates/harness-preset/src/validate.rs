@@ -230,6 +230,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
     let skills = skill_settings(c, &f.skills);
     let memory = memory_settings(c, &f.memory);
     let capture = crate::captures::settings(c, &f.capture, &class);
+    let delegate = crate::delegate::settings(c, &f.delegate);
 
     let limits = Limits {
         tokens: c.limit("limits.tokens", f.limits.tokens),
@@ -402,6 +403,7 @@ fn build(c: &mut Check, f: PresetFile) -> Preset {
         title,
         compaction,
         wake,
+        delegate,
     }
 }
 

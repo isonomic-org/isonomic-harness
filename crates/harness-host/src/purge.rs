@@ -205,6 +205,10 @@ impl Inner {
             let mut st = lock(&self.state);
             st.unpurged.retain(|id, _| !ids.contains(id));
         }
+        if deleted.is_ok() {
+            let now = self.now();
+            ids.iter().for_each(|id| self.attention.purged(id, now));
+        }
         deleted
     }
 

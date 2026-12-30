@@ -45,6 +45,7 @@ impl Host {
             }
             too_long("message", harness_log::json_len(&input.content))?;
             let slot = me.owned(&caller, &id).await?;
+            me.refuse_child(&slot)?;
             for b in &input.content {
                 if let Block::Attachment(a) = b {
                     // Its owner only: the bytes are not read here.
@@ -122,27 +123,46 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.owned(&caller, &id).await?;
-            if !me.deps.model.caps(&slot.cfg.preset.model.id).prefill {
+            me.refuse_child(&slot)?;
+            // A turn the app's restart cut off: the model is told once,
+            // before the continued turn's first step (AGT-24.3).
+            let cut = lock(&slot.lp)
+                .events()
+                .iter()
+                .rev()
+                .find_map(|e| match &e.event {
+                    Event::TurnEnd(t) => Some(t.stop == TurnStop::Interrupted),
+                    _ => None,
+                });
+            if cut != Some(true) && !me.deps.model.caps(&slot.cfg.preset.model.id).prefill {
                 return Err(HostError::ContinueRefused(
                     "The model cannot continue a reply.".into(),
                 ));
             }
+            if cut == Some(true) {
+                // Refused before the notice is queued, so a retry while a
+                // turn runs does not queue it twice.
+                if lock(&slot.lp).running() {
+                    return Err(busy());
+                }
+                let notice = harness_loop::notice::Notice::plain(harness_loop::notice::RESTARTED);
+                me.feed(&slot, LoopInput::TextNotice(notice));
+            }
             let outs = me.apply(&slot, LoopInput::Continue).await;
             match refused(&outs) {
-                Some(HostError::Busy) => {
-                    Err(HostError::ContinueRefused("A turn is running.".into()))
-                }
+                Some(HostError::Busy) => Err(busy()),
                 Some(e) => Err(e),
                 None => Ok(()),
             }
         })
     }
 
-    /// Stop the running turn. Idempotent.
+    /// Stop the running turn, its helpers' turns first. Idempotent.
     pub fn cancel(&self, caller: &Caller, id: &SessionId) -> Fut<'_, ()> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let slot = me.load(&caller, &id).await?;
+            me.stop_helpers(&id).await;
             me.apply(&slot, LoopInput::Cancel).await;
             Ok(())
         })
@@ -389,4 +409,9 @@ pub(crate) fn decide_error(e: DecideError) -> HostError {
         DecideError::NotAllowedToDecide => HostError::NotAllowedToDecide,
         DecideError::MissingUserAction => HostError::MissingUserAction,
     }
+}
+
+/// A continue refused because a turn runs.
+fn busy() -> HostError {
+    HostError::ContinueRefused("A turn is running.".into())
 }

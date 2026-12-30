@@ -1,0 +1,1 @@
+{"type":"object","properties":{"label":{"type":"string"},"first_hour":{"type":"integer"},"last_hour":{"type":"integer"},"step_minutes":{"type":"integer"},"length_minutes":{"type":"integer"},"booked_minutes":{"type":"array","items":{"type":"integer"}}},"required":["label","first_hour","last_hour","step_minutes","length_minutes","booked_minutes"]}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/agents.v1.json",
+  "title": "Isonomic session event, schema v1: agents",
+  "description": "Revision 10: the event session.rewind and the enums of the agents package. A rewind, or the undoing of one, is written to the session that goes on (the fork for both and conversation, the same session for files). The fields flags and depth on session.start, mode on session.status and untrusted on system are in events-session.v1.json.",
+  "$defs": {
+    "mode": { "enum": ["normal", "plan"], "description": "What a session lets the model do." },
+    "rewind_what": { "enum": ["both", "conversation", "files"], "description": "What a rewind takes back." },
+    "session.rewind": {
+      "type": "object",
+      "required": ["type", "rewind", "before", "what", "by"],
+      "properties": {
+        "type": { "const": "session.rewind" },
+        "rewind": { "type": "string", "minLength": 1, "description": "Unique in the session: rwd_0001, rwd_0002." },
+        "before": { "$ref": "session-event.v1.json#/$defs/id" },
+        "what": { "$ref": "#/$defs/rewind_what" },
+        "from": { "$ref": "session-event.v1.json#/$defs/id" },
+        "undone": { "$ref": "session-event.v1.json#/$defs/ids" },
+        "kept": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "not_reversible": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "stopped": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "undoes": { "type": "string", "description": "The rewind this event undoes; absent on a rewind." },
+        "by": { "$ref": "events-tool.v1.json#/$defs/decider" }
+      }
+    }
+  }
+}

@@ -65,6 +65,18 @@ open_enum!(
         Regenerate,
         /// Any other branch.
         Branch,
+        /// A rewind made this fork (revision 10).
+        Rewind,
+    }
+);
+
+open_enum!(
+    /// What a session lets the model do (revision 10).
+    Mode {
+        /// The usual rules.
+        Normal,
+        /// Nothing can be changed until the person approves a plan.
+        Plan,
     }
 );
 
@@ -294,6 +306,9 @@ open_enum!(
         /// The memory kit's shelves and earlier conversations: scope ids
         /// `saved`, `notes` and `sessions` (revision 9).
         Memory,
+        /// The session itself, scope id `self`; needs no grant
+        /// (revision 10).
+        Session,
     }
 );
 

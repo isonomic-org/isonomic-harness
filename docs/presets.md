@@ -41,3 +41,21 @@ keys are errors.
 | `[post_turn] title` | `auto` | `off`, `auto`, `model`, `heuristic`. `auto`: heuristic on Intel; `title_model` (or the heuristic) on Low; the reply model elsewhere. |
 | `[compaction] budget_tokens, trim_over_bytes, head_bytes, tail_bytes, summaries, keep_turns` | 24000, 8192, 2048, 1024, `profile`, 4 | Trim first (older views of a page first, to 160 bytes); `summaries`: `off`, `profile` (not on Intel), `on`. |
 | `[[wake]] on, spec` | none | Autonomous only: `schedule`, `trigger` or `channel`, and its spec. |
+
+## `[delegate]`
+
+How many helpers a session may start and how much of its turn's limits
+each may use (`docs/agents.md`). Every key is optional.
+
+| Key | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `share_percent` | 25 | 5 to 100 | share of the parent's turn limits for one helper |
+| `max_children` | 2 | 1 to 4 | helpers at once in one session tree (the profile may allow fewer) |
+| `max_per_turn` | 6 | 1 to 20 | helpers one turn may start in all |
+| `steps` | 30 | 1 to 200 | the most steps of a helper |
+| `wall_seconds` | the profile's | 60 to 7,200 | a helper's wall-time limit |
+
+The kit `agents` in `[kits] use` offers `delegate_task`. The built-in
+preset `delegate` is a helper's: class `delegated`, the helper persona,
+`todo`, `now`, `skill_view`, `skill_search` and `result_read`, no ask,
+display or client tools, no memory, no title.

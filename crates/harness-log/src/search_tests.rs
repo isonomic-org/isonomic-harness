@@ -84,6 +84,7 @@ fn only_person_and_reply_text_is_searchable() {
     let summary = Some(&Purpose::Summary);
     assert_eq!(searchable_text(&assistant, summary, by_person), None);
     let system = ev(Event::System(System {
+        untrusted: false,
         origin: SystemOrigin::Context,
         text: "kestrel".into(),
         context: None,

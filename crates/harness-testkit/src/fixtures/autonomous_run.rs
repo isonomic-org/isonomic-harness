@@ -30,6 +30,8 @@ fn agent_as(
     r.session_as(
         id,
         SessionStart {
+            depth: 0,
+            flags: None,
             memory_off: false,
             outside_frame: false,
             policy: None,

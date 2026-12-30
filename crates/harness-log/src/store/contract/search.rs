@@ -223,6 +223,7 @@ fn never_tools<B: Bench>(store: &B) {
     log.turn("read it", "done")
         .tool_turn("zanzibar", vec![Effect::ReadsPrivateData]);
     let context = Event::System(System {
+        untrusted: false,
         origin: SystemOrigin::Context,
         text: "zanzibar".into(),
         context: None,

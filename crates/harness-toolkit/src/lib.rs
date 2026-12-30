@@ -22,6 +22,7 @@
 //!
 //! Tools never panic: bad input is a readable error result.
 
+pub mod agents;
 pub mod browser;
 mod connected;
 pub mod connectors;
@@ -37,6 +38,7 @@ mod state;
 mod suite;
 pub mod web;
 
+pub use agents::AgentsKit;
 pub use browser::BrowserKit;
 #[allow(deprecated)]
 pub use connected::connected;
@@ -48,6 +50,9 @@ pub use shell::ShellKit;
 pub use state::{PlanTool, Todo};
 pub use web::WebKit;
 
+use harness_core::ask::user::{
+    ask_user_spec, ASK_OPTIONS_MAX, ASK_OPTIONS_MIN, ASK_OPTION_MAX, ASK_PROMPT_MAX,
+};
 use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
 use harness_tools::{QuestionSpec, Tool, ToolCtx, ToolDone, ToolOutput};
@@ -86,30 +91,17 @@ pub struct AskUser;
 
 impl AskUser {
     fn question(input: &Value) -> Result<QuestionSpec, String> {
-        let prompt = input
-            .get("prompt")
-            .and_then(Value::as_str)
-            .filter(|p| !p.trim().is_empty())
-            .ok_or("ask_user needs a non-empty `prompt`.")?;
-        let mut options = Vec::new();
-        if let Some(Value::Array(items)) = input.get("options") {
-            for (i, item) in items.iter().enumerate() {
-                let (id, label) = match item {
-                    Value::String(s) => (format!("{}", i + 1), s.clone()),
-                    Value::Object(_) => {
-                        let label = item.get("label").and_then(Value::as_str);
-                        let id = item.get("id").and_then(Value::as_str);
-                        match (id, label) {
-                            (Some(id), Some(label)) => (id.to_owned(), label.to_owned()),
-                            (None, Some(label)) => (format!("{}", i + 1), label.to_owned()),
-                            _ => return Err(format!("Option {} needs a `label`.", i + 1)),
-                        }
-                    }
-                    _ => return Err(format!("Option {} must be text or {{id, label}}.", i + 1)),
-                };
-                options.push(Choice { id, label });
-            }
+        let prompt = input.get("prompt").and_then(Value::as_str).map(str::trim);
+        let prompt = prompt
+            .filter(|p| !p.is_empty())
+            .ok_or("ask_user needs a `prompt`.")?;
+        if prompt.chars().count() > ASK_PROMPT_MAX {
+            return Err(format!("prompt is at most {ASK_PROMPT_MAX} characters."));
         }
+        let options = match input.get("options") {
+            Some(Value::Array(items)) => Self::options(items)?,
+            _ => Vec::new(),
+        };
         let flag = |k: &str| matches!(input.get(k), Some(Value::Bool(true)));
         let free_text =
             options.is_empty() || !matches!(input.get("free_text"), Some(Value::Bool(false)));
@@ -120,23 +112,40 @@ impl AskUser {
             free_text,
         })
     }
+
+    /// The choices, with ids `1` to `n`. An option recorded as an object
+    /// `{id, label}` before the limits is read by its label.
+    fn options(items: &[Value]) -> Result<Vec<Choice>, String> {
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        if !(ASK_OPTIONS_MIN..=ASK_OPTIONS_MAX).contains(&items.len()) {
+            return Err(format!(
+                "Give {ASK_OPTIONS_MIN} to {ASK_OPTIONS_MAX} options, or none."
+            ));
+        }
+        let mut options = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let label = match item {
+                Value::Object(_) => item.get("label").and_then(Value::as_str),
+                _ => item.as_str(),
+            };
+            let label = label.map(str::trim).unwrap_or_default();
+            if label.is_empty() || label.chars().count() > ASK_OPTION_MAX {
+                return Err(format!("An option is 1 to {ASK_OPTION_MAX} characters."));
+            }
+            options.push(Choice {
+                id: format!("{}", i + 1),
+                label: label.to_owned(),
+            });
+        }
+        Ok(options)
+    }
 }
 
 impl Tool for AskUser {
     fn spec(&self) -> ToolSpec {
-        engine(
-            "ask_user",
-            "Ask the person a question, with options when there are clear choices.",
-            schema(
-                &[
-                    ("prompt", "string"),
-                    ("options", "array"),
-                    ("multiple", "boolean"),
-                    ("free_text", "boolean"),
-                ],
-                &["prompt"],
-            ),
-        )
+        ask_user_spec()
     }
 
     fn call<'a>(&'a self, input: &'a Value, _cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {

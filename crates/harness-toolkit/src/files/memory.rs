@@ -68,6 +68,9 @@ struct PreImage {
     /// Its session was purged: what was kept is gone, and only the places
     /// stay, so an earlier change on them still waits for it.
     forgotten: bool,
+    /// It is an undo kept by `undo_keep`: it never holds back the undo of
+    /// an earlier change.
+    reverse: bool,
 }
 
 /// The walk's limits and its virtual costs.

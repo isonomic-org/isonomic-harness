@@ -217,10 +217,10 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
                 }),
             // Looked up as the approval it shows.
             Target::Shown { .. } => None,
-            // No rewind is offered here yet.
-            Target::Rewind { .. } => None,
             // Not tied to anything pending: it expires instead.
             Target::Capture { .. }
+            | Target::Rewind { .. }
+            | Target::RewindUndo { .. }
             | Target::ProcessInput { .. }
             | Target::Undo { .. }
             | Target::BrowserTakeOver { .. }
@@ -305,6 +305,11 @@ impl MemoryHost {
             _ => Target::Approval(approval.clone()),
         };
         self.action_token(caller, session, target)
+    }
+
+    /// The host's helpers, as the `agents` kit runs them.
+    pub fn helpers(&self) -> Arc<dyn harness_toolkit::agents::Helpers> {
+        self.host.0.helpers.clone()
     }
 
     /// Mint a token as a person's press would, for any target.

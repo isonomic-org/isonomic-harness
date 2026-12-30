@@ -29,7 +29,12 @@ fn reference_presets_validate_cleanly() {
         let p = parsed.preset.as_ref().unwrap();
         assert_eq!(p.reference.id, PresetId::from(*id));
         assert!(p.reference.version >= 1);
-        assert_eq!(p.class, SessionClass::Interactive);
+        // The helper's preset is the one that is not interactive.
+        let class = match *id {
+            "delegate" => SessionClass::Delegated,
+            _ => SessionClass::Interactive,
+        };
+        assert_eq!(p.class, class);
         assert!(!p.system_prompt().is_empty());
     }
     let (_, chat) = builtin("chat").unwrap();

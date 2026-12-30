@@ -104,8 +104,12 @@ impl Inner {
                 ask_first: false,
             });
         }
+        // A helper only where one may start (AGT-02, 6.1).
+        let delegates = harness_loop::depth_limit(preset.policy.max_delegation_depth) > 0
+            && offer(profile, model, self.deps.model.caps(model).tools).helpers > 0;
         let tools: Vec<_> = engine
             .iter()
+            .filter(|t| delegates || t.kit().is_none_or(|k| k.kit != "agents"))
             .filter(|t| t.offered(app) || reads(t))
             .filter_map(|t| t.kit().map(|k| (t.spec(), k)))
             .collect();

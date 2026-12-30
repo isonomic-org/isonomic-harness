@@ -293,8 +293,10 @@ pub trait FileSystem: Send + Sync {
     }
 
     /// [`undo_with`](Self::undo_with), keeping what the undo replaces
-    /// under the change `under`, so the undo can itself be undone. The
-    /// default is `undo_with`, keeping nothing.
+    /// under the change `under`, so the undo can itself be undone. A kept
+    /// undo is not a later change: it holds back neither the undo of an
+    /// earlier change nor another kept undo, and it is not listed among
+    /// the session's changes. The default is `undo_with`, keeping nothing.
     fn undo_keep<'a>(
         &'a self,
         app: &'a AppId,

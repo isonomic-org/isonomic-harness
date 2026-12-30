@@ -235,7 +235,20 @@ pub fn grant_effect(scope: Option<&ScopeKind>, effects: &[Effect]) -> Option<Eff
         ScopeKind::Store if has(Effect::ModifiesData) => Effect::ModifiesData,
         ScopeKind::Store => Effect::ReadsPrivateData,
         ScopeKind::Memory => Effect::ReadsPrivateData,
-        ScopeKind::Other(_) => return None,
+        // The session itself needs no grant.
+        ScopeKind::Session | ScopeKind::Other(_) => return None,
+    })
+}
+
+/// Whether a call with these effects on this scope kind only reads: its
+/// effects are within reads-private and ingests-untrusted, or add
+/// acts-outward on scope kind `Web` (fetching an address). An effect this
+/// build does not know (`Effect::Other`) is not a read.
+pub fn reads_only(scope: Option<&ScopeKind>, effects: &[Effect]) -> bool {
+    effects.iter().all(|e| match e {
+        Effect::ReadsPrivateData | Effect::IngestsUntrustedContent => true,
+        Effect::ActsOutward => scope == Some(&ScopeKind::Web),
+        _ => false,
     })
 }
 

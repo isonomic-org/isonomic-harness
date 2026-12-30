@@ -43,6 +43,7 @@ fn row(events: &[SessionEvent]) -> SessionMeta {
         created_at: events[0].at,
         updated_at: events.last().map_or(0, |e| e.at),
         model: None,
+        parent: None,
     }
 }
 

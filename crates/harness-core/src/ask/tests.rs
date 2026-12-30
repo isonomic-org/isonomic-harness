@@ -304,6 +304,6 @@ fn the_tool_is_a_serial_client_tool_with_no_effects() {
         assert!(tool.effects.is_empty());
         assert_eq!(tool.concurrency, Concurrency::Serial);
         assert_eq!(tool.scope, None);
-        assert_eq!(tool.input_schema, v(s.schema));
+        assert_eq!(tool.input_schema, v(s.offer), "the short schema is offered");
     }
 }

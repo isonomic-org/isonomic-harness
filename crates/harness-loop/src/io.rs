@@ -114,6 +114,19 @@ pub enum Input {
     /// when no step is open; otherwise held and written, in arrival
     /// order, directly before the next `step.start`. Never starts a turn.
     Notice(Event),
+    /// A text notice ([`Notice`](crate::notice::Notice)) to place before
+    /// the next reply step of an open turn, or of the next turn. Never
+    /// starts a turn.
+    TextNotice(crate::notice::Notice),
+    /// A helper's task: opens a turn with cause `delegate`. Never heard as
+    /// the person.
+    Delegate {
+        /// The task, as the helper's first message.
+        task: String,
+    },
+    /// The person changed the session's mode: written as a
+    /// `session.status` with the mode, and told to the model by notice.
+    Mode(Mode),
 }
 
 /// One output of the loop.

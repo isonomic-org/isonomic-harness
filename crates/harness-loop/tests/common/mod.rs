@@ -61,6 +61,8 @@ impl Driver {
         cfg.offer_asks();
         cfg.offer_display();
         let start = SessionStart {
+            depth: 0,
+            flags: None,
             memory_off: false,
             // A config that frames says so in its start, as the host does.
             outside_frame: cfg.outside_frame,

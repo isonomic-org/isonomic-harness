@@ -13,10 +13,12 @@
 
 mod builtin;
 mod captures;
+mod delegate;
 mod file;
 mod validate;
 
 pub use builtin::{builtin, builtins, BUILTIN_IDS};
+pub use delegate::DelegateSettings;
 pub use file::WebTable;
 
 use harness_core::*;
@@ -346,6 +348,8 @@ pub struct Preset {
     pub compaction: CompactionSettings,
     /// Wake-up rules (autonomous sessions only).
     pub wake: Vec<WakeRule>,
+    /// Helpers (`[delegate]`).
+    pub delegate: DelegateSettings,
 }
 
 impl Preset {

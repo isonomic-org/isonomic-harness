@@ -68,6 +68,9 @@ pub struct SessionMeta {
     /// The model picked for the session at creation (`session.start`'s
     /// `model`); `None` when it runs on its preset's model.
     pub model: Option<String>,
+    /// For a helper: the session and call that delegated to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<ParentRef>,
 }
 
 /// Where session logs and registry rows live. The engine implements it over

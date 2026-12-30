@@ -44,6 +44,7 @@ impl Session {
         self.emit(
             None,
             Event::SessionStatus(SessionStatus {
+                mode: None,
                 status: Status::Failed,
                 reason: Some(err.message.clone()),
                 calls: Vec::new(),

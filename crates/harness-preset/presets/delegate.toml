@@ -1,0 +1,39 @@
+# Delegate: the session of a helper that works on one task for another
+# assistant. It reads, reports and never asks; its kit tools come from the
+# parent's session, and it runs on the parent's model.
+id = "delegate"
+version = 1
+name = "Helper"
+class = "delegated"
+
+[persona]
+prompt = "You are a helper working on one task for another assistant. Use the tools you have. Finish with a short report: what you found, with exact names, paths and addresses, and what you could not do. Only your last reply reaches the other assistant. Do not ask questions."
+
+[model]
+id = "local:default"
+reasoning = "off"
+
+[tools]
+allow = ["todo", "now", "skill_view", "skill_search", "result_read"]
+client = false
+
+[display]
+enabled = false
+
+[ask]
+enabled = false
+
+[skills]
+save = false
+
+[memory]
+enabled = false
+
+[context]
+link = true
+date = true
+language = true
+location = "never"
+
+[post_turn]
+title = "off"

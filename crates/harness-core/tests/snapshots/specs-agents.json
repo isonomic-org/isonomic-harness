@@ -1,0 +1,63 @@
+[
+  {
+    "name": "delegate_task",
+    "description": "Hand one self-contained reading task to a helper that cannot change anything. You get its report. It sees only what you write in task.",
+    "input_schema": {
+      "properties": {
+        "task": {
+          "description": "What to find out, with every fact needed",
+          "type": "string"
+        },
+        "title": {
+          "description": "Three to six words for the person",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "parallel",
+    "scope": "session"
+  },
+  {
+    "name": "ask_user",
+    "description": "Ask the person a question, with options when there are clear choices.",
+    "input_schema": {
+      "properties": {
+        "free_text": {
+          "type": "boolean"
+        },
+        "multiple": {
+          "description": "Several may be picked",
+          "type": "boolean"
+        },
+        "options": {
+          "description": "2 to 5 choices, best first",
+          "items": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "prompt": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "serial"
+  }
+]

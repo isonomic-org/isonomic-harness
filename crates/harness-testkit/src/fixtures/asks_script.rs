@@ -177,6 +177,7 @@ fn status(r: &mut Recorder, s: &Ctx, status: SessionStatus) {
 /// The app went away with `id` open: awaiting client, with a deadline.
 pub fn gone(r: &mut Recorder, s: &Ctx, id: &str) {
     let waiting = SessionStatus {
+        mode: None,
         status: Status::AwaitingClient,
         reason: Some("The app that runs these tools is not connected.".into()),
         calls: vec![CallId::from(id)],
@@ -188,6 +189,7 @@ pub fn gone(r: &mut Recorder, s: &Ctx, id: &str) {
 /// The app is back: active, and the deadlines are cleared.
 pub fn back(r: &mut Recorder, s: &Ctx) {
     let active = SessionStatus {
+        mode: None,
         status: Status::Active,
         reason: None,
         calls: Vec::new(),

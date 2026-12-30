@@ -205,7 +205,7 @@ impl ShellKit {
         let mut lost = open_processes(log);
         lost.retain(|p| !stopped.contains(p));
         let highest = log.iter().filter_map(|e| match &e.event {
-            Event::ToolResult(r) => r.meta.as_ref()?.get("process")?.as_str().map(number),
+            Event::ToolResult(r) => r.meta_str("process").map(number),
             _ => None,
         });
         let highest = highest.max().unwrap_or(0);

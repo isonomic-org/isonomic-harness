@@ -133,6 +133,9 @@ pub enum Event {
     /// (revision 8). Never part of a model request.
     #[serde(rename = "browser.person_control")]
     BrowserControl(crate::control::BrowserControl),
+    /// A rewind, or the undoing of one (revision 10).
+    #[serde(rename = "session.rewind")]
+    Rewound(crate::rewind::Rewound),
     /// An event type from a newer schema revision. Render it generically.
     #[serde(untagged)]
     Unknown(UnknownEvent),
@@ -170,6 +173,7 @@ pub const EVENT_TYPES: &[&str] = &[
     "process.typed",
     "assistant.partial",
     "browser.person_control",
+    "session.rewind",
 ];
 
 impl Event {
@@ -206,6 +210,7 @@ impl Event {
             Event::ProcessTyped(_) => "process.typed",
             Event::AssistantPartial(_) => "assistant.partial",
             Event::BrowserControl(_) => "browser.person_control",
+            Event::Rewound(_) => "session.rewind",
             Event::Unknown(u) => &u.kind.0,
         }
     }

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"label":{"type":"string"},"today":{"type":"string","description":"YYYY-MM-DD"},"earliest":{"type":"string"},"latest":{"type":"string"}},"required":["label","today"]}

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"label":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"},"step":{"type":"number"},"decimals":{"type":"integer"},"unit":{"type":"string"},"unit_position":{"type":"string","description":"before or after"}},"required":["label","min","max","step","decimals","unit","unit_position"]}

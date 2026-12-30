@@ -6,7 +6,7 @@
 use crate::{parse, Parsed};
 
 /// The built-in preset ids.
-pub const BUILTIN_IDS: &[&str] = &["chat", "assistant-panel", "dictation", "test"];
+pub const BUILTIN_IDS: &[&str] = &["chat", "assistant-panel", "dictation", "test", "delegate"];
 
 const TEXTS: &[(&str, &str)] = &[
     ("chat", include_str!("../presets/chat.toml")),
@@ -16,6 +16,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     ("dictation", include_str!("../presets/dictation.toml")),
     ("test", include_str!("../presets/test.toml")),
+    ("delegate", include_str!("../presets/delegate.toml")),
 ];
 
 /// A built-in preset's TOML text and parsed form.

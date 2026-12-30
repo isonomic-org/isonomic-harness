@@ -6,7 +6,9 @@
 //! model is told so in its context.
 
 use crate::Verdict;
-use harness_core::SessionClass;
+use harness_core::access::{reads_only, Access};
+use harness_core::kits::agents::errors;
+use harness_core::{SessionClass, ToolSpec};
 
 /// What the model reads when a call would ask and no one can answer.
 pub const NO_ONE_TEXT: &str =
@@ -24,6 +26,48 @@ pub fn settle(class: &SessionClass, verdict: Verdict) -> Verdict {
         v => v,
     }
 }
+
+/// What a helper is told when its call would have asked the person.
+pub const NEEDS_PERSON: &str = "This needs the person. Do not try again; say so in your report.";
+/// What the model is told when plan mode refuses a call.
+pub const PLAN_READ_ONLY: &str =
+    "Plan mode is on: nothing can be changed yet. Finish the plan and call plan.";
+
+/// The verdict for a session of this class. In a class where nobody can be
+/// asked (`Delegated`, `Autonomous`), `Ask(_)` becomes a denial: for a
+/// helper [`NEEDS_PERSON`], otherwise as [`settle`] says. Every other
+/// verdict and every other class pass unchanged.
+pub fn for_class(class: &SessionClass, verdict: Verdict) -> Verdict {
+    match verdict {
+        Verdict::Ask(_) if *class == SessionClass::Delegated => {
+            Verdict::Deny(NEEDS_PERSON.to_owned())
+        }
+        v => settle(class, v),
+    }
+}
+
+/// The plan mode rule: `Some(Deny(PLAN_READ_ONLY))` when the call is not a
+/// read by [`reads_only`] over the narrowed effects, otherwise `None` and
+/// the usual verdict applies.
+pub fn in_plan_mode(spec: &ToolSpec, access: Option<&Access>) -> Option<Verdict> {
+    let effects = Access::narrow(access, &spec.effects);
+    let read = reads_only(spec.scope.as_ref(), &effects);
+    (!read).then(|| Verdict::Deny(PLAN_READ_ONLY.to_owned()))
+}
+
+/// The error code a denial text carries: `delegate.needs_person` for
+/// [`NEEDS_PERSON`], `plan.read_only` for [`PLAN_READ_ONLY`], else `None`.
+pub fn denial_code(reason: &str) -> Option<&'static str> {
+    match reason {
+        NEEDS_PERSON => Some(errors::NEEDS_PERSON),
+        PLAN_READ_ONLY => Some(errors::PLAN_READ_ONLY),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "unattended_tests.rs"]
+mod class_tests;
 
 #[cfg(test)]
 mod tests {

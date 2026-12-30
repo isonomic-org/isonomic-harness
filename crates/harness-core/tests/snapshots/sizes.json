@@ -1,28 +1,41 @@
 {
+  "agents": {
+    "specs": [
+      {
+        "bytes": 357,
+        "name": "delegate_task"
+      },
+      {
+        "bytes": 397,
+        "name": "ask_user"
+      }
+    ],
+    "total": 754
+  },
   "ask": {
     "specs": [
       {
-        "bytes": 865,
+        "bytes": 330,
         "name": "ask_form"
       },
       {
-        "bytes": 599,
+        "bytes": 289,
         "name": "ask_decisions"
       },
       {
-        "bytes": 601,
+        "bytes": 396,
         "name": "ask_time_slot"
       },
       {
-        "bytes": 377,
+        "bytes": 256,
         "name": "ask_period"
       },
       {
-        "bytes": 472,
+        "bytes": 381,
         "name": "ask_amount"
       }
     ],
-    "total": 2914
+    "total": 1652
   },
   "browser": {
     "specs": [

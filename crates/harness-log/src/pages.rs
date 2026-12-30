@@ -23,7 +23,7 @@ fn page_of(r: &ToolResult) -> Option<&str> {
     if r.error.is_some() || r.outcome != ToolOutcome::Ok {
         return None;
     }
-    r.meta.as_ref()?.get("page")?.as_str()
+    r.meta_str("page")
 }
 
 /// The calls whose results are older views of a page: results whose meta

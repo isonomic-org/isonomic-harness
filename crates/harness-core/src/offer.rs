@@ -63,6 +63,16 @@ pub struct Offer {
     /// Calls of one parallel batch that run at once: 2 intel, 4 standard,
     /// 8 high, 1 otherwise.
     pub batch_width: usize,
+    /// Helpers that may run at once in one session tree: 1 intel, 2
+    /// standard and high, 0 otherwise.
+    pub helpers: usize,
+    /// A helper's wall-time limit when the preset names none, in
+    /// milliseconds: 1,800,000 intel, 600,000 standard and high.
+    pub helper_wall_ms: u64,
+    /// The most characters of the open-items block and the stale notice:
+    /// 400 intel, 1,000 standard and high, 0 (neither is written)
+    /// otherwise.
+    pub open_items_chars: usize,
 }
 
 /// Effective settings for trimming old tool results.
@@ -88,6 +98,9 @@ impl Offer {
         spec_bytes: 0,
         step_result_bytes: None,
         batch_width: 1,
+        helpers: 0,
+        helper_wall_ms: 0,
+        open_items_chars: 0,
     };
 
     /// The trim rule for this offer and a preset's three numbers.
@@ -143,6 +156,10 @@ pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer
         Some(Profile::High) => (20, 16 * 1024, 48, 4 * 1024, 12_288, 8),
         _ => return none,
     };
+    let (helpers, helper_wall_ms, open_items_chars) = match profile {
+        Some(Profile::Intel) => (1, 1_800_000, 400),
+        _ => (2, 600_000, crate::lists::OPEN_ITEMS_MAX_CHARS),
+    };
     Offer {
         display_tools: MAX_DISPLAY_TOOLS,
         kit_tools,
@@ -153,6 +170,9 @@ pub fn offer(profile: Option<&Profile>, model: &str, calls_tools: bool) -> Offer
         spec_bytes,
         step_result_bytes: Some(3 * cap),
         batch_width,
+        helpers,
+        helper_wall_ms,
+        open_items_chars,
     }
 }
 

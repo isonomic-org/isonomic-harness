@@ -117,6 +117,7 @@ impl Inner {
             tools.extend(crate::memory_tools::tools(recall, &self.deps.scopes));
             tools.extend(crate::past::tools(&self.deps.store, recall));
         }
+        tools.extend(self.helpers.tools());
         tools
     }
 
@@ -182,7 +183,10 @@ impl Inner {
     /// refused, or is still waiting behind a running turn, has no event,
     /// so what the kits heard while a session runs is always what its log
     /// holds.
-    pub(crate) fn heard(&self, session: &SessionId, outs: &[Output]) {
+    pub(crate) fn heard(&self, slot: &crate::host::Slot, outs: &[Output]) {
+        let session = &slot.id;
+        // A helper's task is not heard as the person (AGT-04.3).
+        let person = slot.cfg.preset.class != SessionClass::Delegated;
         self.live.done(session, outs);
         self.web_logged(session, outs);
         for o in outs {
@@ -190,7 +194,7 @@ impl Inner {
             if let Some(recall) = self.recall() {
                 recall.heard(e);
             }
-            if let Event::User(user) = &e.event {
+            if let (Event::User(user), true) = (&e.event, person) {
                 for k in &self.kits {
                     k.heard(session, &user.content);
                 }

@@ -14,6 +14,8 @@ use harness_testkit::{tools, Ctx, Recorder};
 
 fn session_start() -> SessionStart {
     SessionStart {
+        depth: 0,
+        flags: None,
         memory_off: false,
         outside_frame: false,
         policy: None,

@@ -37,8 +37,9 @@ mod interceptors;
 mod io;
 mod machine;
 mod memory;
+pub mod mode;
 mod notes;
-mod notice;
+pub mod notice;
 pub mod repeat;
 pub mod repeat_text;
 mod report;
@@ -53,7 +54,7 @@ mod tools;
 mod widgets;
 mod wrap_up;
 
-pub use ask::{ASK_INVALID, ASK_IN_WORDS};
+pub use ask::{ASK_DISMISSED, ASK_INVALID, ASK_IN_WORDS};
 pub use display::{SHOWN, SHOWN_AS_TEXT};
 pub use gates::BATCH_MAX;
 pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
@@ -70,7 +71,8 @@ pub use machine::{Session, VIEW_IDLE_MS};
 pub use memory::{more_line, Placed, CHANGED_LINE};
 pub use report::{ContextKind, ContextReport, Report, StepReport};
 pub use subagent::{
-    check_delegation, Activation, Delegation, DelegationError, FakeActivation, MAX_DEPTH,
+    check_delegation, code_of, depth_limit, depth_of, Activation, Delegation, DelegationError,
+    FakeActivation, MAX_DEPTH,
 };
 pub use tools::MAX_STEP_CALLS;
 

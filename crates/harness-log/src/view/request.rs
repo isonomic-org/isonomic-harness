@@ -41,13 +41,18 @@ impl HistoryView {
         if ss.purpose != Purpose::Reply {
             return request_for(&self.log, step);
         }
+        let messages = self.live.messages();
+        // As `request_for`: a prefill only onto a partial reply.
+        let on_reply = messages
+            .last()
+            .is_some_and(|m| m.role == crate::Role::Assistant);
         let mut req = ModelRequest {
             model: ss.model.clone(),
             params: ss.params.clone(),
             system: self.system.clone(),
-            messages: self.live.messages(),
+            messages,
             tools: self.tools().to_vec(),
-            prefill: mark.prefill,
+            prefill: mark.prefill && on_reply,
             privacy: Vec::new(),
             redacted: Vec::new(),
             as_of: e.at,

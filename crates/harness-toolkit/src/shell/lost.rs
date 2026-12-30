@@ -7,10 +7,6 @@
 use harness_core::*;
 use std::collections::BTreeMap;
 
-fn meta_str<'a>(r: &'a ToolResult, key: &str) -> Option<&'a str> {
-    r.meta.as_ref()?.get(key)?.as_str()
-}
-
 fn ended(r: &ToolResult) -> bool {
     let meta = r.meta.as_ref();
     matches!(meta.and_then(|m| m.get("ended")), Some(Value::Bool(true)))
@@ -27,7 +23,7 @@ pub fn open_processes(events: &[SessionEvent]) -> Vec<String> {
                 tools.insert(&c.call, c.tool.as_str());
             }
             Event::ToolResult(r) => {
-                let Some(id) = meta_str(r, "process") else {
+                let Some(id) = r.meta_str("process") else {
                     continue;
                 };
                 let tool = tools.get(&r.call).copied().unwrap_or("");
