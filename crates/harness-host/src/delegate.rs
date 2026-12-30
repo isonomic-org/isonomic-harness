@@ -45,6 +45,9 @@ pub(crate) struct Run {
     pub(crate) title: String,
     /// When it started.
     pub(crate) started: Millis,
+    /// Serialize the first input with a stop, without holding the registry
+    /// while feeding the loop. True once the task has been submitted.
+    submitted: Arc<Mutex<bool>>,
     /// The person stopped it.
     pub(crate) stopped: bool,
     /// Its turn ended.

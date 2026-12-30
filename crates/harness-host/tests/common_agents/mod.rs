@@ -95,6 +95,15 @@ fn preset(autonomy: &str, delegate: &str) -> String {
 /// A host over `store` (a fresh one when `None`) with Design holding
 /// `seed`, read without asking, and the preset `agents`.
 pub fn bench_on(seed: &[(&str, &str)], delegate: &str, restart: Option<&MemoryHost>) -> Bench {
+    configured(seed, delegate, restart, MemoryHost::builder())
+}
+
+pub fn configured(
+    seed: &[(&str, &str)],
+    delegate: &str,
+    restart: Option<&MemoryHost>,
+    builder: MemoryHostBuilder,
+) -> Bench {
     let fs = Arc::new(MemoryFs::new());
     fs.link("chat", "f1", "Design", false);
     for (path, text) in seed {
@@ -102,7 +111,7 @@ pub fn bench_on(seed: &[(&str, &str)], delegate: &str, restart: Option<&MemoryHo
     }
     let mut cfg = memory_config();
     cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;
-    let mut b = MemoryHost::builder().config(cfg);
+    let mut b = builder.config(cfg);
     if let Some(old) = restart {
         b = b.restarted(old.store.clone(), old.presets.clone());
     }

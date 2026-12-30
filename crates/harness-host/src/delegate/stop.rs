@@ -92,14 +92,18 @@ impl Host {
             let slot = me.slot(&key.0).filter(|s| caller.scope.sees(&s.app));
             let slot = slot.ok_or(HostError::NotFound)?;
             may_answer(&caller.scope, &slot.app).map_err(decide_error)?;
-            let child = {
+            let (child, submitted) = {
                 let mut runs = lock(&me.helpers.runs);
                 let run = runs.get_mut(&key).filter(|r| !r.ended);
                 let run = run.ok_or(HostError::NotFound)?;
+                let child = run.child.clone().ok_or(HostError::NotFound)?;
                 run.stopped = true;
-                run.child.clone()
+                (child, run.submitted.clone())
             };
-            let child = child.and_then(|c| me.slot(&c)).ok_or(HostError::NotFound)?;
+            if !*lock(&submitted) {
+                return Ok(());
+            }
+            let child = me.slot(&child).ok_or(HostError::NotFound)?;
             me.stop_helpers(&child.id).await;
             me.apply(&child, LoopInput::Cancel).await;
             Ok(())

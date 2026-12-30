@@ -18,6 +18,7 @@ use harness_loop::{Input as LoopInput, Session};
 use harness_policy::{child_limits, ChildRule, Limits};
 use harness_toolkit::agents::HelperStop;
 use harness_toolkit::agents::{child_tools, report_cap, HelperEnd, HelperRefusal, HelperRequest};
+use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
 use std::task::Poll;
 
@@ -111,7 +112,11 @@ fn last_reply(events: &[SessionEvent]) -> Option<String> {
 /// How the helper's turn ended, as the parent reads it.
 fn stop_of(end: Option<&TurnEnd>, stopped: bool) -> HelperStop {
     let Some(end) = end else {
-        return HelperStop::Failed;
+        return if stopped {
+            HelperStop::Stopped
+        } else {
+            HelperStop::Failed
+        };
     };
     match (&end.stop, end.budget.as_ref().map(|b| &b.kind)) {
         (TurnStop::Done, _) => HelperStop::Done,
@@ -162,8 +167,33 @@ impl Inner {
         // Checked before the helper's session is stored: a refused call
         // leaves no session behind.
         let child = self.make_child(&parent, &req, &plan).await?;
-        self.apply(&child, LoopInput::Delegate { task: req.task })
-            .await;
+        let submitted = lock(&self.helpers.runs)[&key].submitted.clone();
+        {
+            let mut submitted = lock(&submitted);
+            // A stop during persistence has no running turn to cancel.
+            let stopped = {
+                let mut runs = lock(&self.helpers.runs);
+                let run = runs.get_mut(&key).expect("held run");
+                run.ended = run.stopped;
+                run.stopped
+            };
+            if stopped {
+                return Ok(self.helper_end(&parent, &child, &key));
+            }
+            let outs = self.feed(&child, LoopInput::Delegate { task: req.task });
+            if outs
+                .iter()
+                .any(|o| matches!(o, harness_loop::Output::Refused(_)))
+            {
+                return Err(failed("The helper refused its task."));
+            }
+            *submitted = true;
+        }
+        self.notices_now();
+        self.flush(&child).await;
+        if child.failed.load(SeqCst) {
+            return Err(failed("The helper could not start its turn."));
+        }
         ended(&self.helpers, &key).await;
         let end = self.helper_end(&parent, &child, &key);
         drop(held);
@@ -239,6 +269,7 @@ impl Inner {
                 root,
                 title: req.title.clone(),
                 started: now,
+                submitted: Arc::default(),
                 stopped: false,
                 ended: false,
                 waker: None,
@@ -318,6 +349,9 @@ impl Inner {
             r.child = Some(id);
         }
         self.flush(&slot).await;
+        if slot.failed.load(SeqCst) {
+            return Err(failed("The helper session could not be saved."));
+        }
         Ok(slot)
     }
 

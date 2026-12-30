@@ -38,7 +38,7 @@ impl Gate {
     }
 }
 
-struct Until(Arc<Gate>);
+pub struct Until(pub Arc<Gate>);
 
 impl Future for Until {
     type Output = ();
