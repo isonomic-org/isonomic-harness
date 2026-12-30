@@ -6,6 +6,9 @@
 
 mod bench;
 mod faults;
+mod privacy;
+mod restart;
+mod sound;
 
 use bench::*;
 use harness_core::capture::*;
@@ -14,7 +17,7 @@ use harness_core::*;
 use harness_host::*;
 use harness_senses::dictate::Style;
 use harness_senses::sink::Target;
-use harness_senses::transcript::Source;
+use harness_senses::transcript::{Source, Term};
 use harness_senses::{Heard, Listener, ScriptedListener, SenseError, SpeechRole};
 
 #[test]
@@ -24,7 +27,7 @@ fn a_dictation_is_typed_where_the_person_is() {
     let spec = &b.ear.specs()[0];
     assert_eq!((&spec.capture, spec.role), (&id, SpeechRole::Accurate));
     assert_eq!(spec.language.as_deref(), Some("en"));
-    assert!(spec.partials && !spec.echo_cancel);
+    assert!(spec.partials && spec.echo_cancel == EchoCancel::Off);
     let listed = &b.m.host.list_captures(&b.app)[0];
     assert_eq!(
         (&listed.capture, &listed.phase),
@@ -141,32 +144,40 @@ fn every_reason_not_to_start_leaves_no_trace() {
 }
 
 #[test]
-fn what_is_asked_for_has_bounds() {
+fn what_is_asked_for_is_checked_and_tidied() {
     let b = bench();
-    let many = CaptureSpec {
-        vocabulary: vec!["Maya".into(); 201],
-        ..dictation()
-    };
-    let long = CaptureSpec {
-        vocabulary: vec!["a".repeat(41).as_str().into()],
-        ..dictation()
-    };
     let language = CaptureSpec {
         language: Some("e".repeat(36)),
         ..dictation()
     };
-    let title = CaptureSpec {
+    let sources = CaptureSpec {
+        sources: vec![CaptureSource::Mic, CaptureSource::System],
+        ..dictation()
+    };
+    for spec in [language, sources] {
+        let started = b.m.host.start_capture(&b.app, &b.s, spec, b.token());
+        assert_eq!(code(b.m.block_on(started)), errors::CAPTURE_SPEC);
+    }
+    assert!(b.types().is_empty(), "a refused start writes nothing");
+    // Too many words, a long one, a title over lines: tidied, never refused.
+    let mut words = vec![Term::from("a".repeat(41).as_str())];
+    words.extend((0..201).map(|n| Term::from(format!("w{n}").as_str())));
+    let tidied = CaptureSpec {
+        vocabulary: words,
         title: Some("a\nb".into()),
         ..dictation()
     };
-    for spec in [many, long, language, title] {
-        let started = b.m.host.start_capture(&b.app, &b.s, spec, b.token());
-        let answer = b.m.block_on(started);
-        assert!(
-            matches!(answer, Err(HostError::InvalidInput(_))),
-            "{answer:?}"
-        );
-    }
+    let started = b.m.host.start_capture(&b.app, &b.s, tidied, b.token());
+    b.m.block_on(started).unwrap();
+    assert_eq!(b.ear.specs()[0].vocabulary.len(), 200);
+    let log = b.m.log(&b.s);
+    let start = log.iter().find_map(|e| match &e.event {
+        Event::CaptureStart(c) => Some(c.clone()),
+        _ => None,
+    });
+    let start = start.unwrap();
+    assert!(start.vocabulary_cut);
+    assert_eq!(start.title.as_deref(), Some("ab"));
 }
 
 #[test]
@@ -307,15 +318,15 @@ fn another_app_neither_stops_nor_sees_it() {
     let id = b.start().unwrap();
     let host = &b.m.host;
     let other = b.m.caller(&b.m.app_token("other", AppKind::FirstParty));
-    let stop = host.stop_capture(&other, &b.s, &id, true);
+    let stop = host.stop_capture(&other, &b.s, &id, discarded());
     assert_eq!(b.m.block_on(stop), Err(HostError::NotFound));
     let view = Caller::app("voice", AppKind::View);
-    let stop = host.stop_capture(&view, &b.s, &id, true);
+    let stop = host.stop_capture(&view, &b.s, &id, discarded());
     assert_eq!(code(b.m.block_on(stop)), errors::CAPTURE_CALLER);
     assert!(host.list_captures(&other).is_empty());
     let shell = b.m.caller(&b.m.shell_token());
     assert_eq!(host.list_captures(&shell).len(), 1);
-    let stop = host.stop_capture(&shell, &b.s, &id, true);
+    let stop = host.stop_capture(&shell, &b.s, &id, discarded());
     b.m.block_on(stop).unwrap();
     b.free();
 }

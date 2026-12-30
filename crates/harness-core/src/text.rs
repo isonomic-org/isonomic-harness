@@ -164,27 +164,14 @@ pub fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `c` shows on screen or is a line break or a tab. False for
-/// U+0000 to U+001F except U+000A and U+0009, U+007F to U+009F, U+00AD,
-/// U+200B to U+200F, U+202A to U+202E, U+2060 to U+2064, U+2066 to
-/// U+2069, U+FEFF, U+E0000 to U+E007F and the Hangul fillers U+115F,
-/// U+1160, U+3164 and U+FFA0.
+/// Whether `c` shows on screen or is a line break or a tab: every
+/// character [`crate::safe::is_hidden`] names is left out (controls,
+/// U+00AD, U+034F, the Mongolian and Hangul fillers, zero-width, direction
+/// and invisible format characters, variation selectors but U+FE0E and
+/// U+FE0F, tag characters and the rest of that list). One list serves
+/// every place that drops what does not show.
 pub fn shows(c: char) -> bool {
-    !matches!(c,
-        '\u{0}'..='\u{8}'
-        | '\u{b}'..='\u{1f}'
-        | '\u{7f}'..='\u{9f}'
-        | '\u{ad}'
-        | '\u{200b}'..='\u{200f}'
-        | '\u{202a}'..='\u{202e}'
-        | '\u{2060}'..='\u{2064}'
-        | '\u{2066}'..='\u{2069}'
-        | '\u{feff}'
-        | '\u{e0000}'..='\u{e007f}'
-        | '\u{115f}'
-        | '\u{1160}'
-        | '\u{3164}'
-        | '\u{ffa0}')
+    !crate::safe::is_hidden(c)
 }
 
 /// Whether `c` is in a script written without spaces between words
@@ -263,7 +250,7 @@ mod tests {
 
     #[test]
     fn shows_leaves_out_hidden_characters() {
-        for c in ['a', ' ', '\n', '\t', 'é', '日'] {
+        for c in ['a', ' ', '\n', '\t', 'é', '日', '\u{fe0f}'] {
             assert!(shows(c), "{c:?}");
         }
         for c in [
@@ -276,6 +263,11 @@ mod tests {
             '\u{2066}',
             '\u{feff}',
             '\u{e0041}',
+            '\u{34f}',
+            '\u{180e}',
+            '\u{206a}',
+            '\u{206f}',
+            '\u{fe00}',
         ] {
             assert!(!shows(c), "{c:?}");
         }

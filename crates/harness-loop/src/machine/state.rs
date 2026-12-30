@@ -168,6 +168,7 @@ impl Session {
             pending_tools: None,
             compact_mark: false,
             captures: Vec::new(),
+            finishers: crate::capture::standard(),
             notices: Vec::new(),
             queued: VecDeque::new(),
             findings: Vec::new(),

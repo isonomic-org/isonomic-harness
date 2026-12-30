@@ -102,7 +102,9 @@ pub fn watch(b: &Bench, s: &SessionId) -> Result<CaptureId, HostError> {
 
 /// Stop a capture as the person.
 pub fn stop(b: &Bench, s: &SessionId, capture: &CaptureId) {
-    let stopped = b.m.host.stop_capture(&b.a, s, capture, false);
+    let stopped =
+        b.m.host
+            .stop_capture(&b.a, s, capture, StopInput::default());
     b.m.block_on(stopped).unwrap();
     b.m.run();
 }

@@ -103,6 +103,8 @@ open_enum!(
         Wake,
         /// A parent session delegated a task (delegated).
         Delegate,
+        /// A capture finished and its text is the input (revision 14).
+        Capture,
     }
 );
 

@@ -30,12 +30,36 @@ pub mod errors {
     pub const CAPTURE_UNKNOWN: &str = "capture.unknown";
     /// The capture was running when the engine stopped.
     pub const CAPTURE_INTERRUPTED: &str = "capture.interrupted";
+    /// The spec of a capture is not valid; the message names the field.
+    pub const CAPTURE_SPEC: &str = "capture.spec";
+    /// The call does not fit the capture's kind or state.
+    pub const CAPTURE_STATE: &str = "capture.state";
+    /// A finish was asked while the capture still listens.
+    pub const CAPTURE_RUNNING: &str = "capture.running";
+    /// The text a capture's turn would read is over the limit.
+    pub const CAPTURE_TOO_LONG: &str = "capture.too_long";
+    /// No input device, or the microphone failed after five rebuilds.
+    pub const AUDIO_NO_INPUT: &str = "audio.no_input";
+    /// The file is not sound that can be read, or is over four hours.
+    pub const AUDIO_FORMAT: &str = "audio.format";
     /// The speech model is not installed.
     pub const SPEECH_NO_MODEL: &str = "speech.no_model";
     /// There is not enough memory for the speech model.
     pub const SPEECH_MEMORY: &str = "speech.memory";
     /// The speech model failed.
     pub const SPEECH_FAILED: &str = "speech.failed";
+    /// Four transcriptions already wait, or three utterances are queued.
+    pub const SPEECH_BUSY: &str = "speech.busy";
+    /// A transcription took longer than its deadline.
+    pub const SPEECH_TIMEOUT: &str = "speech.timeout";
+    /// No voice is installed, or the chosen one is gone.
+    pub const SPEECH_NO_VOICE: &str = "speech.no_voice";
+    /// The text to say is over 2,000 characters.
+    pub const SPEECH_TOO_LONG: &str = "speech.too_long";
+    /// Nothing to say: no letter or digit is left.
+    pub const SPEECH_EMPTY: &str = "speech.empty";
+    /// A capture holds the microphone: it would hear what is said.
+    pub const SPEECH_CAPTURING: &str = "speech.capturing";
     /// A password field has the keyboard.
     pub const TYPING_SECURE_FIELD: &str = "typing.secure_field";
     /// The app in front takes no typed text: a security prompt, the
@@ -67,9 +91,21 @@ pub mod errors {
         CAPTURE_NOT_GRANTED,
         CAPTURE_UNKNOWN,
         CAPTURE_INTERRUPTED,
+        CAPTURE_SPEC,
+        CAPTURE_STATE,
+        CAPTURE_RUNNING,
+        CAPTURE_TOO_LONG,
+        AUDIO_NO_INPUT,
+        AUDIO_FORMAT,
         SPEECH_NO_MODEL,
         SPEECH_MEMORY,
         SPEECH_FAILED,
+        SPEECH_BUSY,
+        SPEECH_TIMEOUT,
+        SPEECH_NO_VOICE,
+        SPEECH_TOO_LONG,
+        SPEECH_EMPTY,
+        SPEECH_CAPTURING,
         TYPING_SECURE_FIELD,
         TYPING_PROTECTED_APP,
         TYPING_NO_FIELD,
@@ -78,4 +114,39 @@ pub mod errors {
         TYPING_FAILED,
         TYPING_UNFINISHED,
     ];
+
+    #[cfg(test)]
+    mod tests {
+        use super::ALL;
+
+        // T-AUD-26-1
+        #[test]
+        fn audio_and_speech_codes_are_unique_and_well_formed() {
+            let mut seen = std::collections::BTreeSet::new();
+            for code in ALL {
+                assert!(seen.insert(*code), "{code} twice");
+                let (family, name) = code.split_once('.').expect(code);
+                assert!(["senses", "capture", "audio", "speech", "typing"].contains(&family));
+                let snake = |s: &str| {
+                    !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                };
+                assert!(snake(family) && snake(name), "{code}");
+            }
+            for code in [
+                "audio.no_input",
+                "audio.format",
+                "speech.busy",
+                "speech.timeout",
+                "speech.no_voice",
+                "speech.too_long",
+                "speech.empty",
+                "speech.capturing",
+                "capture.spec",
+                "capture.state",
+            ] {
+                assert!(seen.contains(code), "{code} missing");
+            }
+            assert!(!seen.contains("speech.off") && !seen.contains("speech.language"));
+        }
+    }
 }

@@ -2,9 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isonomic.com/schema/session-event/capture.v1.json",
   "title": "Isonomic session event, schema v1: capture events",
-  "description": "The payloads of the capture events (revision 3): what a person recorded, as text. They carry no turn and no step, and are never model history.",
+  "description": "The payloads of the capture events (revision 3; capture.gap and the fields marked so, revision 14): what a person recorded, as text. They carry no turn and no step, and are never model history.",
   "$defs": {
     "capture_source": { "enum": ["mic", "system", "screen"] },
+    "gap_reason": { "enum": ["lost", "paused", "slept", "silent", "rebuilt"] },
+    "mic_mode": { "enum": ["raw", "voice"] },
     "capture.start": {
       "type": "object",
       "required": ["type", "capture", "kind", "sources", "by"],
@@ -16,7 +18,16 @@
         "role": { "type": "string", "description": "The speech model's role: accurate, fast or wide." },
         "language": { "type": "string", "description": "A language tag." },
         "title": { "type": "string" },
-        "by": { "$ref": "events-tool.v1.json#/$defs/decider" }
+        "by": { "$ref": "events-tool.v1.json#/$defs/decider" },
+        "slow": { "const": true, "description": "No role was quick enough. Revision 14." },
+        "system_scope": { "type": "string", "description": "An app's identifier, or all. Revision 14." },
+        "system_path": { "enum": ["tap", "screen", "loopback", "monitor"], "description": "Revision 14." },
+        "scope_fallback": { "const": true, "description": "Revision 14." },
+        "mic_mode": { "$ref": "#/$defs/mic_mode", "description": "Revision 14." },
+        "device": { "type": "string", "description": "The input device's name, never its identifier. Revision 14." },
+        "device_fallback": { "const": true, "description": "Revision 14." },
+        "channel": { "type": "string", "description": "mix, or the one input channel used. Revision 14." },
+        "vocabulary_cut": { "const": true, "description": "Revision 14." }
       }
     },
     "transcript": {
@@ -31,7 +42,22 @@
         "end_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
         "text": { "type": "string", "minLength": 1 },
         "said": { "type": "string", "description": "What the recogniser first wrote, where text differs." },
-        "language": { "type": "string" }
+        "language": { "type": "string" },
+        "forced": { "const": true, "description": "Cut at the longest a segment may be; goes on in the next. Revision 14." },
+        "speaker": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Reserved. Revision 14." }
+      }
+    },
+    "capture.gap": {
+      "type": "object",
+      "required": ["type", "capture", "at_ms", "ms", "reason"],
+      "description": "A stretch of a capture with no text. Revision 14.",
+      "properties": {
+        "type": { "const": "capture.gap" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
+        "source": { "$ref": "#/$defs/capture_source" },
+        "at_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "ms": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "reason": { "$ref": "#/$defs/gap_reason" }
       }
     },
     "capture.end": {
@@ -50,13 +76,27 @@
           "properties": {
             "empty": { "$ref": "session-event.v1.json#/$defs/uint" },
             "stock": { "$ref": "session-event.v1.json#/$defs/uint" },
-            "repeat": { "$ref": "session-event.v1.json#/$defs/uint" }
+            "repeat": { "$ref": "session-event.v1.json#/$defs/uint" },
+            "looped": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Revision 14." },
+            "echo": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Revision 14." },
+            "short": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Revision 14." }
           }
         },
         "cut": { "$ref": "session-event.v1.json#/$defs/uint" },
         "error": { "$ref": "events-turn.v1.json#/$defs/error" },
         "glances": { "$ref": "session-event.v1.json#/$defs/uint", "description": "A screen watch's glances. Revision 13." },
-        "paused_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "A screen watch's pauses, added up. Revision 13." }
+        "paused_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "A screen watch's pauses, added up. Revision 13." },
+        "gap_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Paused, slept, silent and rebuilt time. Revision 14." },
+        "corrected": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Revision 14." },
+        "mic_modes": {
+          "type": "array", "maxItems": 16, "description": "Revision 14.",
+          "items": { "type": "object", "required": ["at_ms", "mode"], "properties": { "at_ms": { "$ref": "session-event.v1.json#/$defs/uint" }, "mode": { "$ref": "#/$defs/mic_mode" } } }
+        },
+        "mic_modes_more": { "const": true, "description": "Revision 14." },
+        "languages": {
+          "type": "array", "maxItems": 5, "description": "Revision 14.",
+          "items": { "type": "object", "required": ["language", "percent"], "properties": { "language": { "type": "string" }, "percent": { "type": "integer", "minimum": 0, "maximum": 100 } } }
+        }
       }
     },
     "capture.delivered": {

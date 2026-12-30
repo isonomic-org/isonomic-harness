@@ -125,7 +125,11 @@ impl Inner {
                 }
             }
             Event::CaptureStart(c) => {
-                let detail = format!("{:?} from {:?}", c.kind, c.sources).to_lowercase();
+                let mut detail = format!("{:?} from {:?}", c.kind, c.sources).to_lowercase();
+                if let (Some(scope), Some(path)) = (&c.system_scope, &c.system_path) {
+                    let path = format!("{path:?}").to_lowercase();
+                    detail = format!("{detail} {scope} {path}");
+                }
                 st.audit.push(audit("capture.start", None, detail));
             }
             Event::CaptureEnd(c) => {
@@ -211,6 +215,7 @@ impl Inner {
             screen.expire(now);
             self.retry_orphans();
         }
+        self.retry_unheard();
         for s in &slots {
             self.tick_captures(s);
             if s.failed.load(SeqCst) || !lock(&s.lp).running() {

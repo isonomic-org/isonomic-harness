@@ -18,6 +18,7 @@ pub mod memory;
 mod punycode;
 pub mod runtime;
 pub mod sites;
+pub mod speech;
 pub mod web;
 
 pub use computer::{computer_errors, ACTING, COMPUTER_SPECS, SCREEN_NAMES};
@@ -270,6 +271,7 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .chain(MEDIA_SPECS)
         .chain(DOCUMENTS_SPECS)
         .chain(COMPUTER_SPECS)
+        .chain(speech::SPEECH_SPECS)
         .find(|s| s.name == name)
 }
 

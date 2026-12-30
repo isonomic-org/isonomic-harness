@@ -74,6 +74,7 @@ fn deltas_and_events_arrive_in_order_from_one_call() {
         match m.block_on(sub.next_update()).unwrap() {
             Update::Context(_)
             | Update::Capture(_)
+            | Update::Speech(_)
             | Update::Output(_)
             | Update::ChildProgress(_) => {}
             Update::Delta(d) => {

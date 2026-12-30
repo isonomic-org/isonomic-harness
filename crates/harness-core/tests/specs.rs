@@ -10,6 +10,7 @@ use harness_core::ask::{ask_tool_spec, ASK_SPECS};
 use harness_core::display::{Tier, DISPLAY_SPECS};
 use harness_core::kits::agents::AGENTS_SPECS;
 use harness_core::kits::memory::MEMORY_SPECS;
+use harness_core::kits::speech::SPEECH_SPECS;
 use harness_core::kits::{
     KitField, KitSpec, BROWSER_SPECS, COMPUTER_SPECS, CONNECTION_SPECS, DOCUMENTS_SPECS,
     FILES_SPECS, MEDIA_SPECS, RUNTIME_SPECS, WEB_SPECS,
@@ -143,6 +144,20 @@ fn the_computer_specs_match_their_snapshot() {
     check(COMPUTER_PATH, &specs);
 }
 
+/// The speech kit's two specs.
+const SPEECH_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/specs-speech.json"
+);
+
+#[test]
+fn the_speech_specs_match_their_snapshot() {
+    let specs: Vec<ToolSpec> = SPEECH_SPECS.iter().map(|k| k.tool_spec()).collect();
+    let sizes: Vec<usize> = specs.iter().map(spec_bytes).collect();
+    assert_eq!(sizes, [381, 218]);
+    check(SPEECH_PATH, &specs);
+}
+
 /// Every kit spec, as offered.
 fn kit_specs() -> Vec<(&'static KitSpec, ToolSpec)> {
     FILES_SPECS
@@ -153,6 +168,7 @@ fn kit_specs() -> Vec<(&'static KitSpec, ToolSpec)> {
         .chain(MEDIA_SPECS)
         .chain(DOCUMENTS_SPECS)
         .chain(COMPUTER_SPECS)
+        .chain(SPEECH_SPECS)
         .map(|k| (k, k.tool_spec()))
         .collect()
 }
@@ -406,7 +422,7 @@ fn every_errors_module_lists_each_of_its_codes_once() {
     assert_eq!(shell::errors::ALL.len(), 9);
     assert_eq!(policy_codes::ALL.len(), 8);
     assert_eq!(runtime::errors::ALL.len(), 17);
-    assert_eq!(senses::errors::ALL.len(), 21);
+    assert_eq!(senses::errors::ALL.len(), 33);
     assert_eq!(tool_errors::ALL.len(), 13);
     assert_eq!(connection_errors::ALL.len(), 6);
     assert_eq!(harness_core::kits::media_errors::ALL.len(), 4);

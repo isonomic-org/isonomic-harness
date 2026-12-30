@@ -53,6 +53,8 @@ fn summary_guard_survives_restart() {
         event: Event::TurnStart(TurnStart {
             cause: Cause::User,
             wake: None,
+            capture: None,
+            fresh: false,
         }),
         ..last.clone()
     });

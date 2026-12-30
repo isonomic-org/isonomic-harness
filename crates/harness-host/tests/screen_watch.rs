@@ -119,7 +119,7 @@ fn resume_is_refused_for_a_view() {
     let paused = b.m.host.pause_capture(&b.a, &s, &id, Some(10));
     b.m.block_on(paused).unwrap();
     let v = view(&b);
-    let refused = b.m.block_on(b.m.host.resume_capture(&v, &s, &id));
+    let refused = b.m.block_on(b.m.host.resume_capture(&v, &s, &id, None));
     assert_eq!(code(refused.unwrap_err()), "capture.caller");
     let info = b.m.host.list_captures(&b.a);
     assert!(info[0].paused_until.is_some(), "still paused");

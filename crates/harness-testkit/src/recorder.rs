@@ -144,12 +144,33 @@ impl Recorder {
 
     /// `turn.start`.
     pub fn turn(&mut self, cx: &mut Ctx, cause: Cause, wake: Option<Wake>) {
+        let start = TurnStart {
+            cause,
+            wake,
+            capture: None,
+            fresh: false,
+        };
+        self.turn_start(cx, start);
+    }
+
+    /// `turn.start` of a turn a capture started (revision 14).
+    pub fn capture_turn(&mut self, cx: &mut Ctx, capture: &CaptureId, fresh: bool) {
+        let start = TurnStart {
+            cause: Cause::Capture,
+            wake: None,
+            capture: Some(capture.clone()),
+            fresh,
+        };
+        self.turn_start(cx, start);
+    }
+
+    fn turn_start(&mut self, cx: &mut Ctx, start: TurnStart) {
         cx.turn = Some(TurnId::new(self.id("trn")));
         cx.step = None;
         cx.turn_at = self.now;
         cx.turn_steps = 0;
         cx.turn_usage = Usage::default();
-        self.emit(cx, Event::TurnStart(TurnStart { cause, wake }));
+        self.emit(cx, Event::TurnStart(start));
     }
 
     /// `user` with text.

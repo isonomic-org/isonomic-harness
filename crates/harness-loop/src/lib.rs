@@ -62,8 +62,8 @@ pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
 pub use widgets::{FIND_WIDGET, WIDGET_BYTES, WIDGET_UNKNOWN};
 
 pub use capture::{
-    limit_due, CaptureDelta, CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, DRAIN_WAIT_MS,
-    FOCUS_WAIT_MS, TAP_MS, TYPING_WAIT_MS,
+    limit_due, CaptureDelta, CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, Opened,
+    DRAIN_WAIT_MS, FOCUS_WAIT_MS, TAP_MS, TYPING_WAIT_MS,
 };
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;

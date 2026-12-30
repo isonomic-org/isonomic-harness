@@ -131,6 +131,11 @@ impl Hub {
         self.live(d.after_seq, &Update::Capture(d));
     }
 
+    /// Publish where a reading aloud is, after the last event.
+    pub(crate) fn speech(&self, u: crate::speech::SpeechUpdate) {
+        self.live(self.last.load(SeqCst), &Update::Speech(u));
+    }
+
     /// Keep and publish a context report, on the queue of the deltas. It
     /// follows the event `after`, else the last one published.
     pub(crate) fn context(&self, r: ContextReport, after: Option<Seq>) {
@@ -217,6 +222,9 @@ pub enum Update {
     /// A helper's progress, on its parent's stream (lossy, on the
     /// deltas' queue; never stored).
     ChildProgress(crate::agent_types::ChildProgress),
+    /// Where a reading aloud is (lossy, on the deltas' queue; never
+    /// stored).
+    Speech(crate::speech::SpeechUpdate),
 }
 
 /// What the live queues hold for a waiting subscriber.

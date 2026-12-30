@@ -1,0 +1,52 @@
+[
+  {
+    "name": "audio_transcribe",
+    "description": "Transcribe an audio file in a linked folder to text with times. Pages by start second.",
+    "input_schema": {
+      "properties": {
+        "limit": {
+          "description": "Seconds to cover, default 300, max 900",
+          "type": "integer"
+        },
+        "path": {
+          "description": "Folder name, then the path inside it",
+          "type": "string"
+        },
+        "start": {
+          "description": "Start second, default 0",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data",
+      "ingests_untrusted_content"
+    ],
+    "concurrency": "serial",
+    "scope": "folder"
+  },
+  {
+    "name": "speak",
+    "description": "Say text aloud to the person in their chosen voice. Use only when asked to speak.",
+    "input_schema": {
+      "properties": {
+        "text": {
+          "description": "Plain text to say, at most 2,000 chars",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "concurrency": "serial",
+    "scope": "audio"
+  }
+]

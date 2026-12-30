@@ -114,6 +114,15 @@ fn watch(r: &mut Recorder, s: &Ctx) {
             scope: DeciderScope::App,
             app: Some(AppId::from("chat")),
         },
+        slow: false,
+        system_scope: None,
+        system_path: None,
+        scope_fallback: false,
+        mic_mode: None,
+        device: None,
+        device_fallback: false,
+        channel: None,
+        vocabulary_cut: false,
     };
     r.emit(&at, Event::CaptureStart(start));
     r.advance(90_000);
@@ -129,6 +138,11 @@ fn watch(r: &mut Recorder, s: &Ctx) {
         glances: Some(5),
         paused_ms: None,
         error: None,
+        gap_ms: None,
+        corrected: None,
+        mic_modes: Vec::new(),
+        mic_modes_more: false,
+        languages: Vec::new(),
     };
     r.emit(&at, Event::CaptureEnd(end));
 }

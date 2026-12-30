@@ -191,6 +191,13 @@ impl MemoryHostBuilder {
         self
     }
 
+    /// What says text aloud: `speak` is offered by the speech kit over the
+    /// files kit's folders, and replies can be read aloud.
+    pub fn speaker(mut self, speaker: Arc<dyn harness_senses::speech::Speaker>) -> Self {
+        self.device.speaker = Some(speaker);
+        self
+    }
+
     /// The screen the host glances at and watches (`Deps::desktop`).
     pub fn desktop(mut self, desktop: Arc<dyn harness_senses::screen::Desktop>) -> Self {
         self.desktop = Some(desktop);

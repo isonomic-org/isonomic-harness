@@ -5,14 +5,20 @@
 //! microphone and speech model. Sound itself never comes this way.
 
 pub mod contract;
+mod roles;
 mod scripted;
+mod types;
 
+pub use roles::*;
 pub use scripted::ScriptedListener;
+pub use types::*;
 
 use crate::transcript::{HeardSegment, Source, Term};
 use crate::{SenseError, SenseResult};
-use harness_core::future::{BoxFuture, BoxStream};
-use harness_core::{CaptureId, SessionId};
+use harness_core::capture::{CaptureKind, EchoCancel, GapReason, MicMode, Trouble};
+use harness_core::future::{ready, BoxFuture, BoxStream};
+use harness_core::senses::errors;
+use harness_core::{CallId, CaptureId, SessionId};
 
 /// Which speech model to use, by what it is good at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,8 +66,22 @@ pub struct ListenSpec {
     pub vocabulary: Vec<Term>,
     /// Ask for [`Heard::Partial`] where the machine can give it.
     pub partials: bool,
-    /// Take the computer's own sound out of the microphone's.
-    pub echo_cancel: bool,
+    /// How the microphone's echo of the speakers is handled, made concrete
+    /// by [`echo_default`](crate::audio::echo_default).
+    pub echo_cancel: EchoCancel,
+    /// What the capture is for.
+    pub kind: CaptureKind,
+    /// The input device's id; `None` follows the system.
+    pub device: Option<String>,
+    /// Speech starts at this probability, in percent.
+    pub start_percent: u8,
+    /// Silence is under this probability, in percent.
+    pub end_percent: u8,
+    /// On `stop`, keep hearing at least and at most this long: `(200,
+    /// 600)` for dictation and voice input, `(0, 0)` for a meeting.
+    pub tail_ms: (u16, u16),
+    /// What the computer's sound covers.
+    pub scope: SystemScope,
 }
 
 /// One thing a capture heard. Times count from the capture's start.
@@ -87,8 +107,48 @@ pub enum Heard {
     Lost {
         /// Where.
         source: Source,
+        /// Where it starts, from the capture's start.
+        at_ms: u64,
         /// How much.
         ms: u64,
+    },
+    /// The first real sound of a source arrived.
+    Ready {
+        /// Where.
+        source: Source,
+        /// When.
+        at_ms: u64,
+    },
+    /// A stretch with nothing to hear: silent, paused, slept or rebuilt;
+    /// never lost.
+    Gap {
+        /// Where.
+        source: Source,
+        /// Where it starts.
+        at_ms: u64,
+        /// How long.
+        ms: u64,
+        /// Why.
+        reason: GapReason,
+    },
+    /// A warning for the person.
+    Trouble {
+        /// Where.
+        source: Source,
+        /// What.
+        kind: Trouble,
+    },
+    /// The microphone was opened again in another mode.
+    MicMode {
+        /// When.
+        at_ms: u64,
+        /// The new mode.
+        mode: MicMode,
+    },
+    /// Segments under 250 ms of speech were dropped before recognition.
+    Short {
+        /// How many, since the last such item.
+        count: u32,
     },
     /// Listening is over. Always the last item, exactly once.
     Ended(EndReason),
@@ -132,14 +192,51 @@ pub trait Listener: Send + Sync {
     /// Nothing happens for any other capture.
     fn cancel<'a>(&'a self, session: &'a SessionId, capture: &'a CaptureId) -> BoxFuture<'a, ()>;
 
-    /// The roles this machine can serve now, and whether each gives
-    /// partials.
-    fn roles(&self) -> Vec<(SpeechRole, bool)>;
+    /// The roles on this machine and their state.
+    fn roles(&self) -> Vec<RoleInfo>;
 
     /// The capture that holds the device: from its start until its `Ended`
     /// is read or its stream is dropped, also while it is stopping.
     fn busy(&self) -> Option<(SessionId, CaptureId)>;
 
-    /// These sessions ended: cancel their captures and keep nothing.
+    /// These sessions ended: cancel their captures and file jobs, and keep
+    /// nothing.
     fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()>;
+
+    /// Close the devices of a meeting; segments already heard are still
+    /// given. A listener that cannot pause says `senses.unsupported`.
+    fn pause<'a>(&'a self, _: &'a SessionId, _: &'a CaptureId) -> BoxFuture<'a, SenseResult<()>> {
+        ready(Err(unsupported()))
+    }
+
+    /// Open the same sources and scope again.
+    fn resume<'a>(&'a self, _: &'a SessionId, _: &'a CaptureId) -> BoxFuture<'a, SenseResult<()>> {
+        ready(Err(unsupported()))
+    }
+
+    /// The input devices. Empty without the microphone permission.
+    fn inputs(&self) -> Vec<InputDevice> {
+        Vec::new()
+    }
+
+    /// The permissions, the system path, the route and a call. Opens
+    /// nothing.
+    fn status(&self) -> ListenerStatus {
+        ListenerStatus::default()
+    }
+
+    /// The text of a range of an audio file. Waits behind live captures;
+    /// `speech.busy` when four jobs wait.
+    fn transcribe_file<'a>(&'a self, _: &'a FileAsk) -> BoxFuture<'a, SenseResult<FileText>> {
+        ready(Err(unsupported()))
+    }
+
+    /// Drop a file job; it ends within a second.
+    fn cancel_file<'a>(&'a self, _: &'a SessionId, _: &'a CallId) -> BoxFuture<'a, ()> {
+        ready(())
+    }
+}
+
+fn unsupported() -> SenseError {
+    SenseError::new(errors::SENSES_UNSUPPORTED, "This listener cannot do that.")
 }

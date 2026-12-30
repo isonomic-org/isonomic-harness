@@ -73,6 +73,11 @@ impl Session {
                     glances: None,
                     paused_ms: None,
                     error: Some(interrupted()),
+                    gap_ms: None,
+                    corrected: None,
+                    mic_modes: Vec::new(),
+                    mic_modes_more: false,
+                    languages: Vec::new(),
                 }),
                 true => {
                     let language = s.language.as_deref().unwrap_or_default();

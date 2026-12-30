@@ -78,6 +78,7 @@ fn probe(kind: &str) -> Option<Probe> {
         "memory" => culprit::<MemoryEvent>,
         "capture.start" => culprit::<CaptureStart>,
         "transcript" => culprit::<Transcript>,
+        "capture.gap" => culprit::<harness_core::capture::CaptureGap>,
         "capture.end" => culprit::<CaptureEnd>,
         "capture.delivered" => culprit::<CaptureDelivered>,
         "process.ended" => culprit::<ProcessEnded>,

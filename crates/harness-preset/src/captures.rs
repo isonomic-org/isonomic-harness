@@ -6,7 +6,7 @@
 use crate::file::CaptureFile;
 use crate::validate::Check;
 use crate::{CaptureSettings, SCREEN_WATCH_MAX_S};
-use harness_core::capture::CaptureKind;
+use harness_core::capture::{CaptureKind, EchoCancel};
 use harness_core::SessionClass;
 
 /// The speech models' roles, best first.
@@ -51,11 +51,37 @@ pub(crate) fn settings(c: &mut Check, f: &CaptureFile, class: &SessionClass) -> 
         Some(named) if named.is_empty() => c.error("capture.roles", "names no speech model"),
         Some(_) => {}
     }
+    let echo = [
+        ("auto", EchoCancel::Auto),
+        ("on", EchoCancel::On),
+        ("off", EchoCancel::Off),
+    ];
+    let echo_cancel = f.echo_cancel.as_ref();
+    let echo_cancel = echo_cancel.and_then(|e| c.pick("capture.echo_cancel", e, &echo));
+    let vad_start = percent(c, "capture.vad_start", f.vad_start, 50, 90);
+    let vad_end = percent(c, "capture.vad_end", f.vad_end, 35, vad_start);
     CaptureSettings {
         kinds,
         roles,
         max_ms: c.limit("capture.max_ms", f.max_ms),
         screen_watch_max: watch_max(c, f.screen_watch_max),
+        partials: f.partials.unwrap_or(true),
+        avoid_bluetooth_input: f.avoid_bluetooth_input.unwrap_or(true),
+        echo_cancel,
+        vad_start,
+        vad_end,
+    }
+}
+
+/// A voice activity threshold: a percent from 10 to `most`.
+fn percent(c: &mut Check, path: &str, v: Option<i64>, default: u8, most: u8) -> u8 {
+    match v {
+        None => default.min(most),
+        Some(p) if (10..=i64::from(most)).contains(&p) => p as u8,
+        Some(_) => {
+            c.error(path, format!("must be a percent from 10 to {most}"));
+            default.min(most)
+        }
     }
 }
 

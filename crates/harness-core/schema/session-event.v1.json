@@ -12,7 +12,7 @@
     "turn": { "$ref": "#/$defs/id" },
     "step": { "$ref": "#/$defs/id" },
     "type": {
-      "enum": ["session.start", "session.status", "forked", "system", "turn.start", "user", "step.start", "assistant", "attempt", "tool.call", "tool.result", "approval.request", "approval.decision", "question", "answer", "artifact", "title", "step.end", "turn.end", "compacted", "memory", "capture.start", "transcript", "capture.end", "capture.delivered", "process.ended", "process.stopped", "process.typed", "assistant.partial", "browser.person_control", "session.rewind", "feedback"]
+      "enum": ["session.start", "session.status", "forked", "system", "turn.start", "user", "step.start", "assistant", "attempt", "tool.call", "tool.result", "approval.request", "approval.decision", "question", "answer", "artifact", "title", "step.end", "turn.end", "compacted", "memory", "capture.start", "transcript", "capture.gap", "capture.end", "capture.delivered", "process.ended", "process.stopped", "process.typed", "assistant.partial", "browser.person_control", "session.rewind", "feedback"]
     }
   },
   "oneOf": [
@@ -39,6 +39,7 @@
     { "$ref": "events-session.v1.json#/$defs/memory" },
     { "$ref": "capture.v1.json#/$defs/capture.start" },
     { "$ref": "capture.v1.json#/$defs/transcript" },
+    { "$ref": "capture.v1.json#/$defs/capture.gap" },
     { "$ref": "capture.v1.json#/$defs/capture.end" },
     { "$ref": "capture.v1.json#/$defs/capture.delivered" },
     { "$ref": "process.v1.json#/$defs/process.ended" },

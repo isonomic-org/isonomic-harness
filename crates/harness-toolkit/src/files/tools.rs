@@ -189,11 +189,8 @@ impl FilesTool {
                     ));
                 }
             }
-        } else if places.iter().any(Place::in_vcs) {
-            return Err(FsError::new(
-                code::PROTECTED,
-                "Version-control metadata is not read by these tools.",
-            ));
+        } else {
+            places.iter().try_for_each(Place::readable)?;
         }
         if matches!(self.name(), "write_file" | "edit_file") {
             if let Some(e) = not_written(&places[0]) {

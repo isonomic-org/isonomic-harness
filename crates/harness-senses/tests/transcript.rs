@@ -14,6 +14,11 @@ fn heard(start_ms: u64, end_ms: u64, text: &str) -> HeardSegment {
         end_ms,
         text: text.into(),
         language: Some("en".into()),
+        speech_ms: 0,
+        local: None,
+        forced: false,
+        audio_ms: 0,
+        work_ms: 0,
     }
 }
 

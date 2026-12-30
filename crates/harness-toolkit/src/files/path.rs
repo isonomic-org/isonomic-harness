@@ -62,6 +62,18 @@ impl Place {
             .any(|s| VCS.contains(&folded(s).as_str()))
     }
 
+    /// A place the read tools read, or why not: nothing inside
+    /// version-control metadata. Every reader of linked folders asks it.
+    pub fn readable(&self) -> Result<(), FsError> {
+        match self.in_vcs() {
+            true => Err(FsError::new(
+                code::PROTECTED,
+                "Version-control metadata is not read by these tools.",
+            )),
+            false => Ok(()),
+        }
+    }
+
     /// Something the kit never changes ([`super::protect`]).
     pub fn protected(&self) -> bool {
         is_protected(&self.logical())

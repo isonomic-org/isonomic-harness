@@ -5,89 +5,15 @@
 //! that a turn and a capture never touch each other.
 
 mod common;
+use common::captures::*;
 use common::*;
 use harness_core::capture::*;
 use harness_core::senses::errors;
 use harness_core::*;
 use harness_loop::*;
 use harness_senses::dictate::Style;
-use harness_senses::transcript::{HeardSegment, Source};
-use harness_senses::{EndReason, Focus, Heard, Inserted, SenseError, SpeechRole};
-
-fn capture(d: &mut Driver, input: CaptureInput) -> Vec<Output> {
-    d.send(Input::Capture(input))
-}
-
-fn start(d: &mut Driver, kind: CaptureKind) -> CaptureId {
-    start_for(d, kind, 60_000)
-}
-
-fn start_for(d: &mut Driver, kind: CaptureKind, max_ms: u64) -> CaptureId {
-    let spec = CaptureSpec {
-        kind,
-        sources: vec![CaptureSource::Mic],
-        role: None,
-        language: Some("en".into()),
-        vocabulary: vec!["Maya".into()],
-        title: None,
-    };
-    let by = Decider {
-        scope: DeciderScope::Shell,
-        app: None,
-    };
-    let start = CaptureInput::Start {
-        spec,
-        role: SpeechRole::Accurate,
-        max_ms,
-        by,
-    };
-    let outs = capture(d, start);
-    let id = outs.iter().find_map(|o| match o {
-        Output::Event(e) => match &e.event {
-            Event::CaptureStart(c) => Some(c.capture.clone()),
-            _ => None,
-        },
-        _ => None,
-    });
-    id.expect("a capture.start")
-}
-
-fn heard(d: &mut Driver, id: &CaptureId, heard: Heard) -> Vec<Output> {
-    let capture_ = id.clone();
-    capture(
-        d,
-        CaptureInput::Heard {
-            capture: capture_,
-            heard,
-        },
-    )
-}
-
-fn said(d: &mut Driver, id: &CaptureId, times: (u64, u64), text: &str) {
-    let segment = HeardSegment {
-        source: Source::Mic,
-        start_ms: times.0,
-        end_ms: times.1,
-        text: text.into(),
-        language: None,
-    };
-    heard(d, id, Heard::Final(segment));
-}
-
-fn stop(d: &mut Driver, id: &CaptureId, discard: bool) -> Vec<Output> {
-    let capture_ = id.clone();
-    capture(
-        d,
-        CaptureInput::Stop {
-            capture: capture_,
-            discard,
-        },
-    )
-}
-
-fn ended(d: &mut Driver, id: &CaptureId, why: EndReason) -> Vec<Output> {
-    heard(d, id, Heard::Ended(why))
-}
+use harness_senses::transcript::Source;
+use harness_senses::{EndReason, Focus, Heard, Inserted, SenseError};
 
 fn place(style: Style) -> Focus {
     Focus {
@@ -129,22 +55,6 @@ fn handed(outs: &[Output]) -> Option<String> {
         Output::Deliver { text, .. } => Some(text.clone()),
         _ => None,
     })
-}
-
-fn stops(outs: &[Output]) -> Vec<(bool, bool)> {
-    let stop = |o: &Output| match o {
-        Output::StopListening { cancel, focus, .. } => Some((*cancel, *focus)),
-        _ => None,
-    };
-    outs.iter().filter_map(stop).collect()
-}
-
-fn ends(events: &[SessionEvent]) -> Vec<CaptureEnd> {
-    let end = |e: &SessionEvent| match &e.event {
-        Event::CaptureEnd(c) => Some(c.clone()),
-        _ => None,
-    };
-    events.iter().filter_map(end).collect()
 }
 
 /// The host is about to type the text.
@@ -437,8 +347,24 @@ fn levels_and_partials_are_live_only_and_losses_are_counted() {
         panic!("{outs:?}")
     };
     assert_eq!(delta.partial.as_deref(), Some("it wor"));
-    heard(&mut d, &id, Heard::Lost { source, ms: 40 });
-    heard(&mut d, &id, Heard::Lost { source, ms: 60 });
+    heard(
+        &mut d,
+        &id,
+        Heard::Lost {
+            source,
+            at_ms: 1_000,
+            ms: 40,
+        },
+    );
+    heard(
+        &mut d,
+        &id,
+        Heard::Lost {
+            source,
+            at_ms: 2_000,
+            ms: 60,
+        },
+    );
     assert_eq!(d.s.events().len(), before);
     said(&mut d, &id, (0, 300), "Thank you.");
     d.advance(1_000);

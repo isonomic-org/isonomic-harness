@@ -133,6 +133,7 @@ impl Inner {
             role: SpeechRole::Accurate,
             max_ms,
             by: caller.decider(),
+            opened: harness_loop::Opened::default(),
         };
         let outs = self.apply(slot, LoopInput::Capture(start)).await;
         let started = outs.iter().find_map(|o| match o {
@@ -209,8 +210,7 @@ impl Inner {
         let Some(since) = lock(&screen.watches).get(&slot.id).map(|w| w.revoked) else {
             return true;
         };
-        let now = revokes(self, slot, &ScopeKind::Screen, "apps");
-        now == since && granted(self, slot, &ScopeKind::Screen, "apps")
+        super::grants::stands(self, slot, &ScopeKind::Screen, "apps", since)
     }
 
     /// The session's watch goes on only while it stands: once the host
@@ -295,6 +295,24 @@ impl Inner {
     }
 
     /// The session's own watch, for its owner.
+    /// The session of `capture` when it is a meeting, for its owner.
+    async fn meeting_of(
+        self: &Arc<Self>,
+        caller: &Caller,
+        session: &SessionId,
+        capture: &CaptureId,
+    ) -> Result<Option<Arc<Slot>>, HostError> {
+        let slot = self.load(caller, session).await?;
+        if super::control::is_meeting(&slot, capture).is_none() {
+            return Ok(None);
+        }
+        if !owner(caller, &slot) {
+            let why = "This app may not change this recording.";
+            return Err(failed(SenseError::new(errors::CAPTURE_CALLER, why)));
+        }
+        Ok(Some(slot))
+    }
+
     async fn own_watch(
         self: &Arc<Self>,
         caller: &Caller,
@@ -364,7 +382,9 @@ impl RecallGate for Gate {
 impl Host {
     /// Pause a screen watch for 1 to 60 minutes (default 60): no glance,
     /// its kept glances dropped, the eye mark paused. Returns when the
-    /// pause ends. For the session's owner; needs no token.
+    /// pause ends. A meeting is paused with `None` until it is resumed, or
+    /// for at most 30 minutes, and the answer is 0. For the session's
+    /// owner; needs no token.
     pub fn pause_capture(
         &self,
         caller: &Caller,
@@ -375,6 +395,14 @@ impl Host {
         let (me, caller, session) = (self.0.clone(), caller.clone(), session.clone());
         let capture = capture.clone();
         Box::pin(async move {
+            if let Some(slot) = me.meeting_of(&caller, &session, &capture).await? {
+                if minutes.is_some() {
+                    return Err(HostError::InvalidInput(
+                        "minutes: none for a meeting".into(),
+                    ));
+                }
+                return me.pause_meeting(&slot, capture).await;
+            }
             let minutes = minutes.unwrap_or(PAUSE_MAX_MIN);
             if !(1..=PAUSE_MAX_MIN).contains(&minutes) {
                 return Err(HostError::InvalidInput("minutes: 1 to 60".into()));
@@ -394,17 +422,26 @@ impl Host {
         })
     }
 
-    /// End a screen watch's pause early. For the session's owner only;
-    /// another caller is `capture.caller`.
+    /// End a screen watch's pause early, or resume a paused meeting with a
+    /// token minted as the person asked for it (`Target::Resume`). For the
+    /// session's owner only; another caller is `capture.caller`.
     pub fn resume_capture(
         &self,
         caller: &Caller,
         session: &SessionId,
         capture: &CaptureId,
+        token: Option<&UserActionToken>,
     ) -> Fut<'_, ()> {
         let (me, caller, session) = (self.0.clone(), caller.clone(), session.clone());
         let capture = capture.clone();
+        let token = token.cloned();
         Box::pin(async move {
+            if let Some(slot) = me.meeting_of(&caller, &session, &capture).await? {
+                let open = super::control::is_meeting(&slot, &capture).ok_or_else(unknown)?;
+                return me
+                    .resume_meeting((&caller, &slot), open, token.as_ref())
+                    .await;
+            }
             let (slot, screen) = me.own_watch(&caller, &session, &capture).await?;
             let turn = screen.turn(&slot.id).await;
             let resumed = screen.desktop.resume_watch(&slot.id).await;

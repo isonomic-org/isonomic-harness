@@ -34,6 +34,8 @@ fn told(messages: &[(Seq, &str)]) -> Vec<SessionEvent> {
         let start = TurnStart {
             cause: Cause::User,
             wake: None,
+            capture: None,
+            fresh: false,
         };
         out.push(event(seq * 100, &turn, Event::TurnStart(start)));
         let user = User {

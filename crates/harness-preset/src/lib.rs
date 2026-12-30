@@ -181,6 +181,18 @@ pub struct CaptureSettings {
     /// `[capture] screen_watch_max`: the longest screen watch, in seconds,
     /// from 60 to [`SCREEN_WATCH_MAX_S`].
     pub screen_watch_max: u32,
+    /// `[capture] partials`: ask for live partial text where allowed.
+    pub partials: bool,
+    /// `[capture] avoid_bluetooth_input`: a meeting prefers a wired
+    /// microphone.
+    pub avoid_bluetooth_input: bool,
+    /// `[capture] echo_cancel`: echo handling when a capture asks none;
+    /// `None` for the kind's own.
+    pub echo_cancel: Option<harness_core::capture::EchoCancel>,
+    /// `[capture] vad_start`: speech starts at this probability, percent.
+    pub vad_start: u8,
+    /// `[capture] vad_end`: silence is under this probability, percent.
+    pub vad_end: u8,
 }
 
 impl Default for CaptureSettings {
@@ -190,6 +202,11 @@ impl Default for CaptureSettings {
             roles: Vec::new(),
             max_ms: None,
             screen_watch_max: SCREEN_WATCH_MAX_S,
+            partials: true,
+            avoid_bluetooth_input: true,
+            echo_cancel: None,
+            vad_start: 50,
+            vad_end: 35,
         }
     }
 }

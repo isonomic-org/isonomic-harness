@@ -30,6 +30,7 @@
 //!     end_ms: 3_400,
 //!     text: "hi mayya, um, the twelfth works".into(),
 //!     language: Some("en".into()),
+//!     ..HeardSegment::default()
 //! };
 //! let segments: Vec<_> = assembler.take(heard).into_iter().collect();
 //! let said = dictate::join(&segments);
@@ -39,17 +40,21 @@
 //! );
 //! ```
 
+pub mod audio;
+pub mod capture;
 pub mod dictate;
 mod error;
+mod feed;
 mod kit;
 pub mod listener;
 pub mod screen;
 pub mod sink;
+pub mod speech;
 pub mod transcript;
 pub mod watch;
 mod words;
 
 pub use error::{SenseError, SenseResult};
-pub use kit::SensesKit;
+pub use kit::{Hearing, HearingHold, SensesKit};
 pub use listener::{EndReason, Heard, ListenSpec, Listener, ScriptedListener, SpeechRole};
 pub use sink::{AppRef, Focus, InsertMethod, Inserted, ScriptedSink, TextSink};

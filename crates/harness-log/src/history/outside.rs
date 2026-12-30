@@ -49,7 +49,7 @@ pub(crate) fn marks(events: &[SessionEvent]) -> (bool, Held) {
 
 /// Whether a turn was started by a capture.
 pub fn is_capture(cause: &Cause) -> bool {
-    matches!(cause, Cause::Other(c) if c == "capture")
+    matches!(cause, Cause::Capture) || matches!(cause, Cause::Other(c) if c == "capture")
 }
 
 /// Tag the request with what its history holds. (Results are framed as
