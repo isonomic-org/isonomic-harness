@@ -151,6 +151,9 @@ pub struct Config {
     /// the system text then ends with `harness_core::frame::FRAME_NOTE`
     /// while a tool that takes in outside content is offered.
     pub outside_frame: bool,
+    /// Whether the session's model reads images, as the host's model caps
+    /// say. Reply steps record it, and the request keeps image parts.
+    pub vision: bool,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -184,6 +187,7 @@ impl Config {
             width: tools::MAX_STEP_CALLS,
             left_out_line: None,
             outside_frame: false,
+            vision: false,
         };
         cfg.offer_asks();
         cfg.offer_display();
@@ -303,6 +307,12 @@ impl Config {
     /// any (`tokens_per_kchar`).
     pub fn with_rate(mut self, per_kchar: Option<u32>) -> Self {
         self.tokens_per_kchar = per_kchar;
+        self
+    }
+
+    /// The config for a model that does or does not read images.
+    pub fn with_vision(mut self, vision: bool) -> Self {
+        self.vision = vision;
         self
     }
 

@@ -206,6 +206,7 @@ mod tests {
             },
             tools: None,
             memory_policy: None,
+            vision: false,
         }))
     }
 

@@ -28,6 +28,7 @@ fn start(tools: Option<Vec<ToolSpec>>) -> StepStart {
             options: Default::default(),
         },
         tools,
+        vision: false,
     }
 }
 

@@ -126,6 +126,10 @@ pub struct StepStart {
     /// Whether memory reached this request: used, withheld or off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_policy: Option<MemoryPolicy>,
+    /// The model reads images: the image parts of the history were sent
+    /// with this request (revision 12). Written for reply steps only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vision: bool,
 }
 
 /// Request parameters.

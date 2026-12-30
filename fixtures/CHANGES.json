@@ -66,6 +66,12 @@
     {"fixture": "delegate-basic", "digest": "23929a6710be6895", "release": "0.1.0", "reason": "agents: new: a parent hands a search to a helper and answers from its report (schema revision 10)"},
     {"fixture": "delegate-child", "digest": "d488ba2f1170c377", "release": "0.1.0", "reason": "agents: new: the helper of delegate-basic reads two files and reports, given only its task"},
     {"fixture": "media-attach-image", "digest": "c88d76054d249a35", "release": "0.1.0", "reason": "documents and media: new: a picture sent with the text the window found in it; the request holds its one line (schema revision 11)"},
-    {"fixture": "documents-artifact", "digest": "72a79db9735576d8", "release": "0.1.0", "reason": "documents and media: new: a titled document written, then its second version, then a rating of the last reply; the calls' inputs are the record, so no blob is needed to rebuild a request"}
+    {"fixture": "documents-artifact", "digest": "72a79db9735576d8", "release": "0.1.0", "reason": "documents and media: new: a titled document written, then its second version, then a rating of the last reply; the calls' inputs are the record, so no blob is needed to rebuild a request"},
+    {"fixture": "senses-screen", "digest": "0bce36ee341b3a80", "release": "0.1.0", "reason": "computer: new: a read, a click and a batch each allowed, a blocked key refused unasked, a wait, a denial, a stop by the person and the latch"},
+    {"fixture": "senses-picture", "digest": "fbf0cfbe3e5646aa", "release": "0.1.0", "reason": "computer: new: pictures of a window and of a region, a click at a point of a picture, a picture the same as before, for a model that reads no images"},
+    {"fixture": "senses-picture-vision", "digest": "9569c2dd7380d45f", "release": "0.1.0", "reason": "computer: new: the same session for a model that reads images, whose reply steps say so (schema revision 12)"},
+    {"fixture": "senses-picture", "digest": "15d4cd1158c470ab", "release": "0.1.0", "reason": "computer: a picture's attachment text is escaped and starts with the line of what was read from the screen; requests frame it"},
+    {"fixture": "senses-picture-vision", "digest": "28f5778166749dda", "release": "0.1.0", "reason": "computer: a picture's attachment text is escaped and starts with the line of what was read from the screen; requests frame it"},
+    {"fixture": "senses-screen", "digest": "a795d38e62879448", "release": "0.1.0", "reason": "computer: the blocked key and the latched click share a reply with the call before them, and the texts are shorter, so the file stays under 20,480 bytes"}
   ]
 }

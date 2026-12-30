@@ -11,7 +11,7 @@ use harness_core::future::BoxFuture;
 use harness_core::kits::agents::AGENTS_SPECS;
 use harness_core::kits::memory::MEMORY_SPECS;
 use harness_core::kits::{
-    screen_specs, BROWSER_SPECS, CONNECTION_SPECS, FILES_SPECS, RUNTIME_SPECS, WEB_SPECS,
+    BROWSER_SPECS, COMPUTER_SPECS, CONNECTION_SPECS, FILES_SPECS, RUNTIME_SPECS, WEB_SPECS,
 };
 use harness_core::lists::{plan_spec, todo_spec};
 use harness_core::shell::SHELL_SPECS;
@@ -71,7 +71,7 @@ fn kit_specs() -> Vec<ToolSpec> {
         .chain(MEMORY_SPECS)
         .chain(AGENTS_SPECS);
     let mut specs: Vec<ToolSpec> = kits.map(|k| k.tool_spec()).collect();
-    specs.extend(screen_specs());
+    specs.extend(COMPUTER_SPECS.iter().map(|k| k.tool_spec()));
     specs.extend(RUNTIME_SPECS.iter().map(|p| p.tool_spec()));
     specs.extend(CONNECTION_SPECS.iter().map(|p| p.tool_spec()));
     specs

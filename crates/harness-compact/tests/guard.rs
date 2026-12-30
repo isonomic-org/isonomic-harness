@@ -24,6 +24,7 @@ fn start() -> StepStart {
             options: Default::default(),
         },
         tools: None,
+        vision: false,
     }
 }
 

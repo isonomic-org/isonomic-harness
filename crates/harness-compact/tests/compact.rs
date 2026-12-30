@@ -111,6 +111,7 @@ fn probe(cx: &Ctx) -> Probe {
                 options: Default::default(),
             },
             tools: None,
+            vision: false,
         },
     }
 }

@@ -51,6 +51,7 @@ fn markdown_export_quotes_person_and_closes_fences() {
         },
         tools: None,
         memory_policy: None,
+        vision: false,
     };
     let events = vec![
         start,

@@ -186,9 +186,11 @@ pub enum Part {
     Image {
         /// The picture in the blob store.
         blob: BlobId,
-        /// Its media type.
+        /// File name.
+        name: String,
+        /// Its media type, `image/jpeg` or `image/png`.
         media_type: String,
-        /// Its width in pixels.
+        /// Its width in pixels, 0 when unmeasured.
         width: u32,
         /// Its height in pixels.
         height: u32,

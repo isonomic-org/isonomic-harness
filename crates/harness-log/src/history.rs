@@ -142,6 +142,7 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
             req
         }
     };
+    crate::pictures::place(&mut req.messages, crate::pictures::sees(ss));
     hold_memory(&mut req, ss.memory_policy.as_ref());
     if ss.purpose != Purpose::Title {
         outside::apply(&mut req, outside::marks(prefix).1);

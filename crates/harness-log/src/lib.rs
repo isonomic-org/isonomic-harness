@@ -16,6 +16,8 @@
 //! - [`check_request`], which says whether a request is well formed, for
 //!   tests to run on every request a model receives.
 //! - [`context_snapshot`], a request as readable lines for snapshots.
+//! - [`pictures`], how picture attachments reach a model that reads
+//!   images.
 //! - [`tokens`], the token estimate of a request, by character class.
 //! - [`view::HistoryView`], the model history kept in step with the log,
 //!   whose requests equal [`request_for`]'s.
@@ -31,6 +33,7 @@ pub mod migrate;
 pub mod model;
 pub mod notes;
 pub mod pages;
+pub mod pictures;
 mod probe;
 pub mod recall;
 pub mod render;

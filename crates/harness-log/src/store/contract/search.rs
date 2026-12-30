@@ -129,6 +129,7 @@ fn step(purpose: Purpose, tools: Option<Vec<ToolSpec>>) -> Event {
         },
         tools,
         memory_policy: None,
+        vision: false,
     })
 }
 

@@ -21,7 +21,7 @@ Until then any change is additive where possible and is listed in
 
 - `SCHEMA_VERSION` (1) changes only with a migration, one version at a time.
   Readers refuse a newer version.
-- `SCHEMA_REVISION` (8) counts additive changes: new event types, new block
+- `SCHEMA_REVISION` (12) counts additive changes: new event types, new block
   types, new optional fields, new enum values. Readers accept any revision
   of their version.
 - A log file's header names the lowest revision that covers every event in
@@ -72,7 +72,7 @@ Ids are opaque strings. Compare them; never parse them.
 | `system` | `origin` (`preset`, `context`, `notice`), `text`, `context? {date, time_zone, language, location?, folders?}`, `memory? [memory_ref]`, `memory_policy?` (`used`, `withheld`, `off`) | `text` is exactly what the model sees. On the context record, `memory` lists the revisions placed in context and `memory_policy` says whether memory was used. |
 | `turn.start` | `cause` (`user`, `continue`, `wake`, `delegate`), `wake? {source, id}` | |
 | `user` | `content` (blocks) | |
-| `step.start` | `purpose` (`reply`, `title`, `summary`), `model`, `params {max_output_tokens, reasoning, options?}`, `memory_policy?` (`used`, `withheld`, `off`), `tools?` | `tools` appears when the tool set differs from the last step that had one. `memory_policy` is the request record's memory policy. |
+| `step.start` | `purpose` (`reply`, `title`, `summary`), `model`, `params {max_output_tokens, reasoning, options?}`, `memory_policy?` (`used`, `withheld`, `off`), `tools?`, `vision?` (reply steps whose model reads images) | `tools` appears when the tool set differs from the last step that had one. `memory_policy` is the request record's memory policy. |
 | `assistant` | `content`, `stop` (`end`, `tool_use`, `max_tokens`, `cancelled`, `interrupted`), `stream`, `usage?`, `continues?` | Tool calls follow as `tool.call`. `interrupted`: sealed on restart from the reply's saves. |
 | `assistant.partial` | `content` | Revision 7. What a streaming reply added since its last save; replaced by the step's `assistant` or `attempt`. |
 | `attempt` | `outcome` (`error`, `cancelled`, `refused`), `error?`, `content?`, `usage?`, `retry?`, `will_retry?` | Never model history. |
@@ -297,6 +297,6 @@ The codes `widget.unknown` (a `find_widget` call for nothing it can
 find) and the new specs `show_cards`, `show_recommendation` and
 `ask_review` need no schema change. `docs/components.md` has the rules.
 
-## Revisions 2 to 11
+## Revisions 2 to 12
 
 Each later revision and what it adds is in `docs/schema-revisions.md`.

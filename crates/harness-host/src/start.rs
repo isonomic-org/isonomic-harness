@@ -77,6 +77,7 @@ impl Inner {
             .with_reasoning(caps.reasoning)
             .with_context(caps.context_tokens)
             .with_rate(caps.tokens_per_kchar)
+            .with_vision(caps.vision)
     }
 }
 

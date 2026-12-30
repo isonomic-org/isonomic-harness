@@ -35,6 +35,8 @@ pub struct Ctx {
     pub model: String,
     /// Output rate, bytes a second.
     pub rate: u32,
+    /// Whether the reply model reads images: reply steps say so.
+    pub vision: bool,
     turn_at: Millis,
     step_at: Millis,
     turn_steps: u32,
@@ -111,6 +113,7 @@ impl Recorder {
             step: None,
             model: model.to_owned(),
             rate,
+            vision: false,
             turn_at: 0,
             step_at: 0,
             turn_steps: 0,
@@ -223,6 +226,7 @@ impl Recorder {
             cx.turn_steps += 1;
         }
         let max_output_tokens = if purpose == Purpose::Reply { 2048 } else { 64 };
+        let vision = cx.vision && purpose == Purpose::Reply;
         self.emit(
             cx,
             Event::StepStart(StepStart {
@@ -235,6 +239,7 @@ impl Recorder {
                     options: Default::default(),
                 },
                 tools,
+                vision,
             }),
         );
     }

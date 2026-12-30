@@ -67,7 +67,8 @@
           }
         },
         "memory_policy": { "$ref": "events-session.v1.json#/$defs/memory_policy" },
-        "tools": { "type": "array", "items": { "$ref": "events-tool.v1.json#/$defs/tool_spec" } }
+        "tools": { "type": "array", "items": { "$ref": "events-tool.v1.json#/$defs/tool_spec" } },
+        "vision": { "type": "boolean", "description": "The model reads images; written for reply steps only (revision 12)." }
       }
     },
     "assistant": {

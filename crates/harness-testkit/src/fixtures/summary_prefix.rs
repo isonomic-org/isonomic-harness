@@ -124,6 +124,7 @@ impl Script {
                 options: Default::default(),
             },
             tools,
+            vision: false,
         };
         self.r.emit(&self.s, Event::StepStart(start));
         self.r.now()

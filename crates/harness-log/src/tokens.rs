@@ -9,6 +9,7 @@
 //! percent margin, rounding once.
 
 use crate::model::{Message, ModelRequest, Part};
+use crate::pictures::IMAGE_PART_TOKENS;
 use harness_core::ToolSpec;
 
 /// Twelfths added for every message (4 tokens).
@@ -133,9 +134,9 @@ pub fn part_twelfths(part: &Part, rate: Rate) -> u64 {
             t(call.as_str()) + t(tool) + json_twelfths(input, rate)
         }
         Part::ToolResult { content, .. } => content.iter().map(|p| part_twelfths(p, rate)).sum(),
-        Part::Image {
-            blob, media_type, ..
-        } => t(blob.as_str()) + t(media_type),
+        // A picture counts once per request, by `request_twelfths`: which
+        // image parts a request keeps depends on its step.
+        Part::Image { .. } => 0,
     }
 }
 
@@ -168,7 +169,8 @@ pub fn request_twelfths(request: &ModelRequest, rate: Rate) -> u64 {
         .iter()
         .map(|m| message_twelfths(m, rate))
         .sum();
-    system_twelfths(&request.system, rate) + tools + messages
+    let images = crate::pictures::count(&request.messages) as u64;
+    system_twelfths(&request.system, rate) + tools + messages + images * IMAGE_PART_TOKENS * 12
 }
 
 /// Tokens for a sum of twelfths, with the 10 percent margin:

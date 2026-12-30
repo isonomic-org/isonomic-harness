@@ -103,7 +103,11 @@ impl Revised for TurnEnd {
 impl Revised for StepStart {
     fn revision(&self) -> u32 {
         let scopes = self.tools.iter().flatten().filter_map(|t| t.scope.as_ref());
-        scopes.map(Revised::revision).max().unwrap_or(1)
+        let tools = scopes.map(Revised::revision).max().unwrap_or(1);
+        match self.vision {
+            true => tools.max(12),
+            false => tools,
+        }
     }
 }
 

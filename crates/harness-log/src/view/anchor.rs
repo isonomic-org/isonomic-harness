@@ -77,7 +77,8 @@ impl HistoryView {
             None => self.tools_twelfths,
         };
         let held = withholds(start.memory_policy.as_ref());
-        self.system_twelfths + tools + pick(self.live.total, held)
+        let images = crate::pictures::kept_twelfths(&self.live.msgs, start);
+        self.system_twelfths + tools + pick(self.live.total, held) + images
     }
 
     /// Table estimate, in tokens, of the request a step with this `start`

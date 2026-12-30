@@ -6,11 +6,13 @@
 //! implements, with in-memory fakes for tests. No I/O: every reading of
 //! the device goes through a trait.
 //!
-//! Two services an engine implements, each with a fake and a contract
+//! Three services an engine implements, each with a fake and a contract
 //! suite:
 //!
 //! - [`listener`]: speech from the microphone or the computer, as text;
-//! - [`sink`]: text put where the person is typing.
+//! - [`sink`]: text put where the person is typing;
+//! - [`screen`]: the person's screen, read, pictured and acted on through
+//!   the `computer` kit's tools.
 //!
 //! And the text side of speech, as pure functions:
 //!
@@ -41,6 +43,7 @@ pub mod dictate;
 mod error;
 mod kit;
 pub mod listener;
+pub mod screen;
 pub mod sink;
 pub mod transcript;
 mod words;
