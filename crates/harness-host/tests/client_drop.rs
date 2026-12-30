@@ -193,6 +193,7 @@ fn dropped(n: usize, when: When) {
         skills: None,
         web: Default::default(),
         exec: None,
+        notifier: None,
     };
     let host = Host::new(deps, memory_config());
     let _ = store.host.set(host.clone());

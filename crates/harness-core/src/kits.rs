@@ -9,8 +9,10 @@
 
 pub mod agents;
 pub mod connectors;
+pub mod documents;
 pub mod file_kinds;
 pub mod files_errors;
+pub mod media;
 pub mod memory;
 mod punycode;
 pub mod runtime;
@@ -18,6 +20,8 @@ pub mod sites;
 pub mod web;
 
 pub use connectors::{connection_errors, CONNECTION_SPECS};
+pub use documents::{documents_errors, DOCUMENTS_SPECS};
+pub use media::{media_errors, notify_errors, MEDIA_SPECS};
 pub use runtime::{runtime_spec_bytes, tool_errors, PlainSpec, RESERVED, RUNTIME_SPECS};
 pub use web::{browser_errors, screen_specs, web_errors, BROWSER_SPECS, SCREEN_NAMES, WEB_SPECS};
 
@@ -261,6 +265,8 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .chain(crate::shell::SHELL_SPECS)
         .chain(memory::MEMORY_SPECS)
         .chain(agents::AGENTS_SPECS)
+        .chain(MEDIA_SPECS)
+        .chain(DOCUMENTS_SPECS)
         .find(|s| s.name == name)
 }
 

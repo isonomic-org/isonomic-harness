@@ -42,6 +42,8 @@
 //! | rewind | A turn that wrote a file, then a rewind to before it: the fork and its `session.rewind` (revision 10) |
 //! | delegate-basic | A parent that hands a search to a helper and answers from its report (revision 10) |
 //! | delegate-child | That helper: a delegated session that reads two files and reports, given only its task |
+//! | media-attach-image | A picture sent with its recognised text: the request holds its one line, no pixels (revision 11) |
+//! | documents-artifact | A titled document written, then its second version, with no folder linked, and a rating of the last reply (revision 11) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -57,6 +59,7 @@ mod components;
 mod delegate;
 mod dictation;
 mod display;
+mod documents_artifact;
 mod faults_model;
 pub mod files_attachment;
 pub mod files_guard;
@@ -71,6 +74,7 @@ pub mod kits_web;
 mod lists;
 mod lists_compacted;
 mod long_thread;
+mod media_attach_image;
 pub mod memory;
 pub mod memory_block;
 mod reply_cut;
@@ -159,6 +163,8 @@ pub fn all() -> Vec<Fixture> {
         rewind(),
         delegate_basic(),
         delegate_child(),
+        media_attach_image(),
+        documents_artifact(),
     ]
 }
 
@@ -464,6 +470,24 @@ pub fn delegate_basic() -> Fixture {
     }
 }
 
+/// media-attach-image.
+pub fn media_attach_image() -> Fixture {
+    Fixture {
+        name: "media-attach-image",
+        committed: true,
+        events: media_attach_image::record(),
+    }
+}
+
+/// documents-artifact.
+pub fn documents_artifact() -> Fixture {
+    Fixture {
+        name: "documents-artifact",
+        committed: true,
+        events: documents_artifact::record(),
+    }
+}
+
 /// delegate-child.
 pub fn delegate_child() -> Fixture {
     Fixture {
@@ -584,79 +608,4 @@ pub fn manifest(fixtures: &[Fixture]) -> String {
 }
 
 /// Shorthands for fixture scripts.
-pub(crate) mod build {
-    use crate::recorder::{Ctx, Recorder};
-    use harness_core::*;
-
-    /// An interactive session for `app` on `preset`.
-    pub fn interactive(r: &mut Recorder, app: &str, preset: &str, profile: Profile) -> Ctx {
-        r.session(interactive_start(app, preset, profile), "local:small")
-    }
-
-    /// The `session.start` of [`interactive`].
-    pub fn interactive_start(app: &str, preset: &str, profile: Profile) -> SessionStart {
-        SessionStart {
-            depth: 0,
-            flags: None,
-            memory_off: false,
-            outside_frame: false,
-            policy: None,
-            class: SessionClass::Interactive,
-            app: AppId::from(app),
-            principal: Principal {
-                kind: PrincipalKind::User,
-                id: None,
-            },
-            preset: PresetRef {
-                id: PresetId::from(preset),
-                version: 1,
-            },
-            parent: None,
-            profile: Some(profile),
-            model: None,
-            limits: None,
-            components: None,
-        }
-    }
-
-    /// A tool call.
-    pub fn call(id: &str, tool: &ToolSpec, input: Value, batch: Option<u32>) -> ToolCall {
-        ToolCall {
-            call: CallId::from(id),
-            tool: tool.name.clone(),
-            kind: tool.kind.clone(),
-            input,
-            input_raw: None,
-            effects: tool.effects.clone(),
-            batch,
-            child: None,
-        }
-    }
-
-    /// A tool result.
-    pub fn result(call: &str, outcome: ToolOutcome, content: Vec<Block>) -> ToolResult {
-        ToolResult {
-            meta: None,
-            call: CallId::from(call),
-            outcome,
-            content,
-            error: None,
-            truncated: None,
-            duration_ms: None,
-            display: None,
-        }
-    }
-
-    /// One text block.
-    pub fn text(s: &str) -> Vec<Block> {
-        vec![Block::text(s)]
-    }
-
-    /// A decider.
-    pub fn by(scope: DeciderScope, app: Option<&str>) -> Decider {
-        Decider {
-            scope,
-            app: app.map(AppId::from),
-        }
-    }
-}
+pub(crate) mod build;

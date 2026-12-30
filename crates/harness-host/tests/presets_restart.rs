@@ -85,6 +85,7 @@ fn start(disk: &Disk, cfg: HostConfig) -> Rig {
         web: Default::default(),
         presets: disk.presets.clone(),
         exec: None,
+        notifier: None,
         kits: Vec::new(),
         results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
     };

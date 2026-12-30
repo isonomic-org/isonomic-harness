@@ -76,6 +76,13 @@ pub struct Attachment {
     /// The text extracted from it, when the model sees it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// A picture's width in pixels, as the window or the engine measured
+    /// it. Revision 11.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// A picture's height in pixels. Revision 11.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 /// A memory revision, by reference (id, revision, salted hash).
@@ -112,12 +119,15 @@ pub struct SkillBlock {
 /// The longest attachment text, in bytes, that is put into a request whole.
 pub const ATTACH_INLINE: usize = 2_048;
 
-/// What the model reads for an attachment: its text when that is at most
-/// [`ATTACH_INLINE`] bytes; otherwise one line that names it in the
-/// session's `Attachments` folder. An attachment with no text gives "".
-/// The name is the one [`attachment_names`] gives it among the session's
-/// attachments.
+/// What the model reads for an attachment: a picture's one line
+/// ([`crate::attach::image_line`]); otherwise its text when that is at most
+/// [`ATTACH_INLINE`] bytes, or one line that names it in the session's
+/// `Attachments` folder. An attachment with no text gives "". The name is
+/// the one [`attachment_names`] gives it among the session's attachments.
 pub fn attachment_line(name: &str, a: &Attachment) -> String {
+    if crate::attach::is_image(&a.media_type) {
+        return crate::attach::picture_line(name, a);
+    }
     let Some(text) = &a.text else {
         return String::new();
     };

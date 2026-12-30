@@ -138,6 +138,8 @@ pub(crate) struct Inner {
     /// The helpers that run, and the `agents` kit's tool.
     pub(crate) helpers: Arc<crate::delegate::HostHelpers>,
     pub(crate) attention: crate::attention::Attention,
+    /// The host's notices through the device's notifier.
+    pub(crate) notices: crate::notices::Notices,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -218,6 +220,7 @@ impl Host {
             notes: Default::default(),
             helpers: crate::delegate::HostHelpers::new(me.clone()),
             attention: Default::default(),
+            notices: Default::default(),
             kits,
         });
         crate::process_feed::Live::start(&inner);

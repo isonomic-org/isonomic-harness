@@ -128,6 +128,17 @@ limits, end with their session, and become a notice in the log when they
 end unread. The person lists, stops, reads and types into them through
 the host, and sees their output live. All of it is in `kits-shell.md`.
 
+## The media and documents kits
+
+`image_read` (`media`) reads a picture's size and text, and sends the
+picture to a model that can see; `present_files`, `artifact_write` and
+`doc_convert` (`documents`) hand over finished files, keep documents
+beside the chat and convert documents into new files. `notify` is a
+session tool. Two tools that declare no effect, `artifact_write` and
+`notify`, still change what the person sees: plan mode refuses them and
+helpers never get them (`QUIET_CHANGES`). All of it, with notices,
+feedback and read aloud, is in `kits-documents.md`.
+
 ## Tests
 
 - The verdict table row by row at each autonomy level, and every existing

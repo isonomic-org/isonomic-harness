@@ -134,6 +134,7 @@ fn rig(legacy: bool) -> Rig {
             false => WebDeps::default(),
         },
         exec: legacy.then_some(exec),
+        notifier: None,
     };
     let mut cfg = memory_config();
     cfg.ceiling.autonomy = harness_policy::Autonomy::Trusted;

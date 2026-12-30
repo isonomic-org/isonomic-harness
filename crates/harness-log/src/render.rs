@@ -103,6 +103,7 @@ fn kind(part: &Part) -> &'static str {
         Part::MemoryRef { .. } => "memory_ref",
         Part::ToolCall { .. } => "tool_call",
         Part::ToolResult { .. } => "tool_result",
+        Part::Image { .. } => "image",
     }
 }
 

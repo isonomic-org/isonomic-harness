@@ -8,6 +8,7 @@
 use crate::Verdict;
 use harness_core::access::{reads_only, Access};
 use harness_core::kits::agents::errors;
+use harness_core::kits::documents::QUIET_CHANGES;
 use harness_core::{SessionClass, ToolSpec};
 
 /// What the model reads when a call would ask and no one can answer.
@@ -47,11 +48,12 @@ pub fn for_class(class: &SessionClass, verdict: Verdict) -> Verdict {
 }
 
 /// The plan mode rule: `Some(Deny(PLAN_READ_ONLY))` when the call is not a
-/// read by [`reads_only`] over the narrowed effects, otherwise `None` and
-/// the usual verdict applies.
+/// read by [`reads_only`] over the narrowed effects, or is one of
+/// `QUIET_CHANGES`; otherwise `None` and the usual verdict applies.
 pub fn in_plan_mode(spec: &ToolSpec, access: Option<&Access>) -> Option<Verdict> {
     let effects = Access::narrow(access, &spec.effects);
-    let read = reads_only(spec.scope.as_ref(), &effects);
+    let quiet = QUIET_CHANGES.contains(&spec.name.as_str());
+    let read = !quiet && reads_only(spec.scope.as_ref(), &effects);
     (!read).then(|| Verdict::Deny(PLAN_READ_ONLY.to_owned()))
 }
 

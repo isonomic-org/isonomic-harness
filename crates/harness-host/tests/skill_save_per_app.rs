@@ -100,6 +100,7 @@ impl Rig {
             skills: Some(skills.clone() as Arc<dyn SkillStore>),
             web: Default::default(),
             exec: None,
+            notifier: None,
             kits: Vec::new(),
             results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         };

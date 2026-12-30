@@ -77,6 +77,7 @@ fn start() -> Rig {
         web: Default::default(),
         presets: presets.clone(),
         exec: None,
+        notifier: None,
         kits: Vec::new(),
         results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
     };

@@ -119,6 +119,7 @@ fn the_row_carries_the_title_before_the_title_event_arrives() {
         skills: None,
         web: Default::default(),
         exec: None,
+        notifier: None,
     };
     let host = Host::new(deps, memory_config());
     let app = Caller::app("chat", AppKind::FirstParty);

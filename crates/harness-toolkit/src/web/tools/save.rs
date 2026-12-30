@@ -33,18 +33,7 @@ impl WebTool {
         };
         let files = |e: crate::files::FsError| WebError::new(e.code, e.message);
         let place = crate::files::resolve(&cx.app, &fs.linked(&cx.app), path).map_err(files)?;
-        if place.read_only {
-            return Err(WebError::new(
-                files_errors::READ_ONLY,
-                format!("{} is linked for reading only.", place.label),
-            ));
-        }
-        if place.protected() {
-            return Err(WebError::new(
-                files_errors::PROTECTED,
-                format!("{} is not changed by these tools.", place.logical()),
-            ));
-        }
+        crate::placed::writable(&place).map_err(files)?;
         if fs.stat(&place).await.map_err(files)?.is_some() {
             return Err(WebError::new(
                 files_errors::EXISTS,

@@ -36,6 +36,9 @@ pub struct ModelCaps {
     /// model's tokenizer over its fixed sample text. `None`: not measured;
     /// the estimate counts 250.
     pub tokens_per_kchar: Option<u32>,
+    /// It takes pictures. False for every model that does not say
+    /// otherwise.
+    pub vision: bool,
 }
 
 /// The models.

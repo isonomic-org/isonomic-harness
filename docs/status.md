@@ -11,98 +11,76 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-14.md` (14 December and the later entries of 13
 December), `status-2026-12-23.md` (23 December),
 `status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December)
-`status-2026-12-27-tools.md` (the other entries of 27 December) and `status-2026-12-28.md` (the memory entries of 28
-December).
+`status-2026-12-27-tools.md` (the other entries of 27 December) `status-2026-12-28.md` (the memory entries of 28
+December) and `status-2026-12-28-agents.md` (agents, package 09).
 
 
-## 2026-12-28: agents (package 09), first part
+## 2026-12-28: other kits (package 10)
 
-Built: schema revision 10 (`session.rewind`, `session.start.flags` and
-`depth`, `session.status.mode`, `system.untrusted`, fork reason
-`rewind`, scope kind `session`); the to-do list and plan read back from
-the log, with limits; notices before a step, the stale list notice and
-the open items kept by a summary; `ask_user` limits and the skip rule;
-the short offered ask schemas; the `delegate_task` spec, the `agents`
-kit in harness-toolkit (`child_tools`, the report, `FakeHelpers`); the
-class rule and the plan mode rule in harness-policy, `child_limits`;
-`[delegate]` and the built-in preset `delegate`; plan mode in the loop
-and `Host::set_mode`, with the review on `plan`.
+Built: schema revision 11 (`width` and `height` on an attachment, the
+`feedback` event); the `media` kit (`image_read`, `ImageReader`,
+`FakeImages`, its suite) and the `documents` kit (`present_files`,
+`artifact_write` over the existing `ArtifactStore`, `doc_convert`,
+`DocumentConverter`, `FakeDocuments`, its suite), both made by the host
+beside the files kit; attachment limits on `send`, document text for
+attachments, `ModelCaps.vision`; `now` with a zone; `notify` and the
+host's own notices; feedback; read aloud; `render_input` for connection
+cards. See `kits-documents.md`.
 
 Deviations:
 
-- `Input::TextNotice` carries a text notice: `Input::Notice` already
-  carries the engine's notices. A turn's notices follow its `user` and
-  context events, not `turn.start`.
-- `agents.v1.json` holds `session.rewind`, `mode` and `rewind_what`;
-  the new fields are in `events-session.v1.json` and
-  `events-tool.v1.json`. An extra fixture, `rewind`, covers the new
-  event; `components` changes with `asks` (both offer ask widgets).
-- `ask_review` (widget tier) is offered with its strict schema.
-- The review question carries no plan text (a question has no detail
-  field); a closed review returns its text and the turn goes on.
-- The `delegate` preset keeps `[context] link = true` (date and
-  language need it); `Input::Delegate` opens its turn with no request
-  context. A mode change keeps the status as it stands.
-- T-AGT-16-3 is a harness-toolkit test (`child_tools` lives there);
-  T-AGT-17-1 counts `acts_outward` on scope `web` as a read, as
-  `reads_only` does; T-AGT-08-2 uses stop `stopped` for its fifth case
-  (`cancelled` gives the call's cancelled result).
-- Extra public items: `lists::{todo_spec, plan_spec, STALE_LIST}`,
-  `kits::agents::errors::ALL`, `notice::Notice::plain`,
-  `HelperRequest::new`.
-- Second part (same day): the host's helpers, `stop_child`, helper
-  listing, `turn_changes`, the rewind calls, the attention feed,
-  interrupted sessions and `RESTARTED`, the `agents` contract suite,
-  the fixtures `delegate-basic` and `delegate-child`,
-  `docs/host-api-agents.md`. Its deviations:
-  - Tokens use `Target::Rewind { before, what }` and
-    `Target::RewindUndo { rewind }` (the plan's `ActionKind`).
-  - A delegated call denied by `for_class` has outcome `denied` (the
-    tests say `error`), as every policy denial.
-  - `recover()` counts the sessions it loaded, finished ones too
-    (T-AGT-24-1 asserts 4).
-  - `turn_changes` counts only `run_command` results with outcome ok;
-    T-AGT-20-2 runs `changes_of` on events, T-AGT-06-3 is an in-crate
-    test (meters have no public reader). `ChildScript` is not `Eq`.
-  - An undo kept by `FileSystem::undo_keep` never holds back an earlier
-    undo and is not listed as a change (needed to walk a turn back).
-  - A rewind preview counts a change as undone when a newer change of
-    the same path in the walk is.
-  - Continuing an interrupted turn with no partial reply opens the turn
-    without a prefill (the loop and `request_for` agree).
-  - No `ChildDone` attention item and no `session.status` ask-wait item.
-  - Completion notices (AGT-22) are the `process.ended` notices of
-    package 05; `completion_notice`, its four-per-step cap and the lost
-    notice are not built; T-AGT-22-1 to 22-4 are left out.
-  - Extra public items: `AttentionFeed::ready`, `MemoryHost` keeps
-    `action_token(caller, session, Target)`.
-  - Left out (V2 features): T-AGT-25-1 to T-AGT-31-1.
-- Review fixes (same day). Their deviations:
-  - A helper's preset is the built-in `delegate` cut by its parent's:
-    the parent's `[policy] deny` rules and `[web] deny` sites are added,
-    `[web] allow` is the parent's (or the sites both list), autonomy is
-    the stricter and `allow_outward` keeps only tools both list.
-  - Helpers' tokens and cost count toward the parent's turn limits, not
-    only its session meter: the next helper's share is cut from what the
-    turn truly has left, a helper is refused (`delegate.failed`) when
-    nothing is left, and the parent's turn ends with the budget stop
-    after the step in which the sum reached the limit. Helper steps do
-    not count toward the parent's step limit.
-  - `stop_child` for another app's session is `NotFound`, as every
-    other call (T-AGT-09-3 and rule 6.2 say `Unauthorized`).
-  - Archiving a session archives its helper sessions too, and
-    unarchiving unarchives them.
-  - A real rewind whose file walk fails part way still records the
-    rewind (what was undone so far) before it answers the error.
-  - The delegation check runs before the helper's session is stored;
-    no public call reaches its refusal today, so no test does either.
-  - Extra public item: `ToolResult::meta_str`.
+- `QUIET_CHANGES` and `ARTIFACTS_SCOPE` are public constants in
+  `harness_core::kits::documents`; `harness_core::attach::size_text` is
+  public (re-exported by the documents module).
+- `artifact_write` renders to 400 bytes, not 399.
+- A vision model is told about `Part::Image` (`ModelCaps.vision`), but
+  sending the picture bytes is left to package 11.
+- `doc_convert` is always listed and answers `documents.no_worker`
+  without a converter; its 120 s limit is the host's deadline (result
+  `tool.timeout`, worker killed through `Kit::stop`).
+- `notify`'s default title and the host notice heading are the app id:
+  neither `ToolCtx` nor the host holds a session title or display name.
+- `notify` is refused in plan mode, like `artifact_write` (both are in
+  `QUIET_CHANGES`); the plan allows it at every level and in any flags.
+- The `notify` spec is pinned at 321 bytes in a toolkit test, not in the
+  core spec snapshot (it is a session tool, not a kit spec).
+- `record_feedback` returns seq 0 when it is held behind an open step.
+- `render_input` lists fields in name order (values keep keys sorted);
+  it is not yet drawn on the `connection_act` card, which has no scope
+  to carry it. The `list_text` footer of package 03 is kept.
+- Tests adapted to the code as it is: T-KIT-11-4 (through
+  `GrantAnswer::Ask`), T-KIT-07-3 (a pdf), T-KIT-21-2 (the existing
+  footer), T-KIT-21-3 (`tool.input` and `tool.cut`), T-KIT-22-3
+  (`runtime::OUTCOME_UNKNOWN`), T-KIT-29-1 (approval remembered once;
+  operations have no scope), T-AGT-21-1 to 21-3 (8 paths, the
+  `files.not_found` and `documents.too_many` codes).
+- New fixtures `media-attach-image` and `documents-artifact` are in the
+  rerun skip list.
+- The first Documents commit was not fmt-clean; the next one fixes it.
+- Review fixes: `present_files` refuses paths in two linked folders
+  with `files.cross_folder` (the plan names no code; the grant is judged
+  on one folder). `send` replaces an attachment's `bytes` and
+  `media_type` with the blob store's instead of refusing a mismatch (the
+  plan has no code for one). `doc_convert` refuses a read-only folder or
+  a protected new file (`files.read_only`, `files.protected`) after the
+  pair check and before `stat`; the converter suite gains
+  `convert_refuses_a_protected_target`. `notify` is offered through a
+  host kit, `harness_toolkit::notify::NotifyKit` (kit name `notify`,
+  interactive sessions only), and its title is made one plain line.
+  The extension table of media types is
+  `harness_core::kits::file_kinds::media_type_of`, shared by
+  `present_files` and `image_read` (`tif` is now `image/tiff`).
+  `record_feedback`, `list_feedback` and `read_aloud_plan` refuse the
+  shell with `Unauthorized`. T-KIT-29-1 still checks an approval
+  remembered once: the engine offers no session answer for
+  `connection_act` (package 03 keys it by connection and operation).
 
-API changes other repositories must follow: the ask widgets are offered
-with short schemas and new descriptions (`AskSpec.offer`); `ask_user`
-takes at most 500 characters and 2 to 5 options of 1 to 80, ids `1` to
-`n`; `harness_loop::Input` gains `TextNotice`, `Delegate` and `Mode`;
-`Preset` gains `delegate`; a built-in preset `delegate` exists.
+API changes other repositories must follow: `ModelCaps.vision`;
+`Attachment.width` and `height`; `Deps.notifier` (a new field: struct
+literals must name it); the host calls `record_feedback`,
+`list_feedback` and `read_aloud_plan`; the services `ImageReader`,
+`DocumentConverter` and `Notifier`; `LocalZone::{offset_of, zones}`
+(with defaults).
 
 ## What is left, in priority order
 
@@ -173,7 +151,11 @@ session event schema or the SDK wire.
 13. **Files, what is left**: the engine's service and reader run the two
     suites; the app shows `session_changes` and the Undo control.
 14. **Agents, what is left**: the host's helpers and steps 10, 11 and
-    13 to 17 of package 09 (28 December, above).
+    13 to 17 of package 09 (`status-2026-12-28-agents.md`).
+15. **Other kits, what is left**: the engine implements `ImageReader`,
+    `DocumentConverter` and `Notifier` and runs the three suites (the
+    real-only cases are skipped on the fakes); picture bytes to a vision
+    model (package 11); T-KIT-05-1 to 05-3 (package 13).
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

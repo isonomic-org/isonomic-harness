@@ -85,6 +85,7 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
         skills: None,
         web: Default::default(),
         exec: None,
+        notifier: None,
         kits: Vec::new(),
         results: std::sync::Arc::new(harness_tools::MemoryResults::new()),
         presets: Arc::new(harness_host::MemoryPresets::default()),
@@ -104,6 +105,8 @@ fn send_with(own_meta: bool, app: &str) -> (Result<Accepted, HostError>, usize) 
             media_type: "image/png".into(),
             bytes: 1024,
             text: None,
+            width: None,
+            height: None,
         }));
     }
     model.text("Seen.");

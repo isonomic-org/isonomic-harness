@@ -4,6 +4,7 @@
 //! The helper's tools: what of its parent's tools a helper may use.
 
 use harness_core::access::reads_only;
+use harness_core::kits::documents::QUIET_CHANGES;
 use harness_core::{ToolKind, ToolSpec};
 
 /// Tools a helper never gets, whatever their effects.
@@ -31,11 +32,13 @@ pub const NEVER_CHILD: &[&str] = &[
 ];
 
 /// The helper's tools: of `parent`, in order, those of kind engine, not in
-/// [`NEVER_CHILD`], for which `harness_core::access::reads_only` holds.
+/// [`NEVER_CHILD`] nor in `QUIET_CHANGES`, for which
+/// `harness_core::access::reads_only` holds.
 pub fn child_tools(parent: &[ToolSpec]) -> Vec<ToolSpec> {
     let keeps = |s: &&ToolSpec| {
         s.kind == ToolKind::Engine
             && !NEVER_CHILD.contains(&s.name.as_str())
+            && !QUIET_CHANGES.contains(&s.name.as_str())
             && reads_only(s.scope.as_ref(), &s.effects)
     };
     parent.iter().filter(keeps).cloned().collect()

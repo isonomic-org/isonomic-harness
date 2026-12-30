@@ -260,16 +260,12 @@ inference protocol crate's conversation type. `SessionStore` rows are one per
 event: session, seq, schema version, payload; JSONL generations from
 harness-log are the export format.
 
-## MemoryHost
-
-`harness_host::MemoryHost`, a `Host` over in-memory traits, and its test
-helpers: `host-api-as-built.md`.
-
 ## As built
 
-Differences from the first publication: `host-api-as-built.md`; web
-and browser calls: `host-api-web.md`; helpers and rewind:
-`host-api-agents.md`.
+Differences from the first publication, and `MemoryHost` (a `Host`
+over in-memory traits): `host-api-as-built.md`; web and browser calls:
+`host-api-web.md`; helpers and rewind: `host-api-agents.md`; feedback,
+read aloud and notices: `kits-documents.md`.
 
 ## Versioning of this API
 

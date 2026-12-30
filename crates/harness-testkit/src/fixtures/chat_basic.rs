@@ -11,7 +11,7 @@ use crate::recorder::Recorder;
 use crate::tools;
 use harness_core::*;
 
-const PROMPT: &str =
+pub(crate) const PROMPT: &str =
     "You are a helpful assistant. Be accurate and concise, and use Markdown when it helps.";
 const WELCOME: &str = "Write a short welcome note for our first meeting.";
 

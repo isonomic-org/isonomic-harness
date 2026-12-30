@@ -4,6 +4,7 @@
 //! [`MemoryHost::builder`]: a `MemoryHost` with its kits, model, profile,
 //! clock and configuration, and the older constructors made with it.
 
+use crate::device_kits::DeviceServices;
 use crate::exec::{InProcessExecutor, ManualClock, MemorySpawner};
 use crate::host::{Deps, Host};
 use crate::memory::{memory_config, watch_open, FixedLocale, MemoryBlobs, MemoryClients};
@@ -43,6 +44,8 @@ pub struct MemoryHostBuilder {
     over: Option<Over>,
     presets: Option<Arc<MemoryPresets>>,
     results: Option<Arc<dyn ResultStore>>,
+    device: DeviceServices,
+    notifier: Option<Arc<dyn harness_toolkit::notify::Notifier>>,
 }
 
 impl MemoryHost {
@@ -62,6 +65,8 @@ impl MemoryHost {
             over: None,
             presets: None,
             results: None,
+            device: DeviceServices::default(),
+            notifier: None,
         }
     }
 
@@ -167,6 +172,37 @@ impl MemoryHostBuilder {
         self.kit(harness_toolkit::ConnectorsKit::new(service))
     }
 
+    /// What reads pictures: `image_read` is offered over the files kit's
+    /// folders. Without it the tool is left out.
+    pub fn images(mut self, reader: Arc<dyn harness_toolkit::media::ImageReader>) -> Self {
+        self.device.images = Some(reader);
+        self
+    }
+
+    /// What converts documents: `doc_convert` converts over the files
+    /// kit's folders. Without it the tool answers that there is none.
+    pub fn documents(
+        mut self,
+        converter: Arc<dyn harness_toolkit::documents::DocumentConverter>,
+    ) -> Self {
+        self.device.documents = Some(converter);
+        self
+    }
+
+    /// What shows notifications: `notify` is registered, for presets that
+    /// allow it, and the host posts its own notices.
+    pub fn notifier(mut self, notifier: Arc<dyn harness_toolkit::notify::Notifier>) -> Self {
+        self.notifier = Some(notifier);
+        self
+    }
+
+    /// Where a session's artifacts are kept: `artifact_write` is offered.
+    /// Without it the tool is left out.
+    pub fn artifacts(mut self, store: Arc<dyn harness_toolkit::services::ArtifactStore>) -> Self {
+        self.device.artifacts = Some(store);
+        self
+    }
+
     /// Where cut results are kept; a new `MemoryResults` unless set.
     pub fn results(mut self, results: Arc<dyn ResultStore>) -> Self {
         self.results = Some(results);
@@ -269,6 +305,8 @@ impl MemoryHostBuilder {
         let grants = self.grants;
         let memory = self.memory.unwrap_or_default();
         let mut kits = self.kits;
+        let device = self.device.kits(&kits, clock.clone());
+        kits.extend(device);
         kits.push(MemoryKit::over(memory.clone()));
         let deps = Deps {
             store: match self.over {
@@ -296,6 +334,7 @@ impl MemoryHostBuilder {
                 ..Default::default()
             },
             exec: None,
+            notifier: self.notifier,
         };
         let host = Host::new(deps, cfg);
         watch_open(&scopes, &host);

@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 10; only the header rule keeps old
+    // The writer's own revision is 11; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 10);
+    assert_eq!(SCHEMA_REVISION, 11);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 10);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 11);
     // A reply saved while it streams, and one a restart cut off, are 7.
     let partial = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,
@@ -200,6 +200,7 @@ fn f2_schema_parts_bundle_without_duplicates() {
             "process.v1.json",
             "browser.v1.json",
             "agents.v1.json",
+            "feedback.v1.json",
         ]
     );
     let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
@@ -292,6 +293,8 @@ fn f5_old_logs_decode() {
             "browser-control.jsonl" => 8,
             "memory-context.jsonl" | "memory-forget.jsonl" | "session-search-this.jsonl" => 9,
             "rewind.jsonl" | "delegate-basic.jsonl" | "delegate-child.jsonl" => 10,
+            "documents-artifact.jsonl" => 11,
+            "media-attach-image.jsonl" => 11,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");
@@ -323,6 +326,20 @@ fn the_agent_items_are_revision_ten() {
     for l in lines {
         assert_eq!(check(l), Ok(()), "{l}");
         assert_eq!(line(l).revision(), 10, "{l}");
+        assert_eq!(serde_json::to_string(&line(l)).unwrap(), l);
+    }
+}
+
+#[test]
+fn the_kit_items_are_revision_eleven() {
+    let schema = common::bundle(JSON_SCHEMA, SCHEMA_PARTS);
+    let check = |l: &str| schema_check::check(&schema, &serde_json::from_str(l).unwrap());
+    let lines = [
+        r#"{"session":"ses_1","seq":2,"at":1,"turn":"trn_1","type":"user","content":[{"type":"attachment","blob":"blb_1","name":"receipt.png","media_type":"image/png","bytes":2097152,"text":"TOTAL 42.10","width":1200,"height":1600}]}"#,
+    ];
+    for l in lines {
+        assert_eq!(check(l), Ok(()), "{l}");
+        assert_eq!(line(l).revision(), 11, "{l}");
         assert_eq!(serde_json::to_string(&line(l)).unwrap(), l);
     }
 }

@@ -26,11 +26,15 @@ pub mod agents;
 pub mod browser;
 mod connected;
 pub mod connectors;
+pub mod documents;
 pub mod faults;
 pub mod files;
 pub mod grants;
 mod kits;
+pub mod media;
+pub mod notify;
 mod now;
+mod placed;
 pub mod services;
 pub mod sessions;
 pub mod shell;
@@ -43,9 +47,11 @@ pub use browser::BrowserKit;
 #[allow(deprecated)]
 pub use connected::connected;
 pub use connectors::{ConnTool, ConnectorsKit};
+pub use documents::DocumentsKit;
 pub use files::FilesKit;
 pub use grants::{Grants, MemoryGrants, Standing};
-pub use now::{FixedZone, LocalZone, Now};
+pub use media::MediaKit;
+pub use now::{close_zones, FixedZone, LocalZone, Now, ZoneTable, UNKNOWN_ZONE};
 pub use shell::ShellKit;
 pub use state::{PlanTool, Todo};
 pub use web::WebKit;
@@ -57,21 +63,6 @@ use harness_core::future::{ready, BoxFuture};
 use harness_core::*;
 use harness_tools::{QuestionSpec, Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
-
-pub(crate) fn schema(props: &[(&str, &str)], required: &[&str]) -> Value {
-    Value::object([
-        ("type", Value::from("object")),
-        (
-            "properties",
-            Value::object(
-                props
-                    .iter()
-                    .map(|(k, t)| (*k, Value::object([("type", Value::from(*t))]))),
-            ),
-        ),
-        ("required", Value::from(required.to_vec())),
-    ])
-}
 
 pub(crate) fn engine(name: &str, description: &str, input_schema: Value) -> ToolSpec {
     ToolSpec {

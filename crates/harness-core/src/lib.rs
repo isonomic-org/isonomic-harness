@@ -14,6 +14,7 @@
 pub mod access;
 mod approval;
 pub mod ask;
+pub mod attach;
 pub mod block;
 #[macro_use]
 mod kinds;
@@ -28,11 +29,13 @@ pub mod display;
 pub mod error;
 pub mod event;
 pub mod fault;
+pub mod feedback;
 pub mod frame;
 pub mod future;
 pub mod hash;
 pub mod ids;
 pub mod injection;
+pub mod input_view;
 pub mod kits;
 pub mod lists;
 pub mod live;
@@ -52,6 +55,7 @@ pub mod secrets;
 pub mod senses;
 pub mod shell;
 pub mod skills;
+pub mod speech_text;
 pub mod text;
 pub mod value;
 
@@ -62,6 +66,7 @@ pub use codes::all_codes;
 pub use control::BrowserControl;
 pub use error::{Error, ErrorInfo};
 pub use event::*;
+pub use feedback::{Feedback, FeedbackNow, Rating};
 pub use ids::*;
 pub use live::{DeltaKind, LiveDelta, LiveOutput};
 pub use memory::MemoryEvent;
@@ -78,12 +83,12 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// The schema revision within [`SCHEMA_VERSION`] this build writes and
 /// reads. Revisions are additive: new event types, new optional fields and
 /// new enum values. Readers accept every revision of their version and
-/// render what they don't know generically. Revisions 2 to 10 add the
+/// render what they don't know generically. Revisions 2 to 11 add the
 /// items `docs/schema-revisions.md` lists under their names. A log
 /// file's header names the lowest revision that covers its events
 /// ([`LogHeader::for_events`]), so a file with no later item still
 /// says 1.
-pub const SCHEMA_REVISION: u32 = 10;
+pub const SCHEMA_REVISION: u32 = 11;
 
 /// The `format` value of a JSONL session-log header line.
 pub const LOG_FORMAT: &str = "isonomic.session-log";
@@ -119,6 +124,10 @@ pub const SCHEMA_PARTS: &[(&str, &str)] = &[
     ("process.v1.json", include_str!("../schema/process.v1.json")),
     ("browser.v1.json", include_str!("../schema/browser.v1.json")),
     ("agents.v1.json", include_str!("../schema/agents.v1.json")),
+    (
+        "feedback.v1.json",
+        include_str!("../schema/feedback.v1.json"),
+    ),
 ];
 
 /// The first line of every JSONL session-log generation.

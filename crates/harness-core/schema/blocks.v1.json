@@ -22,7 +22,9 @@
             "name": { "type": "string" },
             "media_type": { "type": "string" },
             "bytes": { "$ref": "session-event.v1.json#/$defs/uint" },
-            "text": { "$ref": "session-event.v1.json#/$defs/text" }
+            "text": { "$ref": "session-event.v1.json#/$defs/text" },
+            "width": { "description": "A picture's width in pixels. Revision 11.", "$ref": "session-event.v1.json#/$defs/uint" },
+            "height": { "description": "A picture's height in pixels. Revision 11.", "$ref": "session-event.v1.json#/$defs/uint" }
           }
         },
         {

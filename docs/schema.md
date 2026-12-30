@@ -297,6 +297,6 @@ The codes `widget.unknown` (a `find_widget` call for nothing it can
 find) and the new specs `show_cards`, `show_recommendation` and
 `ask_review` need no schema change. `docs/components.md` has the rules.
 
-## Revisions 2 to 7
+## Revisions 2 to 11
 
 Each later revision and what it adds is in `docs/schema-revisions.md`.

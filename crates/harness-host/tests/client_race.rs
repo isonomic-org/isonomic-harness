@@ -115,6 +115,7 @@ fn answered_as_logged(n: usize) {
         skills: None,
         web: Default::default(),
         exec: None,
+        notifier: None,
     };
     let host = Host::new(deps, memory_config());
     let _ = store.host.set(host.clone());

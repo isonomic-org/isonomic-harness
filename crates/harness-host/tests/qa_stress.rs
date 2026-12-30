@@ -138,6 +138,7 @@ impl ModelClient for Chatty {
             tools: true,
             context_tokens: 32_768,
             tokens_per_kchar: None,
+            vision: false,
         }
     }
 
@@ -181,6 +182,7 @@ fn threaded_host(pool: Arc<Pool>, store: Arc<MemoryStore>, chatty: bool) -> Host
         web: Default::default(),
         presets: Arc::new(MemoryPresets::default()),
         exec: None,
+        notifier: None,
     };
     let mut cfg = memory_config();
     cfg.watchdog_ms = 1_000_000;

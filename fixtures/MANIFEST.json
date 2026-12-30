@@ -368,10 +368,28 @@
       "fnv1a64": "d488ba2f1170c377",
       "name": "delegate-child",
       "sessions": 1
+    },
+    {
+      "bytes": 2840,
+      "committed": true,
+      "events": 9,
+      "file": "media-attach-image.jsonl",
+      "fnv1a64": "c88d76054d249a35",
+      "name": "media-attach-image",
+      "sessions": 1
+    },
+    {
+      "bytes": 7329,
+      "committed": true,
+      "events": 29,
+      "file": "documents-artifact.jsonl",
+      "fnv1a64": "72a79db9735576d8",
+      "name": "documents-artifact",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 10,
+  "revision": 11,
   "version": 1
 }
