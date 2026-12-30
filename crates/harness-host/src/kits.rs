@@ -46,6 +46,15 @@ impl Inner {
             }
             return GrantAnswer::Ask;
         }
+        // Memory: the shelf's answer for the session as it is now; the
+        // grants are not consulted (the store enforces the shelf).
+        if scope.kind == ScopeKind::Memory {
+            let (untrusted, class) = match self.recall().and_then(|r| r.session(&slot.id)) {
+                Some(m) => (m.untrusted, m.class),
+                None => return no_grant(scope),
+            };
+            return crate::memory_tools::answer(&spec.name, &scope.id, &class, untrusted);
+        }
         let effect = grant_effect(spec.scope.as_ref(), &spec.effects);
         // A session's own attachments are read without a grant; no other
         // session reads them.
@@ -224,6 +233,11 @@ impl Inner {
             let lp = lock(&slot.lp);
             let events = lp.events();
             let turn = crate::allows::turn_of(events, &call.call);
+            if let Some(recall) = self.recall() {
+                let failed = crate::recall::failed_saves(events, turn.as_ref());
+                let model = crate::allows::model_of(events, &call.call);
+                recall.set_state(&slot.id, lp.flags().untrusted, failed, model);
+            }
             (turn, crate::allows::approved(events, &call.call))
         };
         ToolCtx {

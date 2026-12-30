@@ -160,8 +160,19 @@ pub(crate) fn from_reply(reply: &str) -> Option<String> {
         _ => line,
     };
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if wordy(&line) {
+        return None;
+    }
     let title = Title::tidy(cut(&line));
     (!title.is_empty()).then_some(title)
+}
+
+/// A reply that reads as a sentence, not a title (rule MEM-21): more
+/// than 12 words, or more than 40 characters in a script written without
+/// spaces. The heuristic title is used instead.
+fn wordy(line: &str) -> bool {
+    let unspaced = line.chars().any(harness_core::text::unspaced);
+    line.split_whitespace().count() > 12 || (unspaced && line.chars().count() > 40)
 }
 
 /// A line without special tokens (`<|im_start|>`), list and heading marks,
@@ -236,6 +247,24 @@ fn strip_header(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::from_reply;
+
+    // T-MEM-21-1
+    #[test]
+    fn title_over_twelve_words_is_rejected() {
+        let reply = "Sure! Here is a summary of what you asked about the database migration and the steps involved";
+        assert_eq!(from_reply(reply), None);
+        assert_eq!(from_reply(&"東".repeat(41)), None);
+    }
+
+    // T-MEM-21-2
+    #[test]
+    fn title_of_seven_words_is_kept() {
+        let reply = "\"Plan the database migration for Friday night\"";
+        assert_eq!(
+            from_reply(reply).as_deref(),
+            Some("Plan the database migration for Friday night")
+        );
+    }
 
     #[test]
     fn a_plain_reply_is_its_title() {

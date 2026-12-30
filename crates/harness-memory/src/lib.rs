@@ -10,8 +10,8 @@
 //! - [`MemoryStore`]: create and revise (immutable revisions, the last
 //!   [`REVISIONS_KEPT`] kept), get by reference, plain-text search within
 //!   places, delete with every revision, and list per scope or container.
-//!   Every store holds the limits: [`MAX_CHARS`] characters per memory and
-//!   [`MAX_PER_SCOPE`] memories per scope.
+//!   Every store keeps each text to one line of at most [`TEXT_MAX`]
+//!   bytes; the shelf limits are the harness's ([`ops`]).
 //! - [`MemoryResolver`]: a reference to its text, with the hash checked,
 //!   or [`Resolved::Deleted`] once the revision is gone.
 //! - [`salted_hash`]: SHA-256 over a revision's salt and its text.
@@ -24,6 +24,7 @@
 //! - [`sensitive`]: the sensitive categories, the classifier the engine
 //!   runs on its local model and a keyword fake, and what counts as an
 //!   explicit request to remember.
+//! - [`never_store`]: what memory never stores, by class.
 //! - [`sql`]: the store over a SQL records database the engine
 //!   hands in through [`sql::SqlDatabase`].
 //!
@@ -31,306 +32,67 @@
 
 pub mod block;
 pub mod contract;
+pub mod evidence;
 mod fake;
+pub mod find;
 mod kit;
+
+mod model;
+pub mod never_store;
+pub mod ops;
+pub mod policy;
+mod salted;
 pub mod sensitive;
-mod sha256;
 pub mod sql;
 
 pub use fake::FakeMemoryStore;
+pub use harness_core::hash::{sha256, sha256_hex};
 pub use kit::MemoryKit;
-pub use sha256::{salted_hash, sha256_hex};
+pub use salted::{reference_hash, salted_hash};
 
 use harness_core::future::BoxFuture;
-use harness_core::{MemoryId, MemoryOp, MemoryRef, MemoryScope, Millis, Seq, SessionId};
+use harness_core::{AppId, MemoryId, MemoryOp, MemoryRef, MemoryScope, Millis, SessionId};
 
-/// The longest memory, in characters.
-pub const MAX_CHARS: usize = 500;
-/// The most memories one scope holds (one app's, one agent's, or the
-/// user's), over all its containers.
-pub const MAX_PER_SCOPE: usize = 2_000;
+/// The longest memory, in bytes.
+pub const TEXT_MAX: usize = 400;
+/// The longest memory, in characters: superseded by [`TEXT_MAX`], which
+/// counts bytes. Every text within [`TEXT_MAX`] is within this.
+#[deprecated(note = "use TEXT_MAX (bytes)")]
+pub const MAX_CHARS: usize = TEXT_MAX;
+/// The most memories of one scope: superseded by the shelf limits
+/// [`ENTRIES_MAX`] and [`NOTES_MAX`], which the harness holds (`ops`).
+#[deprecated(note = "use ENTRIES_MAX or NOTES_MAX")]
+pub const MAX_PER_SCOPE: usize = ENTRIES_MAX;
+/// The shortest quote of the person's words, in bytes after folding.
+pub const QUOTE_MIN: usize = 8;
+/// The longest quote, in bytes after folding.
+pub const QUOTE_MAX: usize = 200;
+/// The most entries of the user's shelf, and of one app's.
+pub const ENTRIES_MAX: usize = 64;
+/// The most bytes of text of the user's shelf, and of one app's.
+pub const BYTES_MAX: usize = 8_192;
+/// The most notes of one agent (an app's preset).
+pub const NOTES_MAX: usize = 32;
+/// The most bytes of text of one agent's notes.
+pub const NOTES_BYTES_MAX: usize = 4_096;
 /// How many revisions of a memory are kept: the latest ones. An older
 /// revision is deleted with its salt.
-pub const REVISIONS_KEPT: usize = 10;
+pub const REVISIONS_KEPT: usize = 8;
+/// Failed `memory_write` calls in a turn after which every further one
+/// is `memory.try_later`.
+pub const FAILURES_PER_TURN: u32 = 3;
+/// The most results of one `memory_search`.
+pub const SEARCH_LIMIT: usize = 5;
+/// The longest query, in bytes.
+pub const QUERY_MAX: usize = 200;
+/// The words of a query that count.
+pub const QUERY_WORDS: usize = 8;
+/// The person's messages kept per session for the evidence rule.
+pub const SAID_KEPT: usize = 64;
+/// The bytes of each, from its start.
+pub const SAID_BYTES: usize = 16 * 1024;
 
-/// Where a memory lives: a scope, whose it is, and for an app's memory an
-/// optional container within it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Place {
-    /// User, app or agent.
-    pub scope: MemoryScope,
-    /// The app or agent the memory is private to; empty for the user's.
-    pub owner: String,
-    /// A part of an app's memory, such as one project.
-    pub container: Option<String>,
-}
-
-impl Place {
-    /// About the user, read by every app granted it.
-    pub fn user() -> Self {
-        Self {
-            scope: MemoryScope::User,
-            owner: String::new(),
-            container: None,
-        }
-    }
-
-    /// Private to one app, in one of its containers when given.
-    pub fn app(app: &str, container: Option<&str>) -> Self {
-        Self {
-            scope: MemoryScope::App,
-            owner: app.to_owned(),
-            container: container.map(str::to_owned),
-        }
-    }
-
-    /// Private to one agent of one app: the app's preset `agent` (a
-    /// preset id has no `/`, so the owner `app/agent` names one agent).
-    pub fn agent_of(app: &str, agent: &str) -> Self {
-        Self::agent(&format!("{app}/{agent}"))
-    }
-
-    /// Whether this is the memory of one of `app`'s agents.
-    pub fn is_agent_of(&self, app: &str) -> bool {
-        self.scope == MemoryScope::Agent
-            && self
-                .owner
-                .rsplit_once('/')
-                .is_some_and(|(owner, agent)| owner == app && !agent.is_empty())
-    }
-
-    /// Private to one agent, by its full owner name (see
-    /// [`Place::agent_of`]).
-    pub fn agent(agent: &str) -> Self {
-        Self {
-            scope: MemoryScope::Agent,
-            owner: agent.to_owned(),
-            container: None,
-        }
-    }
-
-    /// The same scope and owner: the memories the scope limit counts
-    /// together.
-    pub fn same_scope(&self, other: &Place) -> bool {
-        self.scope == other.scope && self.owner == other.owner
-    }
-
-    /// Whether a memory at `at` is within this place: the same scope and
-    /// owner, and, when this place names a container, that container.
-    pub fn holds(&self, at: &Place) -> bool {
-        self.same_scope(at) && (self.container.is_none() || self.container == at.container)
-    }
-}
-
-/// What a memory says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum MemoryKind {
-    /// Something about the person, in their own terms: "Lives in Porto".
-    Fact,
-    /// How the person likes things: "Answer briefly". Placed in context
-    /// ahead of facts.
-    Preference,
-    /// A standing instruction: "Always give metric units".
-    Instruction,
-    /// An agent's own working note, in its own scope.
-    Note,
-}
-
-impl MemoryKind {
-    /// Every kind, in the order the context block places them.
-    pub const ALL: [MemoryKind; 4] = [
-        MemoryKind::Instruction,
-        MemoryKind::Preference,
-        MemoryKind::Fact,
-        MemoryKind::Note,
-    ];
-
-    /// The kind's name: `fact`, `preference`, `instruction` or `note`.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            MemoryKind::Fact => "fact",
-            MemoryKind::Preference => "preference",
-            MemoryKind::Instruction => "instruction",
-            MemoryKind::Note => "note",
-        }
-    }
-
-    /// The kind a name stands for.
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|k| k.as_str() == name)
-    }
-}
-
-/// Who wrote a revision.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Origin {
-    /// The model, through `memory_write`, on the person's words.
-    Model,
-    /// The person, in Settings, with no model between.
-    Person,
-}
-
-impl Origin {
-    /// `model` or `person`.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Origin::Model => "model",
-            Origin::Person => "person",
-        }
-    }
-
-    /// The origin a name stands for.
-    pub fn parse(name: &str) -> Option<Self> {
-        [Origin::Model, Origin::Person]
-            .into_iter()
-            .find(|o| o.as_str() == name)
-    }
-}
-
-/// Where a revision came from: the `user` event whose words are its
-/// evidence. A purge of that session keeps the memory; the link then
-/// leads nowhere.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Source {
-    /// The session.
-    pub session: SessionId,
-    /// The `user` event.
-    pub seq: Seq,
-}
-
-/// One revision of a memory, as the store gives it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Memory {
-    /// The revision: id, number and salted hash.
-    pub reference: MemoryRef,
-    /// Where it lives.
-    pub place: Place,
-    /// The text.
-    pub text: String,
-    /// What it says.
-    pub kind: MemoryKind,
-    /// In a sensitive category (health, money, beliefs and the like):
-    /// saved only on the person's explicit request.
-    pub sensitive: bool,
-    /// Who wrote the revision.
-    pub origin: Origin,
-    /// The words it came from, for a revision the model wrote.
-    pub source: Option<Source>,
-    /// When the revision was written.
-    pub at: Millis,
-    /// The person pinned the memory: always placed in context first. Of
-    /// the memory, not the revision.
-    pub pinned: bool,
-    /// How many times the memory was used (found by a search). Of the
-    /// memory, not the revision.
-    pub uses: u64,
-}
-
-/// A memory to write.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Write {
-    /// Where it goes.
-    pub place: Place,
-    /// The text: at most [`MAX_CHARS`] characters, not blank.
-    pub text: String,
-    /// What it says.
-    pub kind: MemoryKind,
-    /// The memory this one revises, when it does. Without it, a memory in
-    /// the same place whose text matches (ignoring case and spacing) is
-    /// revised instead of a new one being made.
-    pub replaces: Option<MemoryId>,
-    /// In a sensitive category.
-    pub sensitive: bool,
-    /// Who writes it.
-    pub origin: Origin,
-    /// The words it comes from.
-    pub source: Option<Source>,
-    /// When it is written.
-    pub at: Millis,
-}
-
-impl Write {
-    /// A fact the person wrote at `place`, new or matching one there: no
-    /// revision named, not sensitive, no source.
-    pub fn new(place: Place, text: impl Into<String>, at: Millis) -> Self {
-        Self {
-            place,
-            text: text.into(),
-            kind: MemoryKind::Fact,
-            replaces: None,
-            sensitive: false,
-            origin: Origin::Person,
-            source: None,
-            at,
-        }
-    }
-}
-
-/// What a write did.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Saved {
-    /// `created` for a new memory, `revised` for a new revision.
-    pub op: MemoryOp,
-    /// The revision written.
-    pub memory: Memory,
-}
-
-/// A store's refusal or failure, readable by a person. It never holds the
-/// memory's text.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MemoryError {
-    /// A stable code: see [`errors`].
-    pub code: &'static str,
-    /// A sentence.
-    pub message: String,
-}
-
-impl MemoryError {
-    /// An error with a code and a sentence.
-    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for MemoryError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.code, self.message)
-    }
-}
-
-/// The codes of [`MemoryError`].
-pub mod errors {
-    /// The text is blank.
-    pub const EMPTY: &str = "memory.empty";
-    /// The text is over [`MAX_CHARS`](crate::MAX_CHARS) characters.
-    pub const TOO_LONG: &str = "memory.too_long";
-    /// The scope holds [`MAX_PER_SCOPE`](crate::MAX_PER_SCOPE) memories.
-    pub const SCOPE_FULL: &str = "memory.scope_full";
-    /// No such memory, or it was deleted.
-    pub const NOT_FOUND: &str = "memory.not_found";
-    /// A revision may not move a memory to another place.
-    pub const OTHER_PLACE: &str = "memory.other_place";
-    /// The place is not one a memory can live in.
-    pub const BAD_PLACE: &str = "memory.bad_place";
-    /// A reference whose hash is not its revision's.
-    pub const HASH_MISMATCH: &str = "memory.hash_mismatch";
-    /// The store itself failed.
-    pub const BACKEND: &str = "memory.backend";
-    /// Every code of this module.
-    pub const ALL: &[&str] = &[
-        EMPTY,
-        TOO_LONG,
-        SCOPE_FULL,
-        NOT_FOUND,
-        OTHER_PLACE,
-        BAD_PLACE,
-        HASH_MISMATCH,
-        BACKEND,
-    ];
-}
+pub use model::*;
 
 /// The memory store. The engine implements it over its database; the
 /// futures name no runtime.
@@ -377,8 +139,64 @@ pub trait MemoryStore: Send + Sync {
     fn pin<'a>(&'a self, id: &'a MemoryId, pinned: bool) -> BoxFuture<'a, Result<(), MemoryError>>;
 
     /// Count one use of each of these memories. Ids that are gone are
-    /// passed over.
+    /// passed over. Superseded by [`MemoryStore::touch`], which also
+    /// records when; kept so a store written against it still builds.
+    #[deprecated(note = "use MemoryStore::touch, which records when")]
     fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()>;
+
+    /// Count one use of each of these memories, at `now`: `uses` goes up
+    /// by one and `used` becomes `now`. Ids that are gone are passed over.
+    /// The default counts the use only ([`MemoryStore::used`]).
+    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
+        let _ = now;
+        #[allow(deprecated)]
+        self.used(ids)
+    }
+
+    /// The current revision of `id` when it is within `place`; `None`
+    /// otherwise, the same as for an id that never existed.
+    fn find<'a>(&'a self, place: &'a Place, id: &'a MemoryId) -> BoxFuture<'a, Option<Memory>> {
+        Box::pin(async move {
+            let current = self.revisions(id).await.pop()?;
+            place.holds(&current.place).then_some(current)
+        })
+    }
+
+    /// Delete every memory within `place`, each with every revision and
+    /// salt. Returns how many went.
+    fn delete_all<'a>(&'a self, place: &'a Place) -> BoxFuture<'a, Result<u64, MemoryError>> {
+        Box::pin(async move {
+            let mut n = 0;
+            for m in self.list(place).await {
+                self.delete(&m.reference.id).await?;
+                n += 1;
+            }
+            Ok(n)
+        })
+    }
+}
+
+/// The person's switches for one app, as the engine holds them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Switches {
+    /// The app holds the memory grant.
+    pub granted: bool,
+    /// The person paused memory everywhere.
+    pub paused: bool,
+    /// The person allowed memory to reach remote models.
+    pub remote_allowed: bool,
+}
+
+impl Default for Switches {
+    /// Granted (the engine's `memory_grant` says more), not paused, and
+    /// no memory for remote models.
+    fn default() -> Self {
+        Self {
+            granted: true,
+            paused: false,
+            remote_allowed: false,
+        }
+    }
 }
 
 /// A reference's text, for history and replay.
@@ -417,6 +235,23 @@ pub trait MemoryResolver: Send + Sync {
         &'a self,
         reference: &'a MemoryRef,
     ) -> BoxFuture<'a, Result<Resolved, MemoryError>>;
+
+    /// The person's switches for `app`, as they are now. The default:
+    /// [`Switches::default`].
+    fn switches(&self, app: &AppId) -> Switches {
+        let _ = app;
+        Switches::default()
+    }
+
+    /// The person paused or resumed memory everywhere, kept so that it
+    /// outlasts a restart. The default keeps no switch and refuses
+    /// ([`errors::BACKEND`]): an engine that offers the pause implements
+    /// it, and nothing answers that memory paused when it did not.
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        let _ = paused;
+        let msg = "This memory store keeps no pause; memory was not paused.";
+        Box::pin(async move { Err(MemoryError::new(errors::BACKEND, msg)) })
+    }
 }
 
 /// The check every resolver makes: `text` with `salt` must give the
@@ -448,9 +283,11 @@ pub fn check_text(text: &str) -> Result<(), MemoryError> {
     if text.trim().is_empty() {
         return Err(MemoryError::new(errors::EMPTY, "A memory needs some text."));
     }
-    let chars = text.chars().count();
-    if chars > MAX_CHARS {
-        let msg = format!("A memory is at most {MAX_CHARS} characters; this one is {chars}.");
+    if text.len() > TEXT_MAX || text.contains(['\n', '\r']) {
+        let msg = format!(
+            "A memory is one line of at most {TEXT_MAX} bytes; this one is {}.",
+            text.len()
+        );
         return Err(MemoryError::new(errors::TOO_LONG, msg));
     }
     Ok(())

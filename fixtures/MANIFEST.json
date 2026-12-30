@@ -109,11 +109,11 @@
       "sessions": 1
     },
     {
-      "bytes": 19853,
+      "bytes": 19846,
       "committed": true,
       "events": 60,
       "file": "skills-basic.jsonl",
-      "fnv1a64": "6e87d7b7443b1fea",
+      "fnv1a64": "9b0fdece4798ad3d",
       "name": "skills-basic",
       "sessions": 1
     },
@@ -296,10 +296,37 @@
       "fnv1a64": "aa80fd36d104c100",
       "name": "browser-views",
       "sessions": 1
+    },
+    {
+      "bytes": 11819,
+      "committed": true,
+      "events": 47,
+      "file": "memory-context.jsonl",
+      "fnv1a64": "c90a7ee832e48928",
+      "name": "memory-context",
+      "sessions": 2
+    },
+    {
+      "bytes": 11675,
+      "committed": true,
+      "events": 45,
+      "file": "memory-forget.jsonl",
+      "fnv1a64": "e15f7743920193ed",
+      "name": "memory-forget",
+      "sessions": 2
+    },
+    {
+      "bytes": 11978,
+      "committed": true,
+      "events": 59,
+      "file": "session-search-this.jsonl",
+      "fnv1a64": "892fe4811e4fd6be",
+      "name": "session-search-this",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 8,
+  "revision": 9,
   "version": 1
 }

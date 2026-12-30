@@ -25,6 +25,9 @@ pub enum Input {
         /// memory.
         memory: Option<Placed>,
     },
+    /// The linked folders' instruction files as they are now (top files,
+    /// then nested), for the next turn's context record (MEM-24).
+    Notes(Vec<harness_core::notes::FolderNotes>),
     /// Continue the sealed partial reply of the last turn.
     Continue,
     /// Stop the current turn.

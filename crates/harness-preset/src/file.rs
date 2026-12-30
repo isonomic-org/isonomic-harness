@@ -223,6 +223,8 @@ pub struct ContextFile {
     pub date: bool,
     pub language: bool,
     pub location: String,
+    pub instructions: bool,
+    pub instruction_names: Option<Vec<String>>,
 }
 
 impl Default for ContextFile {
@@ -232,6 +234,8 @@ impl Default for ContextFile {
             date: true,
             language: true,
             location: "opt_in".into(),
+            instructions: false,
+            instruction_names: None,
         }
     }
 }

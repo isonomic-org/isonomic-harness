@@ -239,6 +239,9 @@ fn every_part_of_a_load_fits_the_cap_and_the_parts_cover_the_text() {
             .put_file(Root::Bundled, &name, "assets/long.txt", &body);
         b.open("s1", "chat", 8);
         for (given, cap) in [(None, 8192), (Some(1024), 1024), (Some(2048), 2048)] {
+            // A session has one cap: each cap here starts with nothing
+            // loaded, so no part is answered with the repeat stub.
+            b.kit.compacted(&SessionId::from("s1"));
             for file in ["", "assets/long.txt"] {
                 let want = if file.is_empty() {
                     body.trim()

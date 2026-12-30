@@ -84,10 +84,12 @@ fn fixture_calls() -> Vec<Vec<ToolCall>> {
     sessions
 }
 
+/// A kit tool: its effects changed between the fixtures that record it.
 fn files_tool(name: &str) -> bool {
     harness_core::kits::FILES_SPECS
         .iter()
         .any(|s| s.name == name)
+        || harness_core::kits::memory::memory_spec(name).is_some()
 }
 
 /// The plain tools of the set: name to effects, as the fixtures record them.

@@ -291,6 +291,9 @@ open_enum!(
         /// A store the assistant reads back later, such as memory
         /// (revision 4).
         Store,
+        /// The memory kit's shelves and earlier conversations: scope ids
+        /// `saved`, `notes` and `sessions` (revision 9).
+        Memory,
     }
 );
 

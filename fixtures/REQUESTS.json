@@ -12,7 +12,7 @@
     "kits-offer": "dbbabbf48ddae57e",
     "kits-files-read": "c61db15fa39af013",
     "kits-files-write": "9809a90b5416a064",
-    "skills-basic": "34de34909d058e95",
+    "skills-basic": "2f67d0583574868f",
     "kits-shell": "3ebf0693af28ad8d",
     "kits-web": "948cfd0bafe24576",
     "kits-browser": "a1fbffb88e733e7c",
@@ -32,6 +32,9 @@
     "reply-cut": "1d32474c46abad8d",
     "web-chosen": "765d04186be6a3db",
     "browser-control": "257c6a47d47f644f",
-    "browser-views": "fc4b877d5dca0f2f"
+    "browser-views": "fc4b877d5dca0f2f",
+    "memory-context": "f48a3faac5a7517c",
+    "memory-forget": "9f25c3ed32ab2028",
+    "session-search-this": "4300f18c2b9fe309"
   }
 }

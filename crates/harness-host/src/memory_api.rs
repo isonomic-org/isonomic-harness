@@ -20,9 +20,11 @@ use crate::host::{Host, Inner};
 use crate::recall::Recall;
 use crate::types::*;
 use harness_core::future::BoxFuture;
+use harness_core::text::shows;
 use harness_core::*;
+use harness_memory::never_store::{self, Checked};
+use harness_memory::ops::{self, Wrote};
 use harness_memory::{Memory, MemoryError, MemoryKind, Origin, Place, Saved, Write};
-use harness_policy::memory::check_never_store;
 use std::sync::Arc;
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
@@ -63,7 +65,48 @@ pub struct MemoryPut {
     pub container: Option<String>,
 }
 
-fn memory_error(e: MemoryError) -> HostError {
+impl Inner {
+    /// The one path the person's own text is saved by (`memory_put`,
+    /// `memories_revise`): one line, refused when a character does not
+    /// show (as a model's write is), the never-store detectors, the sensitive classifier, then
+    /// [`ops::write`], which keeps the shelf's limits and folds
+    /// duplicates. The person's text needs no quote and is never tainted.
+    pub(crate) async fn person_write(
+        &self,
+        recall: &Recall,
+        place: Place,
+        text: &str,
+        kind: MemoryKind,
+        replaces: Option<MemoryId>,
+    ) -> Result<Wrote, ops::Refused> {
+        use harness_core::kits::memory::memory_errors::{INVALID, NEVER_STORE};
+        let text = ops::one_line(text);
+        if !text.chars().all(shows) {
+            return Err(ops::Refused::new(INVALID, harness_policy::memory::HIDDEN));
+        }
+        if let Checked::Refused { message, .. } = never_store::check(&text) {
+            return Err(ops::Refused::new(
+                NEVER_STORE,
+                format!("Not saved: {message}."),
+            ));
+        }
+        let sensitive = recall.classifier().classify(&text).await.is_some();
+        let write = Write {
+            place,
+            text,
+            kind,
+            replaces,
+            sensitive,
+            origin: Origin::Person,
+            source: None,
+            at: self.now(),
+            tainted: false,
+        };
+        ops::write(recall.store().as_ref(), &write).await
+    }
+}
+
+pub(crate) fn memory_error(e: MemoryError) -> HostError {
     if e.code == harness_memory::errors::NOT_FOUND {
         return HostError::NotFound;
     }
@@ -73,7 +116,7 @@ fn memory_error(e: MemoryError) -> HostError {
     }
 }
 
-fn refused(code: &str, message: &str) -> HostError {
+pub(crate) fn refused(code: &str, message: &str) -> HostError {
     HostError::Memory {
         code: code.into(),
         message: message.into(),
@@ -81,24 +124,32 @@ fn refused(code: &str, message: &str) -> HostError {
 }
 
 /// Where a caller reads and writes.
-struct Reach {
-    read: Vec<Place>,
-    write: Vec<Place>,
+pub(crate) struct Reach {
+    pub(crate) read: Vec<Place>,
+    pub(crate) write: Vec<Place>,
     /// The app whose agents' notes the caller reaches, with app memory.
-    agents_of: Option<AppId>,
-    shell: bool,
+    pub(crate) agents_of: Option<AppId>,
+    pub(crate) shell: bool,
 }
 
 impl Reach {
-    fn agents(&self, p: &Place) -> bool {
+    pub(crate) fn agents(&self, p: &Place) -> bool {
         self.agents_of
             .as_ref()
             .is_some_and(|a| p.is_agent_of(a.as_str()))
     }
-    fn reads(&self, p: &Place) -> bool {
+    /// The person's page's reach (rule MEM-11.1): an app's own shelf and
+    /// its agents' notes, never the user's, whatever the grant.
+    pub(crate) fn page(mut self) -> Self {
+        let mine = |p: &Place| p.scope != MemoryScope::User;
+        self.read.retain(mine);
+        self.write.retain(mine);
+        self
+    }
+    pub(crate) fn reads(&self, p: &Place) -> bool {
         self.shell || self.agents(p) || self.read.iter().any(|r| r.holds(p))
     }
-    fn writes(&self, p: &Place) -> bool {
+    pub(crate) fn writes(&self, p: &Place) -> bool {
         self.shell || self.agents(p) || self.write.iter().any(|w| w.holds(p))
     }
 }
@@ -112,12 +163,12 @@ fn by(caller: &Caller) -> String {
 }
 
 impl Inner {
-    fn recall_or_off(&self) -> Result<&Arc<Recall>, HostError> {
+    pub(crate) fn recall_or_off(&self) -> Result<&Arc<Recall>, HostError> {
         self.recall()
             .ok_or_else(|| refused("memory.off", "This host keeps no memory."))
     }
 
-    fn reach(&self, caller: &Caller) -> Result<Reach, HostError> {
+    pub(crate) fn reach(&self, caller: &Caller) -> Result<Reach, HostError> {
         let (app, kind) = match &caller.scope {
             Scope::Shell => {
                 return Ok(Reach {
@@ -155,7 +206,7 @@ impl Inner {
 
     /// The place a call names: its scope, and for app and agent scope
     /// whose (the caller itself, for an app) and which agent.
-    fn place(
+    pub(crate) fn place(
         caller: &Caller,
         scope: &MemoryScope,
         app: Option<&AppId>,
@@ -166,8 +217,18 @@ impl Inner {
             Scope::App { app, .. } => Some(app.clone()),
             Scope::Shell => app.cloned(),
         };
-        let need = || refused("memory.input", "Name the app this memory is for.");
-        let agent_needed = || refused("memory.input", "Name the agent this memory is for.");
+        let need = || {
+            refused(
+                harness_policy::memory::codes::INPUT,
+                "Name the app this memory is for.",
+            )
+        };
+        let agent_needed = || {
+            refused(
+                harness_policy::memory::codes::INPUT,
+                "Name the agent this memory is for.",
+            )
+        };
         match scope {
             MemoryScope::User => Ok(Place::user()),
             MemoryScope::App => Ok(Place::app(owner.ok_or_else(need)?.as_str(), container)),
@@ -176,12 +237,19 @@ impl Inner {
                 let agent = agent.ok_or_else(agent_needed)?;
                 Ok(Place::agent_of(owner.as_str(), agent.as_str()))
             }
-            _ => Err(refused("memory.input", "The scope is user, app or agent.")),
+            _ => Err(refused(
+                harness_policy::memory::codes::INPUT,
+                "The scope is user, app or agent.",
+            )),
         }
     }
 
     /// The memory `id` names, when the caller reaches it.
-    async fn reached(&self, reach: &Reach, id: &MemoryId) -> Result<Vec<Memory>, HostError> {
+    pub(crate) async fn reached(
+        &self,
+        reach: &Reach,
+        id: &MemoryId,
+    ) -> Result<Vec<Memory>, HostError> {
         let kept = self.recall_or_off()?.store().revisions(id).await;
         match kept.last() {
             Some(m) if reach.reads(&m.place) => Ok(kept),
@@ -190,7 +258,11 @@ impl Inner {
     }
 
     /// The memory `id` names, when the caller may change it.
-    async fn changeable(&self, reach: &Reach, id: &MemoryId) -> Result<Memory, HostError> {
+    pub(crate) async fn changeable(
+        &self,
+        reach: &Reach,
+        id: &MemoryId,
+    ) -> Result<Memory, HostError> {
         let current = self
             .reached(reach, id)
             .await?
@@ -205,7 +277,43 @@ impl Inner {
         Ok(current)
     }
 
-    fn audit_memory(&self, caller: &Caller, op: &str, r: &MemoryRef, scope: &MemoryScope) {
+    /// Pin or unpin `id` when `reach` may change it.
+    pub(crate) async fn pin_within(
+        &self,
+        caller: &Caller,
+        reach: &Reach,
+        id: &MemoryId,
+        pinned: bool,
+    ) -> Result<(), HostError> {
+        let current = self.changeable(reach, id).await?;
+        let store = self.recall_or_off()?.store().clone();
+        store.pin(id, pinned).await.map_err(memory_error)?;
+        let op = if pinned { "pinned" } else { "unpinned" };
+        self.audit_memory(caller, op, &current.reference, &current.place.scope);
+        Ok(())
+    }
+
+    /// Forget `id` with every revision when `reach` may change it.
+    pub(crate) async fn forget_within(
+        &self,
+        caller: &Caller,
+        reach: &Reach,
+        id: &MemoryId,
+    ) -> Result<MemoryRef, HostError> {
+        let current = self.changeable(reach, id).await?;
+        let store = self.recall_or_off()?.store().clone();
+        let gone = store.delete(id).await.map_err(memory_error)?;
+        self.audit_memory(caller, "deleted", &gone, &current.place.scope);
+        Ok(gone)
+    }
+
+    pub(crate) fn audit_memory(
+        &self,
+        caller: &Caller,
+        op: &str,
+        r: &MemoryRef,
+        scope: &MemoryScope,
+    ) {
         let scope = format!("{scope:?}").to_lowercase();
         let detail = format!(
             "{op} {} revision {} ({scope}) {}",
@@ -297,7 +405,9 @@ impl Host {
         })
     }
 
-    /// Save a memory the person wrote, or a new revision of one.
+    /// Save a memory the person wrote, or a new revision of one, by
+    /// [`Inner::person_write`]. Text already kept writes nothing and
+    /// answers the kept entry.
     pub fn memory_put(&self, caller: &Caller, put: MemoryPut) -> Fut<'_, Saved> {
         let (me, caller) = (self.0.clone(), caller.clone());
         Box::pin(async move {
@@ -319,23 +429,27 @@ impl Host {
             if let Some(id) = &put.id {
                 me.changeable(&reach, id).await?;
             }
-            check_never_store(&put.text).map_err(|r| refused(r.code, &r.message))?;
-            let sensitive = recall.classifier().classify(&put.text).await.is_some();
-            let write = Write {
-                place,
-                text: put.text,
-                kind: put.kind,
-                replaces: put.id,
-                sensitive,
-                origin: Origin::Person,
-                source: None,
-                at: me.now(),
+            let wrote = me
+                .person_write(&recall, place, &put.text, put.kind, put.id)
+                .await
+                .map_err(|r| refused(r.code, &r.text))?;
+            let (op, memory) = match wrote {
+                Wrote::Saved { memory, .. } => (MemoryOp::Created, memory),
+                Wrote::Revised(memory) => (MemoryOp::Revised, memory),
+                Wrote::Already(id) => {
+                    // Nothing was written: the kept entry, as it was.
+                    let kept = recall.store().revisions(&id).await.pop();
+                    let memory = kept.ok_or(HostError::NotFound)?;
+                    let op = match memory.reference.revision {
+                        1 => MemoryOp::Created,
+                        _ => MemoryOp::Revised,
+                    };
+                    return Ok(Saved { op, memory });
+                }
             };
-            let saved = recall.store().save(write).await.map_err(memory_error)?;
-            let op = format!("{:?}", saved.op).to_lowercase();
-            let m = &saved.memory;
-            me.audit_memory(&caller, &op, &m.reference, &m.place.scope);
-            Ok(saved)
+            let word = format!("{op:?}").to_lowercase();
+            me.audit_memory(&caller, &word, &memory.reference, &memory.place.scope);
+            Ok(Saved { op, memory })
         })
     }
 
@@ -344,12 +458,7 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let reach = me.reach(&caller)?;
-            let current = me.changeable(&reach, &id).await?;
-            let store = me.recall_or_off()?.store().clone();
-            store.pin(&id, pinned).await.map_err(memory_error)?;
-            let op = if pinned { "pinned" } else { "unpinned" };
-            me.audit_memory(&caller, op, &current.reference, &current.place.scope);
-            Ok(())
+            me.pin_within(&caller, &reach, &id, pinned).await
         })
     }
 
@@ -359,11 +468,7 @@ impl Host {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
             let reach = me.reach(&caller)?;
-            let current = me.changeable(&reach, &id).await?;
-            let store = me.recall_or_off()?.store().clone();
-            let gone = store.delete(&id).await.map_err(memory_error)?;
-            me.audit_memory(&caller, "deleted", &gone, &current.place.scope);
-            Ok(gone)
+            me.forget_within(&caller, &reach, &id).await
         })
     }
 

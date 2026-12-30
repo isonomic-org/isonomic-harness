@@ -172,6 +172,7 @@ fn plan_never_exceeds_window() {
 
 fn session_start() -> SessionStart {
     SessionStart {
+        memory_off: false,
         outside_frame: false,
         policy: None,
         class: SessionClass::Interactive,

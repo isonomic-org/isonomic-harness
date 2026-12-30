@@ -22,15 +22,19 @@
 //! - [`faults::FaultyStore`], a store that follows a fault plan, for tests.
 
 pub mod check;
+pub mod export;
 pub mod faults;
 pub mod history;
 pub mod jsonl;
+pub mod memory;
 pub mod migrate;
 pub mod model;
+pub mod notes;
 pub mod pages;
 mod probe;
 pub mod recall;
 pub mod render;
+pub mod search;
 pub mod store;
 pub mod tokens;
 pub mod view;

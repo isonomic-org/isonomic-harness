@@ -348,12 +348,16 @@ fn a_load_records_the_skill_and_every_part_fits_the_cap() {
     assert!(*parts > 1);
     // The parts join back to the instructions; each result is in the cap.
     let mut joined = String::new();
+    // Part 1 is the first load: loading it again would give the stub.
     for part in 1..=*parts {
-        let r = b.call(
-            &s,
-            "skill_view",
-            &format!("{{\"name\":\"long\",\"part\":{part}}}"),
-        );
+        let r = match part {
+            1 => first.clone(),
+            _ => b.call(
+                &s,
+                "skill_view",
+                &format!("{{\"name\":\"long\",\"part\":{part}}}"),
+            ),
+        };
         let shown = text(&r);
         assert!(shown.len() <= 2 * 1024, "{}", shown.len());
         assert!(r.truncated.is_none());

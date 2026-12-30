@@ -22,6 +22,9 @@
 //! | kits-browser | The browser kit: open and read run, an action allowed for the session on its site, another site asks again |
 //! | skills-basic | A skill catalog, a load, a paged load, a file, a skill whose kit is not offered, a search, a refused save |
 //! | memory | A memory saved on the person's words, carried by a later session's context, then forgotten |
+//! | memory-context | A block of two entries placed once; a save in a later turn adds no block |
+//! | memory-forget | A block of two entries; a search lists them as references; one is forgotten |
+//! | session-search-this | A word a summary compaction removed, read back from the session's own log |
 //! | summary-prefix | Long results trimmed over the budget, a summary step on the conversation's prefix carrying the person's messages, two summaries not kept, so the guard is on |
 //! | faults-model | Model faults as the loop logs them: a stream closed after partial text, retries, a call whose input is not JSON, a turn failed after three server errors, a reply cut at its limit |
 //! | retry-overflow | A retry that waits the time the model server asked for, then two requests too long for the model's context, each answered by a trim on a shrunk window and a new step |
@@ -61,9 +64,11 @@ mod kits_shell_input;
 pub mod kits_web;
 mod long_thread;
 pub mod memory;
+pub mod memory_block;
 mod reply_cut;
 mod retry_overflow;
 mod script;
+pub mod session_search;
 pub mod skills_basic;
 mod summary_prefix;
 mod tool_heavy;
@@ -137,6 +142,9 @@ pub fn all() -> Vec<Fixture> {
         web_chosen(),
         browser_control(),
         browser_views(),
+        memory_context(),
+        memory_forget(),
+        session_search_this(),
     ]
 }
 
@@ -361,6 +369,33 @@ pub fn memory() -> Fixture {
     }
 }
 
+/// memory-context.
+pub fn memory_context() -> Fixture {
+    Fixture {
+        name: "memory-context",
+        committed: true,
+        events: memory_block::context(),
+    }
+}
+
+/// memory-forget.
+pub fn memory_forget() -> Fixture {
+    Fixture {
+        name: "memory-forget",
+        committed: true,
+        events: memory_block::forget(),
+    }
+}
+
+/// session-search-this.
+pub fn session_search_this() -> Fixture {
+    Fixture {
+        name: "session-search-this",
+        committed: true,
+        events: session_search::record(),
+    }
+}
+
 /// faults-model.
 pub fn faults_model() -> Fixture {
     Fixture {
@@ -502,6 +537,7 @@ pub(crate) mod build {
     /// The `session.start` of [`interactive`].
     pub fn interactive_start(app: &str, preset: &str, profile: Profile) -> SessionStart {
         SessionStart {
+            memory_off: false,
             outside_frame: false,
             policy: None,
             class: SessionClass::Interactive,

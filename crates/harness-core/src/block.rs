@@ -47,6 +47,8 @@ pub enum Block {
     /// and is resolved when a request is built, so deleting a memory really
     /// removes it.
     MemoryRef(MemoryRef),
+    /// A skill the person started with their message (revision 9).
+    Skill(SkillBlock),
     /// A block type from a newer schema revision.
     #[serde(untagged)]
     Unknown(UnknownBlock),
@@ -87,6 +89,24 @@ pub struct MemoryRef {
     /// text, in lowercase hex. Deleting the revision deletes the salt, so a
     /// hash left in a log can't confirm a guess at the deleted text.
     pub hash: String,
+}
+
+/// A skill the person started with their message: part 1 of its text,
+/// exactly as `skill_view` returns it. It is not the person's words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillBlock {
+    /// The skill's name.
+    pub name: String,
+    /// Its root: `bundled`, `app` or `personal`.
+    pub root: String,
+    /// Its hash when it was read.
+    pub hash: String,
+    /// The part shown, always 1.
+    pub part: u32,
+    /// How many parts it has.
+    pub parts: u32,
+    /// Exactly what `skill_view` returns for part 1.
+    pub text: String,
 }
 
 /// The longest attachment text, in bytes, that is put into a request whole.
@@ -153,7 +173,7 @@ pub fn attachment_names(all: &[&Attachment]) -> Vec<String> {
         .collect()
 }
 
-/// The block type names schema v1 defines.
+/// The block type names schema v1 defines, in the order of its schema.
 pub const BLOCK_TYPES: &[&str] = &[
     "text",
     "reasoning",
@@ -161,6 +181,7 @@ pub const BLOCK_TYPES: &[&str] = &[
     "mention",
     "json",
     "memory_ref",
+    "skill",
 ];
 
 /// A block whose type this build does not know.

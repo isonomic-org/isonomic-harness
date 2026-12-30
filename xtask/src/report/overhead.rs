@@ -99,6 +99,7 @@ pub fn loop_run(turns: usize) -> (f64, usize, usize) {
     };
     let cfg = Config::new(preset.clone(), Some(Profile::Standard), vec![now_tool]);
     let start = SessionStart {
+        memory_off: false,
         outside_frame: false,
         policy: None,
         class: SessionClass::Interactive,
@@ -127,6 +128,7 @@ pub fn loop_run(turns: usize) -> (f64, usize, usize) {
     };
     for i in 0..turns {
         let ctx = RequestContext {
+            instructions: Vec::new(),
             folders: Vec::new(),
             date: "2026-11-15".into(),
             time_zone: "America/New_York".into(),

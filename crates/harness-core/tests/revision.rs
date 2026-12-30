@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 8; only the header rule keeps old
+    // The writer's own revision is 9; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 8);
+    assert_eq!(SCHEMA_REVISION, 9);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 8);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 9);
     // A reply saved while it streams, and one a restart cut off, are 7.
     let partial = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,
@@ -62,6 +62,24 @@ fn f1_header_revision_is_lowest_that_covers() {
         r#"{"session":"ses_1","seq":3,"at":1,"type":"browser.person_control","page":"p1","on":true}"#,
     );
     assert_eq!(control.revision(), 8);
+    // Memory off at creation, the block's layout, the instruction files
+    // and a skill the person started are revision 9.
+    let off = line(
+        r#"{"session":"ses_1","seq":1,"at":1,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"memory_off":true}"#,
+    );
+    assert_eq!(off.revision(), 9);
+    let layout = line(
+        r#"{"session":"ses_1","seq":3,"at":1,"type":"system","origin":"context","text":"","memory_layout":{"entries":1,"bytes":90}}"#,
+    );
+    assert_eq!(layout.revision(), 9);
+    let notes = line(
+        r#"{"session":"ses_1","seq":3,"at":1,"type":"system","origin":"context","text":"","context":{"date":"","time_zone":"","language":"","instructions":[{"folder":"Design","name":"AGENTS.md","bytes":9,"shown":9,"hash":"aa"}]}}"#,
+    );
+    assert_eq!(notes.revision(), 9);
+    let skill = line(
+        r#"{"session":"ses_1","seq":3,"at":1,"type":"user","content":[{"type":"skill","name":"fix-tests","root":"bundled","hash":"h1","part":1,"parts":2,"text":"Skill"}]}"#,
+    );
+    assert_eq!(skill.revision(), 9);
     // The process events are revision 5.
     let ended = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"process.ended","process":"p1","code":0,"reason":"exit"}"#,
@@ -271,6 +289,7 @@ fn f5_old_logs_decode() {
             "kits-shell-input.jsonl" => 5,
             "reply-cut.jsonl" => 7,
             "browser-control.jsonl" => 8,
+            "memory-context.jsonl" | "memory-forget.jsonl" | "session-search-this.jsonl" => 9,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");

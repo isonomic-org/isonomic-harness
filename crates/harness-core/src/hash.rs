@@ -1,7 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! SHA-256 (FIPS 180-4), for the salted hash of a memory revision.
+//! SHA-256 (FIPS 180-4), hand-written: the salted hash of a memory
+//! revision and the hash of an instruction file.
 
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -19,7 +20,7 @@ const H0: [u32; 8] = [
 ];
 
 /// The SHA-256 digest of `data`.
-pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
+pub fn sha256(data: &[u8]) -> [u8; 32] {
     let mut h = H0;
     let mut message = data.to_vec();
     let bits = (data.len() as u64).wrapping_mul(8);
@@ -92,14 +93,6 @@ pub fn sha256_hex(data: &[u8]) -> String {
     hex(&sha256(data))
 }
 
-/// A revision's salted hash: SHA-256 over its salt, then its text as
-/// UTF-8, in lowercase hex. This is the `hash` of its `memory_ref`.
-pub fn salted_hash(salt: &[u8], text: &str) -> String {
-    let mut data = salt.to_vec();
-    data.extend_from_slice(text.as_bytes());
-    sha256_hex(&data)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,15 +156,5 @@ mod tests {
         for (n, digest) in cases {
             assert_eq!(sha256_hex(&vec![b'a'; n]), digest, "{n} bytes of 'a'");
         }
-    }
-
-    #[test]
-    fn the_salt_comes_first() {
-        // Any salt goes first; these stand for the ones a store makes.
-        let salts: Vec<Vec<u8>> = (0..3u8).map(|i| vec![i; 4]).collect();
-        let mut joined = salts[1].clone();
-        joined.extend_from_slice(b"c");
-        assert_eq!(salted_hash(&salts[1], "c"), sha256_hex(&joined));
-        assert_ne!(salted_hash(&salts[0], "tea"), salted_hash(&salts[2], "tea"));
     }
 }

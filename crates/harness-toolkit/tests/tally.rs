@@ -97,7 +97,7 @@ fn every_suite_tally_is_complete_on_its_fake() {
 
 #[test]
 fn the_counts_are_the_suites_cases() {
-    assert_eq!(files::CASES, 15);
+    assert_eq!(files::CASES, 16);
     assert_eq!(files::READ_CASES, 6);
     assert_eq!(shell::CASES.len(), 32);
     assert_eq!(web::EGRESS_CASES, 8);

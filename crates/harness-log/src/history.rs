@@ -148,9 +148,7 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
 pub(crate) fn hold_memory(req: &mut ModelRequest, policy: Option<&MemoryPolicy>) {
     let withheld = matches!(policy, Some(MemoryPolicy::Withheld | MemoryPolicy::Off));
     if withheld {
-        for m in &mut req.messages {
-            crate::recall::withhold(&mut m.content);
-        }
+        crate::recall::withhold_memory(req);
     } else if req.messages.iter().any(|m| has_memory(&m.content)) {
         req.privacy.push(PrivacyTag::ContainsMemory);
     }

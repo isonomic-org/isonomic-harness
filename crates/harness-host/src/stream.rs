@@ -55,7 +55,7 @@ impl Inner {
                 return token.cancelled().await;
             }
             // The memories' text goes to the model, never to the log.
-            let request = match me.resolve_request(request).await {
+            let request = match me.resolve_request(&s, request).await {
                 Ok(r) => r,
                 Err(error) => {
                     settle(&s, &step, &token);

@@ -41,10 +41,16 @@ impl Kit for SkillsKit {
     }
 
     /// A fork is offered what its parent is.
-    fn open(&self, session: &SessionId, from: Option<&SessionId>, _: &[SessionEvent]) {
+    fn open(&self, session: &SessionId, from: Option<&SessionId>, log: &[SessionEvent]) {
         if let Some(from) = from {
             self.kit.fork(from, session);
         }
+        self.kit.loaded(session, log);
+    }
+
+    /// What was loaded before the compaction is shown whole again.
+    fn compacted(&self, session: &SessionId) {
+        self.kit.compacted(session);
     }
 
     /// Nothing is stored for a session: what it may load goes with

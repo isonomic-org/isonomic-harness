@@ -31,7 +31,13 @@
           "properties": { "type": { "const": "mention" }, "target": { "type": "string" }, "id": { "type": "string" }, "label": { "type": "string" } }
         },
         { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "json" }, "value": { "$ref": "session-event.v1.json#/$defs/any" } } },
-        { "type": "object", "required": ["type", "id", "revision", "hash"], "properties": { "type": { "const": "memory_ref" }, "id": { "$ref": "session-event.v1.json#/$defs/id" }, "revision": { "type": "integer", "minimum": 1 }, "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } }
+        { "type": "object", "required": ["type", "id", "revision", "hash"], "properties": { "type": { "const": "memory_ref" }, "id": { "$ref": "session-event.v1.json#/$defs/id" }, "revision": { "type": "integer", "minimum": 1 }, "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } },
+        {
+          "type": "object",
+          "description": "A skill the person started with the message. Revision 9.",
+          "required": ["type", "name", "root", "hash", "part", "parts", "text"],
+          "properties": { "type": { "const": "skill" }, "name": { "type": "string" }, "root": { "type": "string" }, "hash": { "type": "string" }, "part": { "type": "integer", "minimum": 1 }, "parts": { "type": "integer", "minimum": 1 }, "text": { "type": "string" } }
+        }
       ]
     }
   }

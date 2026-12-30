@@ -51,6 +51,7 @@ fn session(mut cfg: Config, profile: Profile, components: Option<Components>) ->
     cfg.offer_asks();
     cfg.offer_display();
     let start = SessionStart {
+        memory_off: false,
         outside_frame: false,
         policy: None,
         class: SessionClass::Interactive,

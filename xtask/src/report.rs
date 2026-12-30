@@ -95,7 +95,7 @@ fn memories() -> Vec<Memory> {
     (0..2_000u32)
         .map(|i| Memory {
             reference: MemoryRef {
-                id: MemoryId::new(format!("mem_{i:04}")),
+                id: MemoryId::new(format!("m_{}", i + 1)),
                 revision: 1 + i % 3,
                 hash: format!("{:064x}", u128::from(i) * 2_654_435_761),
             },
@@ -112,17 +112,19 @@ fn memories() -> Vec<Memory> {
             at: 1_794_646_800_000 + u64::from(i * 7_919 % 2_000) * 60_000,
             pinned: i % 97 == 0,
             uses: u64::from(i * 31 % 17),
+            used: u64::from(i * 31 % 17) * 1_000,
+            tainted: false,
         })
         .collect()
 }
 
 /// Rank 2,000 memories and place what fits the Intel budget: (ms, placed).
 fn block_run(all: &[Memory]) -> (f64, usize) {
-    let tokens = block::budget(Some(&Profile::Intel)).tokens;
-    let all = all.to_vec();
+    let tokens = block::budget(Some(&Profile::Intel));
+    let est = |t: &str| t.len().div_ceil(4) as u64;
     let t0 = Instant::now();
-    let placed = block::place(all, tokens);
-    let refs = std::hint::black_box(block::refs(&placed));
+    let placed = block::build(all, &[], tokens, true, &est);
+    let refs = std::hint::black_box(placed.refs);
     (t0.elapsed().as_secs_f64() * 1000.0, refs.len())
 }
 

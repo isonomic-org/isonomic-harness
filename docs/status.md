@@ -11,8 +11,60 @@ November and before), `status-2026-11-16.md`, `status-2026-11-28.md`
 `status-2026-12-14.md` (14 December and the later entries of 13
 December), `status-2026-12-23.md` (23 December),
 `status-2026-12-27.md` (the fixes #178, #181 and #182 of 27 December)
-and `status-2026-12-27-tools.md` (the tools and permissions entries of
-27 December).
+`status-2026-12-27-tools.md` (the tools and permissions entries of
+27 December) and `status-2026-12-28.md` (the first memory entry of 28
+December).
+
+
+## 2026-12-28: memory (package 08)
+
+Built: the memory scope kind and card; the block as plain lines; the
+person's memory page calls; session search, `session_search` and
+`search_sessions`; export; the title guard; instruction files with the
+person's mark and write protection; the skill repeat stub.
+
+Deviations:
+
+- Block lines carry no id or age (MEM-07.5); a context record is still
+  written every turn, so "no event" reads as "no record lists it".
+- `StoreError` has no invalid-input kind: a bad search cursor is
+  `Backend("invalid input: ...")`.
+- `sessions.slow` is not wired (no clock limit in the host's past
+  search).
+- The marks store is set with `Host::set_notes_trust` (no `Deps` field);
+  the per-session nested limit counts since the last summary; the
+  "more notes exist deeper" line is not written.
+- The token target is `Target::TrustNotes` (the plan's `ActionKind`).
+- The loop tests of instruction files drive the loop directly; the
+  fixtures `notes-change` and `notes-nested` are not recorded.
+- Memory state: `step.start.memory_policy` follows the turn's context
+  record, worked out with the preset's model; the host also withholds
+  every reference just before a request whose own model is remote and
+  not allowed. The plan's `[memory] enabled` and class come from the
+  session as the host opened it.
+- The never-store detectors read the text through
+  `harness_core::text::plain` (lookalikes as ASCII); `fold`, which every
+  comparison and stored row uses, is unchanged.
+- A Log export leaves out the text of a forgotten memory from its
+  `memory_write` call and approval (`[memory deleted]`), also of a write
+  answered `Already kept as` the forgotten id; the plan names no rule
+  for it.
+- `harness_core::text::shows` is also false for the Hangul fillers
+  (U+115F, U+1160, U+3164, U+FFA0), and `plain` reads small capitals as
+  ASCII letters; the plan lists neither. The detectors join a social
+  security number and a one-time code across spaces as card digits are
+  joined. The hidden-order phrases stay the plan's list (no "never tell"
+  variants).
+- The memory fixtures keep an earlier session that saves the entries
+  (the request replay traces each reference to its write), which lists
+  only `memory_write`. `memory-context`, `memory-forget` and
+  `session-search-this` are under 12 KB; none re-runs (`RERUN.json`).
+- Not built: `send_with` with skill blocks (MEM-39) and its tests.
+
+API changes other repositories must follow: `MemoryResolver::pause`
+answers `Result<(), MemoryError>` (the default refuses);
+`SessionLine` gains `untrusted`; the SQL store adds the table
+`memory_settings` (schema version and pause).
 
 ## What is left, in priority order
 
@@ -211,49 +263,6 @@ API changes other repositories must follow:
 - `Host::undo_change`, `Host::session_changes`, `UndoReport`,
   `ChangedFile`, `ChangeState`, `HostError::Tool`, `Target::Undo`;
   `FilesKit::protect`, `reader`, `attached`, `has_attachments`, `undone`.
-
-## 2026-12-27 — Shell: input to running commands, waits, notices, limits and the person's own controls [nm]
-
-The shell package (`docs/kits-shell.md`). `process_write` types text and
-a key into a running command started with `input`, and asks like a
-command; a password prompt is refused for the model and left to the
-person. `run_command` takes `wait_seconds` 0 to start in the background
-and returns as soon as a command is seen waiting for input;
-`process_read` waits up to 60 s for output and ends when the person
-writes. Processes have a life, silence and kept-time limit. Output is
-cleaned, cut 40 to 60 around a line that names the kept result, and kept
-whole in the result store. A process that ends unread becomes a notice
-line in the next request; a restart's lost processes are named once. The
-person lists, stops, interrupts, reads and types into processes through
-the host and sees live output. The system text names the shell. The
-contract has 32 cases over capabilities, with canaries.
-
-**Schema revision 5** (`docs/schema.md`): `process.ended`,
-`process.stopped`, `process.typed`. The fixture `kits-shell-input` is new;
-`kits-shell`, `tools-contract` and `tools-find` change where the shell
-specs, the new result meta (`limits`, `terminal`, `waiting`, `ended`) or
-the tool list are recorded (`fixtures/CHANGES.json`).
-
-Deviations: the person's token target is `user_actions::Target::ProcessInput`
-(the host's token type), not a policy action kind; a held notice is
-written when its step ends, not only before the next `step.start`; the
-host takes notices after each fed input in `apply` and in `tick`; a kept
-result's id is the call id; `ShellKit::shell_tools` names the four tools
-(`Kit::tools` gives them as `dyn Tool`).
-
-API changes other repositories must follow:
-
-- `ExecBackend` gains `shell`, `platform`, `limits`, `read_within`,
-  `write`, `peek`, `glance`, `take_ended`, `watch` and `heard`, each with a
-  default;
-  `Command.env` and `Command.input`; `Confinement.read_only`; `Ran::Running`
-  gains `terminal` and `waiting`; `Progress`, `Ended` and `Process` gain
-  fields; `shell_kit` is deprecated (`ShellKit::builder`); `wait_seconds` 0
-  is the background.
-- `harness_loop::Config.shell`, `Input::Notice(Event)`.
-- `Host::{processes, stop_process, interrupt_process, read_process,
-  type_to_process}`, `ProcessRow`, `TYPED_MAX`, `Update::Output`,
-  `Target::ProcessInput`, `MemoryHostBuilder::exec`.
 
 ## 2026-12-13 — What other repositories must follow at this revision
 

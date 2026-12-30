@@ -24,6 +24,7 @@
 pub mod catalog;
 pub mod header;
 mod kit;
+pub mod loaded;
 mod memory;
 mod reader;
 pub mod save;

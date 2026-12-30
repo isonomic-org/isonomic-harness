@@ -199,8 +199,41 @@ fn a_put_never_stores_a_secret_and_flags_a_sensitive_memory() {
     let long = put(MemoryScope::User, &"x".repeat(501));
     assert_eq!(
         code(b.m.block_on(b.m.host.memory_put(&b.shell, long))),
-        "memory.too_long"
+        "memory.invalid"
     );
+}
+
+#[test]
+fn a_put_takes_the_one_write_path_of_the_tools() {
+    let b = bench();
+    // A character that does not show is refused, as in a model's write.
+    let hidden = put(MemoryScope::User, "Likes jazz\u{200b} records.");
+    let refused = b.m.block_on(b.m.host.memory_put(&b.shell, hidden));
+    assert_eq!(code(refused), "memory.invalid");
+    assert_eq!(b.m.memory.len(), 0);
+    // One line.
+    let messy = put(MemoryScope::User, "Likes\n\tjazz records.");
+    let saved = b.m.block_on(b.m.host.memory_put(&b.shell, messy)).unwrap();
+    assert_eq!(saved.memory.text, "Likes jazz records.");
+    // The same words again write nothing and answer the kept entry.
+    let again = put(MemoryScope::User, "likes  JAZZ records.");
+    let kept = b.m.block_on(b.m.host.memory_put(&b.shell, again)).unwrap();
+    assert_eq!(kept.memory.reference, saved.memory.reference);
+    assert_eq!(b.m.memory.len(), 1);
+    // A full shelf is refused, and nothing is deleted to make room.
+    for n in 1..harness_memory::ENTRIES_MAX {
+        let p = put(
+            MemoryScope::User,
+            &format!("Fact number {n} about the person."),
+        );
+        b.m.block_on(b.m.host.memory_put(&b.shell, p)).unwrap();
+    }
+    let over = put(MemoryScope::User, "One more fact than the shelf holds.");
+    assert_eq!(
+        code(b.m.block_on(b.m.host.memory_put(&b.shell, over))),
+        "memory.full"
+    );
+    assert_eq!(b.m.memory.len(), harness_memory::ENTRIES_MAX);
 }
 
 #[test]
@@ -263,7 +296,7 @@ fn an_agents_notes_are_its_apps_and_reached_by_naming_the_agent() {
     let mut note = put(MemoryScope::Agent, "Checked the build at nine.");
     note.kind = MemoryKind::Note;
     let unnamed = b.m.host.memory_put(&b.chat, note.clone());
-    assert_eq!(code(b.m.block_on(unnamed)), "memory.input");
+    assert_eq!(code(b.m.block_on(unnamed)), "memory.invalid");
     note.agent = Some(PresetId::from("helper"));
     let saved = b.m.block_on(b.m.host.memory_put(&b.chat, note)).unwrap();
     assert_eq!(saved.memory.place, Place::agent_of("chat", "helper"));

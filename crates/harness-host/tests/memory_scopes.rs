@@ -11,7 +11,7 @@ use harness_memory::contract::wait;
 use harness_memory::{MemoryKind, Place};
 
 fn preset(id: &str) -> String {
-    format!("id = \"{id}\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"test:scripted\"\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n")
+    format!("id = \"{id}\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"You help.\"\n[model]\nid = \"local:scripted\"\n[memory]\nenabled = true\n[limits]\ntokens = 100000\nsteps = 8\nwall_ms = 60000\n[post_turn]\ntitle = \"off\"\n")
 }
 
 struct Bench {
@@ -111,17 +111,11 @@ fn code(r: &ToolResult) -> Option<&str> {
 
 const SAID: &str = "Our club meets on the first Thursday of each month.";
 
-fn app_write(seq: Seq) -> Value {
+fn app_write(_seq: Seq) -> Value {
     Value::object([
         ("text", Value::from("The club meets on the first Thursday.")),
         ("scope", Value::from("app")),
-        (
-            "evidence",
-            Value::object([
-                ("seq", Value::from(seq)),
-                ("span", Value::from("first Thursday of each month")),
-            ]),
-        ),
+        ("quote", Value::from("first Thursday of each month")),
     ])
 }
 
@@ -134,7 +128,6 @@ fn an_agent_keeps_its_own_notes_without_evidence_for_its_next_sessions() {
             "text",
             Value::from("The person's build runs on the night shift."),
         ),
-        ("kind", Value::from("note")),
         ("scope", Value::from("agent")),
     ]);
     let r = b.write(&s, note, "Keep a note of that.");
@@ -142,15 +135,14 @@ fn an_agent_keeps_its_own_notes_without_evidence_for_its_next_sessions() {
     let kept = wait(b.m.memory.list(&Place::agent_of("chat", "mem")));
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].kind, MemoryKind::Note);
-    // A note is an agent's own: elsewhere it is refused.
+    // Without the person's words, the app's memory refuses it.
     let elsewhere = Value::object([
         ("text", Value::from("A note.")),
-        ("kind", Value::from("note")),
         ("scope", Value::from("app")),
     ]);
     assert_eq!(
         code(&b.write(&s, elsewhere, "Note it.")),
-        Some("memory.input")
+        Some("memory.no_evidence")
     );
     // The same agent's next session has the note; another agent's has not.
     let next = b.create("mem");
@@ -170,15 +162,15 @@ fn a_revision_must_stay_in_the_place_of_the_memory_it_revises() {
     let r = b.write(&s, app_write(seq), "Remember that.");
     assert_eq!(r.outcome, ToolOutcome::Ok, "{r:?}");
     let first = wait(b.m.memory.list(&Place::app("chat", None))).remove(0);
-    // A revision to the user's memory of the app's memory is refused,
-    // and the app's memory is left as it was.
+    // A revision to the user's memory of the app's memory finds no such
+    // memory there, and the app's memory is left as it was.
     let mut moved = app_write(seq);
     if let Value::Object(fields) = &mut moved {
         fields.insert("scope".into(), Value::from("user"));
         fields.insert("replaces".into(), Value::from(first.reference.id.as_str()));
     }
     let r = b.write(&s, moved, "Remember it for every app.");
-    assert_eq!(code(&r), Some("memory.other_place"), "{r:?}");
+    assert_eq!(code(&r), Some("memory.not_found"), "{r:?}");
     assert!(wait(b.m.memory.list(&Place::user())).is_empty());
     let still = wait(b.m.memory.list(&Place::app("chat", None)));
     assert_eq!(still, vec![first]);
@@ -238,7 +230,7 @@ fn context_text(b: &Bench, s: &SessionId) -> String {
 #[test]
 fn a_block_cut_to_the_budget_says_how_many_more_are_saved() {
     let b = bench(UserMemory::ReadWrite);
-    for n in 0..60 {
+    for n in 0..200 {
         let text = format!(
             "Fact number {n} about the person, long enough to cost a few tokens in the block."
         );
@@ -248,17 +240,19 @@ fn a_block_cut_to_the_budget_says_how_many_more_are_saved() {
     let s = b.create("mem");
     b.say(&s, "Hello.");
     let placed = b.context_memory(&s).len();
-    assert!(placed > 0 && placed < 60, "{placed} placed");
-    let want = harness_loop::more_line(60 - placed, true);
+    assert!(placed > 0 && placed < 200, "{placed} placed");
+    // The record's text never holds the block (MEM-07.7); the request
+    // ends the block with the line.
+    let want = harness_core::memory::more_line(200 - placed as u32, true);
     let text = context_text(&b, &s);
-    assert!(text.ends_with(&format!("\n{want}")), "{text}");
+    assert!(!text.contains(&want), "{text}");
     let reqs = b.m.model.requests.lock().unwrap();
     let json = String::from_utf8(reqs.last().unwrap().bytes()).unwrap();
     assert!(json.contains(&want), "{json}");
 }
 
 #[test]
-fn a_memory_two_days_old_is_recalled_with_its_age() {
+fn a_memory_two_days_old_is_recalled_as_its_block_line() {
     let b = bench(UserMemory::ReadWrite);
     let put = MemoryPut {
         id: None,
@@ -270,13 +264,17 @@ fn a_memory_two_days_old_is_recalled_with_its_age() {
         container: None,
     };
     let saved = b.m.block_on(b.m.host.memory_put(&b.shell, put)).unwrap();
-    let id = saved.memory.reference.id;
+    assert!(saved.memory.reference.id.as_str().starts_with("m_"));
     b.m.advance(2 * 86_400_000 + 60_000);
     let s = b.create("mem");
     b.m.model.requests.lock().unwrap().clear();
     b.say(&s, "Hello.");
     let reqs = b.m.model.requests.lock().unwrap();
     let json = String::from_utf8(reqs[0].bytes()).unwrap();
-    let want = format!("[{id}] (saved 2 days ago) Prefers short answers.");
+    // One `- <text>` line per entry, under the heading (MEM-07.5).
+    let want = format!(
+        "{}\\n- Prefers short answers.\\n",
+        harness_core::memory::BLOCK_HEADING
+    );
     assert!(json.contains(&want), "{json}");
 }

@@ -3,111 +3,44 @@
 
 //! The memory tools: `memory_search`, `memory_write` and `memory_forget`.
 //! Each reads private data and runs serially. A result holds references,
-//! never a memory's text (the request resolves them for the model); a
-//! change is recorded as a `memory` event right after its result.
+//! never a memory's text (the request fills them for the model); a change
+//! is recorded as a `memory` event right after its result.
 //!
 //! The host checks every call again as it runs, in the rules' order
-//! (`harness_policy::memory`), with the grant as it is then: memory on and
-//! the tool offered, the place writable, the session not having read
-//! memory it may not change, the evidence, the never-store detectors and
-//! the sensitive categories; the store holds the limits. Every refusal
-//! names its reason and never the value.
+//! (`harness_policy::memory`), with the grant and the person's switches as
+//! they are then: memory on and the tool offered, three failed saves in
+//! the turn, the text, the never-store detectors on the text and the
+//! quote, the evidence, the session not having read memory it may not
+//! change, the sensitive categories, then the shelf's limits and
+//! duplicates (`harness_memory::ops`). Every refusal names its reason and
+//! never the value.
+
+#[path = "memory_tools/resolve.rs"]
+mod resolve;
+#[path = "memory_tools/search.rs"]
+mod search;
+
+pub(crate) use resolve::answer;
 
 use crate::recall::{Recall, SessionMemory};
 use crate::traits::ScopeResolver;
+use harness_core::access::Access;
 use harness_core::future::BoxFuture;
+use harness_core::kits::memory::memory_errors as codes;
 use harness_core::*;
+use harness_log::export::redact::KEPT_AS;
+use harness_memory::ops::{self, scope_word, shelf, Refused, Wrote};
+use harness_memory::policy::taint;
 use harness_memory::sensitive::explicit_request;
-use harness_memory::{Origin, Source, Write};
+use harness_memory::{Origin, Source, Write, FAILURES_PER_TURN};
 use harness_policy::memory::{
-    check_evidence, check_never_store, codes, read_change, Change, MemoryAccess, Refusal, FORGET,
-    SEARCH, WRITE,
+    check_quote, check_write, codes as rules, read_change, Change, MemoryAccess, Refusal,
+    WriteRequest, FORGET, SEARCH, WRITE,
 };
 use harness_tools::{Tool, ToolCtx, ToolDone, ToolOutput};
 use std::sync::Arc;
 
-fn field(kind: &str, description: &str) -> Value {
-    Value::object([
-        ("type", Value::from(kind)),
-        ("description", Value::from(description)),
-    ])
-}
-
-fn schema(fields: Vec<(&str, Value)>, required: &[&str]) -> Value {
-    Value::object([
-        ("type", Value::from("object")),
-        ("properties", Value::object(fields)),
-        ("required", Value::from(required.to_vec())),
-    ])
-}
-
-/// The spec of a memory tool, by name.
-pub fn memory_spec(name: &str) -> Option<ToolSpec> {
-    let scope = || {
-        field(
-            "string",
-            "user, app or agent; every scope you may read when left out",
-        )
-    };
-    let (description, input_schema) = match name {
-        SEARCH => (
-            "Find saved memories by words. Each result shows the memory's id and text.",
-            schema(
-                vec![
-                    ("query", field("string", "Words the memory holds")),
-                    ("scope", scope()),
-                    ("limit", field("integer", "The most results")),
-                ],
-                &["query"],
-            ),
-        ),
-        WRITE => (
-            "Save what the person asked you to remember, with their words as evidence. The same text again makes a new revision.",
-            schema(
-                vec![
-                    ("text", field("string", "The memory, one short sentence")),
-                    ("kind", field("string", "fact, preference, instruction or note")),
-                    ("scope", field("string", "user (the default), app or agent")),
-                    ("container", field("string", "Part of the app's memory, such as a project")),
-                    (
-                        "evidence",
-                        Value::object([
-                            ("type", Value::from("object")),
-                            (
-                                "properties",
-                                Value::object([
-                                    ("seq", field("integer", "The seq of the person's message")),
-                                    ("span", field("string", "Their words that say this, copied exactly")),
-                                ]),
-                            ),
-                        ]),
-                    ),
-                    ("replaces", field("string", "The id of a memory this one revises")),
-                ],
-                // Evidence is checked by the memory rules, which say
-                // what is wrong in words.
-                &["text"],
-            ),
-        ),
-        FORGET => (
-            "Forget a memory: delete it with every revision.",
-            schema(
-                vec![("memory_id", field("string", "The memory's id, like mem_0001"))],
-                &["memory_id"],
-            ),
-        ),
-        _ => return None,
-    };
-    Some(ToolSpec {
-        name: name.into(),
-        description: description.into(),
-        input_schema,
-        kind: ToolKind::Engine,
-        effects: vec![Effect::ReadsPrivateData],
-        concurrency: Concurrency::Serial,
-        scope: None,
-    })
-}
+pub use harness_core::kits::memory::memory_spec;
 
 /// The three memory tools over the host's memory.
 pub(crate) fn tools(recall: &Arc<Recall>, scopes: &Arc<dyn ScopeResolver>) -> Vec<Arc<dyn Tool>> {
@@ -129,29 +62,56 @@ struct MemoryTool {
     scopes: Arc<dyn ScopeResolver>,
 }
 
-fn refused(r: Refusal) -> ToolOutput {
-    ToolOutput::Done(ToolDone::error(r.code, &r.message))
+fn refused(r: Refusal) -> ToolDone {
+    ToolDone::error(r.code, &r.message)
 }
 
-fn failed(e: harness_memory::MemoryError) -> ToolOutput {
-    ToolOutput::Done(ToolDone::error(e.code, &e.message))
+/// The text a session without memory gets.
+pub(crate) const OFF: &str = "Memory is off here. Go on without it.";
+
+fn off() -> ToolDone {
+    ToolDone::error(codes::OFF, OFF)
 }
 
-fn off() -> ToolOutput {
-    refused(Refusal {
-        code: codes::OFF,
-        message: "Memory is off for this session.".into(),
-    })
+/// A refusal of `ops`, with a full shelf's listing as lines and references.
+fn ops_refused(r: Refused) -> ToolDone {
+    let mut done = ToolDone::error(r.code, &r.text);
+    for (line, reference) in r.listed {
+        done.content.push(Block::text(format!("\n{line}")));
+        done.content.push(Block::MemoryRef(reference));
+    }
+    done
 }
 
-fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
-    let s = input.get(key).and_then(Value::as_str).map(str::trim);
-    s.filter(|s| !s.is_empty())
+/// The meta of a change: `{"memory": {"op", "ref", "scope", "evidence_seq"}}`.
+fn change_meta(event: &MemoryEvent) -> Value {
+    let r = &event.reference;
+    let reference = Value::object([
+        ("id", Value::from(r.id.as_str())),
+        ("revision", Value::from(u64::from(r.revision))),
+        ("hash", Value::from(r.hash.as_str())),
+    ]);
+    let op = match event.op {
+        MemoryOp::Created => "created",
+        MemoryOp::Revised => "revised",
+        _ => "deleted",
+    };
+    let mut fields = vec![
+        ("op", Value::from(op)),
+        ("ref", reference),
+        ("scope", Value::from(scope_word(&event.scope))),
+    ];
+    if let Some(seq) = event.evidence_seq {
+        fields.push(("evidence_seq", Value::from(seq)));
+    }
+    Value::object([("memory", Value::object(fields))])
 }
 
-fn not_found(id: &MemoryId) -> ToolOutput {
-    let msg = format!("There is no memory {id}.");
-    ToolOutput::Done(ToolDone::error(harness_memory::errors::NOT_FOUND, &msg))
+fn changed(text: String, event: MemoryEvent) -> ToolDone {
+    let mut done = ToolDone::ok(text);
+    done.meta = Some(change_meta(&event));
+    done.memory.push(event);
+    done
 }
 
 impl Tool for MemoryTool {
@@ -161,78 +121,95 @@ impl Tool for MemoryTool {
 
     fn call<'a>(&'a self, input: &'a Value, cx: &'a ToolCtx) -> BoxFuture<'a, ToolOutput> {
         Box::pin(async move {
-            let Some(memory) = self.recall.session(&cx.session) else {
-                return off();
+            let (memory, access) = match self.gate(cx) {
+                Ok(pair) => pair,
+                Err(done) => return ToolOutput::Done(*done),
             };
-            let Some(access) = memory.access(self.scopes.memory_grant(&memory.app)) else {
-                return off();
+            let done = match self.name {
+                SEARCH => search::run(&self.recall, input, cx, &access).await,
+                FORGET => self.forget(input, cx, &memory, &access).await,
+                _ => self.write(input, cx, &memory, &access).await,
             };
-            if !access.tools.iter().any(|t| t == self.name) {
-                return off();
-            }
-            match self.name {
-                SEARCH => self.search(input, cx, &access).await,
-                _ => self.change(input, cx, &memory, &access).await,
-            }
+            ToolOutput::Done(done)
         })
+    }
+
+    fn access<'a>(
+        &'a self,
+        input: &'a Value,
+        cx: &'a ToolCtx,
+    ) -> Option<BoxFuture<'a, Result<Access, ToolDone>>> {
+        Some(Box::pin(async move {
+            let (memory, access) = self.gate(cx).map_err(|d| *d)?;
+            let write = match self.name {
+                WRITE => Some(
+                    self.checked_write(input, cx, &memory, &access)
+                        .map_err(|d| *d)?
+                        .0,
+                ),
+                _ => None,
+            };
+            let untrusted = self.recall.untrusted(&cx.session);
+            Ok(resolve::access(
+                self.name,
+                input,
+                write.as_ref(),
+                &memory,
+                untrusted,
+            ))
+        }))
     }
 }
 
 impl MemoryTool {
-    async fn search(&self, input: &Value, cx: &ToolCtx, access: &MemoryAccess) -> ToolOutput {
-        let Some(query) = text(input, "query") else {
-            let msg = "query is the words to look for.";
-            return refused(Refusal {
-                code: codes::INPUT,
-                message: msg.into(),
-            });
-        };
-        let places: Vec<_> = match text(input, "scope") {
-            None => access.read.clone(),
-            Some(s) => {
-                let want = match s {
-                    "user" => MemoryScope::User,
-                    "app" => MemoryScope::App,
-                    "agent" => MemoryScope::Agent,
-                    _ => {
-                        let msg = "scope is user, app or agent.";
-                        return refused(Refusal {
-                            code: codes::INPUT,
-                            message: msg.into(),
-                        });
-                    }
-                };
-                access
-                    .read
-                    .iter()
-                    .filter(|p| p.scope == want)
-                    .cloned()
-                    .collect()
-            }
-        };
-        let asked = match input.get("limit") {
-            Some(Value::Number(Number::Unsigned(n))) => usize::try_from(*n).unwrap_or(usize::MAX),
-            _ => access.search_limit,
-        };
-        let limit = asked.clamp(1, access.search_limit.max(1));
-        let store = self.recall.store();
-        let found = store.search(query, &places, limit).await;
-        let ids: Vec<MemoryId> = found.iter().map(|m| m.reference.id.clone()).collect();
-        store.used(&ids).await;
-        if found.iter().any(|m| !access.writes(&m.place)) {
-            self.recall.read_shared(&cx.session);
+    /// The session's memory and what it may do, or `memory.off` when the
+    /// session has none, the tool is not offered, or memory is not used
+    /// for the session's model now (paused, or withheld from a remote
+    /// model).
+    fn gate(&self, cx: &ToolCtx) -> Result<(SessionMemory, MemoryAccess), Box<ToolDone>> {
+        let memory = self
+            .recall
+            .session(&cx.session)
+            .ok_or_else(|| Box::new(off()))?;
+        let access = memory.access(self.scopes.memory_grant(&memory.app));
+        let offered = access
+            .as_ref()
+            .is_some_and(|a| a.tools.iter().any(|t| t == self.name));
+        let state = self.recall.state(&memory, access.as_ref(), &memory.model);
+        match (access, offered, state) {
+            (Some(access), true, MemoryPolicy::Used) => Ok((memory, access)),
+            _ => Err(Box::new(off())),
         }
-        let head = match found.len() {
-            0 => "No memory matches.".to_owned(),
-            1 => "1 memory matches:".to_owned(),
-            n => format!("{n} memories match:"),
-        };
-        let mut done = ToolDone::ok(head);
-        done.content
-            .extend(found.into_iter().map(|m| Block::MemoryRef(m.reference)));
-        ToolOutput::Done(done)
     }
 
+    /// The checks of a write before the store, in order: the failures of
+    /// the turn, the text and scope, the never-store detectors on the text
+    /// and the quote, then the evidence.
+    fn checked_write(
+        &self,
+        input: &Value,
+        cx: &ToolCtx,
+        memory: &SessionMemory,
+        access: &MemoryAccess,
+    ) -> Result<(WriteRequest, Option<Seq>), Box<ToolDone>> {
+        if self.recall.failures(&cx.session) >= FAILURES_PER_TURN {
+            let msg = "Not saved: three saves failed in this turn. Go on without saving.";
+            return Err(Box::new(ToolDone::error(codes::TRY_LATER, msg)));
+        }
+        let boxed = |r| Box::new(refused(r));
+        let w = match read_change(WRITE, input, access) {
+            Ok(Change::Write(w)) => w,
+            Ok(Change::Forget(_)) => return Err(Box::new(off())),
+            Err(r) => return Err(boxed(r)),
+        };
+        check_write(&w).map_err(boxed)?;
+        let said = harness_memory::evidence::said(&memory.said);
+        let seq = check_quote(&w, &said).map_err(boxed)?;
+        Ok((w, seq))
+    }
+}
+
+impl MemoryTool {
     /// Whether a memory the session read before the host last started is
     /// one it may not change: a memory gone since counts, as its place is
     /// no longer known. Checked once per start.
@@ -261,90 +238,71 @@ impl MemoryTool {
         shared
     }
 
-    async fn change(
+    async fn may_change(
+        &self,
+        cx: &ToolCtx,
+        memory: &SessionMemory,
+        access: &MemoryAccess,
+    ) -> bool {
+        !(memory.read_shared || self.read_before(cx, memory, access).await)
+    }
+
+    async fn forget(
         &self,
         input: &Value,
         cx: &ToolCtx,
         memory: &SessionMemory,
         access: &MemoryAccess,
-    ) -> ToolOutput {
-        let change = match read_change(self.name, input, access) {
-            Ok(c) => c,
+    ) -> ToolDone {
+        let id = match read_change(FORGET, input, access) {
+            Ok(Change::Forget(id)) => id,
+            Ok(Change::Write(_)) => return off(),
             Err(r) => return refused(r),
         };
-        let store = self.recall.store();
-        // The memory a change names must be one the session may change;
-        // another app's answers as not there.
-        let named = match &change {
-            Change::Forget(id) => Some(id.clone()),
-            Change::Write(w) => w.replaces.clone(),
-        };
-        let mut scope = None;
-        if let Some(id) = &named {
-            let Some(current) = store.revisions(id).await.pop() else {
-                return not_found(id);
-            };
-            if !access.reads(&current.place) {
-                return not_found(id);
-            }
-            if !access.writes(&current.place) {
-                return refused(Refusal {
-                    code: codes::SCOPE,
-                    message: "This session may not change that memory.".into(),
-                });
-            }
-            scope = Some(current.place.scope.clone());
+        if !self.may_change(cx, memory, access).await {
+            return read_shared();
         }
-        if memory.read_shared || self.read_before(cx, memory, access).await {
-            let msg = "This session read memory it may not change, so it changes none.";
-            return refused(Refusal {
-                code: codes::READ_SHARED,
-                message: msg.into(),
-            });
-        }
-        let w = match change {
-            Change::Forget(id) => {
-                return match store.delete(&id).await {
-                    Ok(reference) => {
-                        let mut done = ToolDone::ok("Forgotten.");
-                        done.memory.push(MemoryEvent {
-                            op: MemoryOp::Deleted,
-                            reference,
-                            scope: scope.unwrap_or(MemoryScope::User),
-                            evidence_seq: None,
-                        });
-                        ToolOutput::Done(done)
-                    }
-                    Err(e) => failed(e),
+        let mut shelves: Vec<_> = access.write.iter().map(shelf).collect();
+        shelves.sort_by_key(|p| match p.scope {
+            MemoryScope::User => 0,
+            MemoryScope::Agent => 2,
+            _ => 1,
+        });
+        shelves.dedup();
+        match ops::forget(self.recall.store().as_ref(), &shelves, &id).await {
+            Ok((reference, scope)) => {
+                let text = format!("Forgot {}.", reference.id);
+                let event = MemoryEvent {
+                    op: MemoryOp::Deleted,
+                    reference,
+                    scope,
+                    evidence_seq: None,
                 };
+                changed(text, event)
             }
-            Change::Write(w) => w,
+            Err(r) => ops_refused(r),
+        }
+    }
+
+    async fn write(
+        &self,
+        input: &Value,
+        cx: &ToolCtx,
+        memory: &SessionMemory,
+        access: &MemoryAccess,
+    ) -> ToolDone {
+        let (w, seq) = match self.checked_write(input, cx, memory, access) {
+            Ok(checked) => checked,
+            Err(done) => return *done,
         };
-        let seq = match check_evidence(&w, &cx.session, &memory.said) {
-            Ok(seq) => seq,
+        if !self.may_change(cx, memory, access).await {
+            return read_shared();
+        }
+        let sensitive = match self.sensitive(&w).await {
+            Ok(s) => s,
             Err(r) => return refused(r),
         };
-        if let Err(r) = check_never_store(&w.text) {
-            return refused(r);
-        }
-        let mut sensitive = false;
-        if let Some(category) = self.recall.classifier().classify(&w.text).await {
-            let asked = w
-                .evidence
-                .as_ref()
-                .is_some_and(|e| explicit_request(&e.span));
-            if !asked {
-                let msg = format!(
-                    "This is about {}: it is saved only when the person asks you to remember it.",
-                    category.as_str()
-                );
-                return refused(Refusal {
-                    code: codes::SENSITIVE,
-                    message: msg,
-                });
-            }
-            sensitive = true;
-        }
+        let untrusted = self.recall.untrusted(&cx.session);
         let write = Write {
             place: w.place.clone(),
             text: w.text.clone(),
@@ -357,25 +315,61 @@ impl MemoryTool {
                 seq,
             }),
             at: cx.now,
+            tainted: taint(&w.place.scope, untrusted, cx.approved),
         };
-        match store.save(write).await {
-            Ok(saved) => {
-                let r = saved.memory.reference;
-                let said = match saved.op {
-                    MemoryOp::Created => "Saved.".to_owned(),
-                    _ => format!("Saved as revision {}.", r.revision),
-                };
-                let mut done = ToolDone::ok(said);
-                done.content.push(Block::MemoryRef(r.clone()));
-                done.memory.push(MemoryEvent {
-                    op: saved.op,
-                    reference: r,
-                    scope: w.place.scope,
-                    evidence_seq: seq,
-                });
-                ToolOutput::Done(done)
+        let store = self.recall.store();
+        let scope = w.place.scope.clone();
+        let event = |op, reference| MemoryEvent {
+            op,
+            reference,
+            scope: scope.clone(),
+            evidence_seq: seq,
+        };
+        match ops::write(store.as_ref(), &write).await {
+            Ok(Wrote::Saved {
+                memory,
+                kept,
+                limit,
+            }) => {
+                let r = memory.reference();
+                let text = format!(
+                    "Saved {} ({}). {kept} of {limit} kept.",
+                    r.id,
+                    scope_word(&scope)
+                );
+                changed(text, event(MemoryOp::Created, r))
             }
-            Err(e) => failed(e),
+            Ok(Wrote::Revised(memory)) => {
+                let r = memory.reference();
+                let text = format!("Revised {} (revision {}).", r.id, r.revision);
+                changed(text, event(MemoryOp::Revised, r))
+            }
+            Ok(Wrote::Already(id)) => ToolDone::ok(format!("{KEPT_AS}{id}.")),
+            Err(r) => ops_refused(r),
         }
     }
+
+    /// Whether the text is about a sensitive category, which is saved only
+    /// when the person's quote asks to remember it.
+    async fn sensitive(&self, w: &WriteRequest) -> Result<bool, Refusal> {
+        let Some(category) = self.recall.classifier().classify(&w.text).await else {
+            return Ok(false);
+        };
+        if w.quote.as_deref().is_some_and(explicit_request) {
+            return Ok(true);
+        }
+        let msg = format!(
+            "This is about {}: it is saved only when the person asks you to remember it.",
+            category.as_str()
+        );
+        Err(Refusal {
+            code: rules::SENSITIVE,
+            message: msg,
+        })
+    }
+}
+
+fn read_shared() -> ToolDone {
+    let msg = "This session read memory it may not change, so it changes none.";
+    ToolDone::error(rules::READ_SHARED, msg)
 }

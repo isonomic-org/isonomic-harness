@@ -194,6 +194,8 @@ pub(crate) struct Inner {
     pub(crate) stopping: AtomicBool,
     /// Live output of commands, for the person's view.
     pub(crate) live: Arc<crate::process_feed::Live>,
+    /// The person's marks on instruction files.
+    pub(crate) notes: crate::notes::Trusts,
 }
 
 /// The host. Cheap to clone; every clone is the same host.
@@ -271,6 +273,7 @@ impl Host {
             senses: crate::captures::Senses::find(&kits),
             stopping: AtomicBool::new(false),
             live: Arc::default(),
+            notes: Default::default(),
             kits,
         });
         crate::process_feed::Live::start(&inner);

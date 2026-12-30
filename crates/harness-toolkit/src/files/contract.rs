@@ -19,6 +19,7 @@ use harness_core::kits::files_errors as code;
 use harness_core::{AppId, CallId, SessionId};
 
 mod listing;
+mod notes;
 mod tally;
 pub mod v2;
 

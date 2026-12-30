@@ -224,23 +224,22 @@ fn an_id_is_never_used_again_after_a_delete() {
     let three = wait(s.save(Write::new(Place::user(), "Three.", 3)))
         .unwrap()
         .memory;
-    assert_eq!(one.reference.id, MemoryId::from("mem_0001"));
-    assert_eq!(three.reference.id, MemoryId::from("mem_0003"));
+    assert_eq!(one.reference.id, MemoryId::from("m_1"));
+    assert_eq!(three.reference.id, MemoryId::from("m_3"));
     assert_eq!(wait(s.resolve(&two.reference)), Ok(Resolved::Deleted));
 }
 
 #[test]
-fn a_full_scope_is_counted_quickly() {
+fn a_full_shelf_is_saved_quickly() {
     let s = store(Db::memory());
     let t0 = std::time::Instant::now();
-    for n in 0..MAX_PER_SCOPE {
+    for n in 0..ENTRIES_MAX {
         let w = Write::new(Place::app("chat", None), format!("Fact {n}."), n as u64);
         wait(s.save(w)).unwrap();
     }
-    let full = wait(s.save(Write::new(Place::app("chat", None), "More.", 0)));
-    assert_eq!(full.err().map(|e| e.code), Some(errors::SCOPE_FULL));
+    assert_eq!(wait(s.list(&Place::app("chat", None))).len(), ENTRIES_MAX);
     let took = t0.elapsed();
-    assert!(took.as_secs() < 30, "{took:?} for {MAX_PER_SCOPE} saves");
+    assert!(took.as_secs() < 30, "{took:?} for {ENTRIES_MAX} saves");
 }
 
 #[test]
@@ -250,4 +249,62 @@ fn opening_twice_keeps_the_tables() {
     wait(s.save(Write::new(Place::user(), "Reads at night.", 1))).unwrap();
     let again = store(db);
     assert_eq!(wait(again.list(&Place::user())).len(), 1);
+}
+
+#[test]
+fn the_persons_pause_outlasts_a_reopen() {
+    let db = Db::memory();
+    let s = store(db.clone());
+    wait(s.pause(true)).unwrap();
+    let app = harness_core::AppId::from("chat");
+    assert!(store(db.clone()).switches(&app).paused);
+    wait(s.pause(false)).unwrap();
+    assert!(!store(db).switches(&app).paused);
+}
+
+/// The tables as the first version wrote them: no `used`, no `tainted`,
+/// no settings.
+const FIRST_VERSION: &str = "
+CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL,
+    owner TEXT NOT NULL, container TEXT, pinned INTEGER NOT NULL DEFAULT 0,
+    uses INTEGER NOT NULL DEFAULT 0, current INTEGER NOT NULL);
+CREATE TABLE memory_revisions (memory INTEGER NOT NULL, revision INTEGER NOT NULL,
+    text TEXT NOT NULL, folded TEXT NOT NULL, norm TEXT NOT NULL, salt BLOB NOT NULL,
+    hash TEXT NOT NULL, kind TEXT NOT NULL, sensitive INTEGER NOT NULL,
+    origin TEXT NOT NULL, source_session TEXT, source_seq INTEGER, at INTEGER NOT NULL,
+    PRIMARY KEY (memory, revision));
+INSERT INTO memories (id, scope, owner, container, pinned, uses, current)
+    VALUES (1, 'user', '', NULL, 0, 2, 1);
+INSERT INTO memory_revisions VALUES (1, 1, 'Prefers tea.', 'prefers tea', 'prefers tea',
+    X'0102030405060708090a0b0c0d0e0f10', 'h', 'fact', 0, 'person', NULL, NULL, 5);
+";
+
+#[test]
+fn an_older_database_gains_the_new_columns_and_keeps_its_memories() {
+    let db = Db::memory();
+    db.0.lock().unwrap().execute_batch(FIRST_VERSION).unwrap();
+    let s = store(db.clone());
+    let kept = wait(s.list(&Place::user()));
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0].text, "Prefers tea.");
+    assert!(!kept[0].tainted);
+    // The new columns are written and read.
+    let mut w = Write::new(Place::agent_of("chat", "mem"), "Tests live here.", 6);
+    w.tainted = true;
+    let note = wait(s.save(w)).unwrap().memory;
+    wait(s.touch(std::slice::from_ref(&note.reference.id), 9));
+    let got = wait(s.list(&Place::agent_of("chat", "mem")));
+    assert!(got[0].tainted && got[0].used == 9, "{got:?}");
+    let version: i64 =
+        db.0.lock()
+            .unwrap()
+            .query_row(
+                "SELECT value FROM memory_settings WHERE name = 'schema'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+    assert_eq!(version, harness_memory::sql::SCHEMA_VERSION);
+    // Opening it again changes nothing.
+    assert_eq!(wait(store(db).list(&Place::user())).len(), 1);
 }

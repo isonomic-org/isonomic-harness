@@ -1,0 +1,60 @@
+{"format":"isonomic.session-log","version":1,"revision":9}
+{"session":"ses_0001","seq":1,"at":1794646800000,"type":"session.start","class":"interactive","app":"chat","principal":{"kind":"user"},"preset":{"id":"chat","version":1},"profile":"standard"}
+{"session":"ses_0001","seq":2,"at":1794646800000,"type":"system","origin":"preset","text":"You are a helpful assistant."}
+{"session":"ses_0001","seq":3,"at":1794646830000,"turn":"trn_0001","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":4,"at":1794646830000,"turn":"trn_0001","type":"user","content":[{"type":"text","text":"I am planning a weekend walk."}]}
+{"session":"ses_0001","seq":5,"at":1794646830150,"turn":"trn_0001","step":"stp_0001","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"},"tools":[{"name":"session_search","description":"Search this app's earlier conversations, or list recent ones. Give session to read one.","input_schema":{"properties":{"query":{"description":"Words to look for","type":"string"},"session":{"description":"A session id from a result, or this","type":"string"}},"required":[],"type":"object"},"kind":"engine","effects":["reads_private_data"],"concurrency":"parallel","scope":"memory"}]}
+{"session":"ses_0001","seq":6,"at":1794646830900,"turn":"trn_0001","step":"stp_0001","type":"assistant","content":[{"type":"text","text":"Lovely. Where will you go?"}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,2,650]],"usage":{"input_tokens":195,"output_tokens":7}}
+{"session":"ses_0001","seq":7,"at":1794646830920,"turn":"trn_0001","step":"stp_0001","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":195,"output_tokens":7}}
+{"session":"ses_0001","seq":8,"at":1794646830930,"turn":"trn_0001","type":"turn.end","stop":"done","steps":1,"duration_ms":930,"usage":{"input_tokens":195,"output_tokens":7}}
+{"session":"ses_0001","seq":9,"at":1794646860930,"turn":"trn_0002","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":10,"at":1794646860930,"turn":"trn_0002","type":"user","content":[{"type":"text","text":"On my walk I saw a kestrel hovering over the old mill."}]}
+{"session":"ses_0001","seq":11,"at":1794646861080,"turn":"trn_0002","step":"stp_0002","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":12,"at":1794646861930,"turn":"trn_0002","step":"stp_0002","type":"assistant","content":[{"type":"text","text":"What a sight. They hover while they hunt."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,12,650],[0,5,750]],"usage":{"input_tokens":215,"output_tokens":11}}
+{"session":"ses_0001","seq":13,"at":1794646861950,"turn":"trn_0002","step":"stp_0002","type":"step.end","outcome":"complete","duration_ms":870,"usage":{"input_tokens":215,"output_tokens":11}}
+{"session":"ses_0001","seq":14,"at":1794646861960,"turn":"trn_0002","type":"turn.end","stop":"done","steps":1,"duration_ms":1030,"usage":{"input_tokens":215,"output_tokens":11}}
+{"session":"ses_0001","seq":15,"at":1794646891960,"turn":"trn_0003","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":16,"at":1794646891960,"turn":"trn_0003","type":"user","content":[{"type":"text","text":"The path was muddy."}]}
+{"session":"ses_0001","seq":17,"at":1794646892110,"turn":"trn_0003","step":"stp_0003","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":18,"at":1794646892860,"turn":"trn_0003","step":"stp_0003","type":"assistant","content":[{"type":"text","text":"Good boots help on muddy paths."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,7,650]],"usage":{"input_tokens":230,"output_tokens":8}}
+{"session":"ses_0001","seq":19,"at":1794646892880,"turn":"trn_0003","step":"stp_0003","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":230,"output_tokens":8}}
+{"session":"ses_0001","seq":20,"at":1794646892890,"turn":"trn_0003","type":"turn.end","stop":"done","steps":1,"duration_ms":930,"usage":{"input_tokens":230,"output_tokens":8}}
+{"session":"ses_0001","seq":21,"at":1794646922890,"turn":"trn_0004","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":22,"at":1794646922890,"turn":"trn_0004","type":"user","content":[{"type":"text","text":"Any tips for a picnic?"}]}
+{"session":"ses_0001","seq":23,"at":1794646923040,"turn":"trn_0004","step":"stp_0004","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":24,"at":1794646923890,"turn":"trn_0004","step":"stp_0004","type":"assistant","content":[{"type":"text","text":"Bring water, fruit and a light blanket."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,12,650],[0,3,750]],"usage":{"input_tokens":243,"output_tokens":10}}
+{"session":"ses_0001","seq":25,"at":1794646923910,"turn":"trn_0004","step":"stp_0004","type":"step.end","outcome":"complete","duration_ms":870,"usage":{"input_tokens":243,"output_tokens":10}}
+{"session":"ses_0001","seq":26,"at":1794646923920,"turn":"trn_0004","type":"turn.end","stop":"done","steps":1,"duration_ms":1030,"usage":{"input_tokens":243,"output_tokens":10}}
+{"session":"ses_0001","seq":27,"at":1794646953920,"turn":"trn_0005","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":28,"at":1794646953920,"turn":"trn_0005","type":"user","content":[{"type":"text","text":"What about the weather?"}]}
+{"session":"ses_0001","seq":29,"at":1794646954070,"turn":"trn_0005","step":"stp_0005","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":30,"at":1794646954820,"turn":"trn_0005","step":"stp_0005","type":"assistant","content":[{"type":"text","text":"Check the forecast the night before."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,12,650]],"usage":{"input_tokens":258,"output_tokens":9}}
+{"session":"ses_0001","seq":31,"at":1794646954840,"turn":"trn_0005","step":"stp_0005","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":258,"output_tokens":9}}
+{"session":"ses_0001","seq":32,"at":1794646954850,"turn":"trn_0005","type":"turn.end","stop":"done","steps":1,"duration_ms":930,"usage":{"input_tokens":258,"output_tokens":9}}
+{"session":"ses_0001","seq":33,"at":1794646984850,"turn":"trn_0006","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":34,"at":1794646984850,"turn":"trn_0006","type":"user","content":[{"type":"text","text":"Thanks, that helps."}]}
+{"session":"ses_0001","seq":35,"at":1794646985000,"turn":"trn_0006","step":"stp_0006","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":36,"at":1794646985650,"turn":"trn_0006","step":"stp_0006","type":"assistant","content":[{"type":"text","text":"Enjoy your walk."}],"stop":"end","stream":[[0,12,450],[0,4,550]],"usage":{"input_tokens":272,"output_tokens":4}}
+{"session":"ses_0001","seq":37,"at":1794646985670,"turn":"trn_0006","step":"stp_0006","type":"step.end","outcome":"complete","duration_ms":670,"usage":{"input_tokens":272,"output_tokens":4}}
+{"session":"ses_0001","seq":38,"at":1794646985680,"turn":"trn_0006","type":"turn.end","stop":"done","steps":1,"duration_ms":830,"usage":{"input_tokens":272,"output_tokens":4}}
+{"session":"ses_0001","seq":39,"at":1794647015680,"turn":"trn_0007","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":40,"at":1794647015680,"turn":"trn_0007","type":"user","content":[{"type":"text","text":"Let us plan the next one."}]}
+{"session":"ses_0001","seq":41,"at":1794647015830,"turn":"trn_0007","step":"stp_0007","type":"step.start","purpose":"summary","model":"local:small","params":{"max_output_tokens":64,"reasoning":"off"}}
+{"session":"ses_0001","seq":42,"at":1794647017280,"turn":"trn_0007","step":"stp_0007","type":"assistant","content":[{"type":"text","text":"Goal: plan weekend walks. Done: tips on boots, picnics and weather. State: none. Decisions: none. Open: the next walk."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,12,650],[0,12,750],[0,12,850],[0,12,950],[0,12,1050],[0,12,1150],[0,12,1250],[0,10,1350]],"usage":{"input_tokens":282,"output_tokens":30}}
+{"session":"ses_0001","seq":43,"at":1794647017300,"turn":"trn_0007","step":"stp_0007","type":"step.end","outcome":"complete","duration_ms":1470,"usage":{"input_tokens":282,"output_tokens":30}}
+{"session":"ses_0001","seq":44,"at":1794647017300,"turn":"trn_0007","type":"compacted","through_seq":40,"summary":{"text":"Goal: plan weekend walks. Done: tips on boots, picnics and weather. State: none. Decisions: none. Open: the next walk.","turns":["trn_0001","trn_0002","trn_0003","trn_0004","trn_0005","trn_0006"]},"tokens_before":2100,"tokens_after":600}
+{"session":"ses_0001","seq":45,"at":1794647017300,"turn":"trn_0007","step":"stp_0008","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":46,"at":1794647017950,"turn":"trn_0007","step":"stp_0008","type":"assistant","content":[{"type":"text","text":"Happy to. Which area?"}],"stop":"end","stream":[[0,12,450],[0,9,550]],"usage":{"input_tokens":312,"output_tokens":6}}
+{"session":"ses_0001","seq":47,"at":1794647017970,"turn":"trn_0007","step":"stp_0008","type":"step.end","outcome":"complete","duration_ms":670,"usage":{"input_tokens":312,"output_tokens":6}}
+{"session":"ses_0001","seq":48,"at":1794647017980,"turn":"trn_0007","type":"turn.end","stop":"done","steps":1,"duration_ms":2300,"usage":{"input_tokens":594,"output_tokens":36}}
+{"session":"ses_0001","seq":49,"at":1794647047980,"turn":"trn_0008","type":"turn.start","cause":"user"}
+{"session":"ses_0001","seq":50,"at":1794647047980,"turn":"trn_0008","type":"user","content":[{"type":"text","text":"Which bird did I see last time?"}]}
+{"session":"ses_0001","seq":51,"at":1794647048130,"turn":"trn_0008","step":"stp_0009","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":52,"at":1794647048580,"turn":"trn_0008","step":"stp_0009","type":"assistant","content":[],"stop":"tool_use","stream":[],"usage":{"input_tokens":325,"output_tokens":0}}
+{"session":"ses_0001","seq":53,"at":1794647048580,"turn":"trn_0008","step":"stp_0009","type":"tool.call","call":"cal_0001","tool":"session_search","kind":"engine","input":{"query":"kestrel","session":"this"},"effects":["reads_private_data"]}
+{"session":"ses_0001","seq":54,"at":1794647048600,"turn":"trn_0008","step":"stp_0009","type":"tool.result","call":"cal_0001","outcome":"ok","content":[{"type":"text","text":"this conversation | 1 match\n[2026-11-14 09:01] you: On my walk I saw a kestrel hovering over the old mill."}],"duration_ms":20,"meta":{"sessions":{"hits":1,"shape":"within"}}}
+{"session":"ses_0001","seq":55,"at":1794647048620,"turn":"trn_0008","step":"stp_0009","type":"step.end","outcome":"tool_calls","duration_ms":490,"usage":{"input_tokens":325,"output_tokens":0}}
+{"session":"ses_0001","seq":56,"at":1794647048620,"turn":"trn_0008","step":"stp_0010","type":"step.start","purpose":"reply","model":"local:small","params":{"max_output_tokens":2048,"reasoning":"off"}}
+{"session":"ses_0001","seq":57,"at":1794647049370,"turn":"trn_0008","step":"stp_0010","type":"assistant","content":[{"type":"text","text":"A kestrel, over the old mill."}],"stop":"end","stream":[[0,12,450],[0,12,550],[0,5,650]],"usage":{"input_tokens":351,"output_tokens":8}}
+{"session":"ses_0001","seq":58,"at":1794647049390,"turn":"trn_0008","step":"stp_0010","type":"step.end","outcome":"complete","duration_ms":770,"usage":{"input_tokens":351,"output_tokens":8}}
+{"session":"ses_0001","seq":59,"at":1794647049400,"turn":"trn_0008","type":"turn.end","stop":"done","steps":2,"duration_ms":1420,"usage":{"input_tokens":676,"output_tokens":8}}

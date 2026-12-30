@@ -1,0 +1,108 @@
+[
+  {
+    "name": "memory_write",
+    "description": "Save a lasting fact the person told you. No secrets or task progress.",
+    "input_schema": {
+      "properties": {
+        "quote": {
+          "description": "Their exact words",
+          "type": "string"
+        },
+        "replaces": {
+          "description": "Id to revise, like m_7",
+          "type": "string"
+        },
+        "scope": {
+          "description": "user (default), app or agent",
+          "type": "string"
+        },
+        "text": {
+          "description": "The fact, one sentence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "memory"
+  },
+  {
+    "name": "session_search",
+    "description": "Search this app's earlier conversations, or list recent ones. Give session to read one.",
+    "input_schema": {
+      "properties": {
+        "query": {
+          "description": "Words to look for",
+          "type": "string"
+        },
+        "session": {
+          "description": "A session id from a result, or this",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data"
+    ],
+    "concurrency": "parallel",
+    "scope": "memory"
+  },
+  {
+    "name": "memory_search",
+    "description": "Find saved memories by words: up to five, each with its id and date.",
+    "input_schema": {
+      "properties": {
+        "query": {
+          "description": "Words to look for",
+          "type": "string"
+        },
+        "scope": {
+          "description": "user, app or agent; all if absent",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "reads_private_data"
+    ],
+    "concurrency": "parallel",
+    "scope": "memory"
+  },
+  {
+    "name": "memory_forget",
+    "description": "Delete one saved memory for good. Use when the person asks to forget it.",
+    "input_schema": {
+      "properties": {
+        "id": {
+          "description": "The memory's id, like m_7",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "kind": "engine",
+    "effects": [
+      "modifies_data"
+    ],
+    "concurrency": "serial",
+    "scope": "memory"
+  }
+]

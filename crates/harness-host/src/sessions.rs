@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
-fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
+pub(crate) fn summary(m: &SessionMeta, last_seq: Seq) -> SessionSummary {
     SessionSummary {
         id: m.id.clone(),
         app: m.app.clone(),
@@ -144,7 +144,8 @@ impl Inner {
                 let level = &mut cfg.preset.policy.policy.autonomy;
                 *level =
                     crate::start::loaded_autonomy(id, &events, *level, self.cfg.ceiling.autonomy);
-                let cfg = self.with_memory(cfg, &meta.app, id, crate::recall::is_view(caller));
+                let how = (crate::recall::is_view(caller), crate::recall::off(&events));
+                let cfg = self.with_memory(cfg, &meta.app, id, how);
                 // The log is the source for the model; a registry row that
                 // disagrees (written before the field, or edited) follows it.
                 let stale = meta.model != model;
@@ -260,6 +261,7 @@ impl Host {
             let id = me.new_id().await?;
             let now = me.now();
             let start = SessionStart {
+                memory_off: opts.memory == Some(false),
                 outside_frame: me.cfg.start_fields,
                 policy: me
                     .cfg
@@ -286,7 +288,8 @@ impl Host {
             );
             let cfg = cfg.with_components(start.components.clone());
             let cfg = me.with_skills(cfg, &start.app, &id).await;
-            let cfg = me.with_memory(cfg, &start.app, &id, crate::recall::is_view(&caller));
+            let view = crate::recall::is_view(&caller);
+            let cfg = me.with_memory(cfg, &start.app, &id, (view, start.memory_off));
             let model = start.model.clone();
             let (lp, outs) = Session::create(cfg.clone(), id.clone(), start, now);
             let meta = SessionMeta {

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 #[test]
-fn the_fake_store_passes_the_contract() {
+fn the_fake_passes_the_suite() {
     run(FakeMemoryStore::new);
 }
 
@@ -76,7 +76,10 @@ impl MemoryStore for Canary {
         self.store.pin(id, on)
     }
     fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
-        self.store.used(ids)
+        self.store.touch(ids, 0)
+    }
+    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
+        self.store.touch(ids, now)
     }
 }
 
@@ -98,21 +101,27 @@ impl MemoryResolver for Canary {
             other => ready(other),
         }
     }
+    fn switches(&self, app: &AppId) -> Switches {
+        self.store.switches(app)
+    }
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        self.store.pause(paused)
+    }
 }
 
 #[test]
-fn the_contract_fails_a_store_that_resolves_text_after_a_delete() {
+fn canary_store_resolving_after_delete_fails_suite() {
     let failed = check(Canary::default).expect_err("the canary must fail");
     assert!(
         failed
             .iter()
-            .any(|f| f.starts_with("a delete takes every revision")),
+            .any(|f| f.starts_with("delete_then_resolve_is_deleted")),
         "{failed:?}"
     );
     assert!(
         failed
             .iter()
-            .any(|f| f.starts_with("only the latest revisions are kept")),
+            .any(|f| f.starts_with("ninth_revision_drops_the_first")),
         "{failed:?}"
     );
 }
@@ -148,7 +157,10 @@ impl MemoryStore for Unsalted {
         self.0.pin(id, on)
     }
     fn used<'a>(&'a self, ids: &'a [MemoryId]) -> BoxFuture<'a, ()> {
-        self.0.used(ids)
+        self.0.touch(ids, 0)
+    }
+    fn touch<'a>(&'a self, ids: &'a [MemoryId], now: Millis) -> BoxFuture<'a, ()> {
+        self.0.touch(ids, now)
     }
 }
 
@@ -156,13 +168,21 @@ impl MemoryResolver for Unsalted {
     fn resolve<'a>(&'a self, r: &'a MemoryRef) -> BoxFuture<'a, Result<Resolved, MemoryError>> {
         self.0.resolve(r)
     }
+    fn switches(&self, app: &AppId) -> Switches {
+        self.0.switches(app)
+    }
+    fn pause<'a>(&'a self, paused: bool) -> BoxFuture<'a, Result<(), MemoryError>> {
+        self.0.pause(paused)
+    }
 }
 
 #[test]
 fn the_contract_fails_a_store_that_hashes_without_a_salt() {
     let failed = check(Unsalted::default).expect_err("an unsalted store must fail");
     assert!(
-        failed.iter().any(|f| f.starts_with("every hash is salted")),
+        failed
+            .iter()
+            .any(|f| f.starts_with("hash_is_not_the_plain_digest")),
         "{failed:?}"
     );
 }
@@ -179,11 +199,11 @@ fn revise(id: &MemoryId, text: &str) -> Write {
 }
 
 #[test]
-fn ten_revisions_are_kept() {
+fn eight_revisions_are_kept() {
     let s = FakeMemoryStore::new();
     let first = wait(s.save(write(&Place::user(), "v1"))).unwrap().memory;
     let id = first.reference.id.clone();
-    for n in 2..=11 {
+    for n in 2..=9 {
         wait(s.save(revise(&id, &format!("v{n}")))).unwrap();
     }
     let kept = wait(s.revisions(&id));
@@ -230,14 +250,11 @@ fn the_limits_are_readable_and_never_quote_the_text() {
     assert_eq!(err.code, errors::TOO_LONG);
     assert_eq!(
         err.message,
-        "A memory is at most 500 characters; this one is 560."
+        "A memory is one line of at most 400 bytes; this one is 560."
     );
-    for n in 0..MAX_PER_SCOPE {
-        wait(s.save(write(&Place::agent("helper"), &format!("Note {n}.")))).unwrap();
-    }
-    let err = wait(s.save(write(&Place::agent("helper"), "One more."))).unwrap_err();
-    assert_eq!(err.code, errors::SCOPE_FULL);
-    assert_eq!(err.message, "This scope already holds 2000 memories.");
+    let err = wait(s.save(write(&Place::user(), "One\nTwo"))).unwrap_err();
+    assert_eq!(err.code, errors::TOO_LONG);
+    assert!(!err.message.contains("One"));
 }
 
 #[test]
@@ -252,7 +269,7 @@ fn the_hash_is_sha256_over_the_salt_and_the_text() {
         .unwrap()
         .memory;
     assert_eq!(saved.reference, twin.reference);
-    assert_eq!(saved.reference.id, MemoryId::from("mem_0001"));
+    assert_eq!(saved.reference.id, MemoryId::from("m_1"));
     // A revision with the same text has another salt, so another hash.
     let next = wait(s.save(revise(&saved.reference.id, "Plays chess.")))
         .unwrap()
@@ -276,4 +293,61 @@ fn the_kit_offers_no_tool_and_keeps_memory_through_a_purge() {
     assert!(kit.tools(&app, &session, &class).is_empty());
     assert_eq!(wait(kit.forget(&[session])), Ok(()));
     assert_eq!(store.len(), 1);
+}
+
+#[test]
+fn delete_then_resolve_is_deleted() {
+    let s = FakeMemoryStore::new();
+    let mut w = write(&Place::user(), "Prefers metric units");
+    w.origin = Origin::Model;
+    let m = wait(s.save(w)).unwrap().memory;
+    assert_eq!(m.reference.id, MemoryId::from("m_1"));
+    assert_eq!(m.reference.revision, 1);
+    wait(s.delete(&m.reference.id)).unwrap();
+    assert_eq!(wait(s.resolve(&m.reference)), Ok(Resolved::Deleted));
+    assert!(wait(s.list(&Place::user())).is_empty());
+}
+
+#[test]
+fn app_scope_is_invisible_to_another_app() {
+    let s = FakeMemoryStore::new();
+    wait(s.save(write(&Place::user(), "Filler so the id is m_2."))).unwrap();
+    let m = wait(s.save(write(&Place::app("a1", None), "Uses the dark theme.")))
+        .unwrap()
+        .memory;
+    assert_eq!(m.reference.id, MemoryId::from("m_2"));
+    let other = Place::app("a2", None);
+    assert!(wait(s.list(&other)).is_empty());
+    assert_eq!(wait(s.find(&other, &m.reference.id)), None);
+    assert!(wait(s.find(&Place::app("a1", None), &m.reference.id)).is_some());
+}
+
+#[test]
+fn reference_hash_is_salted_sha256() {
+    let mut salt = [0u8; 16];
+    getrandom::fill(&mut salt).expect("random salt for the reference hash test");
+    let mut bytes = salt.to_vec();
+    bytes.extend_from_slice(b"abc");
+    assert_eq!(bytes.len(), 19);
+    let hash = reference_hash(&salt, "abc");
+    assert_eq!(hash, sha256_hex(&bytes));
+    assert_eq!(hash.len(), 64);
+    assert!(hash.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+    assert_ne!(hash, sha256_hex(b"abc"));
+}
+
+/// A resolver that keeps no switches of its own.
+struct NoSwitches;
+
+impl MemoryResolver for NoSwitches {
+    fn resolve<'a>(&'a self, _: &'a MemoryRef) -> BoxFuture<'a, Result<Resolved, MemoryError>> {
+        ready(Ok(Resolved::Deleted))
+    }
+}
+
+#[test]
+fn a_resolver_that_keeps_no_pause_refuses_one() {
+    let refused = wait(NoSwitches.pause(true)).expect_err("nothing was paused");
+    assert_eq!(refused.code, errors::BACKEND);
+    assert!(!NoSwitches.switches(&AppId::from("a1")).paused);
 }

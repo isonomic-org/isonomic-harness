@@ -116,7 +116,7 @@ pub const SKILL_SPECS: &[SkillToolSpec] = &[
             field(
                 "file",
                 "string",
-                "A file of the skill, like references/forms.md",
+                "A file of it, like references/forms.md",
                 false,
             ),
             field("part", "integer", "Which part to show, from 1", false),
@@ -262,7 +262,7 @@ mod tests {
             assert!(s.description.chars().count() <= 140, "{}", s.name);
             for f in s.fields {
                 assert!(["string", "integer", "boolean"].contains(&f.kind));
-                assert!(f.description.chars().count() <= 80, "{}.{}", s.name, f.name);
+                assert!(f.description.chars().count() <= 40, "{}.{}", s.name, f.name);
             }
             let t = s.tool_spec();
             if s.name == SKILL_SAVE {

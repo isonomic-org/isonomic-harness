@@ -426,9 +426,12 @@ impl Session {
         }
         // A call that reached its tool and failed still brought back what
         // the tool read: an error's text can carry untrusted content.
-        if notes_flags(&done.outcome, ran) {
+        // A memory or session search that found nothing read nothing.
+        let searched = matches!(rec.tool.as_str(), "memory_search" | "session_search");
+        if notes_flags(&done.outcome, ran) && !(searched && done.outcome != ToolOutcome::Ok) {
             self.flags.note(&effects);
-            self.flags.untrusted |= skills::personal_text(&rec.tool, done.meta.as_ref());
+            self.flags.untrusted |= skills::personal_text(&rec.tool, done.meta.as_ref())
+                || harness_core::memory::untrusted_result(&rec.tool, done.meta.as_ref());
         }
         self.emit(
             Some(step.clone()),

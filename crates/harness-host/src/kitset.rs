@@ -115,6 +115,7 @@ impl Inner {
         }
         if let Some(recall) = self.recall() {
             tools.extend(crate::memory_tools::tools(recall, &self.deps.scopes));
+            tools.extend(crate::past::tools(&self.deps.store, recall));
         }
         tools
     }
@@ -185,25 +186,16 @@ impl Inner {
         self.live.done(session, outs);
         self.web_logged(session, outs);
         for o in outs {
-            if let Output::Event(
-                e @ SessionEvent {
-                    event: Event::User(user),
-                    ..
-                },
-            ) = o
-            {
+            let Output::Event(e) = o else { continue };
+            if let Some(recall) = self.recall() {
+                recall.heard(e);
+            }
+            if let Event::User(user) = &e.event {
                 for k in &self.kits {
                     k.heard(session, &user.content);
                 }
-                if let Some(recall) = self.recall() {
-                    recall.heard(e);
-                }
             }
-            if let Output::Event(SessionEvent {
-                event: Event::Compacted(_),
-                ..
-            }) = o
-            {
+            if let Event::Compacted(_) = &e.event {
                 for k in &self.kits {
                     k.compacted(session);
                 }

@@ -133,6 +133,27 @@
     ],
     "total": 2590
   },
+  "memory": {
+    "specs": [
+      {
+        "bytes": 396,
+        "name": "memory_write"
+      },
+      {
+        "bytes": 287,
+        "name": "session_search"
+      },
+      {
+        "bytes": 270,
+        "name": "memory_search"
+      },
+      {
+        "bytes": 200,
+        "name": "memory_forget"
+      }
+    ],
+    "total": 1153
+  },
   "runtime": {
     "specs": [
       {
@@ -170,7 +191,7 @@
   "skills": {
     "specs": [
       {
-        "bytes": 384,
+        "bytes": 377,
         "name": "skill_view"
       },
       {
@@ -182,7 +203,7 @@
         "name": "skill_save"
       }
     ],
-    "total": 978
+    "total": 971
   },
   "web": {
     "specs": [

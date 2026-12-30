@@ -10,6 +10,7 @@
 pub mod connectors;
 pub mod file_kinds;
 pub mod files_errors;
+pub mod memory;
 mod punycode;
 pub mod runtime;
 pub mod sites;
@@ -257,6 +258,7 @@ pub fn kit_spec(name: &str) -> Option<&'static KitSpec> {
         .chain(WEB_SPECS)
         .chain(BROWSER_SPECS)
         .chain(crate::shell::SHELL_SPECS)
+        .chain(memory::MEMORY_SPECS)
         .find(|s| s.name == name)
 }
 

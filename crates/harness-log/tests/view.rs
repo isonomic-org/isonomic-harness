@@ -113,6 +113,7 @@ fn anchored(input: u64) -> (Recorder, HistoryView, TurnId, StepStart) {
 
 fn interactive_start() -> SessionStart {
     SessionStart {
+        memory_off: false,
         outside_frame: false,
         policy: None,
         class: SessionClass::Interactive,

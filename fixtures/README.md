@@ -36,6 +36,9 @@ file or `MANIFEST.json` differs from the generator.
 | `web-chosen` | 1 | The person names an address and the model reads it: the result's meta says `chosen_by: "person"`, so the site's crawler rules do not apply, and that holds when the log is loaded again |
 | `browser-control` | 1 | A page asks for a sign in; the person takes it over and hands it back signed in, which the log records as `browser.person_control` and no request shows; reading the signed-in page reads private data, so the next action asks under the three-flag rule and is allowed once |
 | `browser-views` | 1 | One turn of seven steps that opens two pages and reads them again and again; the older views of a page are what compaction trims first, to their head |
+| `memory-context` | 2 | An earlier session saves two entries; the next places them as a block once, a save in its second turn adds no block |
+| `memory-forget` | 2 | An earlier session saves two entries; the next places them, a search lists them as references, and one is forgotten |
+| `session-search-this` | 1 | Eight turns: a word in turn 2, a summary compaction in turn 7, and in turn 8 `session_search` with `session: "this"` reads that word back from the log |
 
 `display` and `asks` each hold a turn over the per-turn limits (four
 widgets shown; four asks answered), as a host before those limits

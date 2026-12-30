@@ -9,7 +9,7 @@ use super::*;
 use harness_core::contract::Tally;
 
 /// The number of cases [`tally`] runs.
-pub const CASES: usize = 15;
+pub const CASES: usize = 16;
 
 /// The number of cases [`tally_reads`] runs.
 pub const READ_CASES: usize = 6;
@@ -56,6 +56,10 @@ pub fn tally<B: Bench>(make: impl Fn() -> B) -> Tally {
     );
     row!(t, version_control_is_closed_through_a_link(make));
     row!(t, listing::changes_are_listed_newest_first(make));
+    row!(
+        t,
+        notes::instruction_file_linked_out_of_folder_is_refused(make)
+    );
     t
 }
 
