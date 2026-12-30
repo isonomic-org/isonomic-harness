@@ -86,13 +86,18 @@ impl Host {
                 category,
             };
             let f = checked(&slot, asked)?;
-            me.apply(&slot, LoopInput::Notice(Event::Feedback(f.clone())))
-                .await;
-            let lp = lock(&slot.lp);
-            let written = lp.events().iter().rev().find(|e| {
-                e.session == slot.id && matches!(&e.event, Event::Feedback(g) if *g == f)
-            });
-            Ok(written.map_or(0, |e| e.seq))
+            let outs = me.apply(&slot, LoopInput::Notice(Event::Feedback(f))).await;
+            // Only this submission's output can identify its sequence.
+            // An identical event may already exist when this one queues.
+            Ok(outs
+                .iter()
+                .find_map(|out| match out {
+                    harness_loop::Output::Event(e) if matches!(e.event, Event::Feedback(_)) => {
+                        Some(e.seq)
+                    }
+                    _ => None,
+                })
+                .unwrap_or(0))
         })
     }
 

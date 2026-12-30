@@ -468,3 +468,57 @@ fn feedback_is_the_owners_only() {
     }
     assert_eq!(b.m.log(&s).len(), before);
 }
+
+#[test]
+fn extracted_documents_must_fit_the_message_together() {
+    let b = bench(&[]);
+    let s = b.create("supervised");
+    let folder = format!("attachments:{s}");
+    let text = "x".repeat(4 * 1024 * 1024);
+    let names = ["a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf"];
+    for name in names {
+        b.reader.script(&folder, name, Ok(doc(&text)));
+    }
+    let files = names.map(|n| (n, "application/pdf", 9));
+    let input = message(&b, &s, &files);
+    let before = b.m.log(&s);
+    let sent = b.m.block_on(b.m.host.send(&b.app, &s, input));
+    assert!(matches!(sent, Err(HostError::InvalidInput(t)) if t.contains("message takes")));
+    assert_eq!(b.reader.calls(), 5);
+    assert_eq!(b.m.log(&s), before);
+    assert!(b.m.model.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn repeated_feedback_queued_during_a_step_has_no_sequence_yet() {
+    let b = bench(&[]);
+    let s = b.create("trusted");
+    let rate = || {
+        b.m.block_on(b.m.host.record_feedback(
+            &b.app,
+            &s,
+            None,
+            None,
+            Some("same note".into()),
+            None,
+        ))
+        .unwrap()
+    };
+    let first = rate();
+    assert!(first > 0);
+    assert!(rate() > first);
+    b.m.model.hang(Vec::new());
+    b.turn(&s, "Wait", &[]);
+    b.m.run();
+    assert_eq!(rate(), 0);
+    let count = || {
+        b.m.log(&s)
+            .iter()
+            .filter(|e| matches!(e.event, Event::Feedback(_)))
+            .count()
+    };
+    assert_eq!(count(), 2);
+    b.m.block_on(b.m.host.cancel(&b.app, &s)).unwrap();
+    b.m.run();
+    assert_eq!(count(), 3);
+}

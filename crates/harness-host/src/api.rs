@@ -51,6 +51,14 @@ impl Host {
             me.refuse_child(&slot)?;
             let mut input = input;
             me.take_attachments(&slot, &mut input.content).await?;
+            // Store metadata and extracted text can expand a small request.
+            if input
+                .content
+                .iter()
+                .any(|b| matches!(b, Block::Attachment(_)))
+            {
+                too_long("message", harness_log::json_len(&input.content))?;
+            }
             // A component action is the person's: one shown call, an
             // action its spec lists, and a token for it, checked last. The
             // component is frozen from here, before the loop records it,
