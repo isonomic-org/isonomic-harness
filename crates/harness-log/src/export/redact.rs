@@ -8,7 +8,7 @@
 //! `text` and `quote`, and the approval summary and all preview values, read
 //! [`MEMORY_DELETED`] in the exported copy. A call answered
 //! [`KEPT_AS`] wrote no event; its text is left out when the store no
-//! longer keeps the memory it named.
+//! longer keeps the matching text.
 
 use crate::recall::MEMORY_DELETED;
 use harness_core::*;
@@ -97,6 +97,12 @@ pub fn without_forgotten(
         .into_iter()
         .filter(|(_, id)| forgotten.contains(id));
     let calls: BTreeSet<CallId> = wrote.map(|(c, _)| c).chain(named.map(|(c, _)| c)).collect();
+    without_write_text(events, &calls)
+}
+
+/// Replace the arguments and approval text for the selected memory writes.
+/// Different writes naming one memory can refer to different revisions.
+pub fn without_write_text(events: &[SessionEvent], calls: &BTreeSet<CallId>) -> Vec<SessionEvent> {
     let mut out = events.to_vec();
     for e in &mut out {
         match &mut e.event {

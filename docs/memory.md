@@ -257,7 +257,9 @@ as Markdown (with or without tool results) or its log as JSON lines,
 with the ids of its delegated tasks; a transcript holds no memory, and
 a log leaves out the text of each memory the store no longer keeps
 (in its `memory_write` call and approval) as `[memory deleted]`, also
-for a write answered `Already kept as m_7.` once m_7 is forgotten.
+for a write answered `Already kept as m_7.` when none of the retained
+revisions of m_7 matches the write’s single-line text. A more recent
+revision with different text does not keep the old text in the export.
 The exported approval keeps its labels, decision and call ID. Its
 summary and all preview values are replaced together, including text
 that was shortened or displayed on one line. Replaying the exported

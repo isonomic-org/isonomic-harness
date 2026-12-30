@@ -82,24 +82,36 @@ async fn for_export(
     events: &[SessionEvent],
     recall: Option<&crate::recall::Recall>,
 ) -> Vec<SessionEvent> {
-    let (mut gone, mut forgotten) = (Vec::new(), Vec::new());
-    for r in redact::written(events).into_values() {
+    let mut hidden = std::collections::BTreeSet::new();
+    for (call, r) in redact::written(events) {
         if let Some(recall) = recall {
             if recall.store().get(&r).await.is_some() {
                 continue;
             }
         }
-        gone.push(r);
+        hidden.insert(call);
     }
-    for id in redact::kept(events).into_values() {
-        if let Some(recall) = recall {
-            if !recall.store().revisions(&id).await.is_empty() {
+    // A duplicate result names only the memory, not the revision. The
+    // same ID can still exist after the matching revision has expired.
+    let duplicates = redact::kept(events);
+    for e in events {
+        let Event::ToolCall(call) = &e.event else {
+            continue;
+        };
+        let Some(id) = duplicates.get(&call.call) else {
+            continue;
+        };
+        let text = call.input.get("text").and_then(Value::as_str);
+        if let (Some(recall), Some(raw)) = (recall, text) {
+            let body = harness_memory::ops::one_line(raw);
+            let kept = recall.store().revisions(id).await;
+            if kept.iter().any(|m| m.text == body) {
                 continue;
             }
         }
-        forgotten.push(id);
+        hidden.insert(call.call.clone());
     }
-    redact::without_forgotten(events, &gone, &forgotten)
+    redact::without_write_text(events, &hidden)
 }
 
 #[cfg(test)]

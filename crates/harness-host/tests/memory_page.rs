@@ -374,7 +374,14 @@ fn approve_write(b: &Bench, session: &SessionId, text: &str) -> ApprovalRequest 
     req
 }
 
-fn check_approval_export(duplicate: bool) {
+enum Removal {
+    Forget,
+    ForgetDuplicate,
+    ExpireDuplicate,
+}
+
+fn check_approval_export(removal: Removal) {
+    let duplicate = !matches!(removal, Removal::Forget);
     let b = bench();
     let s = b.create();
     b.say(&s, SAID);
@@ -400,8 +407,23 @@ fn check_approval_export(duplicate: bool) {
         b.m.block_on(log).unwrap().text
     };
     assert!(export().contains(FACT));
-    b.m.block_on(b.m.host.memory_forget(&b.shell, &reference.id))
-        .unwrap();
+    if matches!(removal, Removal::ExpireDuplicate) {
+        for i in 1..=8 {
+            let revised = format!("The group meets every {i} weeks.");
+            b.m.block_on(b.m.host.memories_revise(&b.shell, &reference.id, revised))
+                .unwrap();
+            if i == 7 {
+                // The original is still the oldest retained revision.
+                assert!(export().contains(&serde_json::to_string(&raw).unwrap()));
+            }
+        }
+        let kept = wait(b.m.memory.revisions(&reference.id));
+        assert_eq!(kept.len(), 8);
+        assert!(kept.iter().all(|m| m.reference != reference));
+    } else {
+        b.m.block_on(b.m.host.memory_forget(&b.shell, &reference.id))
+            .unwrap();
+    }
     let text = export();
     assert!(!text.contains("The book club"), "{text}");
     let events: Vec<SessionEvent> = text
@@ -416,6 +438,16 @@ fn check_approval_export(duplicate: bool) {
         })
         .unwrap();
     let deleted = harness_log::recall::MEMORY_DELETED;
+    let call = events
+        .iter()
+        .find_map(|e| match &e.event {
+            Event::ToolCall(c) if Some(&c.call) == card.call.as_ref() => Some(c),
+            _ => None,
+        })
+        .unwrap();
+    for field in ["text", "quote"] {
+        assert_eq!(call.input.get(field).and_then(Value::as_str), Some(deleted));
+    }
     assert_eq!(card.summary, deleted);
     assert!(card.preview.iter().all(|item| item.value == deleted));
     let step = events
@@ -435,10 +467,15 @@ fn check_approval_export(duplicate: bool) {
 
 #[test]
 fn a_log_export_leaves_a_forgotten_memory_out_of_its_approval_too() {
-    check_approval_export(false);
+    check_approval_export(Removal::Forget);
 }
 
 #[test]
 fn a_duplicate_write_approval_is_redacted_after_forgetting() {
-    check_approval_export(true);
+    check_approval_export(Removal::ForgetDuplicate);
+}
+
+#[test]
+fn a_duplicate_write_is_redacted_when_its_revision_expires() {
+    check_approval_export(Removal::ExpireDuplicate);
 }
