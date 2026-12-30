@@ -4,7 +4,8 @@
 //! The senses as a kit: registered with the host once, like the tool kits.
 
 use crate::capture::Indicator;
-use crate::{Listener, TextSink};
+use crate::dictation::sink::TextSink;
+use crate::Listener;
 use harness_core::future::BoxFuture;
 use harness_core::{AppId, SessionClass, SessionId};
 use harness_tools::{Kit, Tool};

@@ -130,7 +130,9 @@ pub fn request_for(events: &[SessionEvent], step: &StepId) -> Result<ModelReques
             req
         }
         _ => {
-            let mut req = base(system_prompt(prefix), history(fresh(prefix, turn), None));
+            let framed = outside::marks(prefix).0;
+            let messages = messages_of(fresh(prefix, turn), None, framed);
+            let mut req = base(system_prompt(prefix), messages);
             req.tools = reply_tools(&events[..=idx]);
             // A continue extends the partial reply the history ends on; a
             // turn a restart cut off with none goes on from its history.
@@ -213,10 +215,15 @@ fn is_continue_start(prefix: &[SessionEvent], turn: Option<&TurnId>) -> bool {
 /// The conversation as model messages. `skip` leaves out one turn (the
 /// current turn of a summary step).
 pub fn history(events: &[SessionEvent], skip: Option<&TurnId>) -> Vec<Message> {
+    messages_of(events, skip, outside::marks(events).0)
+}
+
+/// The messages of `events`, outside content framed when `framed`.
+fn messages_of(events: &[SessionEvent], skip: Option<&TurnId>, framed: bool) -> Vec<Message> {
     let purposes = purposes(events);
     let globals = Globals::of(events, skip, &purposes);
     let mut live = Live::new(None);
-    live.set_frame(outside::marks(events).0);
+    live.set_frame(framed);
     for e in events {
         live.push(e, &globals, &purposes);
     }

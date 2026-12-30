@@ -5,7 +5,7 @@
 //! input devices, the permissions, what it opened, and file jobs.
 
 use super::SpeechRole;
-use crate::sink::AppRef;
+use harness_core::capture::AppRef;
 use harness_core::capture::{MicMode, SystemPath};
 use harness_core::{CallId, SessionId};
 

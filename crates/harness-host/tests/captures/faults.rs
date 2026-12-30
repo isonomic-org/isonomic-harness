@@ -150,14 +150,19 @@ fn a_stop_that_breaks_as_the_listener_begins_is_survived() {
 
 #[test]
 fn a_listener_that_never_begins_is_given_up() {
+    // A dictation whose microphone sends nothing in two seconds fails.
     let b = bench();
     b.faults.start.shut();
     let answer = b.starting();
-    b.m.advance(29_999);
+    b.m.advance(1_999);
     assert!(answer.lock().unwrap().is_none());
-    b.m.advance(1);
+    // At the watchdog's next look.
+    b.m.advance(1_000);
     assert_eq!(answered(&answer), errors::SENSES_UNAVAILABLE);
-    assert_eq!(b.ends()[0].reason, CaptureStop::Failed);
+    let end = &b.ends()[0];
+    assert_eq!(end.reason, CaptureStop::Failed);
+    assert_eq!(end.error.as_ref().unwrap().code, errors::SENSES_UNAVAILABLE);
+    assert!(b.delivered().is_empty());
     b.faults.start.open();
     b.free();
 }
@@ -206,20 +211,22 @@ fn a_stop_that_is_not_heard_does_not_hold_the_microphone() {
 }
 
 #[test]
-fn a_keyboard_nobody_answers_for_starts_no_dictation() {
+fn a_keyboard_nobody_answers_for_waits_two_seconds_at_most() {
+    // A focus that breaks or never answers at the start does not stop
+    // the dictation: where the text goes is read again at the stop.
     let b = bench();
     b.faults.focus_panics.store(true, SeqCst);
-    assert_eq!(code(b.start()), errors::SENSES_UNAVAILABLE);
+    let id = b.start().unwrap();
     b.faults.focus_panics.store(false, SeqCst);
+    b.stop(&id, true).unwrap();
     b.faults.focus.shut();
     let answer = b.starting();
     b.m.advance(1_999);
     assert!(answer.lock().unwrap().is_none());
+    assert_eq!(b.types(), ["capture.start", "capture.end"]);
     b.m.advance(1);
-    assert_eq!(answered(&answer), errors::SENSES_UNAVAILABLE);
+    assert!(matches!(*answer.lock().unwrap(), Some(Ok(_))));
     b.faults.focus.open();
-    assert!(b.types().is_empty());
-    b.free();
 }
 
 #[test]
@@ -272,18 +279,23 @@ fn escape_counts_until_the_text_is_typed() {
     b.stop(&id, true).unwrap();
     b.faults.focus.open();
     b.m.run();
-    assert_eq!(b.hand.text(), "");
+    assert_eq!(b.typed(), "");
     let done = b.delivered();
     assert_eq!(done.len(), 1);
-    assert_eq!(done[0].outcome, DeliveryOutcome::Refused);
+    assert_eq!(done[0].outcome, DeliveryOutcome::Cancelled);
+    assert_eq!(
+        (done[0].chars, done[0].text.as_deref()),
+        (Some(0), Some(""))
+    );
     // Too late: it is being typed.
     let id = dictating(&b);
     b.faults.insert.shut();
     b.stop(&id, false).unwrap();
-    assert_eq!(code(b.stop(&id, true)), errors::CAPTURE_UNKNOWN);
+    // The cancel is ignored.
+    b.stop(&id, true).unwrap();
     b.faults.insert.open();
     b.m.run();
-    assert_eq!(b.delivered()[1].outcome, DeliveryOutcome::Ok);
+    assert_eq!(b.delivered()[1].outcome, DeliveryOutcome::Inserted);
 }
 
 #[test]
@@ -300,7 +312,7 @@ fn a_permission_withdrawn_after_the_stop_types_nothing() {
         assert_eq!(done.outcome, DeliveryOutcome::Refused, "{gone:?}");
         let why = &done.error.as_ref().unwrap().code;
         assert_eq!(why, errors::CAPTURE_NOT_GRANTED);
-        assert_eq!(b.hand.text(), "");
+        assert_eq!(b.typed(), "");
     }
 }
 
@@ -311,7 +323,9 @@ fn typing_that_breaks_may_have_left_something() {
     b.faults.insert_panics.store(true, SeqCst);
     b.stop(&id, false).unwrap();
     let done = &b.delivered()[0];
-    assert_eq!(done.outcome, DeliveryOutcome::Unknown);
+    assert_eq!(done.outcome, DeliveryOutcome::Refused);
+    let why = &done.error.as_ref().unwrap().code;
+    assert_eq!(why, errors::TYPING_UNFINISHED);
     b.free();
 }
 
@@ -329,7 +343,7 @@ fn a_session_that_fails_first_types_nothing() {
     let _ = b.m.block_on(b.m.host.send(&b.app, &b.s, input));
     b.faults.focus.open();
     b.m.run();
-    assert_eq!(b.hand.text(), "");
+    assert_eq!(b.typed(), "");
     assert_eq!(b.delivered().len(), 1);
     assert_eq!(b.open(), 0);
 }

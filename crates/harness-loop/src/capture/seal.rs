@@ -3,17 +3,16 @@
 
 //! What an engine stop left out of the log of a session's captures.
 
-use super::{interrupted, untyped};
+use super::interrupted;
 use crate::machine::Session;
 use harness_core::capture::*;
 use harness_core::*;
-use harness_senses::dictate::{self, Style};
+use harness_senses::dictation::{self, Rules, ShapeInput};
 use std::collections::BTreeMap;
 
 /// What the log holds of a capture that is not finished in it.
 #[derive(Default)]
 struct Sealed {
-    types: bool,
     ended: bool,
     language: Option<String>,
     until: u64,
@@ -26,11 +25,13 @@ impl Session {
     /// captures.
     pub(crate) fn seal_captures(&mut self) {
         let mut open: BTreeMap<CaptureId, Sealed> = BTreeMap::new();
+        // Dictations that ended with text to type and never said what
+        // became of it.
+        let undelivered = harness_log::capture::unfinished(&self.events);
         for e in self.events.iter().filter(|e| e.session == self.id) {
             match &e.event {
                 Event::CaptureStart(s) => {
                     let sealed = Sealed {
-                        types: s.kind == CaptureKind::Dictation,
                         language: s.language.clone(),
                         ..Sealed::default()
                     };
@@ -44,15 +45,12 @@ impl Session {
                         s.language = s.language.take().or_else(|| t.language.clone());
                     }
                 }
-                Event::CaptureEnd(end) => {
-                    let goes_on = matches!(end.reason, CaptureStop::Stopped | CaptureStop::Limit);
-                    match open.get_mut(&end.capture) {
-                        Some(s) if s.types && goes_on => s.ended = true,
-                        _ => {
-                            open.remove(&end.capture);
-                        }
+                Event::CaptureEnd(end) => match open.get_mut(&end.capture) {
+                    Some(s) if undelivered.contains(&end.capture) => s.ended = true,
+                    _ => {
+                        open.remove(&end.capture);
                     }
-                }
+                },
                 Event::CaptureDelivered(d) => {
                     open.remove(&d.capture);
                 }
@@ -78,11 +76,39 @@ impl Session {
                     mic_modes: Vec::new(),
                     mic_modes_more: false,
                     languages: Vec::new(),
+                    ready_ms: None,
+                    empty: None,
+                    evidence: None,
                 }),
+                true if s.lines.is_empty() => Event::CaptureDelivered(CaptureDelivered {
+                    chars: Some(0),
+                    ..CaptureDelivered::new(capture, DeliveryOutcome::Empty)
+                }),
+                // Rule DIC-19.8: the rules' text is kept.
                 true => {
-                    let language = s.language.as_deref().unwrap_or_default();
-                    let text = dictate::polish(&s.lines.join("\n"), Style::Sentences, language);
-                    Event::CaptureDelivered(untyped(capture, None, text, Some(interrupted())))
+                    let segments: Vec<&str> = s.lines.iter().map(String::as_str).collect();
+                    let evidence = dictation::evidence_for(s.language.as_deref(), &[]);
+                    let rules = Rules {
+                        style: Style::Sentences,
+                        tone: None,
+                        evidence,
+                        spoken: self.cfg.preset.capture.spoken.clone(),
+                        vocabulary: &[],
+                        fillers: None,
+                        replacements: &[],
+                    };
+                    let text = dictation::shape(&ShapeInput {
+                        segments: &segments,
+                        rules,
+                    })
+                    .text;
+                    Event::CaptureDelivered(CaptureDelivered {
+                        chars: Some(0),
+                        polish: Some(Polish::Rules),
+                        text: Some(text),
+                        error: Some(interrupted()),
+                        ..CaptureDelivered::new(capture, DeliveryOutcome::Kept)
+                    })
                 }
             });
         }

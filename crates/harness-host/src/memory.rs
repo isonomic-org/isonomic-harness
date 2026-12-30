@@ -220,6 +220,7 @@ pub(crate) fn watch_open(scopes: &MemoryScopes, host: &Host) {
             // Not tied to anything pending: it expires instead.
             Target::Capture { .. }
             | Target::Resume { .. }
+            | Target::Redeliver { .. }
             | Target::Rewind { .. }
             | Target::RewindUndo { .. }
             | Target::ProcessInput { .. }

@@ -9,8 +9,11 @@ use super::*;
 /// What later events decide about earlier ones.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Globals {
-    /// Turns that ended rejected or refused, and a skipped turn.
+    /// Turns that ended rejected or refused, fresh turns that ended, and
+    /// a skipped turn.
     pub dropped: BTreeSet<TurnId>,
+    /// Turns marked fresh: once ended, later requests leave them out.
+    pub fresh: BTreeSet<TurnId>,
     /// Turns a summary or the fixed note stands for.
     pub summarized: BTreeSet<TurnId>,
     /// The newest summary a model wrote.
@@ -66,13 +69,19 @@ impl Globals {
 
     /// Takes one event of the first pass (not the memory block).
     pub fn take(&mut self, e: &SessionEvent) {
+        let fresh = e.turn.as_ref().is_some_and(|t| self.fresh.contains(t));
         match &e.event {
-            Event::TurnEnd(t) if ends_dropped(t) => {
+            Event::TurnEnd(t) if ends_dropped(t) || fresh => {
                 self.dropped.extend(e.turn.clone());
             }
             Event::Compacted(c) => self.compacted(c),
-            Event::TurnStart(t) if crate::history::outside::is_capture(&t.cause) => {
-                self.captured.extend(e.turn.clone());
+            Event::TurnStart(t) => {
+                if crate::history::outside::is_capture(&t.cause) {
+                    self.captured.extend(e.turn.clone());
+                }
+                if t.fresh {
+                    self.fresh.extend(e.turn.clone());
+                }
             }
             _ => {}
         }

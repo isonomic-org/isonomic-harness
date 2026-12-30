@@ -27,6 +27,7 @@ pub fn start_for(d: &mut Driver, kind: CaptureKind, max_ms: u64) -> CaptureId {
         language: Some("en".into()),
         vocabulary: vec!["Maya".into()],
         title: None,
+        dictation: None,
     };
     start_with(d, spec, max_ms, Opened::default())
 }
@@ -123,6 +124,7 @@ pub fn meeting(d: &mut Driver, sources: Vec<CaptureSource>, opened: Opened) -> (
         language: Some("en".into()),
         vocabulary: Vec::new(),
         title: Some("Weekly".into()),
+        dictation: None,
     };
     let id = start_with(d, spec, 14_400_000, opened);
     (id, d.now)
@@ -150,4 +152,105 @@ pub fn pause(d: &mut Driver, id: &CaptureId, until: Option<Millis>) -> Vec<Outpu
 /// Send `input` so that it is taken at `at`.
 pub fn at(d: &mut Driver, when: Millis) {
     d.now = when - 100;
+}
+
+/// The microphone's first sound, `at_ms` into the capture.
+pub fn ready(d: &mut Driver, id: &CaptureId, at_ms: u64) -> Vec<Output> {
+    let source = Source::Mic;
+    heard(d, id, Heard::Ready { source, at_ms })
+}
+
+/// A target in `app` with this style.
+pub fn place(app: &str, style: Style) -> Target {
+    Target {
+        app: Some(AppRef {
+            id: app.into(),
+            name: app.into(),
+        }),
+        field: Some("text field".into()),
+        style,
+        refuses: None,
+    }
+}
+
+/// The host read the focus.
+pub fn aimed(d: &mut Driver, id: &CaptureId, target: Target) -> Vec<Output> {
+    let capture_ = id.clone();
+    capture(
+        d,
+        CaptureInput::Target {
+            capture: capture_,
+            target,
+        },
+    )
+}
+
+/// What the host did with a dictation's text.
+pub fn report(outcome: DeliveryOutcome, text: &str) -> DeliveryReport {
+    DeliveryReport {
+        outcome,
+        app: None,
+        field: None,
+        method: Some(InsertMethod::Element),
+        chars: text.chars().count() as u32,
+        clipboard: None,
+        text: text.into(),
+        error: None,
+        redelivery: false,
+    }
+}
+
+/// The host answers an output.
+pub fn answered(d: &mut Driver, id: &CaptureId, generation: u32, r: DeliveryReport) -> Vec<Output> {
+    let capture_ = id.clone();
+    capture(
+        d,
+        CaptureInput::Delivered {
+            capture: capture_,
+            generation,
+            report: r,
+        },
+    )
+}
+
+/// The texts handed over to insert, with their generations.
+pub fn handed(outs: &[Output]) -> Vec<(u32, String)> {
+    let deliver = |o: &Output| match o {
+        Output::Deliver {
+            generation, text, ..
+        } => Some((*generation, text.clone())),
+        _ => None,
+    };
+    outs.iter().filter_map(deliver).collect()
+}
+
+pub fn deliveries(events: &[SessionEvent]) -> Vec<CaptureDelivered> {
+    let done = |e: &SessionEvent| match &e.event {
+        Event::CaptureDelivered(c) => Some(c.clone()),
+        _ => None,
+    };
+    events.iter().filter_map(done).collect()
+}
+
+/// The live deltas of `outs`.
+pub fn deltas(outs: &[Output]) -> Vec<CaptureDelta> {
+    let delta = |o: &Output| match o {
+        Output::Capture(d) => Some(d.clone()),
+        _ => None,
+    };
+    outs.iter().filter_map(delta).collect()
+}
+
+/// A dictation that is ready, said `text`, was aimed at an editor at its
+/// start and its stop, and was stopped and ended.
+pub fn dictated(d: &mut Driver, text: &str) -> (CaptureId, Vec<Output>) {
+    let id = start(d, CaptureKind::Dictation);
+    ready(d, &id, 80);
+    aimed(d, &id, place("com.example.editor", Style::Sentences));
+    said(d, &id, (200, 2_000), text);
+    d.advance(3_000);
+    assert_eq!(stops(&stop(d, &id, false)), [(false, true)]);
+    aimed(d, &id, place("com.example.editor", Style::Sentences));
+    let outs = ended(d, &id, EndReason::Stopped);
+    (id, outs)
 }

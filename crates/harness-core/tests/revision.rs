@@ -25,9 +25,9 @@ fn f1_header_revision_is_lowest_that_covers() {
         (empty.format.as_str(), empty.version, empty.revision),
         (LOG_FORMAT, SCHEMA_VERSION, 1)
     );
-    // The writer's own revision is 14; only the header rule keeps old
+    // The writer's own revision is 15; only the header rule keeps old
     // files at 1.
-    assert_eq!(SCHEMA_REVISION, 14);
+    assert_eq!(SCHEMA_REVISION, 15);
     assert_eq!(LogHeader::current().revision, SCHEMA_REVISION);
     // Events of revision 1 alone give 1; a fixture holding a later item
     // (a summary's carried turns, a capture) gives that item's.
@@ -47,7 +47,7 @@ fn f1_header_revision_is_lowest_that_covers() {
     );
     assert_eq!(start.revision(), 1);
     let mixed = [start.clone(), unknown];
-    assert_eq!(LogHeader::for_events(&mixed).revision, 14);
+    assert_eq!(LogHeader::for_events(&mixed).revision, 15);
     // A reply saved while it streams, and one a restart cut off, are 7.
     let partial = line(
         r#"{"session":"ses_1","seq":3,"at":1,"type":"assistant.partial","content":[{"type":"text","text":"1, 2"}]}"#,
@@ -205,6 +205,7 @@ fn f2_schema_parts_bundle_without_duplicates() {
             "events-tool.v1.json",
             "blocks.v1.json",
             "capture.v1.json",
+            "capture-dictation.v1.json",
             "process.v1.json",
             "browser.v1.json",
             "agents.v1.json",
@@ -307,6 +308,7 @@ fn f5_old_logs_decode() {
             "senses-picture-vision.jsonl" => 12,
             "senses-glance.jsonl" => 13,
             "senses-meeting.jsonl" => 14,
+            "senses-dictation.jsonl" | "senses-dictation-polish.jsonl" => 15,
             _ => 1,
         };
         assert_eq!(header.revision, want, "{name}");

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Captures: a recording of the screen or of sound that a person starts,
-//! and the five events that record one (schema part `capture.v1.json`,
-//! revisions 3 and 14).
+//! and the events that record one (schema parts `capture.v1.json`,
+//! revisions 3 and 14, and `capture-dictation.v1.json`, revision 15).
 //!
 //! A capture's events carry no `turn` and no `step`, may stand anywhere
 //! after `session.start`, and are never part of what a model reads. Sound
@@ -11,10 +11,12 @@
 
 use serde::{Deserialize, Serialize};
 
+mod dictation;
 mod events;
 mod tag;
 
 pub use crate::ids::CaptureId;
+pub use dictation::*;
 pub use events::*;
 pub use tag::language_tag;
 
@@ -74,20 +76,29 @@ open_enum!(
 );
 
 open_enum!(
-    /// What became of a dictation's text.
+    /// What became of a dictation's text. `ok`, `empty` and `unknown` are
+    /// revision 3's and are no longer written; the others are revision 15.
     DeliveryOutcome {
-        /// It was put where the person was typing.
+        /// Revision 3: it was put where the person was typing.
         Ok,
-        /// There was no text to put anywhere.
+        /// Revision 3: there was no text to put anywhere.
         Empty,
-        /// It was not put there, on purpose: a password field, another app
-        /// in front, a permission withdrawn.
+        /// A rule refused it; `error` has the code.
         Refused,
-        /// It could not be put there; none of it is there.
+        /// Every method failed; none of it is there.
         Failed,
-        /// All or part of it may be there: typing broke off, or the engine
-        /// stopped meanwhile. Not to be tried again without asking.
+        /// Revision 3: all or part of it may be there.
         Unknown,
+        /// Typed and confirmed (revision 15).
+        Inserted,
+        /// Sent; the app did not confirm (revision 15).
+        Unconfirmed,
+        /// No field took text; kept for copying (revision 15).
+        Kept,
+        /// Put on the clipboard by the preset's choice (revision 15).
+        Copied,
+        /// The person cancelled after listening ended (revision 15).
+        Cancelled,
     }
 );
 

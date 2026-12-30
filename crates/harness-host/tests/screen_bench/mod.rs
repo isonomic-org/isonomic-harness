@@ -93,6 +93,7 @@ pub fn watch(b: &Bench, s: &SessionId) -> Result<CaptureId, HostError> {
         language: None,
         vocabulary: Vec::new(),
         title: None,
+        dictation: None,
     };
     let started = b.m.host.start_capture(&b.a, s, spec, Some(token));
     let id = b.m.block_on(started);

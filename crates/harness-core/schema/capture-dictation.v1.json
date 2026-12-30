@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://isonomic.com/schema/session-event/capture-dictation.v1.json",
+  "title": "Isonomic session event, schema v1: dictation events",
+  "description": "What became of a dictation's text (capture.delivered, revision 3; the fields and values marked so, revision 15) and its removal (capture.redacted, revision 15). They carry no turn and no step, and are never model history.",
+  "$defs": {
+    "dictation_style": { "enum": ["sentences", "chat", "mail", "literal"] },
+    "empty_reason": { "enum": ["mic_silent", "no_speech"] },
+    "evidence": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["selected", "constrained", "model_detected", "detected", "text_detected", "translated", "unknown"] },
+        "language": { "type": "string", "description": "A language tag; absent for unknown." }
+      }
+    },
+    "capture.delivered": {
+      "type": "object",
+      "required": ["type", "capture", "outcome"],
+      "properties": {
+        "type": { "const": "capture.delivered" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
+        "app": {
+          "type": "object",
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+        },
+        "method": { "enum": ["element", "paste", "keys"] },
+        "chars": { "$ref": "session-event.v1.json#/$defs/uint" },
+        "outcome": {
+          "enum": ["ok", "empty", "refused", "failed", "unknown", "inserted", "unconfirmed", "kept", "copied", "cancelled"],
+          "description": "ok, empty and unknown are revision 3's and no longer written; inserted, unconfirmed, kept, copied and cancelled are revision 15."
+        },
+        "polish": { "enum": ["rules", "model", "rules_fallback"] },
+        "text": { "type": "string", "description": "As typed or as kept; empty when cancelled or removed." },
+        "error": { "$ref": "events-turn.v1.json#/$defs/error" },
+        "field": { "type": "string", "description": "The field's role. Revision 15." },
+        "polish_fail": { "enum": ["timeout", "blank", "length", "number", "term", "overlap", "delimiter", "error"], "description": "Revision 15." },
+        "style": { "$ref": "#/$defs/dictation_style", "description": "Revision 15." },
+        "tone": { "enum": ["formal", "casual", "very_casual"], "description": "Revision 15." },
+        "language": { "type": "string", "description": "Revision 15." },
+        "clipboard": { "enum": ["restored", "kept", "changed"], "description": "Revision 15." },
+        "redelivery": { "const": true, "description": "A later insertion by the person. Revision 15." },
+        "lost_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Revision 15." }
+      }
+    },
+    "capture.redacted": {
+      "type": "object",
+      "required": ["type", "capture"],
+      "description": "The person removed this dictation's text. Revision 15.",
+      "properties": {
+        "type": { "const": "capture.redacted" },
+        "capture": { "$ref": "session-event.v1.json#/$defs/id" }
+      }
+    }
+  }
+}

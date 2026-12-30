@@ -187,9 +187,14 @@ fn fixtures_keep_prefix() {
             let mut view = HistoryView::new(id.clone(), ViewOptions::default());
             let mut prev: Option<(harness_log::ModelRequest, bool)> = None;
             let mut between = Between::default();
+            // A fresh turn's requests hold it alone, and later ones leave
+            // it out.
+            let mut fresh = false;
             for e in &events {
                 view.apply(e);
                 match &e.event {
+                    Event::TurnStart(t) if t.fresh => (fresh, between.reach_back) = (true, true),
+                    Event::TurnEnd(_) if fresh => (fresh, between.reach_back) = (false, true),
                     Event::Compacted(_) => between.compacted = true,
                     Event::System(s) if s.origin == SystemOrigin::Preset => between.system = true,
                     Event::System(s) if !s.memory.is_empty() => between.reach_back = true,

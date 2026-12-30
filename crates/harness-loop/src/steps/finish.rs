@@ -73,7 +73,16 @@ impl Session {
             }
         }
         if step.purpose == Purpose::Summary && !step.calls.is_empty() {
-            return self.summary_called(&step, usage);
+            self.called_without_tools(&step, usage);
+            return self.reply_step();
+        }
+        // A dictation's clean-up offers no tool: a call fails the clean-up,
+        // and the rules' text is used.
+        if step.purpose == Purpose::Reply && self.cleanup.is_some() && !step.calls.is_empty() {
+            self.called_without_tools(&step, usage);
+            let err = ErrorInfo::new(runtime::errors::TOOL_NOT_NOW, runtime::NO_CALL_NOW);
+            let reason = Some(runtime::NO_CALL_NOW.to_owned());
+            return self.end_turn(TurnStop::Failed, reason, Some(err), None);
         }
         let stop = match stop {
             ModelStop::End => StopReason::End,
@@ -136,10 +145,10 @@ impl Session {
 }
 
 impl Session {
-    /// A summary reply that called a tool: nothing is run or recorded as
-    /// a call. The step is one failed attempt, and the reply step runs
-    /// without the summary.
-    fn summary_called(&mut self, step: &Step, usage: Usage) {
+    /// A reply that called a tool where none is offered (a summary, a
+    /// dictation's clean-up): nothing is run or recorded as a call. The
+    /// step is one failed attempt.
+    fn called_without_tools(&mut self, step: &Step, usage: Usage) {
         let id = step.id.clone();
         let err = ErrorInfo::new(runtime::errors::TOOL_NOT_NOW, runtime::NO_CALL_NOW);
         self.emit(
@@ -154,7 +163,6 @@ impl Session {
             }),
         );
         self.end_step(id, StepOutcome::Failed, Some(step.usage));
-        self.reply_step();
     }
 
     /// A summary step's reply is written: when the guard keeps it, record

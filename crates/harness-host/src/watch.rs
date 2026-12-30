@@ -136,6 +136,14 @@ impl Inner {
                 let detail = format!("{:?} after {} ms", c.reason, c.duration_ms).to_lowercase();
                 st.audit.push(audit("capture.end", None, detail));
             }
+            // What became of a dictation's text; never the text, app or field.
+            Event::CaptureDelivered(d) => {
+                let method = d.method.as_ref().map(|m| format!(" by {m:?}"));
+                let chars = d.chars.map(|n| format!(", {n} characters"));
+                let detail = format!("{:?}", d.outcome) + &method.unwrap_or_default();
+                let detail = (detail + &chars.unwrap_or_default()).to_lowercase();
+                st.audit.push(audit("capture.delivered", None, detail));
+            }
             Event::Rewound(r) => {
                 let what = crate::audit::wire(&r.what);
                 let detail = match &r.undoes {

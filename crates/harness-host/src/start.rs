@@ -73,11 +73,14 @@ impl Inner {
     ) -> harness_loop::Config {
         let cfg = cfg.with_model(model);
         let caps = self.deps.model.caps(&cfg.preset.model.id);
-        cfg.with_tool_calls(caps.tools)
+        let mut cfg = cfg
+            .with_tool_calls(caps.tools)
             .with_reasoning(caps.reasoning)
             .with_context(caps.context_tokens)
             .with_rate(caps.tokens_per_kchar)
-            .with_vision(caps.vision)
+            .with_vision(caps.vision);
+        cfg.polish_rates = caps.read_mtps.zip(caps.write_mtps);
+        cfg
     }
 }
 

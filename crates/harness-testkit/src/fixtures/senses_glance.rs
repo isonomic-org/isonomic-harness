@@ -143,6 +143,9 @@ fn watch(r: &mut Recorder, s: &Ctx) {
         mic_modes: Vec::new(),
         mic_modes_more: false,
         languages: Vec::new(),
+        ready_ms: None,
+        empty: None,
+        evidence: None,
     };
     r.emit(&at, Event::CaptureEnd(end));
 }

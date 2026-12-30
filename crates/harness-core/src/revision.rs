@@ -29,6 +29,9 @@ impl Revised for Event {
     fn revision(&self) -> u32 {
         match self {
             Event::Compacted(p) => p.revision(),
+            Event::CaptureRedacted(_) => 15,
+            Event::CaptureDelivered(d) if d.is_later() => 15,
+            Event::CaptureEnd(e) if e.is_dictation() => 15,
             Event::CaptureGap(_) => 14,
             Event::CaptureStart(s) if s.is_later() => 14,
             Event::Transcript(t) if t.forced || t.speaker.is_some() => 14,

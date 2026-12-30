@@ -62,8 +62,8 @@ pub use harness_core::components::{ASK_LIMIT, DISPLAY_LIMIT};
 pub use widgets::{FIND_WIDGET, WIDGET_BYTES, WIDGET_UNKNOWN};
 
 pub use capture::{
-    limit_due, CaptureDelta, CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, Opened,
-    DRAIN_WAIT_MS, FOCUS_WAIT_MS, TAP_MS, TYPING_WAIT_MS,
+    limit_due, outcome_of, CaptureDelta, CaptureInfo, CaptureInput, CapturePhase, CaptureSpec,
+    DeliveryReport, Opened, Target, DRAIN_WAIT_MS, FOCUS_WAIT_MS, TAP_MS, TYPING_WAIT_MS,
 };
 pub use context::{context_text, long_date};
 pub use harness_policy::memory::MemoryAccess;
@@ -155,6 +155,10 @@ pub struct Config {
     /// Whether the session's model reads images, as the host's model caps
     /// say. Reply steps record it, and the request keeps image parts.
     pub vision: bool,
+    /// The reply model's measured read and write rates in thousandths of
+    /// a token a second, for a dictation's clean-up estimate. `None`:
+    /// unknown.
+    pub polish_rates: Option<(u32, u32)>,
 }
 
 /// A picked model's name as it is recorded: trimmed, and `None` when blank.
@@ -189,6 +193,7 @@ impl Config {
             left_out_line: None,
             outside_frame: false,
             vision: false,
+            polish_rates: None,
         };
         cfg.offer_asks();
         cfg.offer_display();

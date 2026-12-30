@@ -84,12 +84,12 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// The schema revision within [`SCHEMA_VERSION`] this build writes and
 /// reads. Revisions are additive: new event types, new optional fields and
 /// new enum values. Readers accept every revision of their version and
-/// render what they don't know generically. Revisions 2 to 12 add the
+/// render what they don't know generically. Revisions 2 to 15 add the
 /// items `docs/schema-revisions.md` lists under their names. A log
 /// file's header names the lowest revision that covers its events
 /// ([`LogHeader::for_events`]), so a file with no later item still
 /// says 1.
-pub const SCHEMA_REVISION: u32 = 14;
+pub const SCHEMA_REVISION: u32 = 15;
 
 /// The `format` value of a JSONL session-log header line.
 pub const LOG_FORMAT: &str = "isonomic.session-log";
@@ -122,6 +122,10 @@ pub const SCHEMA_PARTS: &[(&str, &str)] = &[
     ),
     ("blocks.v1.json", include_str!("../schema/blocks.v1.json")),
     ("capture.v1.json", include_str!("../schema/capture.v1.json")),
+    (
+        "capture-dictation.v1.json",
+        include_str!("../schema/capture-dictation.v1.json"),
+    ),
     ("process.v1.json", include_str!("../schema/process.v1.json")),
     ("browser.v1.json", include_str!("../schema/browser.v1.json")),
     ("agents.v1.json", include_str!("../schema/agents.v1.json")),

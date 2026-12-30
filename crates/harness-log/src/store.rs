@@ -115,6 +115,17 @@ pub trait SessionStore: Send + Sync {
     /// Delete sessions' logs and rows. Returns how many events went.
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>>;
 
+    /// Write `events` over the stored events of the same `seq`. Every event
+    /// must already exist with the same type. Used only to remove text
+    /// ([`crate::capture::redaction`]). The default refuses.
+    fn replace<'a>(
+        &'a self,
+        _session: &'a SessionId,
+        _events: &'a [SessionEvent],
+    ) -> BoxFuture<'a, Result<(), StoreError>> {
+        Box::pin(async { Err(StoreError::Backend("replace is not supported".into())) })
+    }
+
     /// Search the text of stored sessions by the rules of
     /// [`crate::search`]: only the person's messages and the replies'
     /// text, of interactive sessions of `query.owner`. The default answers
@@ -282,6 +293,32 @@ impl SessionStore for MemoryStore {
             })
             .collect();
         ready(crate::search::scan(&all, query))
+    }
+
+    fn replace<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> BoxFuture<'a, Result<(), StoreError>> {
+        let mut inner = self.lock();
+        let Some(log) = inner.logs.get_mut(session) else {
+            return ready(Err(StoreError::NotFound));
+        };
+        let at = |e: &SessionEvent| {
+            let i = usize::try_from(e.seq).ok()?.checked_sub(1)?;
+            let old = log.get(i)?;
+            let same = old.seq == e.seq && old.event.type_name() == e.event.type_name();
+            (same && &e.session == session).then_some(i)
+        };
+        // All or nothing: every event must stand over one of its type.
+        let Some(places) = events.iter().map(at).collect::<Option<Vec<_>>>() else {
+            let why = "an event to replace is not stored as given";
+            return ready(Err(StoreError::Backend(why.into())));
+        };
+        for (i, e) in places.into_iter().zip(events) {
+            log[i] = e.clone();
+        }
+        ready(Ok(()))
     }
 
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {

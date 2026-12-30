@@ -265,7 +265,7 @@ harness-log are the export format.
 Differences from the first publication, and `MemoryHost` (a `Host`
 in memory): `host-api-as-built.md`; web and browser calls:
 `host-api-web.md`; helpers and rewind: `host-api-agents.md`; feedback,
-read aloud and notices: `kits-documents.md`; screen: `kits-computer.md`, `screen.md`.
+read aloud and notices: `kits-documents.md`; senses: `host-api-senses.md`.
 
 ## Versioning of this API
 

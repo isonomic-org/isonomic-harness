@@ -49,6 +49,8 @@
 //! | senses-picture-vision | The same session for a model that reads images: its reply steps say so (revision 12) |
 //! | senses-glance | The screen in the context on ask: a cut part with a hidden key, the same screen in two lines, a View's input left without it, a glance that timed out, a screen watch of five glances (revision 13) |
 //! | senses-meeting | A meeting of the microphone and a call app's sound with a lost second and a pause, stopped with notes: one capture turn whose reply only sums it up (revision 14) |
+//! | senses-dictation | A dictation cleaned up by the rules and typed into a text area whose cursor could not be read, and one whose text the person removed (revision 15) |
+//! | senses-dictation-polish | A dictation whose replacement is masked from the clean-up model and put back, and one whose clean-up reply is too long so the rules' text is typed: two fresh clean-up turns (revision 15) |
 //! | kits-shell-input | The shell kit with input: a prompt answered, a notice of a process that ended, a password left to the person, a stop by the person, a cut result kept (revision 5) |
 
 mod approval;
@@ -86,6 +88,7 @@ mod reply_cut;
 mod retry_overflow;
 mod rewind;
 mod script;
+pub mod senses_dictation;
 mod senses_glance;
 mod senses_meeting;
 mod senses_picture;
@@ -93,6 +96,7 @@ mod senses_screen;
 pub mod session_search;
 pub mod skills_basic;
 mod summary_prefix;
+mod take;
 mod tool_heavy;
 mod tools_coerce;
 mod tools_contract;
@@ -179,6 +183,8 @@ pub fn all() -> Vec<Fixture> {
         senses_picture_vision(),
         senses_glance(),
         senses_meeting(),
+        senses_dictation(),
+        senses_dictation_polish(),
     ]
 }
 
@@ -535,6 +541,24 @@ pub fn senses_meeting() -> Fixture {
         name: "senses-meeting",
         committed: true,
         events: senses_meeting::record(),
+    }
+}
+
+/// senses-dictation.
+pub fn senses_dictation() -> Fixture {
+    Fixture {
+        name: "senses-dictation",
+        committed: true,
+        events: senses_dictation::record(),
+    }
+}
+
+/// senses-dictation-polish.
+pub fn senses_dictation_polish() -> Fixture {
+    Fixture {
+        name: "senses-dictation-polish",
+        committed: true,
+        events: senses_dictation::record_polish(),
     }
 }
 

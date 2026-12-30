@@ -239,7 +239,7 @@ fn near(heard: &str, want: &str, english: bool) -> Option<usize> {
 }
 
 /// Letters to add, drop or change to turn `a` into `b`.
-fn distance(a: &[char], b: &[char]) -> usize {
+pub(crate) fn distance(a: &[char], b: &[char]) -> usize {
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.iter().enumerate() {
         let mut diagonal = row[0];

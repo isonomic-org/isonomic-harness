@@ -431,10 +431,28 @@
       "fnv1a64": "0ea9e3525731d362",
       "name": "senses-meeting",
       "sessions": 1
+    },
+    {
+      "bytes": 2429,
+      "committed": true,
+      "events": 12,
+      "file": "senses-dictation.jsonl",
+      "fnv1a64": "4eb1789ea77e0674",
+      "name": "senses-dictation",
+      "sessions": 1
+    },
+    {
+      "bytes": 5166,
+      "committed": true,
+      "events": 22,
+      "file": "senses-dictation-polish.jsonl",
+      "fnv1a64": "3447943654edfdc0",
+      "name": "senses-dictation-polish",
+      "sessions": 1
     }
   ],
   "format": "isonomic.session-log",
   "generator": "cargo xtask fixtures",
-  "revision": 14,
+  "revision": 15,
   "version": 1
 }

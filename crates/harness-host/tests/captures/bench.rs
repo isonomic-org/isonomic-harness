@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A host with a senses kit whose listener, sink and store are scripted,
-//! and can be slow or break.
+//! and can be slow or break. The capture tests and the dictation tests
+//! share it.
+#![allow(dead_code)]
 
 use harness_core::access;
 use harness_core::capture::*;
@@ -10,12 +12,10 @@ use harness_core::future::{BoxFuture, BoxStream, Stream};
 use harness_core::*;
 use harness_host::*;
 use harness_log::{MemoryStore, SessionMeta, SessionStore, StoreError};
-use harness_senses::dictate::Style;
-use harness_senses::sink::Target;
+use harness_senses::dictation::sink::{Focus, Inserted, ScriptedSink, SinkResult, TextSink};
 use harness_senses::transcript::{HeardSegment, Source};
 use harness_senses::{
-    Focus, Heard, Inserted, ListenSpec, Listener, ScriptedListener, ScriptedSink, SenseResult,
-    SensesKit, SpeechRole, TextSink,
+    Heard, ListenSpec, Listener, ScriptedListener, SenseResult, SensesKit, SpeechRole,
 };
 use harness_toolkit::Standing;
 use std::pin::Pin;
@@ -133,7 +133,7 @@ impl Listener for Ear {
 struct Hand(Arc<ScriptedSink>, Arc<Faults>);
 
 impl TextSink for Hand {
-    fn focus(&self) -> BoxFuture<'_, SenseResult<Focus>> {
+    fn focus(&self) -> BoxFuture<'_, SinkResult<Focus>> {
         assert!(!self.1.focus_panics.load(SeqCst), "the focus broke");
         Box::pin(async move {
             self.1.focus.pass().await;
@@ -145,12 +145,18 @@ impl TextSink for Hand {
         session: &'a SessionId,
         text: &'a str,
         at: &'a Focus,
-    ) -> BoxFuture<'a, SenseResult<Inserted>> {
+    ) -> BoxFuture<'a, SinkResult<Inserted>> {
         assert!(!self.1.insert_panics.load(SeqCst), "the typing broke");
         Box::pin(async move {
             self.1.insert.pass().await;
             self.0.insert(session, text, at).await
         })
+    }
+    fn copy<'a>(&'a self, session: &'a SessionId, text: &'a str) -> BoxFuture<'a, SinkResult<()>> {
+        self.0.copy(session, text)
+    }
+    fn forget<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, ()> {
+        self.0.forget(sessions)
     }
 }
 
@@ -207,6 +213,13 @@ impl SessionStore for Disk {
     }
     fn purge<'a>(&'a self, sessions: &'a [SessionId]) -> BoxFuture<'a, Result<u64, StoreError>> {
         self.0.purge(sessions)
+    }
+    fn replace<'a>(
+        &'a self,
+        session: &'a SessionId,
+        events: &'a [SessionEvent],
+    ) -> BoxFuture<'a, Result<(), StoreError>> {
+        self.0.replace(session, events)
     }
 }
 
@@ -268,6 +281,7 @@ pub fn dictation() -> CaptureSpec {
         language: Some("en".into()),
         vocabulary: Vec::new(),
         title: None,
+        dictation: None,
     }
 }
 
@@ -282,8 +296,38 @@ pub fn meeting() -> CaptureSpec {
 }
 
 pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
+    let meeting = own_preset("meeting", "[\"dictation\", \"voice_input\", \"meeting\"]");
+    let own = (preset == "meeting").then_some(meeting.as_str());
+    bench_on(ear, sink, preset, own)
+}
+
+/// An app's own preset `id` whose captures are of `kinds`, a TOML list.
+pub fn own_preset(id: &str, kinds: &str) -> String {
+    format!(
+        "id = \"{id}\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"Help.\"\n\
+         [model]\nid = \"test:scripted\"\n[tools]\nallow = []\n[limits]\ntokens = 400000\n\
+         steps = 48\nwall_ms = 600000\n[capture]\nkinds = {kinds}\n[post_turn]\ntitle = \"off\"\n"
+    )
+}
+
+/// The built-in dictation preset as the app's own `dictation-own`, with
+/// these lines added to its `[capture]` table.
+pub fn dictation_with(capture: &str) -> Bench {
+    let text = include_str!("../../../harness-preset/presets/dictation.toml")
+        .replace("id = \"dictation\"", "id = \"dictation-own\"")
+        .replace("[capture]\n", &format!("[capture]\n{capture}\n"))
+        .replace(
+            "[post_turn]",
+            "[limits]\ntokens = 400000\nsteps = 48\nwall_ms = 600000\n\n[post_turn]",
+        );
+    bench_on(listener(), true, "dictation-own", Some(&text))
+}
+
+/// A bench whose session runs on `preset`: a built-in one, or the app's
+/// own, written out in `own`.
+pub fn bench_on(ear: ScriptedListener, sink: bool, preset: &str, own: Option<&str>) -> Bench {
     let ear = Arc::new(ear);
-    let hand = Arc::new(ScriptedSink::new(Target::Field(Style::Sentences)));
+    let hand = Arc::new(ScriptedSink::new());
     let faults = Arc::new(Faults::default());
     let typing = Hand(hand.clone(), faults.clone());
     let typing = sink.then(|| Arc::new(typing) as Arc<dyn TextSink>);
@@ -300,8 +344,7 @@ pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
         .store_over(|store| Arc::new(Disk(store, disk)))
         .build();
     let app = m.caller(&m.app_token("voice", AppKind::FirstParty));
-    if preset == "meeting" {
-        let text = "id = \"meeting\"\nversion = 1\nclass = \"interactive\"\n[persona]\nprompt = \"Help.\"\n[model]\nid = \"test:scripted\"\n[tools]\nallow = []\n[limits]\ntokens = 400000\nsteps = 48\nwall_ms = 600000\n[capture]\nkinds = [\"dictation\", \"voice_input\", \"meeting\"]\n[post_turn]\ntitle = \"off\"\n";
+    if let Some(text) = own {
         m.block_on(m.host.put_preset(&app, text.into())).unwrap();
     }
     let made = m
@@ -323,18 +366,19 @@ pub fn bench_with(ear: ScriptedListener, sink: bool, preset: &str) -> Bench {
     b
 }
 
-pub fn bench() -> Bench {
+/// A listener with both roles ready, that hears a last line after a stop.
+pub fn listener() -> ScriptedListener {
     let tail = vec![final_(2_000, 2_900, "see you there")];
-    bench_with(
-        ScriptedListener::default()
-            .with_roles(vec![
-                harness_senses::listener::RoleInfo::ready(SpeechRole::Fast, false),
-                harness_senses::listener::RoleInfo::ready(SpeechRole::Accurate, true),
-            ])
-            .with_tail(tail),
-        true,
-        "dictation",
-    )
+    ScriptedListener::default()
+        .with_roles(vec![
+            harness_senses::listener::RoleInfo::ready(SpeechRole::Fast, false),
+            harness_senses::listener::RoleInfo::ready(SpeechRole::Accurate, true),
+        ])
+        .with_tail(tail)
+}
+
+pub fn bench() -> Bench {
+    bench_with(listener(), true, "dictation")
 }
 
 pub fn code<T: std::fmt::Debug>(r: Result<T, HostError>) -> String {
@@ -450,6 +494,36 @@ impl Bench {
         assert_eq!(self.ear.busy(), None);
         assert_eq!(self.open(), 0);
         self.start().expect("the next capture starts");
+    }
+}
+
+/// A focus in `app`'s text field `id`; secure when asked.
+pub fn focus_in(app: &str, id: &str, secure: bool) -> Focus {
+    Focus {
+        app: AppRef {
+            id: app.into(),
+            name: app.into(),
+        },
+        field: Some("text field".into()),
+        secure,
+        protected: false,
+        id: id.into(),
+        before: None,
+        after: None,
+        selection: false,
+    }
+}
+
+impl Bench {
+    /// What the field in front holds, without the cursor.
+    pub fn typed(&self) -> String {
+        self.hand.field_text().replace('|', "")
+    }
+
+    /// A password field has the keyboard, or not.
+    pub fn secure(&self, on: bool) {
+        self.hand
+            .set_focus(focus_in("com.example.editor", "f1", on));
     }
 }
 

@@ -42,6 +42,8 @@ impl Session {
             (None, _) => Cause::User,
         };
         let (capture, fresh) = mark.map_or((None, false), |(c, fresh)| (Some(c), fresh));
+        // A dictation's clean-up turn: no tools, no reasoning (DIC-25.4).
+        self.cleanup = capture.clone().filter(|c| self.polishing(c));
         self.emit(
             None,
             Event::TurnStart(TurnStart {

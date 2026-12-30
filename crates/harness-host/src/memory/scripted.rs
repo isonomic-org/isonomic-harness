@@ -131,6 +131,8 @@ pub struct ScriptedModel {
     pub(crate) clock: Mutex<Option<Arc<dyn Clock>>>,
     /// It reports that it takes pictures.
     vision: AtomicBool,
+    /// The reading and writing rates it reports.
+    speed: Mutex<Option<(u32, u32)>>,
 }
 
 impl std::fmt::Debug for ScriptedModel {
@@ -171,6 +173,13 @@ impl ScriptedModel {
     /// on (`ModelCaps::tokens_per_kchar`).
     pub fn set_rate(&self, per_kchar: Option<u32>) {
         *lock(&self.rate) = per_kchar;
+    }
+
+    /// The reading and writing rates, in thousandths of a token a second,
+    /// it reports for every model from now on (`ModelCaps::read_mtps` and
+    /// `write_mtps`).
+    pub fn set_speed(&self, rates: Option<(u32, u32)>) {
+        *lock(&self.speed) = rates;
     }
 
     /// Every later `Done` reports `usage`, whatever its reply says.
@@ -410,6 +419,7 @@ pub fn done(stop: ModelStop) -> ModelEvent {
 
 impl ModelClient for ScriptedModel {
     fn caps(&self, model: &str) -> ModelCaps {
+        let speed = *lock(&self.speed);
         ModelCaps {
             prefill: true,
             reasoning: true,
@@ -420,6 +430,8 @@ impl ModelClient for ScriptedModel {
             },
             tokens_per_kchar: *lock(&self.rate),
             vision: self.vision.load(SeqCst),
+            read_mtps: speed.map(|(r, _)| r),
+            write_mtps: speed.map(|(_, w)| w),
         }
     }
 

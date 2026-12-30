@@ -14,10 +14,12 @@ pub mod render;
 mod stock;
 mod vocabulary;
 
+pub(crate) use common::is_common;
 pub use common::COMMON;
 pub use echo::similarity;
 pub use loops::collapse;
 pub use stock::{STOCK_ALWAYS, STOCK_SHORT};
+pub(crate) use vocabulary::distance;
 pub use vocabulary::Term;
 
 use crate::words::{fold, is_number, parts};
@@ -192,8 +194,12 @@ impl Assembler {
     }
 
     /// An assembler for a capture of `kind` over `sources`: a meeting that
-    /// hears both drops the microphone's echo of the speakers.
+    /// hears both drops the microphone's echo of the speakers. A dictation
+    /// and a spoken message leave the person's terms to their finish, which
+    /// applies them to the joined text.
     pub fn for_kind(kind: &CaptureKind, sources: &[CaptureSource], vocabulary: Vec<Term>) -> Self {
+        let speech = matches!(kind, CaptureKind::Dictation | CaptureKind::VoiceInput);
+        let vocabulary = if speech { Vec::new() } else { vocabulary };
         let both =
             sources.contains(&CaptureSource::Mic) && sources.contains(&CaptureSource::System);
         let meeting = *kind == CaptureKind::Meeting;
@@ -408,5 +414,5 @@ fn is_stock(text: &str) -> bool {
 
 /// Said twice on purpose: digits read out one at a time, and commands.
 fn may_repeat(words: &str) -> bool {
-    crate::dictate::is_command(words) || words.split(' ').all(is_number)
+    crate::dictation::is_command(words) || words.split(' ').all(is_number)
 }

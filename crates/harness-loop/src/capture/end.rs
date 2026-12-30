@@ -3,17 +3,24 @@
 
 //! The end of a capture (rule AUD-01.8): what is still held is written,
 //! then `capture.end`, the mark goes away, and what follows by its kind:
-//! a dictation's text is typed, a meeting's transcript becomes a turn.
+//! a dictation's text is finished (`dictation.rs`), a meeting's transcript
+//! becomes a turn. A dictation or a spoken message that heard nothing
+//! says why (rule DIC-10).
 
-use super::{untyped, watch, Capture, Handed, State};
-use super::{DRAIN_WAIT_MS, FOCUS_WAIT_MS, TYPING_WAIT_MS};
+use super::dictation::Finish;
+use super::DRAIN_WAIT_MS;
+use super::{watch, Capture, State};
+
+/// A dictation's countdown runs in its last this many milliseconds.
+const COUNTDOWN_MS: u64 = 30_000;
+/// A dictation or a spoken message whose microphone sent nothing in this
+/// long from its start fails (rule AUD-01.5).
+const READY_WAIT_MS: u64 = 2_000;
 use crate::machine::Session;
 use crate::Output;
 use harness_core::capture::*;
 use harness_core::senses::errors;
 use harness_core::*;
-use harness_senses::dictate::Style;
-use harness_senses::{Inserted, SenseError};
 
 impl Capture {
     /// The payload of `capture.end`, with what is held flushed.
@@ -48,6 +55,20 @@ impl Capture {
             mic_modes: std::mem::take(&mut self.mic_modes),
             mic_modes_more: self.mic_modes_more,
             languages: self.assembler.languages(),
+            ready_ms: None,
+            empty: None,
+            evidence: None,
+        }
+    }
+
+    /// Why a dictation or a spoken message that ended well heard nothing
+    /// (rule DIC-10.2): the microphone gave nothing for as long as it
+    /// listened, or nobody spoke.
+    fn empty_reason(&self, end: &CaptureEnd) -> EmptyReason {
+        let listened = end.duration_ms.saturating_sub(self.ready_ms.unwrap_or(0));
+        match end.lost_ms {
+            Some(lost) if lost > 0 && lost + 100 >= listened => EmptyReason::MicSilent,
+            _ => EmptyReason::NoSpeech,
         }
     }
 }
@@ -62,109 +83,73 @@ impl Session {
         let gaps = self.captures[i].gaps.flush();
         self.write_gaps(gaps);
         let c = &mut self.captures[i];
-        let event = c.ending(reason.clone(), error, now);
-        c.state = State::Ended(now);
+        let mut event = c.ending(reason.clone(), error, now);
         let goes_on = matches!(reason, CaptureStop::Stopped | CaptureStop::Limit);
-        let types = c.kind == CaptureKind::Dictation && goes_on;
-        let ready = c.said.is_empty() || c.focus.is_some();
+        let mut empty = None;
+        if c.speech() {
+            event.ready_ms = c.ready_ms;
+            if c.segments == 0 && goes_on {
+                empty = Some(c.empty_reason(&event));
+                event.empty = empty.clone();
+            } else if c.segments > 0 {
+                event.evidence = Some(c.evidence());
+            }
+        }
+        c.lost_ms = event.lost_ms;
+        let types = c.kind == CaptureKind::Dictation && goes_on && empty.is_none();
         let id = c.id.clone();
         let watch = c.kind == CaptureKind::ScreenWatch;
+        let evidence = event.evidence.clone().unwrap_or_else(Evidence::unknown);
         self.emit_apart(Event::CaptureEnd(event));
         if !watch {
             self.out.push(Output::Indicator {
-                capture: id,
+                capture: id.clone(),
                 key: None,
             });
         }
+        if let Some(why) = &empty {
+            let code = match why {
+                EmptyReason::MicSilent => "mic_silent",
+                _ => "no_speech",
+            };
+            self.capture_notice(id.clone(), code);
+        }
         if types {
-            if ready {
-                self.hand_over(i);
-            }
-            return;
+            self.captures[i].state = State::Finishing(Box::new(Finish::new(now, evidence)));
+            return self.target_known(i, false);
         }
         let c = self.captures.remove(i);
-        if goes_on {
+        if goes_on && empty.is_none() {
             self.finish_capture(&c.id, &c.kind, c.notes.as_deref());
         }
     }
 
-    /// Clean up a dictation's text and hand it over to be typed, or write
-    /// down why it is not.
-    pub(super) fn hand_over(&mut self, i: usize) {
+    /// In a dictation's last 30 seconds, the seconds left, once a value
+    /// (rule DIC-12.3).
+    fn countdown(&mut self, i: usize) {
         let now = self.now;
         let c = &mut self.captures[i];
-        let id = c.id.clone();
-        let (app, error, text) = match c.focus.take() {
-            Some(Ok(at)) => {
-                let text = c.text(at.style);
-                if !text.trim().is_empty() {
-                    c.state = State::Finishing(
-                        now,
-                        Handed {
-                            app: at.app.clone(),
-                            text: text.clone(),
-                            typing: false,
-                        },
-                    );
-                    self.out.push(Output::Deliver {
-                        capture: id.clone(),
-                        text,
-                        at,
-                    });
-                    return self.phase(id, super::CapturePhase::Inserting);
-                }
-                (Some(at.app), None, text)
-            }
-            Some(Err(e)) => (None, Some(e.into()), c.text(Style::Sentences)),
-            None => (None, None, String::new()),
-        };
-        self.captures.remove(i);
-        self.emit_apart(Event::CaptureDelivered(untyped(id, app, text, error)));
-    }
-
-    pub(super) fn delivered(&mut self, i: usize, result: Result<Inserted, SenseError>) {
-        let c = self.captures.remove(i);
-        let State::Finishing(_, handed) = c.state else {
+        let listened = c.awake(now).saturating_sub(c.ready_ms.unwrap_or(0));
+        let left = c.limits.max_ms.saturating_sub(listened);
+        if left == 0 || left > COUNTDOWN_MS {
             return;
-        };
-        let event = match result {
-            Ok(done) => CaptureDelivered {
-                capture: c.id,
-                app: Some(done.app),
-                method: Some(done.method),
-                chars: Some(done.chars as u64),
-                outcome: DeliveryOutcome::Ok,
-                polish: Some(Polish::Rules),
-                text: Some(handed.text),
-                error: None,
-            },
-            Err(e) => untyped(c.id, Some(handed.app), handed.text, Some(e.into())),
-        };
-        self.emit_apart(Event::CaptureDelivered(event));
+        }
+        let s = u16::try_from(left.div_ceil(1_000)).unwrap_or(u16::MAX);
+        if c.countdown != Some(s) {
+            c.countdown = Some(s);
+            let id = c.id.clone();
+            self.live(id, None, |d| d.remaining_s = Some(s));
+        }
     }
 
     /// The session takes no more input, or is put away: every capture ends
     /// here, with `error`.
     pub(crate) fn end_captures(&mut self, error: ErrorInfo) {
         while let Some(c) = self.captures.first() {
-            if c.hears() {
-                self.cut(0, CaptureStop::Failed, Some(error.clone()));
-                continue;
+            match c.hears() {
+                true => self.cut(0, CaptureStop::Failed, Some(error.clone())),
+                false => self.interrupt_finish(0, error.clone()),
             }
-            let c = self.captures.remove(0);
-            let (app, text, typing) = match c.state {
-                State::Finishing(_, handed) => (Some(handed.app), handed.text, handed.typing),
-                _ => (None, c.text(Style::Sentences), false),
-            };
-            let mut event = untyped(c.id, app, text, Some(error.clone()));
-            if event.outcome != DeliveryOutcome::Empty {
-                event.outcome = match typing {
-                    true => DeliveryOutcome::Unknown,
-                    false => DeliveryOutcome::Failed,
-                };
-                event.chars = (!typing).then_some(0);
-            }
-            self.emit_apart(Event::CaptureDelivered(event));
         }
     }
 
@@ -183,13 +168,33 @@ impl Session {
             }
             let pause_over = self.pause_over(&self.captures[i]);
             let c = &mut self.captures[i];
+            // A dictation or a spoken message counts from its first sound.
+            let started = !c.speech() || c.ready_ms.is_some();
             let quiet = c.limits.silence_ms.is_some_and(|most| {
-                !c.paused(now) && c.awake(now).saturating_sub(c.heard_at) >= most
+                started && !c.paused(now) && c.awake(now).saturating_sub(c.heard_at) >= most
             });
+            let capped = match c.speech() {
+                true => c
+                    .ready_ms
+                    .is_some_and(|r| c.awake(now).saturating_sub(r) >= c.limits.max_ms),
+                false => watch::over(c, now),
+            };
+            let mute = c.speech() && c.ready_ms.is_none() && past(c.started, READY_WAIT_MS);
             match c.state {
-                State::Listening if pause_over || quiet || watch::over(c, now) => {
+                State::Listening if mute => {
+                    let why = "The microphone did not start.";
+                    let error = ErrorInfo::new(errors::SENSES_UNAVAILABLE, why);
+                    self.cut(i, CaptureStop::Failed, Some(error));
+                }
+                State::Listening if capped && c.speech() => {
+                    let id = c.id.clone();
+                    self.drain(i, CaptureStop::Limit);
+                    self.capture_notice(id, "cap_reached");
+                }
+                State::Listening if pause_over || quiet || capped => {
                     self.drain(i, CaptureStop::Limit)
                 }
+                State::Listening if started && c.speech() => self.countdown(i),
                 State::Draining => {
                     let stopped = c.stopped.as_ref().map_or(c.started, |(_, at)| *at);
                     let listened = stopped.saturating_sub(c.started);
@@ -200,23 +205,7 @@ impl Session {
                         self.cut(i, CaptureStop::Failed, Some(error));
                     }
                 }
-                State::Ended(at) if past(at, FOCUS_WAIT_MS) => {
-                    c.focus = Some(Err(SenseError::new(
-                        errors::SENSES_UNAVAILABLE,
-                        "Typing did not answer.",
-                    )));
-                    self.hand_over(i);
-                }
-                State::Finishing(at, ref handed) if past(at, TYPING_WAIT_MS) => {
-                    let (code, why) = match handed.typing {
-                        true => (
-                            errors::TYPING_UNFINISHED,
-                            "Typing did not answer. Some of the text may be there.",
-                        ),
-                        false => (errors::TYPING_FAILED, "Typing did not begin."),
-                    };
-                    self.delivered(i, Err(SenseError::new(code, why)));
-                }
+                State::Finishing(_) => self.tick_finish(i),
                 _ => {}
             }
         }

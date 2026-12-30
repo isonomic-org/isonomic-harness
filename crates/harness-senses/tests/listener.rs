@@ -244,6 +244,12 @@ impl listening::Bench for BadBench {
     fn file(&self, l: &BadListener, long: bool) -> String {
         Scripted.file(&l.good, long)
     }
+    fn speech_after_stop(&self, l: &BadListener, ms: u64) -> String {
+        Scripted.speech_after_stop(&l.good, ms)
+    }
+    fn silence(&self, l: &BadListener, ms: u64) {
+        Scripted.silence(&l.good, ms)
+    }
     fn ran(&self, l: &BadListener) -> u64 {
         Scripted.ran(&l.good)
     }

@@ -47,6 +47,20 @@ pub(super) fn check(mut spec: CaptureSpec) -> Result<(CaptureSpec, bool), HostEr
         return Err(refused("sources: not what this kind of recording hears"));
     }
     spec.sources = sources;
+    // A dictation's own options are checked by their bounds, and are for
+    // a dictation only.
+    if let Some(d) = &spec.dictation {
+        let refused_as = |code| {
+            failed(SenseError::new(
+                code,
+                "The dictation options are not valid.",
+            ))
+        };
+        if spec.kind != CaptureKind::Dictation {
+            return Err(refused_as(errors::CAPTURE_OPTIONS));
+        }
+        d.validate().map_err(refused_as)?;
+    }
     if let Some(tag) = &spec.language {
         let tag = language_tag(tag).ok_or_else(|| refused("language: not a language tag"))?;
         spec.language = Some(tag);
@@ -104,6 +118,7 @@ mod tests {
             language: None,
             vocabulary: Vec::new(),
             title: None,
+            dictation: None,
         }
     }
 

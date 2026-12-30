@@ -18,32 +18,32 @@ use harness_core::*;
 use harness_loop::{
     CaptureInfo, CaptureInput, CapturePhase, CaptureSpec, Input as LoopInput, Output,
 };
-use harness_policy::capture::{judge, longest, CaptureRequest};
+use harness_policy::capture::{default_ms, judge, longest, CaptureRequest};
 use harness_senses::capture::{indicator_key, Indicator, IndicatorKey};
+use harness_senses::dictation::sink::{Focus, SinkResult, TextSink};
 use harness_senses::listener::partials_allowed;
-use harness_senses::{Focus, Hearing, HearingHold, Listener, SenseError, SenseResult};
-use harness_senses::{SensesKit, TextSink};
+use harness_senses::{Hearing, HearingHold, Listener, SenseError, SenseResult, SensesKit};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex};
 
 mod check;
 mod control;
+mod dictation;
 mod grants;
 mod listening;
 mod marks;
 mod orphans;
 mod start;
+mod typing;
 mod watch;
 
 pub use control::StopInput;
+pub use dictation::{DictationEntry, DictationFilter};
 pub(crate) use grants::{granted, revokes};
 use listening::{listening, Reply};
 pub(crate) use orphans::sealed;
 pub(crate) use watch::Gate;
-
-/// How long a start waits to learn what has the keyboard.
-const FOCUS_AT_START_MS: u64 = 2_000;
 
 /// The senses kit's parts, and whether a capture has the listener.
 pub(crate) struct Senses {
@@ -57,6 +57,8 @@ pub(crate) struct Senses {
     marks: Arc<marks::Marks>,
     /// How often each scope a capture needs was revoked when it started.
     counted: Mutex<BTreeMap<(SessionId, CaptureId), grants::Counted>>,
+    /// Where each dictation's text is aimed, until it is delivered.
+    aims: Mutex<BTreeMap<(SessionId, CaptureId), typing::Aim>>,
 }
 
 impl Senses {
@@ -72,6 +74,7 @@ impl Senses {
             hearing: kit.hearing().clone(),
             orphans: Mutex::default(),
             counted: Mutex::default(),
+            aims: Mutex::default(),
             marks: Arc::default(),
         }))
     }
@@ -103,6 +106,11 @@ fn off() -> SenseError {
     unavailable("Recording is not available.")
 }
 
+fn typing_off() -> harness_senses::dictation::sink::SinkError {
+    let why = "Typing into other apps is not available.";
+    harness_senses::dictation::sink::SinkError::new(errors::SENSES_UNAVAILABLE, why)
+}
+
 fn unavailable(message: &str) -> SenseError {
     SenseError::new(errors::SENSES_UNAVAILABLE, message)
 }
@@ -120,22 +128,19 @@ fn unknown() -> HostError {
 }
 
 impl Inner {
-    /// A dictation starts only where it could type, and never while a
-    /// password field has the keyboard: what is said then may be the
-    /// password.
-    async fn can_type(&self, senses: &Senses) -> SenseResult<()> {
-        let sink = senses.sink.as_ref();
-        let sink = sink.ok_or_else(|| unavailable("Typing into other apps is not available."))?;
-        let sink = sink.clone();
-        let asked = CatchUnwind(Box::pin(async move { sink.focus().await }));
-        let at = self.within(FOCUS_AT_START_MS, asked).await;
-        let at = at.ok_or_else(|| unavailable("Typing did not answer."))?;
-        match at.map_err(|_| unavailable("Typing failed."))?? {
-            Focus { secure: true, .. } => Err(SenseError::new(
+    /// Where a dictation's text would go at its start. It never starts
+    /// while a password field has the keyboard: what is said then may be
+    /// the password. With no sink it starts, and its text is kept.
+    async fn focus_at_start(&self, senses: &Senses) -> SenseResult<SinkResult<Focus>> {
+        let Some(sink) = senses.sink.clone() else {
+            return Ok(Err(typing_off()));
+        };
+        match typing::read_focus(self, sink).await {
+            Ok(Focus { secure: true, .. }) => Err(SenseError::new(
                 errors::TYPING_SECURE_FIELD,
                 "This is a password field.",
             )),
-            _ => Ok(()),
+            read => Ok(read),
         }
     }
 
@@ -167,6 +172,7 @@ impl Inner {
             allowed: &settings.kinds,
             kind: &spec.kind,
             sources: &spec.sources,
+            delivers: grants::delivers(&spec.kind, settings),
         };
         let target = Target::Capture {
             kind: spec.kind.clone(),
@@ -188,10 +194,15 @@ impl Inner {
             let why = "Another recording is running.";
             failed(SenseError::new(errors::CAPTURE_BUSY, why))
         })?;
-        if spec.kind == CaptureKind::Dictation {
-            self.can_type(senses).await.map_err(failed)?;
-        }
-        let max_ms = longest(&spec.kind).min(settings.max_ms.unwrap_or(u64::MAX));
+        let at_start = match spec.kind == CaptureKind::Dictation {
+            true => Some(self.focus_at_start(senses).await.map_err(failed)?),
+            false => None,
+        };
+        let styles = spec.dictation.as_ref().map(|d| d.styles.clone());
+        let terms: Vec<String> = spec.vocabulary.iter().map(|t| t.written.clone()).collect();
+        let aim = typing::Aim::new(styles.unwrap_or_default(), terms.clone());
+        let kind = spec.kind.clone();
+        let max_ms = longest(&spec.kind).min(settings.max_ms.unwrap_or(default_ms(&spec.kind)));
         let partials = {
             let model = &slot.cfg.preset.model.id;
             let caps = self.deps.model.caps(model);
@@ -229,6 +240,12 @@ impl Inner {
         let (id, seq) = started.ok_or(HostError::SessionFailed)?;
         listen.capture = id.clone();
         lock(&senses.counted).insert((slot.id.clone(), id.clone()), counted);
+        dictation::keep_terms(slot, &kind, &id, terms);
+        if let Some(read) = at_start {
+            lock(&senses.aims).insert((slot.id.clone(), id.clone()), aim);
+            let aimed = self.aimed(slot, &id, read);
+            self.feed(slot, LoopInput::Capture(aimed));
+        }
         // Nothing listens unseen: a mark that cannot be shown ends it.
         let ticket = senses.marks.ticket();
         ticket.turn().await;
@@ -297,21 +314,13 @@ impl Inner {
         let Some(senses) = self.senses.clone() else {
             return;
         };
-        let (me, slot) = (self.clone(), slot.clone());
+        // Where the text goes is where the person is now: it is read
+        // beside the stop, and neither waits for the other.
+        if focus {
+            self.aim_at_stop(slot, &capture);
+        }
+        let slot = slot.clone();
         self.deps.spawner.spawn(Box::pin(async move {
-            // Where the text goes is where the person is now: it is read
-            // beside the stop, and neither waits for the other.
-            if let (true, Some(sink)) = (focus, senses.sink.clone()) {
-                let (me, slot, capture) = (me.clone(), slot.clone(), capture.clone());
-                me.clone().deps.spawner.spawn(Box::pin(async move {
-                    let asked = CatchUnwind(Box::pin(async move { sink.focus().await }));
-                    let at = asked
-                        .await
-                        .unwrap_or_else(|_| Err(unavailable("Typing failed.")));
-                    let input = CaptureInput::Focused { capture, at };
-                    me.apply(&slot, LoopInput::Capture(input)).await;
-                }));
-            }
             // One that breaks here never ends its stream: the loop's limit
             // on draining ends the capture.
             let stop = async move { senses.listener.stop(&slot.id, &capture).await };
@@ -357,50 +366,6 @@ impl Inner {
         self.stopping.load(SeqCst) || slot.purged.load(SeqCst) || lock(&slot.meta).archived
     }
 
-    /// Type a dictation's text, and tell the loop what became of it.
-    pub(crate) fn deliver(
-        self: &Arc<Self>,
-        slot: &Arc<Slot>,
-        capture: CaptureId,
-        text: String,
-        at: Focus,
-    ) {
-        let (me, slot) = (self.clone(), slot.clone());
-        self.deps.spawner.spawn(Box::pin(async move {
-            let result = match me.senses.as_ref().and_then(|s| s.sink.clone()) {
-                None => Err(unavailable("Typing into other apps is not available.")),
-                Some(_)
-                    if !me
-                        .capture_of(&slot, &capture)
-                        .is_some_and(|c| me.may_go_on(&slot, &c)) =>
-                {
-                    let why = "A permission of the app was withdrawn.";
-                    Err(SenseError::new(errors::CAPTURE_NOT_GRANTED, why))
-                }
-                Some(sink) => {
-                    // The last word before anything is typed: the person
-                    // may have thrown it away, or the session failed.
-                    let typing = CaptureInput::Typing {
-                        capture: capture.clone(),
-                    };
-                    let outs = me.feed(&slot, LoopInput::Capture(typing));
-                    if refused(&outs) || slot.failed.load(SeqCst) {
-                        return;
-                    }
-                    let id = slot.id.clone();
-                    let typed = async move { sink.insert(&id, &text, &at).await };
-                    let typed = CatchUnwind(Box::pin(typed)).await;
-                    typed.unwrap_or_else(|_| {
-                        let why = "Typing broke off. Some of the text may be there.";
-                        Err(SenseError::new(errors::TYPING_UNFINISHED, why))
-                    })
-                }
-            };
-            let input = CaptureInput::Delivered { capture, result };
-            me.apply(&slot, LoopInput::Capture(input)).await;
-        }));
-    }
-
     /// The permissions of the session's listening captures still stand, or
     /// the capture ends; then the longest times.
     pub(crate) fn tick_captures(self: &Arc<Self>, slot: &Arc<Slot>) {
@@ -420,7 +385,7 @@ impl Inner {
         slot.last_progress.store(last, SeqCst);
     }
 
-    fn capture_of(&self, slot: &Slot, id: &CaptureId) -> Option<CaptureInfo> {
+    pub(super) fn capture_of(&self, slot: &Slot, id: &CaptureId) -> Option<CaptureInfo> {
         let open = lock(&slot.lp).captures();
         open.into_iter().find(|c| &c.capture == id)
     }

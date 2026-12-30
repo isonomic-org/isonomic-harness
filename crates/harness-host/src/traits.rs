@@ -39,6 +39,12 @@ pub struct ModelCaps {
     /// It takes pictures. False for every model that does not say
     /// otherwise.
     pub vision: bool,
+    /// Measured reading rate, in thousandths of a token a second; `None`:
+    /// not measured. With `write_mtps` it says whether a dictation's
+    /// clean-up is quick enough for `polish = "auto"`.
+    pub read_mtps: Option<u32>,
+    /// Measured writing rate, in thousandths of a token a second.
+    pub write_mtps: Option<u32>,
 }
 
 /// The models.

@@ -75,6 +75,8 @@
     {"fixture": "senses-screen", "digest": "a795d38e62879448", "release": "0.1.0", "reason": "computer: the blocked key and the latched click share a reply with the call before them, and the texts are shorter, so the file stays under 20,480 bytes"},
     {"fixture": "senses-glance", "digest": "887f44d57c46bb32", "release": "0.1.0", "reason": "screen: new: the screen in the context on ask, the same screen in two lines, a skipped and a failed glance, a screen watch (schema revision 13)"},
     {"fixture": "senses-glance", "digest": "bfa7d0122581a458", "release": "0.1.0", "reason": "screen: the App: line quotes the app's name, and the part's text is defused as framed outside content is"},
-    {"fixture": "senses-meeting", "digest": "0ea9e3525731d362", "release": "0.1.0", "reason": "audio: new: a meeting of the microphone and a call app's sound with a lost and a paused gap, stopped with notes, and its capture turn (schema revision 14)"}
+    {"fixture": "senses-meeting", "digest": "0ea9e3525731d362", "release": "0.1.0", "reason": "audio: new: a meeting of the microphone and a call app's sound with a lost and a paused gap, stopped with notes, and its capture turn (schema revision 14)"},
+    {"fixture": "senses-dictation", "digest": "4eb1789ea77e0674", "release": "0.1.0", "reason": "dictation: new: a dictation cleaned up by the rules and typed into a text area whose cursor could not be read, and one whose text the person removed (schema revision 15)"},
+    {"fixture": "senses-dictation-polish", "digest": "3447943654edfdc0", "release": "0.1.0", "reason": "dictation: new: a replacement masked from the clean-up model and put back, and a clean-up reply too long so the rules' text is typed, each in a fresh clean-up turn (schema revision 15)"}
   ]
 }

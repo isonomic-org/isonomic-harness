@@ -53,7 +53,14 @@ pub(crate) fn count(
         let n = revokes(inner, slot, &scope, id);
         (scope, id, n)
     };
-    needs(kind, sources).map(count).collect()
+    let delivers = delivers(kind, &slot.cfg.preset.capture);
+    needs(sources, delivers).map(count).collect()
+}
+
+/// Whether a capture of `kind` types its text, by the preset: then it
+/// needs the typing grant.
+pub(crate) fn delivers(kind: &CaptureKind, settings: &harness_preset::CaptureSettings) -> bool {
+    *kind == CaptureKind::Dictation && settings.deliver == harness_preset::Delivery::Insert
 }
 
 fn scope_of(kind: &ScopeKind, id: &str) -> access::Scope {
@@ -81,9 +88,11 @@ impl Inner {
             at.map(|(_, _, n)| *n)
         };
         screen
-            && needs(&c.kind, &c.sources).all(|(kind, id)| match since(&kind, id) {
-                Some(n) => stands(self, slot, &kind, id, n),
-                None => granted(self, slot, &kind, id),
+            && needs(&c.sources, delivers(&c.kind, &slot.cfg.preset.capture)).all(|(kind, id)| {
+                match since(&kind, id) {
+                    Some(n) => stands(self, slot, &kind, id, n),
+                    None => granted(self, slot, &kind, id),
+                }
             })
     }
 
@@ -94,5 +103,6 @@ impl Inner {
             *s == slot.id && !open.iter().any(|o| o.capture == *c)
         };
         lock(&senses.counted).retain(|key, _| !gone(key));
+        lock(&senses.aims).retain(|key, _| !gone(key));
     }
 }

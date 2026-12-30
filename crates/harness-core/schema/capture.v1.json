@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isonomic.com/schema/session-event/capture.v1.json",
   "title": "Isonomic session event, schema v1: capture events",
-  "description": "The payloads of the capture events (revision 3; capture.gap and the fields marked so, revision 14): what a person recorded, as text. They carry no turn and no step, and are never model history.",
+  "description": "The payloads of the capture events (revision 3; capture.gap and the fields marked so, revision 14 or 15; capture.delivered is in capture-dictation.v1.json): what a person recorded, as text. They carry no turn and no step, and are never model history.",
   "$defs": {
     "capture_source": { "enum": ["mic", "system", "screen"] },
     "gap_reason": { "enum": ["lost", "paused", "slept", "silent", "rebuilt"] },
@@ -40,7 +40,7 @@
         "source": { "$ref": "#/$defs/capture_source" },
         "start_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
         "end_ms": { "$ref": "session-event.v1.json#/$defs/uint" },
-        "text": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "description": "Empty only in a dictation the person removed (revision 15)." },
         "said": { "type": "string", "description": "What the recogniser first wrote, where text differs." },
         "language": { "type": "string" },
         "forced": { "const": true, "description": "Cut at the longest a segment may be; goes on in the next. Revision 14." },
@@ -96,26 +96,10 @@
         "languages": {
           "type": "array", "maxItems": 5, "description": "Revision 14.",
           "items": { "type": "object", "required": ["language", "percent"], "properties": { "language": { "type": "string" }, "percent": { "type": "integer", "minimum": 0, "maximum": 100 } } }
-        }
-      }
-    },
-    "capture.delivered": {
-      "type": "object",
-      "required": ["type", "capture", "outcome"],
-      "properties": {
-        "type": { "const": "capture.delivered" },
-        "capture": { "$ref": "session-event.v1.json#/$defs/id" },
-        "app": {
-          "type": "object",
-          "required": ["id", "name"],
-          "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
         },
-        "method": { "enum": ["element", "paste", "keys"] },
-        "chars": { "$ref": "session-event.v1.json#/$defs/uint" },
-        "outcome": { "enum": ["ok", "empty", "refused", "failed", "unknown"] },
-        "polish": { "enum": ["rules", "model", "rules_fallback"] },
-        "text": { "type": "string" },
-        "error": { "$ref": "events-turn.v1.json#/$defs/error" }
+        "ready_ms": { "$ref": "session-event.v1.json#/$defs/uint", "description": "Start to the microphone's first frame. Revision 15." },
+        "empty": { "$ref": "capture-dictation.v1.json#/$defs/empty_reason", "description": "Revision 15." },
+        "evidence": { "$ref": "capture-dictation.v1.json#/$defs/evidence", "description": "Revision 15." }
       }
     }
   }

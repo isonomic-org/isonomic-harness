@@ -136,6 +136,11 @@ pub struct CaptureFile {
     pub echo_cancel: Option<String>,
     pub vad_start: Option<i64>,
     pub vad_end: Option<i64>,
+    pub target: Option<String>,
+    pub deliver: Option<String>,
+    pub spoken: Option<String>,
+    pub polish: Option<String>,
+    pub redeliver_ms: Option<i64>,
 }
 
 /// `[display]`.
