@@ -93,7 +93,7 @@ pub struct Exported {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SendOptions {
-    /// Skills the person attached, at most 2.
+    /// Skill names in selection order. Repeats count once, up to two distinct names.
     pub skills: Vec<String>,
 }
 

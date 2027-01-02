@@ -7,10 +7,11 @@
 //! is data: nothing here reads a skill's text into policy, grants, limits
 //! or the preset's tools.
 
-use crate::host::Inner;
+use crate::host::{Inner, Slot};
+use crate::HostError;
 use harness_core::offer::offer;
 use harness_core::skills::SKILL_SAVE;
-use harness_core::{AppId, SessionClass, SessionId};
+use harness_core::{AppId, Block, SessionClass, SessionId, ToolSpec};
 use harness_preset::Preset;
 use harness_skills::catalog::Selection;
 
@@ -31,6 +32,68 @@ pub(crate) fn saves(preset: &Preset) -> bool {
 }
 
 impl Inner {
+    fn skill_kits(
+        &self,
+        app: &AppId,
+        session: &SessionId,
+        class: &SessionClass,
+        tools: &[ToolSpec],
+    ) -> (Vec<String>, Vec<String>) {
+        // The kits the session offers a tool of, and those tools.
+        let (mut kits, mut named): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+        for t in &self.engine_tools(app, session, class) {
+            let name = t.spec().name;
+            let offered = tools.iter().any(|s| s.name == name);
+            if let Some(k) = t.kit().filter(|_| offered) {
+                named.push(name);
+                if !kits.iter().any(|have| have == k.kit) {
+                    kits.push(k.kit.to_owned());
+                }
+            }
+        }
+        (kits, named)
+    }
+
+    /// Validate the complete selection without writing anything. Use
+    /// today's admission rules even when the model has no skill catalog.
+    pub(crate) async fn message_skills(
+        &self,
+        slot: &Slot,
+        selected: &[String],
+    ) -> Result<Vec<Block>, HostError> {
+        let mut names = Vec::new();
+        for name in selected {
+            if !harness_core::skills::name_problems(name).is_empty() {
+                return Err(HostError::InvalidInput("Invalid skill name.".into()));
+            }
+            if !names.contains(name) {
+                if names.len() == 2 {
+                    return Err(HostError::InvalidInput("Choose at most two skills.".into()));
+                }
+                names.push(name.clone());
+            }
+        }
+        let unavailable = || HostError::InvalidInput("A selected skill is unavailable.".into());
+        let cfg = &slot.cfg;
+        let sources = sources(&cfg.preset);
+        if sources.is_empty() {
+            return Err(unavailable());
+        }
+        let kit = self.skills().ok_or_else(unavailable)?;
+        let current = self.current_offer(slot);
+        let (kits, _) = self.skill_kits(&slot.app, &slot.id, &cfg.preset.class, &current.offered);
+        let budget = offer(cfg.profile.as_ref(), &cfg.preset.model.id, cfg.calls_tools);
+        let selection = Selection {
+            sources,
+            kits: &kits,
+            entries: budget.skill_entries,
+            bytes: budget.skill_bytes,
+        };
+        kit.message(&slot.app, &slot.id, &selection, &names, slot.result_cap)
+            .await
+            .ok_or_else(unavailable)
+    }
+
     /// `cfg` with the session's skills, when the host has a skill store
     /// and the capability table gives the session's profile and model a
     /// skill budget. A preset that offers skills brings the catalog as the
@@ -55,18 +118,7 @@ impl Inner {
         if sources.is_empty() && !save {
             return cfg;
         }
-        // The kits the session offers a tool of, and those tools.
-        let (mut kits, mut named): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-        for t in &self.engine_tools(app, session, &cfg.preset.class) {
-            let name = t.spec().name;
-            let offered = cfg.tools.iter().any(|s| s.name == name);
-            if let Some(k) = t.kit().filter(|_| offered) {
-                named.push(name);
-                if !kits.iter().any(|have| have == k.kit) {
-                    kits.push(k.kit.to_owned());
-                }
-            }
-        }
+        let (kits, mut named) = self.skill_kits(app, session, &cfg.preset.class, &cfg.tools);
         let selection = Selection {
             sources: &sources,
             kits: &kits,

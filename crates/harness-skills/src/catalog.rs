@@ -144,7 +144,7 @@ pub struct Selection<'a> {
 }
 
 impl Selection<'_> {
-    fn admits(&self, skill: &Skill) -> bool {
+    pub(crate) fn admits(&self, skill: &Skill) -> bool {
         // An entry that is a root's name is the root and never a skill.
         let named = |s: &String| match Root::parse(s) {
             Some(root) => root == skill.at.root,

@@ -480,3 +480,5 @@ fn a_session_is_made_on_a_preset_read_before_its_app_was_purged() {
     let s = m.block_on(late).unwrap();
     assert!(m.block_on(m.host.open_session(&a, &s)).is_ok());
 }
+
+mod message_skills;
