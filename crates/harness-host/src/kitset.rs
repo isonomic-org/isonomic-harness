@@ -115,7 +115,7 @@ impl Inner {
         }
         if let Some(recall) = self.recall() {
             tools.extend(crate::memory_tools::tools(recall, &self.deps.scopes));
-            tools.extend(crate::past::tools(&self.deps.store, recall));
+            tools.extend(crate::past::tools(&self.deps, recall));
         }
         tools
     }

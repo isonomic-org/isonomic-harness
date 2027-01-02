@@ -7,8 +7,9 @@
 //! shell), never an argument. A store without an index answers nothing
 //! (its `search` default), so nothing is found until it has one.
 
-use crate::host::Host;
+use crate::host::{Deps, Host};
 use crate::recall::Recall;
+use crate::traits::Spawner;
 use crate::types::*;
 use crate::types_memory::SessionFound;
 use harness_core::future::BoxFuture;
@@ -19,6 +20,7 @@ use harness_log::SessionStore;
 use harness_toolkit::sessions::{query_words, sessions_kit, PastSessions};
 use harness_tools::Tool;
 use std::sync::Arc;
+use std::task::Poll;
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 
@@ -26,6 +28,8 @@ type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
 const PAGE: u32 = 20;
 /// The most rows of a page.
 const PAGE_MAX: u32 = 100;
+/// Time allowed for one session index lookup (MEM-17).
+const SEARCH_MS: u64 = 10_000;
 
 /// The page size `limit` asks for: 0 gives 20; 1 to 100 as given.
 pub(crate) fn page_size(limit: u32) -> Result<u32, HostError> {
@@ -41,6 +45,8 @@ pub(crate) fn page_size(limit: u32) -> Result<u32, HostError> {
 /// The app's stored conversations, for `session_search`.
 struct HostPast {
     store: Arc<dyn SessionStore>,
+    clock: Arc<dyn Clock>,
+    spawner: Arc<dyn Spawner>,
     recall: Arc<Recall>,
 }
 
@@ -50,10 +56,26 @@ impl PastSessions for HostPast {
         query: &'a SessionQuery,
     ) -> BoxFuture<'a, Result<SessionHits, &'static str>> {
         Box::pin(async move {
-            self.store
-                .search(query)
-                .await
-                .map_err(|_| codes::UNAVAILABLE)
+            // Both futures belong to this call. A stop or shorter tool
+            // deadline drops both, leaving no task to forward a late hit.
+            let started = self.clock.now_ms();
+            let expired = || self.clock.now_ms().saturating_sub(started) >= SEARCH_MS;
+            let mut timer = self.spawner.sleep(SEARCH_MS);
+            let mut answer = self.store.search(query);
+            std::future::poll_fn(|cx| {
+                // The deadline wins a tie, including a slow poll that
+                // started before the cutoff but returned after it.
+                if expired() || timer.as_mut().poll(cx).is_ready() {
+                    return Poll::Ready(Err(codes::SLOW));
+                }
+                let result = answer.as_mut().poll(cx);
+                if expired() {
+                    Poll::Ready(Err(codes::SLOW))
+                } else {
+                    result.map_err(|_| codes::UNAVAILABLE)
+                }
+            })
+            .await
         })
     }
 
@@ -79,10 +101,12 @@ impl PastSessions for HostPast {
     }
 }
 
-/// `session_search` over `store`, for a host with the memory kit.
-pub(crate) fn tools(store: &Arc<dyn SessionStore>, recall: &Arc<Recall>) -> Vec<Arc<dyn Tool>> {
+/// `session_search` over the host's store, for a host with the memory kit.
+pub(crate) fn tools(deps: &Deps, recall: &Arc<Recall>) -> Vec<Arc<dyn Tool>> {
     sessions_kit(Arc::new(HostPast {
-        store: store.clone(),
+        store: deps.store.clone(),
+        clock: deps.clock.clone(),
+        spawner: deps.spawner.clone(),
         recall: recall.clone(),
     }))
 }
@@ -150,3 +174,6 @@ mod tests {
         assert!(matches!(page_size(101), Err(HostError::InvalidInput(_))));
     }
 }
+
+#[cfg(test)]
+mod deadline_tests;
