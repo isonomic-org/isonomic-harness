@@ -12,7 +12,7 @@ use crate::host::{Host, Inner, Slot};
 use crate::types::*;
 use crate::user_actions::Target;
 use harness_core::future::BoxFuture;
-use harness_core::notes::{shown_label, FolderNotes};
+use harness_core::notes::FolderNotes;
 use harness_core::*;
 use harness_toolkit::files::notes::{self as n, MemoryTrust, NotesRules, NotesTrust};
 use std::collections::{BTreeMap, BTreeSet};
@@ -177,9 +177,11 @@ impl Inner {
 }
 
 fn more_line(folder: &str) -> String {
+    // The log holds the notice itself across restarts. A display heading
+    // folds double quotes to apostrophes, so use reversible quoting here.
     format!(
-        "(more notes exist deeper in \"{}\"; read them with read_file)",
-        shown_label(folder)
+        "(more notes exist deeper in {}; read them with read_file)",
+        serde_json::Value::from(folder)
     )
 }
 

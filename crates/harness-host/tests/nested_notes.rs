@@ -45,7 +45,7 @@ struct Rig {
 
 fn start(builder: MemoryHostBuilder, fs: &Arc<MemoryFs>) -> (MemoryHost, Caller) {
     let m = builder.kit(FilesKit::new(fs.clone())).build();
-    for label in ["Design", "Code"] {
+    for label in ["Design", "Code", "Project\"A", "Project'A"] {
         m.grants.issue(Standing {
             app: AppId::from("chat"),
             effect: Effect::ReadsPrivateData,
@@ -64,7 +64,7 @@ fn start(builder: MemoryHostBuilder, fs: &Arc<MemoryFs>) -> (MemoryHost, Caller)
 impl Rig {
     fn new(profile: Option<Profile>) -> Self {
         let fs = Arc::new(MemoryFs::new());
-        for folder in ["Design", "Code"] {
+        for folder in ["Design", "Code", "Project\"A", "Project'A"] {
             fs.link("chat", folder, folder, false);
         }
         let (m, app) = start(MemoryHost::builder().profile(profile), &fs);
@@ -121,7 +121,7 @@ impl Rig {
     }
     fn read(&self, folder: &str, dir: &str) {
         self.fs.put(folder, &format!("{dir}/plan.md"), "Plan.");
-        let arg = format!(r#"{{"path":"{folder}/{dir}/plan.md"}}"#);
+        let arg = serde_json::json!({"path": format!("{folder}/{dir}/plan.md")}).to_string();
         self.m.model.calls(&[("read_file", &arg)]);
         let from = self.log().len();
         self.turn();
@@ -252,6 +252,25 @@ fn nested_limits_survive_summary_and_reopening() {
         assert_eq!(r.dirs("Design"), ["api/v2"]);
         r.parity();
     }
+}
+
+#[test]
+fn a_double_quote_and_an_apostrophe_retain_distinct_notices() {
+    let r = Rig::new(Some(Profile::Standard));
+    for folder in ["Project\"A", "Project'A"] {
+        for dir in ["a", "b", "c"] {
+            r.notes(folder, dir, "Folder note.");
+            r.read(folder, dir);
+        }
+        r.turn();
+        assert_eq!(r.dirs(folder), ["a", "b"]);
+    }
+    let r = r.restart();
+    r.turn();
+    assert_eq!(r.lines("(more notes exist deeper in "), 2);
+    assert_eq!(r.notices("Project\\\"A"), 1);
+    assert_eq!(r.notices("Project'A"), 1);
+    r.parity();
 }
 
 #[test]
