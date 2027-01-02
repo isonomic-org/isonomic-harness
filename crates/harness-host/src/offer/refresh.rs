@@ -75,6 +75,18 @@ impl Inner {
     /// Make the slot's offer again over its kits and the client tools its
     /// registry holds, place its registry's tools, and tell the loop.
     pub(crate) async fn reoffer(self: &Arc<Self>, slot: &Arc<Slot>) {
+        let o = self.current_offer(slot);
+        self.place_offer(slot, &o);
+        let input = LoopInput::Offer {
+            tools: o.offered,
+            findable: o.findable,
+            left_out_line: o.left_out_line,
+        };
+        self.apply(slot, input).await;
+    }
+
+    /// Today's offer, without changing the session or its registry.
+    pub(crate) fn current_offer(&self, slot: &Slot) -> SessionOffer {
         let cfg = &slot.cfg;
         let ids = (&slot.app, &slot.id);
         let clients: Vec<ToolSpec> = {
@@ -89,15 +101,7 @@ impl Inner {
         // preset's.
         let model = lock(&slot.meta).model.clone();
         let picked = (cfg.profile.as_ref(), model.as_deref());
-        let o = self.session_offer(&cfg.preset, ids, picked, &clients);
-        self.place_offer(slot, &o);
-        let found = o.findable.clone();
-        let input = LoopInput::Offer {
-            tools: o.offered,
-            findable: found,
-            left_out_line: o.left_out_line,
-        };
-        self.apply(slot, input).await;
+        self.session_offer(&cfg.preset, ids, picked, &clients)
     }
 
     /// Put the offer's engine tools in the slot's registry, its client

@@ -22,6 +22,19 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    /// What a user event brought into the model's history.
+    pub(crate) fn from_block(block: &Block) -> Option<Self> {
+        let Block::Skill(s) = block else {
+            return None;
+        };
+        Some(Self {
+            skill: s.name.clone(),
+            file: String::new(),
+            part: s.part,
+            hash: s.hash.clone(),
+        })
+    }
+
     /// What a `skill_view` result's meta says it showed.
     pub fn from_meta(meta: &Value) -> Option<Self> {
         let s = |k: &str| meta.get(k).and_then(Value::as_str).map(str::to_owned);
@@ -39,7 +52,7 @@ impl Loaded {
 }
 
 /// What the log shows as loaded since its last `compacted` event: ok
-/// `skill_view` results, by their meta.
+/// `skill_view` results and skills attached to user messages.
 pub fn from_log(events: &[SessionEvent]) -> BTreeSet<Loaded> {
     let from = events
         .iter()
@@ -49,6 +62,7 @@ pub fn from_log(events: &[SessionEvent]) -> BTreeSet<Loaded> {
     let mut out = BTreeSet::new();
     for e in &events[from..] {
         match &e.event {
+            Event::User(user) => out.extend(user.content.iter().filter_map(Loaded::from_block)),
             Event::ToolCall(c) => {
                 calls.insert(c.call.clone(), c.tool.clone());
             }

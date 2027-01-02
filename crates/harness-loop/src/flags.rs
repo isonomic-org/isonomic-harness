@@ -16,6 +16,13 @@ pub(crate) fn from_event(flags: &mut Flags, event: &Event) {
             flags.untrusted = true;
         }
     }
+    // Personal skills are outside content on both first use and replay.
+    if let Event::User(u) = event {
+        flags.untrusted |= u
+            .content
+            .iter()
+            .any(|b| matches!(b, harness_core::Block::Skill(s) if s.root == "personal"));
+    }
     // Instruction files placed: private, and from outside unless the
     // person marked them as their own (MEM-27.3).
     if let Event::System(s) = event {

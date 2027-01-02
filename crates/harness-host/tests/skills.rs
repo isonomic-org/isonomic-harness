@@ -434,3 +434,6 @@ fn a_fork_loads_what_its_parent_could_and_a_switched_off_skill_is_gone() {
     let off = b.call(&s, "skill_view", "{\"name\":\"tidy-files\"}");
     assert_eq!(code(&off), Some("skills.not_found"));
 }
+
+#[path = "skills/messages.rs"]
+mod messages;

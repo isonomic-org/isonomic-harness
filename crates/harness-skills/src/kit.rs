@@ -48,6 +48,17 @@ impl Kit for SkillsKit {
         self.kit.loaded(session, log);
     }
 
+    /// Mark a first page as loaded when the loop claims its message.
+    fn heard(&self, session: &SessionId, content: &[Block]) {
+        for loaded in content.iter().filter_map(crate::loaded::Loaded::from_block) {
+            self.kit
+                .shown()
+                .entry(session.clone())
+                .or_default()
+                .insert(loaded);
+        }
+    }
+
     /// What was loaded before the compaction is shown whole again.
     fn compacted(&self, session: &SessionId) {
         self.kit.compacted(session);

@@ -10,17 +10,17 @@ The choices made here are in `docs/kits-deviations-skills.md`.
 **A skill is data, never authority.** Nothing a skill carries changes a
 verdict, a grant, a budget, a preset or an offered tool. `allowed-tools` is
 read as text and used for nothing. The tools that read skills have no
-effect and no scope, and a skill's text reaches the model only as a system
-prompt section and as tool results. The one tool that writes, `skill_save`,
-always asks the person and saves a skill that is off.
+effect and no scope, and skill text reaches the model through the catalog,
+tool results or an explicit selection on a message. The one tool that
+writes, `skill_save`, always asks the person and saves a skill that is off.
 
 One thing follows from where a skill comes from, never from what it says.
-A personal skill was written or imported from outside Isonomic, so a tool
-result that carries its text (a `skill_view` of it, a refusal that quotes
-it, or a `skill_search` that returns its summary) sets the session's
-untrusted flag, as the result of a tool that ingests untrusted content
-does. The result's `meta` names the root (`root`, or `roots` for a
-search), and the loop reads it there, live and from the log. This can only
+A personal skill was written or imported from outside Isonomic. A
+skill attached to a message or a tool result carrying personal skill text
+sets the session's untrusted flag. This includes a refusal that quotes
+the skill or a `skill_search` result that returns its summary. The loop
+reads the root from the skill block or the result's `meta` (`root`, or
+`roots` for a search), live and from the log. This can only
 add an approval. The catalog section itself does not set the flag.
 
 ## The header
@@ -99,6 +99,30 @@ records `skill`, `root`, `hash`, `part`, `parts`, and `version` and `file`
 when there is one. Error codes: `skills.not_found`, `skills.file`,
 `skills.no_file`, `skills.part`, `skills.invalid`, `skills.unavailable`.
 With no skill offered there is no section and neither tool.
+
+## Attaching skills to a message
+
+Use `Host::send_with(caller, session, input, SendOptions::skills(names))`
+for a deliberate selection. The host keeps the first occurrence of each
+name, in order. It rejects more than two distinct names. Typing a skill
+name in a message has no effect. The host alone constructs skill blocks.
+
+A selection can include a skill outside the catalog preview. The host
+checks the enabled skills for the owning app, their format, the preset's
+`[skills] use` and the kits currently offered. One unavailable selection
+rejects the entire message. No tool or permission changes as a result.
+
+The message stores part one of each selected skill after the person's
+own blocks, with its name, root, hash, part and total. The host uses the
+same paging as `skill_view`, with an 8 KiB default when the session has
+no result cap. If more parts exist but the session cannot load them, the
+first page explains why. The full message must still fit `MESSAGE_MAX`.
+
+Each stored selection counts as a load. A repeated `skill_view` at the
+same hash sees the usual repeat notice, including after restart. A new
+explicit selection always includes the full first page. Personal skill
+content counts as untrusted. Only the person's own text contributes
+searchable words or evidence for saving a memory.
 
 ## Saving a skill
 

@@ -32,8 +32,24 @@ impl Host {
     /// Send input; a turn opens when it is claimed. Content over
     /// [`MESSAGE_MAX`] as JSON is `InvalidInput`.
     pub fn send(&self, caller: &Caller, id: &SessionId, input: Input) -> Fut<'_, Accepted> {
+        self.send_with(caller, id, input, crate::SendOptions::default())
+    }
+
+    /// Send a message with up to two distinct skills explicitly selected
+    /// by the person. Text never selects a skill. The host supplies the
+    /// skill blocks only after validating the entire selection.
+    pub fn send_with(
+        &self,
+        caller: &Caller,
+        id: &SessionId,
+        mut input: Input,
+        options: crate::SendOptions,
+    ) -> Fut<'_, Accepted> {
         let (me, caller, id) = (self.0.clone(), caller.clone(), id.clone());
         Box::pin(async move {
+            if input.content.iter().any(|b| matches!(b, Block::Skill(_))) {
+                return Err(HostError::InvalidInput("Select skills by name.".into()));
+            }
             // A message with nothing in it opens no turn.
             let said = input.content.iter().any(|b| match b {
                 Block::Text { text } => !text.trim().is_empty(),
@@ -58,6 +74,11 @@ impl Host {
                         return Err(HostError::NotFound);
                     }
                 }
+            }
+            if !options.skills.is_empty() {
+                let blocks = me.message_skills(&slot, &options.skills).await?;
+                input.content.extend(blocks);
+                too_long("message", harness_log::json_len(&input.content))?;
             }
             // A component action is the person's: one shown call, an
             // action its spec lists, and a token for it, checked last. The

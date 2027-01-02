@@ -153,7 +153,7 @@ impl SkillKit {
         self.shown().retain(|id, _| !sessions.contains(id));
     }
 
-    fn shown(&self) -> std::sync::MutexGuard<'_, BTreeMap<SessionId, BTreeSet<Loaded>>> {
+    pub(crate) fn shown(&self) -> std::sync::MutexGuard<'_, BTreeMap<SessionId, BTreeSet<Loaded>>> {
         self.loaded.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -221,6 +221,56 @@ pub fn parts(text: &str, room: usize) -> Vec<&str> {
 
 fn fail(code: &str, message: &str, cap: usize) -> ToolDone {
     ToolDone::error(code, &clip(message, cap))
+}
+
+mod message;
+
+/// The same page boundaries and headers for skill_view and an explicit
+/// selection. A model without skill_view gets a reason instead of a link.
+fn page(
+    skill: &Skill,
+    file: &str,
+    body: &str,
+    files: &[String],
+    cap: usize,
+    requested: Option<&Value>,
+    can_page: bool,
+) -> Result<(String, usize, usize), String> {
+    let list = |lead: &str| clip(&format!("{lead}{}", files.join(", ")), SHOWN_FILES);
+    let mut head = format!("Skill {} ({})", skill.name, skill.at.root.as_str());
+    if !file.is_empty() {
+        head.push_str(&format!(", file {}", clip(file, SHOWN_FILE)));
+    }
+    // The list of files closes the instructions' last part.
+    let foot = match (file.is_empty(), files.is_empty()) {
+        (true, false) => format!("\n\n{}", list("Files, shown with file: ")),
+        _ => String::new(),
+    };
+    let room = cap.saturating_sub(head.len() + PART_ROOM + foot.len());
+    let chunks = parts(body, room);
+    let total = chunks.len();
+    let part = match requested {
+        None | Some(Value::Null) => 1,
+        Some(Value::Number(Number::Unsigned(n))) if (1..=total as u64).contains(n) => *n as usize,
+        Some(_) => {
+            let msg = format!(
+                "{} has {total} part(s); part is a number from 1.",
+                skill.name
+            );
+            return Err(msg);
+        }
+    };
+    let next = match part < total {
+        true if can_page => format!(" Next: part {}.", part + 1),
+        true => " More parts require skill_view, unavailable in this session.".to_owned(),
+        false => String::new(),
+    };
+    let last = if part == total { foot.as_str() } else { "" };
+    let shown = format!(
+        "{head}: part {part} of {total}.{next}\n\n{}{last}",
+        chunks[part - 1]
+    );
+    Ok((shown, part, total))
 }
 
 impl SkillTool {
@@ -293,40 +343,11 @@ impl SkillTool {
                 Err(e) => return fail(e.code, &e.message, cap),
             }
         };
-        let mut head = format!("Skill {} ({})", skill.name, skill.at.root.as_str());
-        if !file.is_empty() {
-            head.push_str(&format!(", file {}", clip(file, SHOWN_FILE)));
-        }
-        // The list of files closes the instructions' last part.
-        let foot = match (file.is_empty(), files.is_empty()) {
-            (true, false) => format!("\n\n{}", list("Files, shown with file: ")),
-            _ => String::new(),
-        };
-        let room = cap.saturating_sub(head.len() + PART_ROOM + foot.len());
-        let chunks = parts(&body, room);
-        let total = chunks.len();
-        let part = match input.get("part") {
-            None | Some(Value::Null) => 1,
-            Some(Value::Number(Number::Unsigned(n))) if (1..=total as u64).contains(n) => {
-                *n as usize
-            }
-            Some(_) => {
-                let msg = format!(
-                    "{} has {total} part(s); part is a number from 1.",
-                    skill.name
-                );
-                return fail(errors::PART, &msg, cap);
-            }
-        };
-        let next = match part < total {
-            true => format!(" Next: part {}.", part + 1),
-            false => String::new(),
-        };
-        let last = if part == total { foot.as_str() } else { "" };
-        let shown = format!(
-            "{head}: part {part} of {total}.{next}\n\n{}{last}",
-            chunks[part - 1]
-        );
+        let (shown, part, total) =
+            match page(&skill, file, &body, &files, cap, input.get("part"), true) {
+                Ok(page) => page,
+                Err(msg) => return fail(errors::PART, &msg, cap),
+            };
         let seen = Loaded {
             skill: skill.name.clone(),
             file: file.to_owned(),

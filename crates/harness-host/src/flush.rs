@@ -160,6 +160,15 @@ impl Inner {
             }
             return Ok(());
         }
+        // Only a claimed and stored message counts as a skill load.
+        // Opening a saved log or forking it never adds another use.
+        if let Some(kit) = self.skills() {
+            for e in &own {
+                if let Event::User(user) = &e.event {
+                    kit.used_in_message(&slot.app, &user.content, e.at).await;
+                }
+            }
+        }
         // What the events change (the title, the status, the meters) is
         // in the session's row before a live subscriber reads them, so a
         // list read as soon as an event arrives already shows it. A slow
