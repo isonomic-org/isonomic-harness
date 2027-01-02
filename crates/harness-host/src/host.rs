@@ -150,14 +150,15 @@ pub(crate) struct Slot {
     pub(crate) tokens: Mutex<BTreeMap<StepId, CancelToken>>,
     pub(crate) last_progress: AtomicU64,
     pub(crate) failed: AtomicBool,
-    /// The host has rebuilt this session's loop from the log after its
-    /// own work failed; it does so once.
+    /// This session's loop was rebuilt once after a host failure.
     pub(crate) resealed: AtomicBool,
     /// The session was purged: nothing more is saved or published.
     pub(crate) purged: AtomicBool,
     pub(crate) inject_panic: AtomicBool,
     pub(crate) inject_hang: AtomicBool,
     pub(crate) registry: Mutex<Registry>,
+    /// Folder notices reserved by queued sends.
+    pub(crate) note_notices: Mutex<BTreeSet<String>>,
     pub(crate) meter: Mutex<Meter>,
     /// The scope each resolved kit call touches, until it runs.
     pub(crate) scopes: Mutex<BTreeMap<CallId, harness_core::access::Scope>>,

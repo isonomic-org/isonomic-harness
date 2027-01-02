@@ -12,9 +12,10 @@ use crate::host::{Host, Inner, Slot};
 use crate::types::*;
 use crate::user_actions::Target;
 use harness_core::future::BoxFuture;
-use harness_core::notes::FolderNotes;
+use harness_core::notes::{shown_label, FolderNotes};
 use harness_core::*;
 use harness_toolkit::files::notes::{self as n, MemoryTrust, NotesRules, NotesTrust};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 type Fut<'a, T> = BoxFuture<'a, Result<T, HostError>>;
@@ -119,7 +120,7 @@ impl Inner {
     /// those the session's file tools touched since. `None` when the
     /// preset places none. The session's change tools also leave every
     /// file of these names alone (MEM-33).
-    pub(crate) async fn notes_now(&self, slot: &Slot) -> Option<Vec<FolderNotes>> {
+    pub(crate) async fn notes_now(&self, slot: &Slot) -> Option<(Vec<FolderNotes>, Vec<String>)> {
         let files = self.files()?;
         let names = &slot.cfg.preset.context.instruction_names;
         files.protect(&slot.id, names);
@@ -134,40 +135,108 @@ impl Inner {
             last.text.push('\n');
             last.text.push_str(&n::more_folders_line(more));
         }
-        let (loaded, touched) = {
+        let max = n::nested_max(self.profile().as_ref());
+        let mut notices = Vec::new();
+        if max == 0 {
+            return Some((all, notices));
+        }
+        let mut nested = {
             let lp = lock(&slot.lp);
-            let events = lp.events();
-            let loaded: Vec<(String, String)> = harness_log::notes::recorded(events)
-                .into_iter()
-                .filter(|e| !e.dir.is_empty())
-                .map(|e| e.key())
-                .collect();
-            (loaded, touched(events))
+            Nested::history(lp.events(), max)
         };
-        let fresh = n::nested_to_load(self.profile().as_ref(), &touched, &loaded);
         let half = self.notes_rules(slot, false);
-        for (folder, dir) in loaded.iter().chain(&fresh) {
+        for (folder, dir) in &nested.admitted {
+            // A deletion changes the current context but never refunds a slot.
             if let Some(found) = n::load_one(&*fs, &slot.app, folder, dir, &half, &*trust).await {
                 all.push(found);
             }
         }
-        Some(all)
+        for (folder, dir) in nested.fresh {
+            let count = nested.counts.entry(folder.clone()).or_default();
+            let line = more_line(&folder);
+            if *count >= max && nested.noticed.contains(&line) {
+                continue;
+            }
+            // The same loader decides eligibility inside and beyond the cap.
+            // A blank file, failed read or size warning is not an admission.
+            let Some(found) = n::load_one(&*fs, &slot.app, &folder, &dir, &half, &*trust)
+                .await
+                .filter(|file| file.entry.shown > 0)
+            else {
+                continue;
+            };
+            if *count < max {
+                all.push(found);
+                *count += 1;
+            } else if nested.noticed.insert(line.clone()) {
+                notices.push(line);
+            }
+        }
+        Some((all, notices))
+    }
+}
+
+fn more_line(folder: &str) -> String {
+    format!(
+        "(more notes exist deeper in \"{}\"; read them with read_file)",
+        shown_label(folder)
+    )
+}
+
+#[derive(Default)]
+struct Nested {
+    admitted: Vec<(String, String)>,
+    counts: BTreeMap<String, usize>,
+    fresh: Vec<(String, String)>,
+    noticed: BTreeSet<String>,
+}
+
+impl Nested {
+    // The loop's recorded() is the current context. Admissions and notices
+    // instead survive every summary and are rebuilt from the whole log.
+    fn history(events: &[SessionEvent], max: usize) -> Self {
+        let mut out = Self::default();
+        let mut keys = BTreeSet::new();
+        for e in events {
+            let Event::System(s) = &e.event else { continue };
+            if s.origin == SystemOrigin::Notice {
+                out.noticed.insert(s.text.clone());
+            }
+            if s.origin != SystemOrigin::Context {
+                continue;
+            }
+            for entry in s.context.iter().flat_map(|c| &c.instructions) {
+                if entry.dir.is_empty() || entry.shown == 0 {
+                    continue;
+                }
+                let count = out.counts.entry(entry.folder.clone()).or_default();
+                if *count < max && keys.insert(entry.key()) {
+                    out.admitted.push(entry.key());
+                    *count += 1;
+                }
+            }
+        }
+        out.fresh = touched(events);
+        out.fresh.retain(|pair| !keys.contains(pair));
+        out.fresh.sort_by_key(|(_, dir)| dir.matches('/').count());
+        out
     }
 }
 
 /// The (folder, directory) pairs the session's file tools touched.
 fn touched(events: &[SessionEvent]) -> Vec<(String, String)> {
-    let mut calls = std::collections::BTreeMap::new();
+    let mut calls = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for e in events {
         match &e.event {
             Event::ToolCall(c) => {
-                calls.insert(c.call.clone(), c.tool.clone());
+                calls.insert(&c.call, c.tool.as_str());
             }
             Event::ToolResult(r) => {
-                let tool = calls.get(&r.call).map(String::as_str).unwrap_or("");
+                let tool = calls.remove(&r.call).unwrap_or("");
                 for pair in n::touched(tool, &r.outcome, r.meta.as_ref()) {
-                    if !out.contains(&pair) {
+                    if seen.insert(pair.clone()) {
                         out.push(pair);
                     }
                 }

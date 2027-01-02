@@ -86,8 +86,10 @@ impl Host {
                 ..context
             };
             let memory = me.place_memory(&slot).await;
-            if let Some(notes) = me.notes_now(&slot).await {
+            let mut notices = Vec::new();
+            if let Some((notes, more)) = me.notes_now(&slot).await {
                 me.apply(&slot, LoopInput::Notes(notes)).await;
+                notices = more;
             }
             // Before the offer: a first attachment brings the read tools.
             if let Some(files) = me.files() {
@@ -112,7 +114,22 @@ impl Host {
                     }
                     Err(e)
                 }
-                None => Ok(Accepted { queued }),
+                None => {
+                    for text in notices {
+                        if lock(&slot.note_notices).insert(text.clone()) {
+                            let notice = Event::System(System {
+                                origin: SystemOrigin::Notice,
+                                text,
+                                context: None,
+                                memory: Vec::new(),
+                                memory_policy: None,
+                                memory_layout: None,
+                            });
+                            me.apply(&slot, LoopInput::Notice(notice)).await;
+                        }
+                    }
+                    Ok(Accepted { queued })
+                }
             }
         })
     }
