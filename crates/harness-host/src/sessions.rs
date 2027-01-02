@@ -1,9 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Session calls: create, list, open, fork, archive, rename; and loading
-//! sessions from the store. Every call checks the caller's scope first;
-//! another app's ids answer `NotFound`.
+//! Session calls and loading. Check caller scope first. IDs belonging to
+//! another app answer `NotFound`.
 
 use crate::exec::lock;
 use crate::host::{Host, Inner, Slot};
@@ -82,6 +81,7 @@ impl Inner {
             inject_panic: AtomicBool::new(false),
             inject_hang: AtomicBool::new(false),
             registry: Mutex::new(registry),
+            note_notices: Mutex::default(),
             meter: Mutex::new(Meter::start(now)),
             scopes: Mutex::default(),
             result_cap,
