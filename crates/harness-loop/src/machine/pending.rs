@@ -44,12 +44,9 @@ impl Session {
             self.cfg.left_out_line = line;
         }
         self.cfg.set_tools(specs);
-        let current = self.events.iter().rev().find_map(|e| match &e.event {
-            Event::System(s) if s.origin == SystemOrigin::Preset => Some(&s.text),
-            _ => None,
-        });
+        let current = self.current_preset();
         let text = self.preset_prompt();
-        if current.is_some_and(|c| c != &text) {
+        if current.is_some_and(|c| c != text) {
             self.emit_preset_prompt(text);
         }
     }
