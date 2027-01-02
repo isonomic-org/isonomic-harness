@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, VecDeque};
 mod pending;
 mod prompt;
 mod state;
+mod system;
 
 pub(crate) use state::{view_options, Phase, Step, Turn, Waiting};
 
@@ -38,6 +39,7 @@ pub struct Session {
     pub(crate) id: SessionId,
     pub(crate) app: AppId,
     pub(crate) events: Vec<SessionEvent>,
+    system_index: system::Index,
     pub(crate) seq: Seq,
     pub(crate) now: Millis,
     pub(crate) links: Vec<Box<dyn Interceptor>>,
@@ -297,6 +299,7 @@ impl Session {
             event,
         };
         crate::flags::from_event(&mut self.flags, &e.event);
+        self.system_index.record(self.events.len(), &e.event);
         self.events.push(e.clone());
         self.apply_view(&e);
         self.out.push(Output::Event(e));

@@ -150,6 +150,7 @@ impl Session {
             cfg,
             id,
             app,
+            system_index: super::system::Index::from_log(&events),
             events,
             seq: 0,
             now: 0,

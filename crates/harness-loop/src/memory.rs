@@ -143,14 +143,6 @@ impl Session {
         );
     }
 
-    /// The session's memory policy: the latest context record's.
-    pub(crate) fn memory_policy(&self) -> Option<MemoryPolicy> {
-        self.events.iter().rev().find_map(|e| match &e.event {
-            Event::System(s) if s.origin == SystemOrigin::Context => s.memory_policy.clone(),
-            _ => None,
-        })
-    }
-
     /// The policy a summary step records: memory withheld, when the
     /// session has a policy at all.
     pub(crate) fn summary_memory_policy(&self) -> Option<MemoryPolicy> {
